@@ -84,15 +84,16 @@ if (Test-Path -LiteralPath $EnvFile) {
     }
 }
 
-# -Latest: pick newest rent3_pool_*.tar.gz from Downloads
+# -Latest: pick newest rent3_backup_*.tar.gz or rent3_pool_*.tar.gz from Downloads
 if ($Latest -and -not $BackupFile) {
     $downloads = Join-Path $env:USERPROFILE "Downloads"
     $candidates = @()
     if (Test-Path -LiteralPath $downloads) {
+        $candidates += Get-ChildItem -LiteralPath $downloads -Filter "rent3_backup_*.tar.gz" -File -ErrorAction SilentlyContinue
         $candidates += Get-ChildItem -LiteralPath $downloads -Filter "rent3_pool_*.tar.gz" -File -ErrorAction SilentlyContinue
     }
     if ($candidates.Count -eq 0) {
-        throw "No rent3_pool_*.tar.gz backup found in $downloads"
+        throw "No rent3_backup_*.tar.gz or rent3_pool_*.tar.gz backup found in $downloads"
     }
     $picked = $candidates | Sort-Object LastWriteTime -Descending | Select-Object -First 1
     $BackupFile = $picked.FullName

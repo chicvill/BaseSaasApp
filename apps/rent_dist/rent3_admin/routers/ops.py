@@ -2,8 +2,9 @@
 apps/rent_dist/rent3_admin/routers/ops.py — 백업 · 홍보/유입/알림 · 이관/정리 도구 · Data Pool 검색/수정/열람.
 """
 import os
+import tempfile
 from typing import Any, Dict, List
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
@@ -83,6 +84,55 @@ def download_backup(name: str):
     except (ValueError, FileNotFoundError):
         raise DomainError("백업 파일을 찾을 수 없습니다.")
     return FileResponse(p, media_type="application/gzip", filename=name)
+
+
+MAX_RESTORE_UPLOAD_BYTES = 200 * 1024 * 1024  # 200MB
+
+
+@router.post("/backups/restore", dependencies=ADMIN_ONLY)
+async def restore_backup_upload(file: UploadFile = File(...), confirm: str = Form("false")):
+    """백업(.tar.gz)을 업로드하여 현재 운영 Data Pool에 안전 복원한다(관리인 전용, 복원 직전 자동 안전 백업 생성)."""
+    if str(confirm or "").strip().lower() not in ("true", "1", "yes"):
+        raise DomainError("복원 확인(confirm=true)이 필요합니다.", hint="운영 데이터 교체 작업이므로 확인 값이 필요합니다.")
+
+    orig_name = os.path.basename(file.filename or "")
+    if not orig_name.lower().endswith((".tar.gz", ".tgz")):
+        raise DomainError("백업 파일은 .tar.gz 형식이어야 합니다.")
+
+    tmp_path = ""
+    total = 0
+    try:
+        fd, tmp_path = tempfile.mkstemp(prefix="rent3_restore_", suffix=".tar.gz")
+        with os.fdopen(fd, "wb") as out:
+            while True:
+                chunk = await file.read(1024 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > MAX_RESTORE_UPLOAD_BYTES:
+                    raise DomainError("백업 파일 크기가 허용 한도(200MB)를 초과했습니다.")
+                out.write(chunk)
+
+        if total == 0:
+            raise DomainError("업로드된 백업 파일이 비어 있습니다.")
+
+        try:
+            res = bk.restore_live(tmp_path)
+        except ValueError as e:
+            raise DomainError(str(e))
+
+        return {
+            "success": True,
+            "message": f"백업({orig_name})을 운영 Data Pool에 복원했습니다. 복원 직전 안전 백업: {res['pre_backup']}",
+            **res,
+        }
+    finally:
+        await file.close()
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
 
 
 # ── 홍보 · 알림 · 유입 ──

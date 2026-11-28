@@ -12,15 +12,18 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import tarfile
 import threading
 import time
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-from .pool import pool
+from .pool import POOL_COLLECTIONS, pool
 
 NAME_RE = re.compile(r"^rent3_pool_\d{8}_\d{6}\.tar\.gz$")
+RESTORE_TEMP_PREFIXES = (".restore_staging_", ".restore_prev_")
+CORE_POOL_JSONS = ("users.json", "buildings.json", "rooms.json", "contracts.json", "payments.json")
 _last_check = 0.0
 _lock = threading.Lock()
 
@@ -69,7 +72,11 @@ def create() -> Dict[str, Any]:
             if os.path.abspath(cur) == dest or os.path.abspath(cur).startswith(dest + os.sep):
                 dirs[:] = []
                 continue
-            dirs[:] = [x for x in dirs if os.path.abspath(os.path.join(cur, x)) != dest]
+            dirs[:] = [
+                x for x in dirs
+                if os.path.abspath(os.path.join(cur, x)) != dest
+                and not x.startswith(RESTORE_TEMP_PREFIXES)
+            ]
             for f in files:
                 if f.endswith(".tmp"):
                     continue
@@ -151,6 +158,114 @@ def restore(path: str, target_dir: str) -> Dict[str, Any]:
                     with open(dest, "wb") as out:
                         out.write(ef.read())
     return {"restored_to": base, "files": v["files"]}
+
+
+def _archive_has_pool_data(path: str) -> bool:
+    """아카이브 안에 Rent3 Data Pool 핵심 JSON 파일이 1개 이상 있는지 확인한다."""
+    with tarfile.open(path, "r:gz") as tf:
+        names = {m.name.lstrip("./") for m in tf.getmembers() if m.isfile()}
+    return any(col in names for col in CORE_POOL_JSONS)
+
+
+def restore_live(path: str) -> Dict[str, Any]:
+    """실행 중인 서버의 Data Pool에 백업을 안전하게 복원한다.
+
+    1. 백업 무결성(verify) 및 Rent3 Data Pool 구조 확인
+    2. 같은 볼륨 안 임시 스테이징 폴더에 먼저 압축 해제(Docker 볼륨 마운트 포인트 호환)
+    3. `pool()._lock` 을 잡고 복원 직전 자동 안전 백업 생성
+    4. `_backups` 폴더를 보존한 채 기존 항목을 임시 백업 폴더로 이동 후 스테이징 항목 배치(실패 시 즉시 원복)
+    5. `pool().reset_cache_after_restore()` 로 메모리 캐시·리비전 즉시 갱신
+    """
+    v = verify(path)
+    if not v["ok"]:
+        raise ValueError("백업이 온전하지 않아 복구하지 않습니다: " + "; ".join(v["problems"]))
+    if not _archive_has_pool_data(path):
+        raise ValueError("Rent3 Data Pool 백업 파일이 아닙니다(users.json/rooms.json 등 핵심 파일이 없습니다).")
+
+    p = pool()
+    root = os.path.abspath(p.pool_dir)
+    os.makedirs(root, exist_ok=True)
+    bdir = backup_dir()
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    staging_dir = os.path.join(root, f".restore_staging_{ts}")
+    prev_dir = os.path.join(root, f".restore_prev_{ts}")
+
+    try:
+        restore(path, staging_dir)
+        # 혹시 백업 안에 _backups 또는 임시 폴더가 들어 있다면 무시한다
+        for skip_name in list(os.listdir(staging_dir)):
+            if skip_name == "_backups" or skip_name.startswith(RESTORE_TEMP_PREFIXES):
+                sp = os.path.join(staging_dir, skip_name)
+                if os.path.isdir(sp):
+                    shutil.rmtree(sp, ignore_errors=True)
+                else:
+                    try:
+                        os.remove(sp)
+                    except OSError:
+                        pass
+
+        with p._lock:
+            pre_info = create()
+            os.makedirs(prev_dir, exist_ok=True)
+
+            preserve_paths = {os.path.abspath(bdir), os.path.abspath(staging_dir), os.path.abspath(prev_dir)}
+            moved_old: List[str] = []
+            moved_new: List[str] = []
+
+            try:
+                for name in list(os.listdir(root)):
+                    full = os.path.abspath(os.path.join(root, name))
+                    if full in preserve_paths or name.startswith(RESTORE_TEMP_PREFIXES):
+                        continue
+                    shutil.move(full, os.path.join(prev_dir, name))
+                    moved_old.append(name)
+
+                for name in list(os.listdir(staging_dir)):
+                    src = os.path.join(staging_dir, name)
+                    dst = os.path.join(root, name)
+                    if os.path.abspath(dst) in preserve_paths:
+                        continue
+                    shutil.move(src, dst)
+                    moved_new.append(name)
+            except Exception:
+                # 실패 시 즉시 이전 상태로 원복
+                for name in moved_new:
+                    dst = os.path.join(root, name)
+                    if os.path.isdir(dst):
+                        shutil.rmtree(dst, ignore_errors=True)
+                    elif os.path.exists(dst):
+                        try:
+                            os.remove(dst)
+                        except OSError:
+                            pass
+                for name in moved_old:
+                    old_src = os.path.join(prev_dir, name)
+                    old_dst = os.path.join(root, name)
+                    if os.path.exists(old_src) and not os.path.exists(old_dst):
+                        try:
+                            shutil.move(old_src, old_dst)
+                        except OSError:
+                            pass
+                raise
+
+            meta = p.reset_cache_after_restore()
+
+        shutil.rmtree(prev_dir, ignore_errors=True)
+        shutil.rmtree(staging_dir, ignore_errors=True)
+
+        counts = {col: int((meta.get("collections") or {}).get(col, {}).get("count", 0)) for col in POOL_COLLECTIONS}
+        return {
+            "restored_to": root,
+            "files": v["files"],
+            "pre_backup": pre_info.get("name", ""),
+            "collections": counts,
+            "total_objects": int(meta.get("total_objects", 0)),
+        }
+    finally:
+        if os.path.isdir(staging_dir):
+            shutil.rmtree(staging_dir, ignore_errors=True)
+        if os.path.isdir(prev_dir):
+            shutil.rmtree(prev_dir, ignore_errors=True)
 
 
 def daily(force_check: bool = False) -> Optional[str]:

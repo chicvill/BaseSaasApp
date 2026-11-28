@@ -393,6 +393,15 @@ class JsonDataPool:
                         )
                     self._save_collection_unlocked(col, [])
 
+    def reset_cache_after_restore(self) -> Dict[str, Any]:
+        """백업 복구(교체) 직후 메모리 캐시·수정시각·리비전을 초기화하고 디스크에서 다시 읽는다."""
+        with self._lock:
+            self._cache.clear()
+            self._mtimes.clear()
+            self._revisions.clear()
+            self.ensure_dir()
+            return self._refresh_meta_unlocked(updated_collection="restore")
+
 
 _pool_instance: Optional[JsonDataPool] = None
 

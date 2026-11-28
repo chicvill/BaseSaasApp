@@ -128,10 +128,13 @@
   const urlParams = new URLSearchParams(window.location.search);
   captureAcq(urlParams);
 
+  const isAutoRelogin = urlParams.get("logout") === "1" && urlParams.get("login") === "1";
   if (urlParams.get("logout") === "1") {
     clearSession();
     window.history.replaceState({}, "", window.location.pathname);
-    Bass.updateAppAlert("success", "로그아웃되어 OpenRent 직거래 포털 홈으로 이동했습니다.");
+    if (!isAutoRelogin) {
+      Bass.updateAppAlert("success", "로그아웃되어 OpenRent 직거래 포털 홈으로 이동했습니다.");
+    }
   }
 
   function tokenIsAlive(tok) {
@@ -179,6 +182,9 @@
         if (d && d.user && d.user.redirect_url) window.location.replace(d.user.redirect_url);
         else renderSessionUI();
       });
+    } else {
+      // 액세스 토큰이 이미 만료되었고 장기 갱신 토큰도 없으면 잔여 세션을 자동 정리한다
+      clearSession();
     }
   })();
 
@@ -256,7 +262,9 @@
       if (urlParams.get("login") === "1") {
         openAuthModal({ tab: "login" });
         if (urlParams.get("expired") === "1") {
-          Bass.updateAppAlert("warning", "로그인이 만료되었습니다. 다시 로그인해 주세요.", "로그인 창에서 '로그인 상태 유지(30일)'를 체크해 두면 다시 접속해도 로그인 상태가 계속 유지됩니다.");
+          Bass.updateAppAlert("warning", "로그인이 만료되어 자동 로그아웃되었습니다. 다시 로그인해 주세요.", "로그인 창에서 '로그인 상태 유지(30일)'를 체크해 두면 다시 접속해도 로그인 상태가 계속 유지됩니다.");
+        } else if (isAutoRelogin) {
+          Bass.updateAppAlert("warning", "로그인이 필요합니다. 포털에서 다시 로그인해 주세요.");
         }
       }
     })

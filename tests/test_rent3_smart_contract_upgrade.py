@@ -1448,6 +1448,155 @@ class TestRent3SmartContractUpgrade(unittest.TestCase):
             if r_live:
                 r_live.delete(action="cleanup")
 
+    def test_14_backup_restore_live_api_and_sync_tool(self):
+        """관리인 전용 운영 백업 복원 API(POST /api/rent3_admin/backups/restore)와 로컬 동기화 도구(.bat / rent3_sync_tool)를 검증한다."""
+        import io
+        import tarfile
+        from datetime import datetime
+        from apps.rent_dist._rent3_core import Room, backup as bk
+        from apps.rent_dist._rent3_core.authz import issue_claims_token
+        import scripts.rent3_sync_tool as sync_tool
+
+        admin_h = {"Authorization": f"Bearer {issue_claims_token('admin', 'admin', 'all', extra={'mfa': 1})}"}
+        lh = self._lessor_headers("chic")
+
+        # 1) 현재 상태의 정상 백업을 생성(다운로드 대상 시뮬레이션)
+        snap = bk.create()
+        snap_path = bk.path_for(snap["name"])
+        with open(snap_path, "rb") as fp:
+            valid_tar_bytes = fp.read()
+
+        # 2) 권한·확인·무결성 차단 검증
+        r_unauth = self.client.post(
+            "/api/rent3_admin/backups/restore",
+            data={"confirm": "true"},
+            files={"file": ("rent3_backup_20261130_06-00.tar.gz", valid_tar_bytes, "application/gzip")},
+        )
+        self.assertEqual(r_unauth.status_code, 401)
+
+        r_forbid = self.client.post(
+            "/api/rent3_admin/backups/restore",
+            headers=lh,
+            data={"confirm": "true"},
+            files={"file": ("rent3_backup_20261130_06-00.tar.gz", valid_tar_bytes, "application/gzip")},
+        )
+        self.assertIn(r_forbid.status_code, (401, 403))
+
+        r_noconfirm = self.client.post(
+            "/api/rent3_admin/backups/restore",
+            headers=admin_h,
+            data={"confirm": "false"},
+            files={"file": ("rent3_backup_20261130_06-00.tar.gz", valid_tar_bytes, "application/gzip")},
+        )
+        self.assertEqual(r_noconfirm.status_code, 400)
+
+        r_badtar = self.client.post(
+            "/api/rent3_admin/backups/restore",
+            headers=admin_h,
+            data={"confirm": "true"},
+            files={"file": ("broken.tar.gz", b"not-a-gzip-archive", "application/gzip")},
+        )
+        self.assertEqual(r_badtar.status_code, 400)
+
+        # Rent3 핵심 JSON 이 없는 임의 tar.gz 도 거부
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+            ti = tarfile.TarInfo(name="random.txt")
+            ti.size = 5
+            tf.addfile(ti, io.BytesIO(b"hello"))
+        r_nonpool = self.client.post(
+            "/api/rent3_admin/backups/restore",
+            headers=admin_h,
+            data={"confirm": "true"},
+            files={"file": ("random.tar.gz", buf.getvalue(), "application/gzip")},
+        )
+        self.assertEqual(r_nonpool.status_code, 400)
+
+        # 3) 복원 전 임시 호실(914)을 추가한 뒤, 이전 스냅샷으로 복원하면 914호가 사라지고 복원 직전 안전 백업이 남는다
+        tmp_room_id = self._create_vacant_room(lh, "914")
+        self.assertIsNotNone(Room.get(tmp_room_id))
+
+        r_ok = self.client.post(
+            "/api/rent3_admin/backups/restore",
+            headers=admin_h,
+            data={"confirm": "true"},
+            files={"file": ("rent3_backup_20261130_06-00.tar.gz", valid_tar_bytes, "application/gzip")},
+        )
+        self.assertEqual(r_ok.status_code, 200, r_ok.text)
+        body = r_ok.json()
+        self.assertTrue(body["success"])
+        self.assertTrue(body["pre_backup"].startswith("rent3_pool_"))
+        self.assertIsNone(Room.get(tmp_room_id))  # 스냅샷 시점으로 깔끔히 복원됨
+        # 복원 후에도 빈 파일 덮어쓰기 가드 오류 없이 정상 조회·쓰기 가능
+        self.assertGreater(len(Room.all()), 0)
+        self.assertTrue(os.path.isfile(bk.path_for(body["pre_backup"])))
+
+        # 4) rent3_sync_tool 파일명 규칙(rent3_backup_YYYYMMDD_HH-MM.tar.gz, 충돌 시 초 추가) & 로컬 백업·검색 검증
+        dl_tmp = tempfile.mkdtemp(prefix="rent3_dl_test_")
+        try:
+            dt = datetime(2026, 11, 30, 6, 0, 25)
+            p1 = sync_tool.make_backup_filename(dl_tmp, now=dt)
+            self.assertEqual(os.path.basename(p1), "rent3_backup_20261130_06-00.tar.gz")
+            res_pack = sync_tool.pack_local_pool(self._tmp, p1)
+            self.assertTrue(res_pack["verify"]["ok"])
+            self.assertGreater(res_pack["counts"].get("rooms", 0), 0)
+
+            # 같은 분에 두 번째 백업하면 기존 파일 덮어쓰지 않고 초(-25)를 붙인다
+            p2 = sync_tool.make_backup_filename(dl_tmp, now=dt)
+            self.assertEqual(os.path.basename(p2), "rent3_backup_20261130_06-00-25.tar.gz")
+            with open(p2, "wb") as fp:
+                fp.write(valid_tar_bytes)
+            found = sync_tool.find_download_backups(dl_tmp)
+            self.assertEqual(len(found), 2)
+        finally:
+            shutil.rmtree(dl_tmp, ignore_errors=True)
+
+        # 5) 3개 .bat 런처 파일 존재 + 관리자 웹 화면(ops.js)의 통일 파일명·웹 복원 UI·배치 안내 검증
+        for bat in ("1_백업_다운로드.bat", "2_Coolify에_복원.bat", "3_로컬8080에_복원.bat"):
+            self.assertTrue(os.path.isfile(os.path.join(ROOT, bat)), f"누락된 배치 파일: {bat}")
+        with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_admin", "frontend", "ops.js"), encoding="utf-8") as fp:
+            admin_ops_js = fp.read()
+        for needle in (
+            "formatDownloadBackupName",
+            "rent3_backup_",
+            "btnBkRunAndDl",
+            "btnBkRestore",
+            "/api/rent3_admin/backups/restore",
+            "1_백업_다운로드.bat",
+            "2_Coolify에_복원.bat",
+            "3_로컬8080에_복원.bat",
+        ):
+            self.assertIn(needle, admin_ops_js, needle)
+
+    def test_15_session_guard_auto_logout_and_portal_login_redirect(self):
+        """보호된 Rent3 앱 진입 시 토큰이 없거나 401 만료이면 수동 로그아웃 없이 자동 로그아웃 후 포털 로그인(/rent3/?logout=1&login=1)으로 이동한다."""
+        def rd(*parts):
+            with open(os.path.join(ROOT, *parts), encoding="utf-8") as fp:
+                return fp.read()
+
+        guard = rd("shared_ui", "rent3_session_guard.js")
+        for needle in (
+            "isProtectedWorkspace",
+            "guardInitialEntry",
+            "/api/rent3/pool/auth/logout",
+            "logout=1&login=1",
+            "r.status >= 400",
+            "qk|invite",
+        ):
+            self.assertIn(needle, guard, needle)
+        self.assertNotIn("if (!hadLogin) return;", guard)
+
+        portal_app = rd("apps", "rent_dist", "rent3", "frontend", "app.js")
+        for needle in (
+            "isAutoRelogin",
+            "로그인이 만료되어 자동 로그아웃되었습니다",
+            "로그인이 필요합니다. 포털에서 다시 로그인해 주세요.",
+        ):
+            self.assertIn(needle, portal_app, needle)
+
+        pool_html = rd("apps", "rent_dist", "rent3", "frontend", "pool.html")
+        self.assertIn("/shared/ui/rent3_session_guard.js", pool_html)
+
 
 if __name__ == "__main__":
     unittest.main()

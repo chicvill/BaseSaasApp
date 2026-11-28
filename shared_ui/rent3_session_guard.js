@@ -1,6 +1,6 @@
-/* Rent3 앱용: 로그인이 만료됐거나 서버 재시작으로 토큰이 무효가 되면(401)
+/* Rent3 앱용: 로그인이 없거나 만료·서버 재시작으로 토큰이 무효가 되면(401)
    장기 로그인 갱신 토큰(rent3_refresh_token)으로 조용히 재발급해 원래 요청을 자동 재시도한다.
-   갱신 토큰이 없거나 만료·폐기된 경우에만 저장된 로그인 정보를 지우고 포털 로그인으로 보낸다.
+   갱신 토큰이 없거나 만료·폐기된 경우에는 자동으로 로그아웃 처리한 뒤 포털 로그인 화면으로 보낸다.
    로그인·가입·비밀번호 재설정·갱신 요청의 401 은 건드리지 않는다. */
 (function () {
   "use strict";
@@ -11,6 +11,13 @@
   var orig = window.fetch.bind(window);
   var redirecting = false;
   var refreshPromise = null;
+
+  function isProtectedWorkspace(pathname) {
+    var p = String(pathname || window.location.pathname || "");
+    if (/\/(manual|verify|privacy|leaflet|lessor-intro|contest-plan)\.html$/i.test(p)) return false;
+    if (p === "/rent3/pool.html") return true;
+    return /^\/rent3_(lessor|tenant|admin|contract)(\/|$)/.test(p);
+  }
 
   function isViaPinToken(tok) {
     try {
@@ -59,7 +66,7 @@
             } catch (e) { /* 저장소 쓰기 실패 무시 */ }
             return { ok: true, token: d.token };
           }
-          return { ok: false, fatal: r.status === 401 || r.status === 403 };
+          return { ok: false, fatal: r.status >= 400 };
         });
       })
       .catch(function () {
@@ -72,25 +79,78 @@
     return refreshPromise;
   }
 
-  function expireAndRedirect() {
-    if (redirecting) return;
-    var hadLogin =
-      window.localStorage.getItem("bass_token") ||
-      window.localStorage.getItem("rent3_session") ||
-      window.localStorage.getItem(REFRESH_KEY);
-    if (!hadLogin) return;
-    redirecting = true;
-    window.localStorage.removeItem("bass_token");
-    window.localStorage.removeItem("rent3_session");
-    window.localStorage.removeItem(REFRESH_KEY);
+  function expireAndRedirect(opts) {
+    if (redirecting) return true;
+    var pathname = window.location.pathname || "";
+    var protectedPage = isProtectedWorkspace(pathname);
+    var tok = "";
+    var sess = "";
+    var rt = "";
+    try {
+      tok = window.localStorage.getItem("bass_token") || "";
+      sess = window.localStorage.getItem("rent3_session") || "";
+      rt = window.localStorage.getItem(REFRESH_KEY) || "";
+    } catch (e) { /* 저장소 읽기 실패 무시 */ }
+    var hadLogin = Boolean(tok || sess || rt);
+
+    // 공개 포털(/rent3/)에서는 저장된 로그인 흔적이 있을 때만 정리하고 페이지를 강제 이동하지 않는다
+    if (!protectedPage && !hadLogin) return false;
+
+    try {
+      if (tok || rt) {
+        var h = { "Content-Type": "application/json" };
+        if (tok) h.Authorization = "Bearer " + tok;
+        orig("/api/rent3/pool/auth/logout", {
+          method: "POST",
+          headers: h,
+          body: JSON.stringify({ refresh_token: rt }),
+          keepalive: true,
+        }).catch(function () {});
+      }
+    } catch (e) { /* 서버 로그아웃 호출 실패 무시 */ }
+
+    try {
+      var sp = new URLSearchParams(window.location.search);
+      if (pathname.indexOf("/rent3_contract") === 0 && sp.get("session")) {
+        window.localStorage.setItem("rent3_pending_join", sp.get("session"));
+      }
+    } catch (e) { /* 무시 */ }
+
+    try {
+      window.localStorage.removeItem("bass_token");
+      window.localStorage.removeItem("rent3_session");
+      window.localStorage.removeItem(REFRESH_KEY);
+    } catch (e) { /* 저장소 쓰기 실패 무시 */ }
+
     if (/[?&]qk=/.test(window.location.search)) {
+      redirecting = true;
       window.location.reload();   // 스마트폰 바로가기로 연 화면: 포털로 보내지 않고 간편 비밀번호 화면을 다시 띄운다
-    } else if (window.location.pathname.indexOf("/rent3/") !== 0) {
-      window.location.replace("/rent3/?login=1&expired=1");
+      return true;
     }
+    if (protectedPage) {
+      redirecting = true;
+      var qs = "logout=1&login=1" + (hadLogin && !(opts && opts.missing) ? "&expired=1" : "");
+      window.location.replace("/rent3/?" + qs);
+      return true;
+    }
+    return false;
   }
 
+  // 보호된 앱 화면을 토큰 없이 처음 연 경우: 햄버거 메뉴에서 수동 로그아웃하지 않아도 즉시 자동 로그아웃 후 포털 로그인으로 이동
+  (function guardInitialEntry() {
+    try {
+      if (!isProtectedWorkspace(window.location.pathname)) return;
+      if (/[?&](qk|invite)=/.test(window.location.search)) return;
+      var tok = window.localStorage.getItem("bass_token") || "";
+      var rt = window.localStorage.getItem(REFRESH_KEY) || "";
+      if (!tok && !rt) {
+        expireAndRedirect({ missing: true });
+      }
+    } catch (e) { /* 무시 */ }
+  })();
+
   window.fetch = function (input, init) {
+    if (redirecting) return new Promise(function () {});
     var sentTok = "";
     try { sentTok = window.localStorage.getItem("bass_token") || ""; } catch (e) { sentTok = ""; }
     return orig(input, init).then(function (res) {
@@ -107,7 +167,8 @@
             }
           }).catch(function () {});
         }
-        if (res.status === 401 && isRent3Api && !isAuthCall && !redirecting) {
+        if (res.status === 401 && isRent3Api && !isAuthCall) {
+          if (redirecting) return new Promise(function () {});
           var alreadyRetried = Boolean(init && init.__r3Retried);
           if (!alreadyRetried && !isViaPinToken(sentTok)) {
             var curTok = window.localStorage.getItem("bass_token") || "";
@@ -119,12 +180,16 @@
                 if (rf && rf.ok && rf.token) {
                   return orig(input, withBearer(input, init, rf.token));
                 }
-                if (rf && rf.fatal) expireAndRedirect();
+                if (rf && rf.fatal && expireAndRedirect()) {
+                  return new Promise(function () {});
+                }
                 return res;
               });
             }
           }
-          expireAndRedirect();
+          if (expireAndRedirect()) {
+            return new Promise(function () {});
+          }
         }
       } catch (e) { /* 안내가 실패해도 원래 응답은 그대로 돌려준다 */ }
       return res;
