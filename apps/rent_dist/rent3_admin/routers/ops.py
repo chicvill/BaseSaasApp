@@ -8,7 +8,7 @@ from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from core.errors import DomainError
+from core.errors import DomainError, Forbidden
 from apps.rent_dist._rent3_core import (
     POOL_COLLECTIONS,
     acquisition,
@@ -23,6 +23,7 @@ from apps.rent_dist._rent3_core import (
     poolsearch as ps,
     roomdefaults as rd,
 )
+from apps.rent_dist._rent3_core.authz import is_local_request
 from ._deps import ADMIN_ONLY, _admin_label
 
 router = APIRouter()
@@ -63,10 +64,40 @@ class PoolJsonUpdateReq(BaseModel):
     reason: str = ""
 
 
+class BackupRestoreByNameReq(BaseModel):
+    confirm: bool = False
+
+
+class RemoteCoolifyRestoreReq(BaseModel):
+    confirm: bool = False
+    target_url: str = ""
+    admin_id: str = ""
+    password: str = ""
+    mfa_ticket: str = ""
+    mfa_code: str = ""
+
+
 # ── 백업 ──
 @router.get("/backups", dependencies=ADMIN_ONLY)
-def list_backups():
-    return {"success": True, "backups": bk.list_backups(), "keep": bk.keep_count(), "daily": os.getenv("RENT3_BACKUP_DAILY", "1") != "0"}
+def list_backups(request: Request):
+    is_local = is_local_request(request)
+    cfg = bk.read_local_coolify_env() if is_local else {}
+    default_coolify = (
+        cfg.get("COOLIFY_URL")
+        or os.getenv("RENT3_PUBLIC_URL", "").strip()
+        or bk.DEFAULT_COOLIFY_URL
+    ).rstrip("/")
+    return {
+        "success": True,
+        "backups": bk.list_backups(),
+        "keep": bk.keep_count(),
+        "daily": os.getenv("RENT3_BACKUP_DAILY", "1") != "0",
+        "is_local": is_local,
+        "default_coolify_url": default_coolify,
+        "default_coolify_admin_id": (cfg.get("COOLIFY_ADMIN_ID") or "admin").strip() if is_local else "admin",
+        "has_saved_coolify_pw": bool(is_local and (cfg.get("COOLIFY_ADMIN_PASSWORD") or "").strip()),
+        "local_test_url": "http://localhost:8080",
+    }
 
 
 @router.post("/backups/run", dependencies=ADMIN_ONLY)
@@ -84,6 +115,59 @@ def download_backup(name: str):
     except (ValueError, FileNotFoundError):
         raise DomainError("백업 파일을 찾을 수 없습니다.")
     return FileResponse(p, media_type="application/gzip", filename=name)
+
+
+@router.delete("/backups/{name}", dependencies=ADMIN_ONLY)
+@router.post("/backups/{name}/delete", dependencies=ADMIN_ONLY)
+def delete_backup_item(name: str):
+    """서버에 보관된 백업(.tar.gz) 1건을 삭제한다."""
+    try:
+        res = bk.delete_backup(name)
+    except (ValueError, FileNotFoundError):
+        raise DomainError("삭제할 백업 파일을 찾을 수 없습니다.")
+    return {"success": True, "message": f"백업 파일({name})을 삭제했습니다.", **res}
+
+
+@router.post("/backups/{name}/restore", dependencies=ADMIN_ONLY)
+def restore_backup_by_name(name: str, req: BackupRestoreByNameReq):
+    """현재 서버에 보관된 백업(.tar.gz)으로 현재 서버 Data Pool을 안전 복원한다(직전 자동 안전 백업 포함)."""
+    if not req.confirm:
+        raise DomainError("복원 확인(confirm=true)이 필요합니다.")
+    try:
+        p = bk.path_for(name)
+        res = bk.restore_live(p)
+    except FileNotFoundError:
+        raise DomainError("복원할 백업 파일을 찾을 수 없습니다.")
+    except ValueError as e:
+        raise DomainError(str(e))
+    return {
+        "success": True,
+        "message": f"백업({name})으로 현재 서버 Data Pool을 복원했습니다. 복원 직전 안전 백업: {res['pre_backup']}",
+        **res,
+    }
+
+
+@router.post("/backups/{name}/restore-coolify", dependencies=ADMIN_ONLY)
+def restore_backup_to_coolify(name: str, req: RemoteCoolifyRestoreReq, request: Request):
+    """로컬 테스트 서버에서 선택한 백업(.tar.gz)을 원격 Coolify 운영 서버로 전송해 안전 복원한다."""
+    if not is_local_request(request):
+        raise Forbidden("원격 Coolify 복원 전송은 로컬 테스트 서버에서만 사용할 수 있습니다.")
+    if not req.confirm:
+        raise DomainError("복원 확인(confirm=true)이 필요합니다.")
+    try:
+        res = bk.push_restore_to_remote(
+            name,
+            target_url=req.target_url,
+            admin_id=req.admin_id,
+            password=req.password,
+            mfa_ticket=req.mfa_ticket,
+            mfa_code=req.mfa_code,
+        )
+    except FileNotFoundError:
+        raise DomainError("복원할 백업 파일을 찾을 수 없습니다.")
+    except ValueError as e:
+        raise DomainError(str(e))
+    return {"success": True, **res}
 
 
 MAX_RESTORE_UPLOAD_BYTES = 200 * 1024 * 1024  # 200MB

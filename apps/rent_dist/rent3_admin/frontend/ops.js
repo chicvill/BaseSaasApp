@@ -5,6 +5,37 @@
   const { APP_ID, elTabContent, fmtKb } = A;
   const S = A.state;
 
+  function ensureBackupMenuStyle() {
+    if (document.getElementById("r3BkMenuStyle")) return;
+    const st = document.createElement("style");
+    st.id = "r3BkMenuStyle";
+    st.textContent = `
+      .bk-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 4px;border-bottom:1px solid var(--border)}
+      .bk-row:last-child{border-bottom:0}
+      .bk-row__meta{min-width:0;flex:1 1 auto}
+      .bk-row__name{display:block;font-size:13.5px;font-weight:700;word-break:break-all;color:#0f172a}
+      .bk-more{flex:none;width:44px;height:44px;border-radius:10px;border:1px solid var(--border);background:#fff;color:#0f172a;font-size:20px;font-weight:900;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+      .bk-more:hover,.bk-more[aria-expanded="true"]{background:#eff6ff;border-color:#93c5fd;color:#1d4ed8}
+      .bk-ctx-backdrop{position:fixed;inset:0;z-index:1190;background:rgba(15,23,42,.14)}
+      .bk-ctx-menu{position:fixed;z-index:1200;min-width:236px;max-width:min(300px,calc(100vw - 20px));background:#fff;color:#0f172a;border:1px solid #cbd5e1;border-radius:14px;box-shadow:0 14px 36px rgba(15,23,42,.24);padding:6px}
+      .bk-ctx-head{padding:7px 10px 8px;border-bottom:1px solid #e2e8f0;margin-bottom:4px;font-size:12.5px;font-weight:800;color:#334155;word-break:break-all}
+      .bk-ctx-item{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:8px 10px;border:0;border-radius:10px;background:transparent;color:#0f172a;font-size:14px;font-weight:600;text-align:left;cursor:pointer}
+      .bk-ctx-item:hover,.bk-ctx-item:active{background:#eff6ff;color:#1d4ed8}
+      .bk-ctx-sep{height:1px;background:#e2e8f0;margin:4px 6px}
+      .bk-ctx-item--danger{color:#b91c1c}
+      .bk-ctx-item--danger:hover,.bk-ctx-item--danger:active{background:#fef2f2;color:#991b1b}
+    `;
+    document.head.appendChild(st);
+  }
+
+  function closeBackupMenu() {
+    const bd = document.getElementById("bkCtxBackdrop");
+    if (bd) bd.remove();
+    const mn = document.getElementById("bkCtxMenu");
+    if (mn) mn.remove();
+    document.querySelectorAll(".bk-more[aria-expanded='true']").forEach((b) => b.setAttribute("aria-expanded", "false"));
+  }
+
   function formatDownloadBackupName(serverName) {
     const m = /^rent3_pool_(\d{8})_(\d{2})(\d{2})\d{2}\.tar\.gz$/.exec(String(serverName || ""));
     if (m) return `rent3_backup_${m[1]}_${m[2]}-${m[3]}.tar.gz`;
@@ -15,14 +46,350 @@
     return `rent3_backup_${ymd}_${hm}.tar.gz`;
   }
 
+  function formatCollectionSummary(cols) {
+    const map = { buildings: "건물", rooms: "호실", contracts: "계약", payments: "납부", users: "계정" };
+    return Object.keys(map)
+      .filter((k) => cols && cols[k] != null)
+      .map((k) => `${map[k]} ${cols[k]}건`)
+      .join(" · ");
+  }
+
+  function triggerBlobDownload(blob, filename) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+
   async function downloadBackup(name) {
     const r = await fetch(`/api/rent3_admin/backups/${encodeURIComponent(name)}/download`, { headers: { Authorization: `Bearer ${Bass.token()}` } });
     if (!r.ok) { Bass.updateAppAlert("error", "내려받지 못했습니다."); return; }
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(await r.blob());
-    a.download = formatDownloadBackupName(name);
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    triggerBlobDownload(await r.blob(), formatDownloadBackupName(name));
+  }
+
+  function showBackupResult(ok, title, detailHtml) {
+    const host = document.getElementById("bkActionResult");
+    if (!host) return;
+    host.innerHTML = ok
+      ? `<div style="margin:8px 0;padding:10px 12px;border-radius:10px;background:#ecfdf5;border:1px solid #86efac;color:#065f46;font-size:13px;line-height:1.6;"><strong>✅ ${Bass.escapeHtml(title)}</strong>${detailHtml ? `<div style="margin-top:4px;">${detailHtml}</div>` : ""}</div>`
+      : `<div style="margin:8px 0;padding:10px 12px;border-radius:10px;background:#fef2f2;border:1px solid #fca5a5;color:#991b1b;font-size:13px;line-height:1.6;"><strong>❌ ${Bass.escapeHtml(title)}</strong>${detailHtml ? `<div style="margin-top:4px;">${detailHtml}</div>` : ""}</div>`;
+  }
+
+  function openRestoreCoolifyModal(name, bkMeta) {
+    const E = Bass.escapeHtml;
+    const isLocal = Boolean(bkMeta && bkMeta.is_local);
+    if (!isLocal) {
+      // 이미 Coolify 운영 서버에 접속 중: 서버 내부 백업으로 즉시 안전 복원
+      const body = R3.openModal("☁️ 복원 - Coolify 서버", `
+        <div style="font-size:13.5px;line-height:1.65;color:#1e293b;">
+          <div style="padding:10px 12px;border-radius:10px;background:#fffbeb;border:1px solid #fcd34d;color:#78350f;margin-bottom:10px;">
+            <strong>대상 서버:</strong> Coolify 운영 서버 (<code>${E(window.location.host)}</code>)<br>
+            <strong>복원 백업:</strong> <code>${E(name)}</code><br>
+            복원 직전 현재 운영 데이터는 서버에 <strong>자동 안전 백업</strong>됩니다.
+          </div>
+          <label for="bkCoolYes" style="display:block;font-weight:700;font-size:13px;margin-bottom:4px;">계속하려면 대문자 <code>YES</code>를 입력하세요</label>
+          <input id="bkCoolYes" class="bass-input" placeholder="YES" autocomplete="off" style="width:100%;min-height:44px;">
+          <div id="bkModalMsg" style="margin-top:8px;font-size:13px;color:var(--err);"></div>
+          <div class="bass-row" style="gap:8px;margin-top:12px;">
+            <button id="btnExecCoolRestore" class="bass-btn bass-btn--primary" type="button" style="flex:1;min-height:46px;">☁️ Coolify 서버에 복원</button>
+            <button id="btnCancelBkModal" class="bass-btn" type="button" style="min-height:46px;">취소</button>
+          </div>
+        </div>`);
+      body.querySelector("#btnCancelBkModal").addEventListener("click", () => R3.closeModal());
+      body.querySelector("#btnExecCoolRestore").addEventListener("click", function () {
+        const msg = body.querySelector("#bkModalMsg");
+        if (body.querySelector("#bkCoolYes").value.trim() !== "YES") {
+          msg.textContent = "확인을 위해 대문자 YES 를 입력해 주세요.";
+          return;
+        }
+        msg.textContent = "";
+        Bass.withLock(this, async () => {
+          const r = await Bass.api(APP_ID, `/backups/${encodeURIComponent(name)}/restore`, { method: "POST", body: { confirm: true } });
+          R3.closeModal();
+          const summary = formatCollectionSummary(r.collections);
+          Bass.updateAppAlert("success", r.message, summary);
+          if (A.refresh) await A.refresh();
+          else await renderOpsTab();
+          showBackupResult(true, "Coolify 서버 복원 완료", `${E(summary)}${r.pre_backup ? `<br>직전 안전 백업: <code>${E(r.pre_backup)}</code>` : ""}`);
+        }, "Coolify 복원 중... ⏳");
+      });
+      return;
+    }
+
+    // 로컬 Test 서버(8080)에 접속 중: 2_Coolify에_복원.bat 와 동일하게 원격 Coolify 서버로 인증 업로드 복원
+    let pendingMfaTicket = "";
+    const defUrl = (bkMeta && bkMeta.default_coolify_url) || "https://saas.34.31.10.12.sslip.io";
+    const defId = (bkMeta && bkMeta.default_coolify_admin_id) || "admin";
+    const hasSavedPw = Boolean(bkMeta && bkMeta.has_saved_coolify_pw);
+    const body = R3.openModal("☁️ 복원 - Coolify 서버", `
+      <div style="font-size:13.5px;line-height:1.6;color:#1e293b;">
+        <div style="padding:10px 12px;border-radius:10px;background:#fffbeb;border:1px solid #fcd34d;color:#78350f;margin-bottom:10px;">
+          선택한 백업(<code>${E(name)}</code>)을 원격 <strong>Coolify 운영 서버</strong>에 전송해 복원합니다.<br>
+          복원 직전 Coolify 서버에 자동 안전 백업이 먼저 생성됩니다.
+        </div>
+        <div style="display:grid;gap:8px;">
+          <div>
+            <label for="bkCoolUrl" style="display:block;font-weight:700;font-size:12.5px;margin-bottom:3px;">Coolify 서버 주소</label>
+            <input id="bkCoolUrl" class="bass-input" value="${E(defUrl)}" style="width:100%;min-height:44px;">
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div>
+              <label for="bkCoolId" style="display:block;font-weight:700;font-size:12.5px;margin-bottom:3px;">관리인 아이디</label>
+              <input id="bkCoolId" class="bass-input" value="${E(defId)}" style="width:100%;min-height:44px;">
+            </div>
+            <div>
+              <label for="bkCoolPw" style="display:block;font-weight:700;font-size:12.5px;margin-bottom:3px;">관리인 비밀번호</label>
+              <input id="bkCoolPw" class="bass-input" type="password" placeholder="${hasSavedPw ? "coolify.env 설정 사용(비워두면 자동)" : "비밀번호 입력"}" style="width:100%;min-height:44px;">
+            </div>
+          </div>
+          <div id="bkCoolMfaWrap" style="display:none;">
+            <label for="bkCoolMfa" style="display:block;font-weight:700;font-size:12.5px;margin-bottom:3px;color:#1d4ed8;">🔐 Coolify 2단계 인증(OTP) 6자리 코드</label>
+            <input id="bkCoolMfa" class="bass-input" inputmode="numeric" placeholder="인증 앱 6자리 숫자" style="width:100%;min-height:44px;">
+          </div>
+          <div>
+            <label for="bkCoolYes" style="display:block;font-weight:700;font-size:12.5px;margin-bottom:3px;">운영 서버 교체 확인 (대문자 <code>YES</code> 입력)</label>
+            <input id="bkCoolYes" class="bass-input" placeholder="YES" autocomplete="off" style="width:100%;min-height:44px;">
+          </div>
+        </div>
+        <div id="bkModalMsg" style="margin-top:8px;font-size:13px;color:var(--err);"></div>
+        <div class="bass-row" style="gap:8px;margin-top:12px;">
+          <button id="btnExecCoolPush" class="bass-btn bass-btn--primary" type="button" style="flex:1;min-height:46px;">☁️ Coolify 서버에 복원</button>
+          <button id="btnCancelBkModal" class="bass-btn" type="button" style="min-height:46px;">취소</button>
+        </div>
+      </div>`);
+    body.querySelector("#btnCancelBkModal").addEventListener("click", () => R3.closeModal());
+    body.querySelector("#btnExecCoolPush").addEventListener("click", function () {
+      const msg = body.querySelector("#bkModalMsg");
+      if (body.querySelector("#bkCoolYes").value.trim() !== "YES") {
+        msg.textContent = "확인을 위해 대문자 YES 를 입력해 주세요.";
+        return;
+      }
+      msg.textContent = "";
+      Bass.withLock(this, async () => {
+        const payload = {
+          confirm: true,
+          target_url: body.querySelector("#bkCoolUrl").value.trim(),
+          admin_id: body.querySelector("#bkCoolId").value.trim(),
+          password: body.querySelector("#bkCoolPw").value,
+          mfa_ticket: pendingMfaTicket,
+          mfa_code: pendingMfaTicket ? body.querySelector("#bkCoolMfa").value.trim() : "",
+        };
+        const r = await Bass.api(APP_ID, `/backups/${encodeURIComponent(name)}/restore-coolify`, { method: "POST", body: payload });
+        if (r.mfa_required && r.mfa_ticket) {
+          pendingMfaTicket = r.mfa_ticket;
+          body.querySelector("#bkCoolMfaWrap").style.display = "block";
+          msg.style.color = "#1d4ed8";
+          msg.textContent = r.message || "2단계 인증 코드를 입력한 뒤 다시 눌러 주세요.";
+          body.querySelector("#bkCoolMfa").focus();
+          return;
+        }
+        R3.closeModal();
+        const summary = formatCollectionSummary(r.collections);
+        Bass.updateAppAlert("success", r.message || "Coolify 서버에 복원했습니다.", summary);
+        showBackupResult(
+          true,
+          `Coolify 서버(${r.target_url || payload.target_url}) 복원 완료`,
+          `${E(summary)}${r.pre_backup ? `<br>Coolify 직전 안전 백업: <code>${E(r.pre_backup)}</code>` : ""}`
+        );
+      }, "Coolify 전송 · 복원 중... ⏳");
+    });
+  }
+
+  function openRestoreTestModal(name, bkMeta) {
+    const E = Bass.escapeHtml;
+    const isLocal = Boolean(bkMeta && bkMeta.is_local);
+    if (isLocal) {
+      // 이미 Test용 서버(로컬 8080)에 접속 중: 서버 내부 백업으로 즉시 안전 복원
+      const body = R3.openModal("🧪 복원 - Test용 서버 (로컬 8080)", `
+        <div style="font-size:13.5px;line-height:1.65;color:#1e293b;">
+          <div style="padding:10px 12px;border-radius:10px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;margin-bottom:12px;">
+            <strong>대상 서버:</strong> Test용 서버 (<code>${E(window.location.host)}</code>)<br>
+            <strong>복원 백업:</strong> <code>${E(name)}</code><br>
+            복원 직전 현재 로컬 상태는 자동 안전 백업되며, 서버 재시작 없이 즉시 반영됩니다.
+          </div>
+          <div class="bass-row" style="gap:8px;">
+            <button id="btnExecTestRestore" class="bass-btn bass-btn--primary" type="button" style="flex:1;min-height:46px;">🧪 Test용 서버에 바로 복원</button>
+            <button id="btnCancelBkModal" class="bass-btn" type="button" style="min-height:46px;">취소</button>
+          </div>
+        </div>`);
+      body.querySelector("#btnCancelBkModal").addEventListener("click", () => R3.closeModal());
+      body.querySelector("#btnExecTestRestore").addEventListener("click", function () {
+        Bass.withLock(this, async () => {
+          const r = await Bass.api(APP_ID, `/backups/${encodeURIComponent(name)}/restore`, { method: "POST", body: { confirm: true } });
+          R3.closeModal();
+          const summary = formatCollectionSummary(r.collections);
+          Bass.updateAppAlert("success", r.message, summary);
+          if (A.refresh) await A.refresh();
+          else await renderOpsTab();
+          showBackupResult(true, "Test용 서버(로컬 8080) 복원 완료", `${E(summary)}${r.pre_backup ? `<br>직전 안전 백업: <code>${E(r.pre_backup)}</code>` : ""}`);
+        }, "로컬 8080 복원 중... ⏳");
+      });
+      return;
+    }
+
+    // Coolify 운영 서버에 접속 중: 실행 중인 로컬 8080 서버로 직접 전송 복원 (꺼져 있으면 Downloads에 자동 저장 + .bat 안내)
+    const defTestUrl = (bkMeta && bkMeta.local_test_url) || "http://localhost:8080";
+    const body = R3.openModal("🧪 복원 - Test용 서버 (로컬 8080)", `
+      <div style="font-size:13.5px;line-height:1.6;color:#1e293b;">
+        <div style="padding:10px 12px;border-radius:10px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;margin-bottom:10px;">
+          선택한 백업(<code>${E(name)}</code>)을 내 PC의 <strong>로컬 8080 Test 서버</strong>로 바로 복원합니다.<br>
+          로컬 8080 서버가 꺼져 있으면 <code>Downloads</code> 폴더에 자동 저장합니다.
+        </div>
+        <div style="display:grid;gap:8px;">
+          <div>
+            <label for="bkTestUrl" style="display:block;font-weight:700;font-size:12.5px;margin-bottom:3px;">Test 서버 주소</label>
+            <input id="bkTestUrl" class="bass-input" value="${E(defTestUrl)}" style="width:100%;min-height:44px;">
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div>
+              <label for="bkTestId" style="display:block;font-weight:700;font-size:12.5px;margin-bottom:3px;">로컬 관리인 아이디</label>
+              <input id="bkTestId" class="bass-input" value="admin" style="width:100%;min-height:44px;">
+            </div>
+            <div>
+              <label for="bkTestPw" style="display:block;font-weight:700;font-size:12.5px;margin-bottom:3px;">로컬 관리인 비밀번호</label>
+              <input id="bkTestPw" class="bass-input" type="password" value="0202" placeholder="로컬 기본 0202" style="width:100%;min-height:44px;">
+            </div>
+          </div>
+        </div>
+        <div id="bkModalMsg" style="margin-top:8px;font-size:13px;line-height:1.6;"></div>
+        <div class="bass-row" style="gap:8px;margin-top:12px;">
+          <button id="btnExecTestPush" class="bass-btn bass-btn--primary" type="button" style="flex:1;min-height:46px;">🧪 로컬 8080에 복원</button>
+          <button id="btnCancelBkModal" class="bass-btn" type="button" style="min-height:46px;">취소</button>
+        </div>
+      </div>`);
+    body.querySelector("#btnCancelBkModal").addEventListener("click", () => R3.closeModal());
+    body.querySelector("#btnExecTestPush").addEventListener("click", function () {
+      const msg = body.querySelector("#bkModalMsg");
+      msg.textContent = "";
+      Bass.withLock(this, async () => {
+        const testUrl = (body.querySelector("#bkTestUrl").value.trim() || defTestUrl).replace(/\/+$/, "");
+        const uid = body.querySelector("#bkTestId").value.trim() || "admin";
+        const pw = body.querySelector("#bkTestPw").value || "0202";
+        const dlName = formatDownloadBackupName(name);
+
+        const dlResp = await fetch(`/api/rent3_admin/backups/${encodeURIComponent(name)}/download`, {
+          headers: { Authorization: `Bearer ${Bass.token()}` },
+        });
+        if (!dlResp.ok) throw new Bass.BassError({ level: "error", message: "백업 파일을 읽어오지 못했습니다." });
+        const blob = await dlResp.blob();
+
+        try {
+          const loginResp = await fetch(`${testUrl}/api/rent3/pool/auth/login`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Accept: "application/json" },
+            body: JSON.stringify({ identifier: uid, password: pw, keep_logged_in: false }),
+          });
+          const loginData = await loginResp.json().catch(() => ({}));
+          if (!loginResp.ok || !loginData.token) {
+            throw new Error(loginData.message || `로컬 8080 로그인 실패 (HTTP ${loginResp.status})`);
+          }
+          const fd = new FormData();
+          fd.append("confirm", "true");
+          fd.append("file", blob, dlName);
+          const upResp = await fetch(`${testUrl}/api/rent3_admin/backups/restore`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${loginData.token}` },
+            body: fd,
+          });
+          const upData = await upResp.json().catch(() => ({}));
+          if (!upResp.ok || upData.success === false) {
+            throw new Error(upData.message || `로컬 8080 복원 실패 (HTTP ${upResp.status})`);
+          }
+          R3.closeModal();
+          const summary = formatCollectionSummary(upData.collections);
+          Bass.updateAppAlert("success", "Test용 서버(로컬 8080)에 복원을 완료했습니다.", summary);
+          showBackupResult(
+            true,
+            "Test용 서버(로컬 8080) 복원 완료",
+            `${E(summary)}<br><a href="${E(testUrl)}/rent3/" target="_blank" rel="noopener" style="font-weight:800;color:#1d4ed8;">🔗 로컬 8080 열기 (${E(testUrl)}/rent3/) →</a>`
+          );
+        } catch (err) {
+          // 로컬 8080이 꺼져 있거나 브라우저가 로컬 네트워크 접근을 차단한 경우: Downloads에 자동 저장 후 원클릭 안내
+          triggerBlobDownload(blob, dlName);
+          msg.innerHTML = `<div style="padding:8px 10px;border-radius:8px;background:#fffbeb;border:1px solid #fcd34d;color:#78350f;">
+            <strong>로컬 8080에 바로 연결되지 않아 <code>Downloads</code>에 저장했습니다.</strong><br>
+            파일명: <code>${E(dlName)}</code><br>
+            PC에서 <code>3_로컬8080에_복원.bat</code>을 더블클릭하고 <code>Enter</code>를 누르면 방금 저장된 백업으로 8080 서버가 복원·실행됩니다.
+            <div style="font-size:12px;opacity:.85;margin-top:4px;">(원인: ${E((err && err.message) || "로컬 8080 서버 미실행")})</div>
+          </div>`;
+        }
+      }, "로컬 8080 전송 · 복원 중... ⏳");
+    });
+  }
+
+  function openBackupMenu(btn, name, bkMeta) {
+    closeBackupMenu();
+    ensureBackupMenuStyle();
+    btn.setAttribute("aria-expanded", "true");
+
+    const bd = document.createElement("div");
+    bd.id = "bkCtxBackdrop";
+    bd.className = "bk-ctx-backdrop";
+    bd.addEventListener("click", closeBackupMenu);
+
+    const mn = document.createElement("div");
+    mn.id = "bkCtxMenu";
+    mn.className = "bk-ctx-menu";
+    mn.setAttribute("role", "menu");
+    mn.innerHTML = `
+      <div class="bk-ctx-head">📦 ${Bass.escapeHtml(name)}</div>
+      <button type="button" class="bk-ctx-item" role="menuitem" data-bk-act="restore-coolify">☁️ 복원 - Coolify 서버</button>
+      <button type="button" class="bk-ctx-item" role="menuitem" data-bk-act="restore-test">🧪 복원 - Test용 서버 (로컬 8080)</button>
+      <button type="button" class="bk-ctx-item" role="menuitem" data-bk-act="download">⬇️ PC로 내려받기</button>
+      <div class="bk-ctx-sep"></div>
+      <button type="button" class="bk-ctx-item bk-ctx-item--danger" role="menuitem" data-bk-act="delete">🗑️ 삭제</button>
+    `;
+    document.body.append(bd, mn);
+
+    const rect = btn.getBoundingClientRect();
+    const mw = mn.offsetWidth || 250;
+    const mh = mn.offsetHeight || 230;
+    const left = Math.max(10, Math.min(rect.right - mw, window.innerWidth - mw - 10));
+    const top = rect.bottom + mh + 8 <= window.innerHeight ? rect.bottom + 4 : Math.max(10, rect.top - mh - 4);
+    mn.style.left = `${left}px`;
+    mn.style.top = `${top}px`;
+
+    const onKey = (ev) => {
+      if (ev.key === "Escape") {
+        closeBackupMenu();
+        document.removeEventListener("keydown", onKey);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+
+    mn.addEventListener("click", (ev) => {
+      const item = ev.target.closest("[data-bk-act]");
+      if (!item) return;
+      const act = item.dataset.bkAct;
+      closeBackupMenu();
+      document.removeEventListener("keydown", onKey);
+      if (act === "restore-coolify") {
+        openRestoreCoolifyModal(name, bkMeta);
+      } else if (act === "restore-test") {
+        openRestoreTestModal(name, bkMeta);
+      } else if (act === "download") {
+        downloadBackup(name);
+      } else if (act === "delete") {
+        if (!window.confirm(`백업 파일(${name})을 삭제할까요?\n삭제 후에는 되돌릴 수 없습니다.`)) return;
+        Bass.api(APP_ID, `/backups/${encodeURIComponent(name)}/delete`, { method: "POST", body: {} })
+          .then(async (r) => {
+            Bass.updateAppAlert("success", r.message || "백업을 삭제했습니다.");
+            await renderOpsTab();
+          })
+          .catch((err) => {
+            if (err && (err.status === 404 || err.status === 405)) {
+              Bass.updateAppAlert(
+                "warning",
+                "서버에 새 백업 삭제·복원 API가 아직 반영되지 않았습니다.",
+                "로컬 8080 서버 창에서 Ctrl+C로 종료 후 다시 실행해 주세요. (Coolify 서버는 푸시 후 재배포 필요)"
+              );
+              return;
+            }
+            Bass.showError(err);
+          });
+      }
+    });
   }
 
   async function loadMfa() {
@@ -134,98 +501,18 @@
     }
   }
 
-  const BK_CMDS = {
-    localLatest: ".\\scripts\\run_coolify_backup.ps1 -Latest",
-    localRun: ".\\scripts\\run_coolify_backup.ps1",
-    localClean: "Remove-Item -Recurse -Force data\\private\\coolify_live",
-    coolifyStep1: 'POOL="${RENT3_POOL_DIR:-/app/data/rent3_pool}"; BKDIR="${RENT3_BACKUP_DIR:-$POOL/_backups}"; echo "POOL=$POOL / BKDIR=$BKDIR"; python scripts/rent3_backup.py --pool-dir "$POOL" --run && ls -lh "$BKDIR"',
-    coolifyStep2: 'BK="$BKDIR/rent3_pool_YYYYMMDD_HHMMSS.tar.gz"; rm -rf /tmp/rent3_restore_new && python scripts/rent3_backup.py --verify "$BK" && python scripts/rent3_backup.py --restore "$BK" --to /tmp/rent3_restore_new',
-    coolifyStep3: 'find "$POOL" -mindepth 1 -maxdepth 1 ! -name "_backups" -exec rm -rf {} + && cp -a /tmp/rent3_restore_new/. "$POOL"/ && rm -rf /tmp/rent3_restore_new',
-    coolifyUpload: 'scp "C:\\Users\\USER\\Downloads\\rent3_pool_YYYYMMDD_HHMMSS.tar.gz" root@서버IP:/tmp/restore.tar.gz',
-    coolifyDockerCp: "docker cp /tmp/restore.tar.gz <컨테이너ID>:/tmp/restore.tar.gz",
-  };
-
-  function bindMaintenanceAndAccountTools() {
+  function bindMaintenanceAndAccountTools(bkMeta) {
     document.getElementById("btnBkRun").addEventListener("click", function () {
-      Bass.withLock(this, async () => { const r = await Bass.api(APP_ID, "/backups/run", { method: "POST", body: {} }); Bass.updateAppAlert(r.verify.ok ? "success" : "warning", r.message); await renderOpsTab(); });
+      Bass.withLock(this, async () => {
+        const r = await Bass.api(APP_ID, "/backups/run", { method: "POST", body: {} });
+        Bass.updateAppAlert(r.verify.ok ? "success" : "warning", r.message);
+        await renderOpsTab();
+      }, "백업 생성 중... ⏳");
     });
-    const btnRunDl = document.getElementById("btnBkRunAndDl");
-    if (btnRunDl) {
-      btnRunDl.addEventListener("click", function () {
-        Bass.withLock(this, async () => {
-          const r = await Bass.api(APP_ID, "/backups/run", { method: "POST", body: {} });
-          if (r.backup && r.backup.name) await downloadBackup(r.backup.name);
-          Bass.updateAppAlert(r.verify.ok ? "success" : "warning", `${r.message} (Downloads에 ${formatDownloadBackupName(r.backup && r.backup.name)} 저장)`);
-          await renderOpsTab();
-        }, "백업 생성 · 내려받는 중... ⏳");
-      });
-    }
-    const btnRestore = document.getElementById("btnBkRestore");
-    if (btnRestore) {
-      btnRestore.addEventListener("click", function () {
-        const fileInput = document.getElementById("bkRestoreFile");
-        const outEl = document.getElementById("bkRestoreResult");
-        const file = fileInput && fileInput.files && fileInput.files[0];
-        if (!file) {
-          Bass.updateAppAlert("warning", "복원할 백업 파일(.tar.gz)을 먼저 선택해 주세요.");
-          return;
-        }
-        if (!/\.(tar\.gz|tgz)$/i.test(file.name)) {
-          Bass.updateAppAlert("warning", "백업 파일은 .tar.gz 형식이어야 합니다.");
-          return;
-        }
-        const typed = window.prompt(
-          `[주의] 현재 접속한 서버(${window.location.host})의 Data Pool을\n선택한 파일(${file.name})로 교체합니다.\n\n안전을 위해 복원 직전 서버에 자동 백업이 먼저 생성됩니다.\n계속하려면 대문자 YES 를 입력하세요.`,
-          ""
-        );
-        if (typed !== "YES") {
-          Bass.updateAppAlert("warning", "복원을 취소했습니다. 서버 데이터는 변경되지 않았습니다.");
-          return;
-        }
-        Bass.withLock(this, async () => {
-          const fd = new FormData();
-          fd.append("confirm", "true");
-          fd.append("file", file, file.name);
-          const resp = await fetch("/api/rent3_admin/backups/restore", {
-            method: "POST",
-            headers: { Authorization: `Bearer ${Bass.token()}` },
-            body: fd,
-          });
-          const data = await resp.json().catch(() => ({}));
-          if (!resp.ok || data.success === false) {
-            const msg = data.message || data.detail || `복원에 실패했습니다 (HTTP ${resp.status}).`;
-            if (outEl) outEl.innerHTML = `<span style="color:var(--err);font-weight:700;">❌ ${Bass.escapeHtml(msg)}</span>`;
-            throw new Bass.BassError({ level: "error", message: msg, hint: data.hint || "", status: resp.status });
-          }
-          const cols = data.collections || {};
-          const summary = ["buildings", "rooms", "contracts", "payments", "users"]
-            .filter((k) => cols[k] != null)
-            .map((k) => `${({ buildings: "건물", rooms: "호실", contracts: "계약", payments: "납부", users: "계정" })[k]} ${cols[k]}건`)
-            .join(" · ");
-          if (outEl) {
-            outEl.innerHTML = `<div style="padding:8px 10px;border-radius:8px;background:#ecfdf5;border:1px solid #86efac;color:#065f46;font-size:13px;line-height:1.6;">
-              <strong>✅ 복원 완료:</strong> ${Bass.escapeHtml(data.message || "")}<br>
-              ${summary ? `<span>복원 데이터: ${Bass.escapeHtml(summary)}</span><br>` : ""}
-              <span>직전 안전 백업: <code>${Bass.escapeHtml(data.pre_backup || "")}</code></span>
-            </div>`;
-          }
-          if (fileInput) fileInput.value = "";
-          Bass.updateAppAlert("success", data.message || "백업을 복원했습니다.", summary);
-          if (A.refresh) await A.refresh();
-          else await renderOpsTab();
-        }, "백업 검증 · 복원 중... ⏳");
-      });
-    }
-    elTabContent.querySelectorAll(".btn-bk-dl").forEach((b) => b.addEventListener("click", () => downloadBackup(b.dataset.name)));
-    elTabContent.querySelectorAll(".btn-bk-copy").forEach((b) => {
-      b.addEventListener("click", async () => {
-        const cmd = (b.dataset.cmdKey && BK_CMDS[b.dataset.cmdKey]) || b.dataset.cmd || "";
-        try {
-          await navigator.clipboard.writeText(cmd);
-          Bass.updateAppAlert("success", "명령어를 복사했습니다.", cmd);
-        } catch (_) {
-          Bass.updateAppAlert("warning", "자동 복사가 차단되었습니다. 명령어를 직접 선택해 복사해 주세요.", cmd);
-        }
+    elTabContent.querySelectorAll("[data-bk-more]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openBackupMenu(btn, btn.dataset.bkMore, bkMeta);
       });
     });
     loadMfa();
@@ -397,120 +684,35 @@
   }
 
   async function renderOpsTab() {
+    ensureBackupMenuStyle();
+    closeBackupMenu();
     elTabContent.innerHTML = '<div class="bass-muted" style="padding:14px;">불러오는 중...</div>';
     const [bk, tn, ls] = await Promise.all([Bass.api(APP_ID, "/backups"), Bass.api(APP_ID, "/accounts/tenants"), Bass.api(APP_ID, "/accounts/lessors")]);
-    const rows = bk.backups.map((b) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);font-size:13px;">
-      <span><code>${Bass.escapeHtml(b.name)}</code><br><span class="bass-muted" style="font-size:12px;">${Bass.escapeHtml(b.created_at.replace("T", " "))} · ${fmtKb(b.size)}</span></span>
-      <button class="bass-btn bass-btn--sm btn-bk-dl" data-name="${Bass.escapeHtml(b.name)}" type="button" style="min-height:44px;">내려받기</button></div>`).join("") || '<div class="bass-muted" style="font-size:13px;">아직 백업이 없습니다.</div>';
+    const isLocalHost = ["localhost", "127.0.0.1", "0.0.0.0", "::1"].includes(window.location.hostname);
+    bk.is_local = bk.is_local !== undefined ? Boolean(bk.is_local) : isLocalHost;
+    const rows = bk.backups.map((b) => `
+      <div class="bk-row">
+        <div class="bk-row__meta">
+          <code class="bk-row__name">${Bass.escapeHtml(b.name)}</code>
+          <div class="bass-muted" style="font-size:12px;margin-top:2px;">${Bass.escapeHtml(b.created_at.replace("T", " "))} · ${fmtKb(b.size)}</div>
+        </div>
+        <button type="button" class="bk-more" data-bk-more="${Bass.escapeHtml(b.name)}" aria-haspopup="menu" aria-expanded="false" aria-label="${Bass.escapeHtml(b.name)} 작업 메뉴">⋯</button>
+      </div>`).join("") || '<div class="bass-muted" style="font-size:13px;padding:10px 2px;">아직 백업이 없습니다. 위 [백업하기] 버튼을 눌러 첫 백업을 만드세요.</div>';
     elTabContent.innerHTML = `
       <div class="bass-card" style="margin-bottom:14px;">
-        <h3>🛟 Data Pool 백업 · 복원</h3>
-        <div class="bass-muted" style="font-size:12.5px;line-height:1.7;margin-bottom:8px;">풀 전체(JSON·감사 로그·업로드 파일)를 하루 한 번 자동으로 압축해 최근 ${bk.keep}개를 남깁니다${bk.daily ? "" : " (지금은 자동 실행이 꺼져 있습니다)"}.
-          <strong>같은 디스크에만 두면 디스크 고장 때 함께 사라집니다 — 가끔 내려받아 다른 곳에 보관하세요.</strong> 내려받기 시 <code>Downloads</code> 폴더에 <code>rent3_backup_YYYYMMDD_HH-MM.tar.gz</code> 이름으로 저장됩니다.</div>
-        <div class="bass-row" style="gap:8px;flex-wrap:wrap;">
-          <button id="btnBkRunAndDl" class="bass-btn bass-btn--primary" type="button" style="min-height:44px;">⬇️ 백업 생성 + 내려받기</button>
-          <button id="btnBkRun" class="bass-btn" type="button" style="min-height:44px;">지금 백업 만들기</button>
-        </div>
-        <div style="margin-top:8px;">${rows}</div>
-        <div id="bkRestoreBox" style="margin-top:12px;padding:12px;border:1.5px solid #fcd34d;border-radius:12px;background:#fffbeb;">
-          <div style="font-weight:800;font-size:14px;color:#92400e;margin-bottom:6px;">♻️ 백업 파일 업로드 복원 (현재 접속 서버: <code>${Bass.escapeHtml(window.location.host)}</code>)</div>
-          <div style="font-size:12.5px;line-height:1.65;color:#78350f;margin-bottom:8px;">
-            PC의 <code>rent3_backup_*.tar.gz</code>(또는 <code>rent3_pool_*.tar.gz</code>) 백업 파일을 선택해 현재 서버의 Data Pool에 바로 복원합니다.
-            교체 직전 현재 상태가 서버에 자동 안전 백업되며, 복원 확인창에 <code>YES</code>를 입력해야 실행됩니다.
-          </div>
-          <div class="bass-row" style="gap:8px;flex-wrap:wrap;align-items:center;">
-            <input id="bkRestoreFile" type="file" accept=".tar.gz,.tgz,application/gzip" aria-label="복원할 백업 파일 선택" style="font-size:13px;min-height:44px;flex:1 1 220px;">
-            <button id="btnBkRestore" class="bass-btn" type="button" style="min-height:44px;border-color:#d97706;color:#92400e;font-weight:800;background:#fff;">♻️ 선택한 백업으로 복원</button>
-          </div>
-          <div id="bkRestoreResult" style="margin-top:8px;"></div>
-        </div>
-        <div id="bkBatGuide" style="margin-top:10px;padding:10px 12px;border:1px solid #bfdbfe;border-radius:10px;background:#eff6ff;font-size:12.5px;line-height:1.7;color:#1e3a8a;">
-          <div style="font-weight:800;font-size:13.5px;margin-bottom:4px;">🖥️ PC 원클릭 배치 파일(<code>.bat</code>) 안내 (브라우저 보안상 웹에서 PC <code>.bat</code> 직접 실행 불가 → 탐색기에서 더블클릭)</div>
-          <div>• <code>1_백업_다운로드.bat</code> — Coolify 또는 로컬 데이터를 <code>Downloads\\rent3_backup_YYYYMMDD_HH-MM.tar.gz</code>로 저장</div>
-          <div>• <code>2_Coolify에_복원.bat</code> — <code>Downloads</code> 백업 선택(또는 파일 드래그&amp;드롭)으로 Coolify 운영 서버에 안전 복원</div>
-          <div>• <code>3_로컬8080에_복원.bat</code> — <code>Downloads</code> 백업을 로컬 8080(<code>data\\private\\coolify_live</code>)에 복원 후 바로 서버 실행</div>
-        </div>
-        <details id="bkLocalTestGuide" style="margin-top:10px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:#f8fafc;">
-          <summary style="cursor:pointer;font-size:13.5px;font-weight:700;color:#0f172a;">🧪 운영 데이터(Coolify) 안전 로컬 테스트 절차 (백업 → 로컬 복구 → 테스트 → 삭제)</summary>
-          <div style="margin-top:10px;font-size:12.5px;line-height:1.75;color:#334155;">
-            <div style="padding:8px 10px;border-radius:8px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;margin-bottom:10px;">
-              <strong>목적:</strong> 실제 사용 중인 Coolify 운영 데이터를 전혀 건드리지 않고, 최신 실데이터 사본을 내 PC(로컬)에 복구해 테스트한 뒤 깨끗이 삭제합니다.<br>
-              <strong>안전 보장:</strong> Coolify에서는 백업 파일을 <strong>내려받기(읽기 전용)</strong>만 하며, 아래 복구 명령은 내 PC의 Git 제외 폴더(<code>data\\private\\coolify_live</code>)에만 적용되므로 <strong>Coolify 원본 데이터와 기본 폴더(<code>data\\rent3_pool</code>)는 절대 겹쳐 써지지 않습니다.</strong>
-            </div>
-            <ol style="margin:0;padding-left:18px;">
-              <li style="margin-bottom:8px;"><strong>① Coolify에서 실시간 백업 내려받기:</strong> 위 <strong>[지금 백업 만들기]</strong>를 누른 뒤 가장 위 <code>.tar.gz</code> 파일의 <strong>[내려받기]</strong> 클릭</li>
-              <li style="margin-bottom:8px;">
-                <strong>② 내 PC PowerShell에서 복구 + 로컬 서버 실행</strong> (다운로드 폴더의 최신 백업을 자동 검증·교체 복구 후 실행):
-                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;">
-                  <code style="padding:5px 8px;background:#fff;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;word-break:break-all;">${Bass.escapeHtml(BK_CMDS.localLatest)}</code>
-                  <button type="button" class="bass-btn bass-btn--sm btn-bk-copy" data-cmd-key="localLatest" style="min-height:40px;">📋 복사</button>
-                </div>
-                <div class="bass-muted" style="font-size:12px;margin-top:4px;">
-                  • 특정 파일 직접 지정: <code>.\\scripts\\run_coolify_backup.ps1 "C:\\Users\\USER\\Downloads\\백업파일.tar.gz"</code><br>
-                  • 이미 복구된 폴더로 재실행: <code>${Bass.escapeHtml(BK_CMDS.localRun)}</code>
-                  <button type="button" class="bass-btn bass-btn--sm btn-bk-copy" data-cmd-key="localRun" style="min-height:36px;margin-left:4px;">📋 복사</button>
-                </div>
-              </li>
-              <li style="margin-bottom:8px;"><strong>③ 로컬에서 안전하게 테스트:</strong> <code>http://localhost:8080/rent3/</code>에서 실데이터와 동일한 상태로 검증 (도어락·계좌 암호화 키가 필요하면 <code>data\\private\\coolify.env</code>에 <code>MASTER_CRYPTO_KEY=키값</code> 1줄 저장)</li>
-              <li>
-                <strong>④ 테스트 종료 후 삭제(개인정보 정리):</strong> 로컬 서버 창에서 <code>Ctrl+C</code>로 서버를 종료한 뒤 실행:
-                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;">
-                  <code style="padding:5px 8px;background:#fff;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;word-break:break-all;">${Bass.escapeHtml(BK_CMDS.localClean)}</code>
-                  <button type="button" class="bass-btn bass-btn--sm btn-bk-copy" data-cmd-key="localClean" style="min-height:40px;">📋 복사</button>
-                </div>
-                <div class="bass-muted" style="font-size:12px;margin-top:4px;">개인정보 보호를 위해 <code>Downloads</code> 폴더에 내려받은 <code>rent3_pool_*.tar.gz</code> 파일도 함께 삭제하는 것을 권장합니다.</div>
-              </li>
-            </ol>
-          </div>
-        </details>
-        <details id="bkCoolifyRestoreGuide" style="margin-top:8px;padding:10px 12px;border:1px solid #fde68a;border-radius:10px;background:#fffbeb;">
-          <summary style="cursor:pointer;font-size:13.5px;font-weight:700;color:#92400e;">🚑 Coolify 운영 서버에 백업 리스토어(긴급 복구) 방법</summary>
-          <div style="margin-top:10px;font-size:12.5px;line-height:1.75;color:#334155;">
-            <div style="padding:8px 10px;border-radius:8px;background:#fef3c7;border:1px solid #fcd34d;color:#78350f;margin-bottom:10px;">
-              <strong>안내:</strong> 평소에는 위 <strong>[♻️ 선택한 백업으로 복원]</strong> 버튼이나 PC의 <code>2_Coolify에_복원.bat</code>으로 간편 복원할 수 있습니다. 웹 접속이 안 되는 긴급 장애 시에만 Coolify 대시보드 → 해당 앱 → 왼쪽 <strong>Terminal</strong>에서 아래 순서대로 실행하세요.<br>
-              <strong>암호화 키 필수:</strong> 백업 생성 시 사용한 <code>MASTER_CRYPTO_KEY</code>(또는 <code>RENT3_CRYPTO_KEY</code>)가 Coolify 환경변수와 같아야 도어락·계좌번호가 정상 복호화됩니다.
-            </div>
-            <div style="font-weight:700;color:#0f172a;margin-bottom:4px;">경우 A. Coolify 서버 안에 이미 있는 백업으로 되돌릴 때</div>
-            <ol style="margin:0 0 10px 0;padding-left:18px;">
-              <li style="margin-bottom:8px;">
-                <strong>① 현재 상태 먼저 1번 백업 + 백업 목록 확인:</strong>
-                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;">
-                  <code style="padding:5px 8px;background:#fff;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;word-break:break-all;">${Bass.escapeHtml(BK_CMDS.coolifyStep1)}</code>
-                  <button type="button" class="bass-btn bass-btn--sm btn-bk-copy" data-cmd-key="coolifyStep1" style="min-height:40px;">📋 복사</button>
-                </div>
-              </li>
-              <li style="margin-bottom:8px;">
-                <strong>② 복구할 백업 검증 → 임시 폴더에 먼저 복구</strong> (<code>YYYYMMDD_HHMMSS</code>를 목록의 파일명으로 변경, <code>"ok": true</code> 확인):
-                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;">
-                  <code style="padding:5px 8px;background:#fff;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;word-break:break-all;">${Bass.escapeHtml(BK_CMDS.coolifyStep2)}</code>
-                  <button type="button" class="bass-btn bass-btn--sm btn-bk-copy" data-cmd-key="coolifyStep2" style="min-height:40px;">📋 복사</button>
-                </div>
-              </li>
-              <li style="margin-bottom:8px;">
-                <strong>③ 운영 풀에 반영</strong> (<code>_backups</code> 폴더는 보존, 볼륨 마운트 안전 교체):
-                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;">
-                  <code style="padding:5px 8px;background:#fff;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;word-break:break-all;">${Bass.escapeHtml(BK_CMDS.coolifyStep3)}</code>
-                  <button type="button" class="bass-btn bass-btn--sm btn-bk-copy" data-cmd-key="coolifyStep3" style="min-height:40px;">📋 복사</button>
-                </div>
-              </li>
-              <li><strong>④ Coolify 대시보드에서 앱 [Restart] 클릭</strong> 후 로그인·호실·수납 내역 확인</li>
-            </ol>
-            <div style="font-weight:700;color:#0f172a;margin-bottom:4px;">경우 B. 내 PC의 <code>.tar.gz</code> 백업을 Coolify 서버로 올려 복구할 때</div>
-            <div style="font-size:12px;line-height:1.7;">
-              1) PC PowerShell에서 서버로 전송:
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:3px 0 6px;">
-                <code style="padding:4px 7px;background:#fff;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;word-break:break-all;">${Bass.escapeHtml(BK_CMDS.coolifyUpload)}</code>
-                <button type="button" class="bass-btn bass-btn--sm btn-bk-copy" data-cmd-key="coolifyUpload" style="min-height:36px;">📋 복사</button>
-              </div>
-              2) Coolify 서버 SSH에서 <code>docker ps</code>로 컨테이너 ID 확인 후 복사:
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:3px 0 6px;">
-                <code style="padding:4px 7px;background:#fff;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;word-break:break-all;">${Bass.escapeHtml(BK_CMDS.coolifyDockerCp)}</code>
-                <button type="button" class="bass-btn bass-btn--sm btn-bk-copy" data-cmd-key="coolifyDockerCp" style="min-height:36px;">📋 복사</button>
-              </div>
-              3) Coolify <strong>Terminal</strong>에서 <code>BK="/tmp/restore.tar.gz"</code>로 두고 위 <strong>경우 A의 ①~④</strong> 실행
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+          <div>
+            <h3 style="margin:0;">🛟 Data Pool 백업 · 복원</h3>
+            <div class="bass-muted" style="font-size:12.5px;margin-top:4px;line-height:1.5;">
+              현재 서버: <strong>${bk.is_local ? "🧪 Test용 서버 (로컬 8080)" : "☁️ Coolify 운영 서버"}</strong>
+              · 최근 ${bk.keep}개 보관${bk.daily ? " · 하루 1회 자동" : ""}
+              · 각 항목의 <strong>⋯</strong>에서 복원·삭제
             </div>
           </div>
-        </details>
+          <button id="btnBkRun" class="bass-btn bass-btn--primary" type="button" style="min-height:44px;padding:0 18px;font-weight:800;">💾 백업하기</button>
+        </div>
+        <div id="bkActionResult"></div>
+        <div id="bkList" style="margin-top:4px;">${rows}</div>
       </div>
       <div class="bass-card" style="margin-bottom:14px;" id="mfaCard">
         <h3>🔐 내 계정 2단계 인증 (인증 앱)</h3>
@@ -641,7 +843,7 @@
       </div>`;
 
     bindTestTools();
-    bindMaintenanceAndAccountTools();
+    bindMaintenanceAndAccountTools(bk);
   }
 
   async function renderPoolTab() {

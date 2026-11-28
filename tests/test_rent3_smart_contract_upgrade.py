@@ -1551,22 +1551,85 @@ class TestRent3SmartContractUpgrade(unittest.TestCase):
         finally:
             shutil.rmtree(dl_tmp, ignore_errors=True)
 
-        # 5) 3개 .bat 런처 파일 존재 + 관리자 웹 화면(ops.js)의 통일 파일명·웹 복원 UI·배치 안내 검증
+        # 5) 3개 .bat 런처 파일 존재 + 간소화된 관리자 백업 UI(백업하기 + ... 서브메뉴) 및 이름별 복원·삭제·원격 Coolify 복원 API 검증
         for bat in ("1_백업_다운로드.bat", "2_Coolify에_복원.bat", "3_로컬8080에_복원.bat"):
             self.assertTrue(os.path.isfile(os.path.join(ROOT, bat)), f"누락된 배치 파일: {bat}")
         with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_admin", "frontend", "ops.js"), encoding="utf-8") as fp:
             admin_ops_js = fp.read()
         for needle in (
-            "formatDownloadBackupName",
-            "rent3_backup_",
-            "btnBkRunAndDl",
-            "btnBkRestore",
-            "/api/rent3_admin/backups/restore",
-            "1_백업_다운로드.bat",
-            "2_Coolify에_복원.bat",
-            "3_로컬8080에_복원.bat",
+            "💾 백업하기",
+            "data-bk-more",
+            "☁️ 복원 - Coolify 서버",
+            "🧪 복원 - Test용 서버 (로컬 8080)",
+            "🗑️ 삭제",
+            "restore-coolify",
+            "openBackupMenu",
         ):
             self.assertIn(needle, admin_ops_js, needle)
+
+        # 6) 서버 보관 백업 목록 조회(is_local 메타) · 이름 지정 복원 · 삭제 · 원격 Coolify 복원 가드 검증
+        meta_r = self.client.get("/api/rent3_admin/backups", headers=admin_h)
+        self.assertEqual(meta_r.status_code, 200, meta_r.text)
+        self.assertIn("is_local", meta_r.json())
+        self.assertIn("default_coolify_url", meta_r.json())
+
+        # 이름 지정 복원(confirm=false 차단 → confirm=true 성공)
+        r_by_name_no = self.client.post(
+            f"/api/rent3_admin/backups/{snap['name']}/restore",
+            headers=admin_h,
+            json={"confirm": False},
+        )
+        self.assertEqual(r_by_name_no.status_code, 400)
+
+        tmp_room_id2 = self._create_vacant_room(lh, "915")
+        self.assertIsNotNone(Room.get(tmp_room_id2))
+        r_by_name_ok = self.client.post(
+            f"/api/rent3_admin/backups/{snap['name']}/restore",
+            headers=admin_h,
+            json={"confirm": True},
+        )
+        self.assertEqual(r_by_name_ok.status_code, 200, r_by_name_ok.text)
+        self.assertIsNone(Room.get(tmp_room_id2))
+
+        # 원격 Coolify 복원: 프록시 헤더(비로컬) 차단(403), 로컬에서 목킹 호출 성공
+        r_remote_block = self.client.post(
+            f"/api/rent3_admin/backups/{snap['name']}/restore-coolify",
+            headers={**admin_h, "X-Forwarded-For": "203.0.113.10"},
+            json={"confirm": True, "password": "pw"},
+        )
+        self.assertEqual(r_remote_block.status_code, 403)
+
+        with mock.patch.object(
+            bk,
+            "push_restore_to_remote",
+            return_value={
+                "mfa_required": False,
+                "target_url": "https://saas.34.31.10.12.sslip.io",
+                "restored_name": snap["name"],
+                "pre_backup": "rent3_pool_20261129_063000.tar.gz",
+                "collections": {"rooms": 5},
+                "files": 10,
+                "message": "원격 복원 완료",
+            },
+        ) as m_push:
+            r_remote_ok = self.client.post(
+                f"/api/rent3_admin/backups/{snap['name']}/restore-coolify",
+                headers=admin_h,
+                json={"confirm": True, "target_url": "https://saas.34.31.10.12.sslip.io", "admin_id": "admin", "password": "secret"},
+            )
+            self.assertEqual(r_remote_ok.status_code, 200, r_remote_ok.text)
+            self.assertEqual(r_remote_ok.json()["pre_backup"], "rent3_pool_20261129_063000.tar.gz")
+            m_push.assert_called_once()
+
+        # 백업 삭제(경로 조작 차단 + DELETE 및 POST /delete 양쪽 정상 삭제)
+        r_del_bad = self.client.delete("/api/rent3_admin/backups/bad_name.tar.gz", headers=admin_h)
+        self.assertEqual(r_del_bad.status_code, 400)
+        pre_name = r_by_name_ok.json()["pre_backup"]
+        r_del_ok = self.client.post(f"/api/rent3_admin/backups/{pre_name}/delete", headers=admin_h, json={})
+        self.assertEqual(r_del_ok.status_code, 200, r_del_ok.text)
+        self.assertEqual(r_del_ok.json()["deleted"], pre_name)
+        with self.assertRaises(FileNotFoundError):
+            bk.path_for(pre_name)
 
     def test_15_session_guard_auto_logout_and_portal_login_redirect(self):
         """보호된 Rent3 앱 진입 시 토큰이 없거나 401 만료이면 수동 로그아웃 없이 자동 로그아웃 후 포털 로그인(/rent3/?logout=1&login=1)으로 이동한다."""
