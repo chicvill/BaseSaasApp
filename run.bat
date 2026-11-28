@@ -1,58 +1,30 @@
 @echo off
 setlocal
+chcp 65001 >nul
+set PYTHONUTF8=1
+set PYTHONIOENCODING=utf-8
 cd /d "%~dp0"
 
 REM -----------------------------------------------------------
-REM BaseSaasApp Server Launcher
+REM BaseSaasApp Local Test Server Launcher
+REM - Runs against isolated Coolify backup copy: data\private\coolify_live
+REM - Never creates dev sample data (RENT3_DEMO_SEED=0)
+REM - Never modifies Coolify production server
 REM -----------------------------------------------------------
 
-set "PYTHON_CMD="
-
-REM 1. Check Python Launcher for 3.14
-py -3.14 --version >nul 2>&1
-if not errorlevel 1 (
-    set "PYTHON_CMD=py -3.14"
-    goto FOUND
+set "PORT=8080"
+if /i "%~1"=="--port" (
+    if not "%~2"=="" set "PORT=%~2"
+) else if not "%~1"=="" (
+    echo %~1| findstr /r "^[0-9][0-9]*$" >nul && set "PORT=%~1"
 )
 
-REM 2. Check LocalAppData Python 3.14
-if exist "%LOCALAPPDATA%\Programs\Python\Python314\python.exe" (
-    set "PYTHON_CMD="%LOCALAPPDATA%\Programs\Python\Python314\python.exe""
-    goto FOUND
-)
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\run_coolify_backup.ps1" -Port %PORT%
+set "RC=%ERRORLEVEL%"
 
-REM 3. Check LocalAppData Python 3.13
-if exist "%LOCALAPPDATA%\Programs\Python\Python313\python.exe" (
-    set "PYTHON_CMD="%LOCALAPPDATA%\Programs\Python\Python313\python.exe""
-    goto FOUND
-)
-
-REM 4. Check Generic Python Launcher
-py --version >nul 2>&1
-if not errorlevel 1 (
-    set "PYTHON_CMD=py"
-    goto FOUND
-)
-
-REM 5. Check PATH Python
-python --version >nul 2>&1
-if not errorlevel 1 (
-    set "PYTHON_CMD=python"
-    goto FOUND
-)
-
-echo ============================================================
-echo [ERROR] Python executable not found!
-echo Please make sure Python 3.13 or 3.14 is installed.
-echo ============================================================
-pause
-exit /b 1
-
-:FOUND
-%PYTHON_CMD% run.py %*
-
-if errorlevel 1 (
+if not "%RC%"=="0" (
     echo.
-    echo [Notice] Server exited with error code %errorlevel%.
+    echo [Notice] Server exited with error code %RC%.
     pause
 )
+exit /b %RC%

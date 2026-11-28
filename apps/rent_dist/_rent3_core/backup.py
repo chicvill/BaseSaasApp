@@ -101,6 +101,45 @@ def read_local_coolify_env() -> Dict[str, str]:
     return out
 
 
+def save_local_coolify_env(target_url: str = "", admin_id: str = "", password: str = "") -> None:
+    """로컬 전용(git 제외) data/private/coolify.env 에 Coolify 접속 정보를 안전하게 저장(기존 MASTER_CRYPTO_KEY 등은 보존)."""
+    env_path = os.path.join(ROOT_DIR, "data", "private", "coolify.env")
+    os.makedirs(os.path.dirname(env_path), exist_ok=True)
+    updates: Dict[str, str] = {}
+    if target_url.strip():
+        updates["COOLIFY_URL"] = target_url.strip().rstrip("/")
+    if admin_id.strip():
+        updates["COOLIFY_ADMIN_ID"] = admin_id.strip()
+    if password.strip():
+        updates["COOLIFY_ADMIN_PASSWORD"] = password.strip()
+    if not updates:
+        return
+    lines: List[str] = []
+    seen: set[str] = set()
+    if os.path.isfile(env_path):
+        try:
+            with open(env_path, "r", encoding="utf-8") as fp:
+                for raw in fp:
+                    line = raw.rstrip("\r\n")
+                    s = line.strip()
+                    if s and not s.startswith("#") and "=" in s:
+                        k = s.split("=", 1)[0].strip()
+                        if k in updates:
+                            lines.append(f"{k}={updates[k]}")
+                            seen.add(k)
+                            continue
+                    lines.append(line)
+        except OSError:
+            pass
+    for k, v in updates.items():
+        if k not in seen:
+            lines.append(f"{k}={v}")
+    tmp = env_path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fp:
+        fp.write("\n".join(lines) + "\n")
+    os.replace(tmp, env_path)
+
+
 def _remote_err(raw: bytes, status: int) -> str:
     try:
         d = json.loads(raw.decode("utf-8", errors="replace"))
@@ -113,12 +152,15 @@ def _remote_err(raw: bytes, status: int) -> str:
     return f"원격 서버 오류 (HTTP {status})"
 
 
-def _remote_json(base_url: str, path: str, body: Dict[str, Any], timeout: int = 30) -> Dict[str, Any]:
+def _remote_json(base_url: str, path: str, body: Dict[str, Any], token: str = "", timeout: int = 60) -> Dict[str, Any]:
     url = base_url.rstrip("/") + path
+    headers = {"Content-Type": "application/json; charset=utf-8", "Accept": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
     req = urllib.request.Request(
         url,
         data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
-        headers={"Content-Type": "application/json; charset=utf-8", "Accept": "application/json"},
+        headers=headers,
         method="POST",
     )
     try:
@@ -128,6 +170,129 @@ def _remote_json(base_url: str, path: str, body: Dict[str, Any], timeout: int = 
         raise ValueError(_remote_err(e.read(), e.code)) from None
     except urllib.error.URLError as e:
         raise ValueError(f"원격 서버({base_url})에 연결하지 못했습니다: {e.reason}") from None
+
+
+def _remote_download_file(base_url: str, name: str, dest_path: str, token: str, timeout: int = 180) -> int:
+    url = base_url.rstrip("/") + f"/api/rent3_admin/backups/{urllib.parse.quote(name)}/download"
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"}, method="GET")
+    tmp = dest_path + ".tmp"
+    total = 0
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp, open(tmp, "wb") as out:
+            while True:
+                chunk = resp.read(256 * 1024)
+                if not chunk:
+                    break
+                out.write(chunk)
+                total += len(chunk)
+        os.replace(tmp, dest_path)
+        return total
+    except urllib.error.HTTPError as e:
+        raise ValueError(_remote_err(e.read(), e.code)) from None
+    except urllib.error.URLError as e:
+        raise ValueError(f"원격 백업 내려받기 실패: {e.reason}") from None
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+
+
+def _remote_auth_coolify(
+    *,
+    target_url: str = "",
+    admin_id: str = "",
+    password: str = "",
+    mfa_ticket: str = "",
+    mfa_code: str = "",
+) -> Tuple[str, Optional[str], Optional[Dict[str, Any]]]:
+    """Coolify 관리인 인증. 성공 시 (base_url, token, None), MFA 필요 시 (base_url, None, mfa_payload) 반환."""
+    cfg = read_local_coolify_env()
+    base_url = (target_url or cfg.get("COOLIFY_URL") or os.getenv("RENT3_PUBLIC_URL") or DEFAULT_COOLIFY_URL).strip().rstrip("/")
+    if not base_url.startswith(("https://", "http://")):
+        base_url = "https://" + base_url
+    parsed = urllib.parse.urlparse(base_url)
+    host = (parsed.hostname or "").lower()
+    if not host or host in ("localhost", "127.0.0.1", "0.0.0.0", "::1"):
+        raise ValueError("원격 Coolify 서버 주소가 올바르지 않습니다(로컬 주소는 지정할 수 없습니다).")
+
+    if mfa_ticket and mfa_code:
+        auth_res = _remote_json(
+            base_url,
+            "/api/rent3/pool/auth/mfa-verify",
+            {"ticket": mfa_ticket.strip(), "code": mfa_code.strip(), "keep_logged_in": False},
+        )
+    else:
+        uid = (admin_id or cfg.get("COOLIFY_ADMIN_ID") or "admin").strip()
+        pw = (password or cfg.get("COOLIFY_ADMIN_PASSWORD") or "").strip()
+        if not pw:
+            raise ValueError("Coolify 관리인 비밀번호를 입력해 주세요.")
+        auth_res = _remote_json(
+            base_url,
+            "/api/rent3/pool/auth/login",
+            {"identifier": uid, "password": pw, "keep_logged_in": False},
+        )
+        if auth_res.get("mfa_required"):
+            return base_url, None, {
+                "mfa_required": True,
+                "mfa_ticket": str(auth_res.get("mfa_ticket") or ""),
+                "target_url": base_url,
+                "message": "Coolify 2단계 인증(OTP) 코드를 입력해 주세요.",
+            }
+
+    role = str((auth_res.get("user") or {}).get("role") or auth_res.get("role") or "").lower()
+    token = str(auth_res.get("token") or "")
+    if not token or role not in ("admin", "superadmin"):
+        raise ValueError("Coolify 관리인(admin) 계정 인증에 실패했습니다.")
+    return base_url, token, None
+
+
+def pull_backup_from_remote(
+    *,
+    target_url: str = "",
+    admin_id: str = "",
+    password: str = "",
+    mfa_ticket: str = "",
+    mfa_code: str = "",
+    save_creds: bool = False,
+) -> Dict[str, Any]:
+    """Coolify 운영 서버의 현재 상태를 실시간 백업(읽기 전용)해 로컬 백업 목록(_backups)에 저장한다."""
+    base_url, token, mfa_out = _remote_auth_coolify(
+        target_url=target_url,
+        admin_id=admin_id,
+        password=password,
+        mfa_ticket=mfa_ticket,
+        mfa_code=mfa_code,
+    )
+    if mfa_out is not None:
+        return mfa_out
+    assert token is not None
+
+    run_res = _remote_json(base_url, "/api/rent3_admin/backups/run", {}, token=token, timeout=120)
+    server_name = str((run_res.get("backup") or {}).get("name") or "")
+    if not NAME_RE.match(server_name):
+        raise ValueError("Coolify 서버가 올바른 백업 파일명을 반환하지 않았습니다.")
+
+    dest_path = os.path.join(backup_dir(), server_name)
+    _remote_download_file(base_url, server_name, dest_path, token=token)
+    v = verify(dest_path)
+    if not v["ok"]:
+        try:
+            os.remove(dest_path)
+        except OSError:
+            pass
+        raise ValueError("내려받은 Coolify 백업 검증에 실패했습니다: " + "; ".join(v["problems"]))
+    prune()
+    if save_creds:
+        save_local_coolify_env(base_url, admin_id or "admin", password)
+    return {
+        "mfa_required": False,
+        "target_url": base_url,
+        "backup": _info(dest_path),
+        "verify": v,
+        "message": f"Coolify 현재 상태를 백업했습니다({server_name}).",
+    }
 
 
 def _remote_upload_restore(base_url: str, file_path: str, token: str, timeout: int = 240) -> Dict[str, Any]:
@@ -210,43 +375,16 @@ def push_restore_to_remote(
     if not v["ok"]:
         raise ValueError("백업 파일이 온전하지 않아 원격 복원할 수 없습니다: " + "; ".join(v["problems"]))
 
-    cfg = read_local_coolify_env()
-    base_url = (target_url or cfg.get("COOLIFY_URL") or os.getenv("RENT3_PUBLIC_URL") or DEFAULT_COOLIFY_URL).strip().rstrip("/")
-    if not base_url.startswith(("https://", "http://")):
-        base_url = "https://" + base_url
-    parsed = urllib.parse.urlparse(base_url)
-    host = (parsed.hostname or "").lower()
-    if not host or host in ("localhost", "127.0.0.1", "0.0.0.0", "::1"):
-        raise ValueError("원격 Coolify 서버 주소가 올바르지 않습니다(로컬 주소는 지정할 수 없습니다).")
-
-    if mfa_ticket and mfa_code:
-        auth_res = _remote_json(
-            base_url,
-            "/api/rent3/pool/auth/mfa-verify",
-            {"ticket": mfa_ticket.strip(), "code": mfa_code.strip(), "keep_logged_in": False},
-        )
-    else:
-        uid = (admin_id or cfg.get("COOLIFY_ADMIN_ID") or "admin").strip()
-        pw = (password or cfg.get("COOLIFY_ADMIN_PASSWORD") or "").strip()
-        if not pw:
-            raise ValueError("Coolify 관리인 비밀번호를 입력해 주세요.")
-        auth_res = _remote_json(
-            base_url,
-            "/api/rent3/pool/auth/login",
-            {"identifier": uid, "password": pw, "keep_logged_in": False},
-        )
-        if auth_res.get("mfa_required"):
-            return {
-                "mfa_required": True,
-                "mfa_ticket": str(auth_res.get("mfa_ticket") or ""),
-                "target_url": base_url,
-                "message": "Coolify 2단계 인증(OTP) 코드를 입력해 주세요.",
-            }
-
-    role = str((auth_res.get("user") or {}).get("role") or auth_res.get("role") or "").lower()
-    token = str(auth_res.get("token") or "")
-    if not token or role not in ("admin", "superadmin"):
-        raise ValueError("Coolify 관리인(admin) 계정 인증에 실패했습니다.")
+    base_url, token, mfa_out = _remote_auth_coolify(
+        target_url=target_url,
+        admin_id=admin_id,
+        password=password,
+        mfa_ticket=mfa_ticket,
+        mfa_code=mfa_code,
+    )
+    if mfa_out is not None:
+        return mfa_out
+    assert token is not None
 
     res = _remote_upload_restore(base_url, src_path, token)
     return {
@@ -365,12 +503,12 @@ def _archive_has_pool_data(path: str) -> bool:
     return any(col in names for col in CORE_POOL_JSONS)
 
 
-def restore_live(path: str) -> Dict[str, Any]:
+def restore_live(path: str, *, create_pre_backup: bool = True, source_name: str = "") -> Dict[str, Any]:
     """실행 중인 서버의 Data Pool에 백업을 안전하게 복원한다.
 
     1. 백업 무결성(verify) 및 Rent3 Data Pool 구조 확인
     2. 같은 볼륨 안 임시 스테이징 폴더에 먼저 압축 해제(Docker 볼륨 마운트 포인트 호환)
-    3. `pool()._lock` 을 잡고 복원 직전 자동 안전 백업 생성
+    3. `pool()._lock` 을 잡고 필요 시(create_pre_backup=True) 복원 직전 자동 안전 백업 생성
     4. `_backups` 폴더를 보존한 채 기존 항목을 임시 백업 폴더로 이동 후 스테이징 항목 배치(실패 시 즉시 원복)
     5. `pool().reset_cache_after_restore()` 로 메모리 캐시·리비전 즉시 갱신
     """
@@ -387,6 +525,7 @@ def restore_live(path: str) -> Dict[str, Any]:
     ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     staging_dir = os.path.join(root, f".restore_staging_{ts}")
     prev_dir = os.path.join(root, f".restore_prev_{ts}")
+    restored_label = source_name or os.path.basename(path)
 
     try:
         restore(path, staging_dir)
@@ -403,7 +542,7 @@ def restore_live(path: str) -> Dict[str, Any]:
                         pass
 
         with p._lock:
-            pre_info = create()
+            pre_info = create() if create_pre_backup else {"name": ""}
             os.makedirs(prev_dir, exist_ok=True)
 
             preserve_paths = {os.path.abspath(bdir), os.path.abspath(staging_dir), os.path.abspath(prev_dir)}
@@ -446,7 +585,7 @@ def restore_live(path: str) -> Dict[str, Any]:
                             pass
                 raise
 
-            meta = p.reset_cache_after_restore()
+            meta = p.reset_cache_after_restore(restored_from=restored_label)
 
         shutil.rmtree(prev_dir, ignore_errors=True)
         shutil.rmtree(staging_dir, ignore_errors=True)
@@ -454,10 +593,12 @@ def restore_live(path: str) -> Dict[str, Any]:
         counts = {col: int((meta.get("collections") or {}).get(col, {}).get("count", 0)) for col in POOL_COLLECTIONS}
         return {
             "restored_to": root,
+            "restored_from": restored_label,
             "files": v["files"],
             "pre_backup": pre_info.get("name", ""),
             "collections": counts,
             "total_objects": int(meta.get("total_objects", 0)),
+            "total_revision": int(meta.get("total_revision", 0)),
         }
     finally:
         if os.path.isdir(staging_dir):

@@ -15,13 +15,13 @@
   }
 
   function renderTab() {
-    if (!S.ov) return;
+    if (!S.ov) return Promise.resolve();
     if (S.currentTab !== "support") clearInterval(S.spTimer);
-    if (S.currentTab === "support") A.renderSupportTab().catch(Bass.showError);
-    else if (S.currentTab === "lessors") A.renderLessorsTab();
-    else if (S.currentTab === "portfolio") A.renderPortfolioTab();
-    else if (S.currentTab === "ops") A.renderOpsTab().catch(Bass.showError);
-    else A.renderPoolTab();
+    if (S.currentTab === "support") return A.renderSupportTab().catch(Bass.showError);
+    else if (S.currentTab === "lessors") return Promise.resolve(A.renderLessorsTab());
+    else if (S.currentTab === "portfolio") return Promise.resolve(A.renderPortfolioTab());
+    else if (S.currentTab === "ops") return A.renderOpsTab().catch(Bass.showError);
+    else return Promise.resolve(A.renderPoolTab());
   }
 
   function switchAdminTab(tab) {
@@ -43,7 +43,7 @@
       `<div class="r3-kpi"><span class="r3-kpi__lbl">💳 월 이용료</span><strong class="r3-kpi__val">${fmtWon(kpi.monthly_saas_mrr)}</strong></div>` +
       `<div class="r3-kpi"><span class="r3-kpi__lbl">📂 Pool 버전</span><strong class="r3-kpi__val">v${meta.total_revision} (${meta.total_objects})</strong></div>`;
 
-    renderTab();
+    await renderTab();
   }
 
   Object.assign(A, { refresh, switchAdminTab, renderTab });

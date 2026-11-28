@@ -191,15 +191,19 @@ class JsonDataPool:
         self._refresh_meta_unlocked(updated_collection=collection, updated_at=updated)
         return envelope
 
-    def _refresh_meta_unlocked(self, updated_collection: str = "", updated_at: str = "") -> Dict[str, Any]:
+    def _refresh_meta_unlocked(self, updated_collection: str = "", updated_at: str = "", restored_from: Optional[str] = None) -> Dict[str, Any]:
         ts = updated_at or now_iso()
         prev_total_rev = 0
+        prev_restored_from = ""
         if os.path.exists(self.meta_path):
             try:
                 with open(self.meta_path, "r", encoding="utf-8") as fp:
-                    prev_total_rev = int(json.load(fp).get("total_revision", 0))
+                    prev_meta = json.load(fp)
+                    prev_total_rev = int(prev_meta.get("total_revision", 0))
+                    prev_restored_from = str(prev_meta.get("last_restored_backup") or "")
             except Exception:
                 prev_total_rev = 0
+                prev_restored_from = ""
 
         collections_summary: Dict[str, Any] = {}
         total_objects = 0
@@ -225,6 +229,7 @@ class JsonDataPool:
             "total_revision": prev_total_rev + 1,
             "total_objects": total_objects,
             "last_updated_collection": updated_collection,
+            "last_restored_backup": prev_restored_from if restored_from is None else restored_from,
             "updated_at": ts,
             "collections": collections_summary,
         }
@@ -393,14 +398,14 @@ class JsonDataPool:
                         )
                     self._save_collection_unlocked(col, [])
 
-    def reset_cache_after_restore(self) -> Dict[str, Any]:
+    def reset_cache_after_restore(self, restored_from: str = "") -> Dict[str, Any]:
         """백업 복구(교체) 직후 메모리 캐시·수정시각·리비전을 초기화하고 디스크에서 다시 읽는다."""
         with self._lock:
             self._cache.clear()
             self._mtimes.clear()
             self._revisions.clear()
             self.ensure_dir()
-            return self._refresh_meta_unlocked(updated_collection="restore")
+            return self._refresh_meta_unlocked(updated_collection="restore", restored_from=restored_from)
 
 
 _pool_instance: Optional[JsonDataPool] = None

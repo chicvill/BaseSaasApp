@@ -452,22 +452,7 @@ def cmd_backup(args: argparse.Namespace) -> int:
     print(f"  파일 형식 : rent3_backup_YYYYMMDD_HH-MM.tar.gz")
     print("              (Windows 파일명 규칙상 ':' 대신 '-' 사용)")
 
-    source = (args.source or "").strip().lower()
-    if not source:
-        print()
-        print("  어디서 백업할까요?")
-        print("    1) Coolify 운영 서버에서 백업  [Enter = 기본값]")
-        print(f"    2) 로컬 8080 데이터 백업       ({os.path.relpath(LOCAL_LIVE_DIR, ROOT)})")
-        print(f"    3) 기본 로컬 풀 백업           ({os.path.relpath(DEFAULT_POOL_DIR, ROOT)})")
-        pick = input("\n  선택 [1/2/3, Enter=1]: ").strip()
-        if pick in ("", "1"):
-            source = "coolify"
-        elif pick == "2":
-            source = "local8080"
-        elif pick == "3":
-            source = "pool"
-        else:
-            raise RuntimeError(f"잘못된 선택입니다: {pick}")
+    source = (args.source or "").strip().lower() or "coolify"
 
     if source == "coolify":
         base_url, token = prompt_coolify_login(env_cfg)

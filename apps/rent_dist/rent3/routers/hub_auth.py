@@ -255,7 +255,7 @@ def _portal_role_login(req: PortalLoginReq, request: Request) -> Dict[str, Any]:
             demo and (pw in ("0202", "1212") or pw == admin_pw)
         )
         if not valid_pw:
-            raise Unauthorized("비밀번호가 올바르지 않습니다.", hint="관리인 계정 비밀번호(0202)를 확인해 주세요.")
+            raise Unauthorized("비밀번호가 올바르지 않습니다.", hint="관리인 계정 비밀번호를 확인해 주세요.")
         if mfa_mod.active(matched_admin):      # 2단계 인증: 비밀번호만으로는 토큰을 주지 않는다
             return {
                 "success": True,

@@ -1567,11 +1567,14 @@ class TestRent3SmartContractUpgrade(unittest.TestCase):
         ):
             self.assertIn(needle, admin_ops_js, needle)
 
-        # 6) 서버 보관 백업 목록 조회(is_local 메타) · 이름 지정 복원 · 삭제 · 원격 Coolify 복원 가드 검증
+        # 6) 서버 보관 백업 목록 조회(is_local · pool_folder 메타) · 이름 지정 복원 · 삭제 · 원격 Coolify 복원 가드 검증
         meta_r = self.client.get("/api/rent3_admin/backups", headers=admin_h)
         self.assertEqual(meta_r.status_code, 200, meta_r.text)
         self.assertIn("is_local", meta_r.json())
         self.assertIn("default_coolify_url", meta_r.json())
+        self.assertTrue(meta_r.json().get("pool_folder"))
+        with open(os.path.join(ROOT, "run.bat"), encoding="utf-8") as fp:
+            self.assertIn("run_coolify_backup.ps1", fp.read())
 
         # 이름 지정 복원(confirm=false 차단 → confirm=true 성공)
         r_by_name_no = self.client.post(
@@ -1583,13 +1586,27 @@ class TestRent3SmartContractUpgrade(unittest.TestCase):
 
         tmp_room_id2 = self._create_vacant_room(lh, "915")
         self.assertIsNotNone(Room.get(tmp_room_id2))
-        r_by_name_ok = self.client.post(
+        before_cnt = len(bk.list_backups())
+        # 로컬 테스트 서버 기본 동작(create_pre_backup=False): 새 백업 파일을 만들지 않고 바로 복원 + last_restored_backup 기록
+        r_by_name_local = self.client.post(
             f"/api/rent3_admin/backups/{snap['name']}/restore",
             headers=admin_h,
             json={"confirm": True},
         )
-        self.assertEqual(r_by_name_ok.status_code, 200, r_by_name_ok.text)
+        self.assertEqual(r_by_name_local.status_code, 200, r_by_name_local.text)
         self.assertIsNone(Room.get(tmp_room_id2))
+        self.assertEqual(r_by_name_local.json()["pre_backup"], "")
+        self.assertEqual(len(bk.list_backups()), before_cnt)
+        self.assertEqual(self.client.get("/api/rent3_admin/backups", headers=admin_h).json()["last_restored_backup"], snap["name"])
+
+        # create_pre_backup=True 지정 시(운영 서버 기본): 복원 직전 안전 백업도 함께 생성
+        r_by_name_ok = self.client.post(
+            f"/api/rent3_admin/backups/{snap['name']}/restore",
+            headers=admin_h,
+            json={"confirm": True, "create_pre_backup": True},
+        )
+        self.assertEqual(r_by_name_ok.status_code, 200, r_by_name_ok.text)
+        self.assertTrue(r_by_name_ok.json()["pre_backup"].startswith("rent3_pool_"))
 
         # 원격 Coolify 복원: 프록시 헤더(비로컬) 차단(403), 로컬에서 목킹 호출 성공
         r_remote_block = self.client.post(
@@ -1620,6 +1637,33 @@ class TestRent3SmartContractUpgrade(unittest.TestCase):
             self.assertEqual(r_remote_ok.status_code, 200, r_remote_ok.text)
             self.assertEqual(r_remote_ok.json()["pre_backup"], "rent3_pool_20261129_063000.tar.gz")
             m_push.assert_called_once()
+
+        # 로컬에서 Coolify 현재 상태 백업 가져오기(/backups/pull-coolify): 비로컬 차단(403), 로컬 목킹 성공
+        r_pull_block = self.client.post(
+            "/api/rent3_admin/backups/pull-coolify",
+            headers={**admin_h, "X-Forwarded-For": "203.0.113.10"},
+            json={"password": "pw"},
+        )
+        self.assertEqual(r_pull_block.status_code, 403)
+        with mock.patch.object(
+            bk,
+            "pull_backup_from_remote",
+            return_value={
+                "mfa_required": False,
+                "target_url": "https://saas.34.31.10.12.sslip.io",
+                "backup": {"name": snap["name"], "size": 1024, "created_at": "2026-11-29T07:35:00"},
+                "verify": {"ok": True, "files": 10, "problems": []},
+                "message": "Coolify 현재 상태를 백업했습니다.",
+            },
+        ) as m_pull:
+            r_pull_ok = self.client.post(
+                "/api/rent3_admin/backups/pull-coolify",
+                headers=admin_h,
+                json={"password": "secret", "save_creds": False},
+            )
+            self.assertEqual(r_pull_ok.status_code, 200, r_pull_ok.text)
+            self.assertEqual(r_pull_ok.json()["backup"]["name"], snap["name"])
+            m_pull.assert_called_once()
 
         # 백업 삭제(경로 조작 차단 + DELETE 및 POST /delete 양쪽 정상 삭제)
         r_del_bad = self.client.delete("/api/rent3_admin/backups/bad_name.tar.gz", headers=admin_h)

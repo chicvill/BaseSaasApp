@@ -84,8 +84,10 @@ if (Test-Path -LiteralPath $EnvFile) {
     }
 }
 
-# -Latest: pick newest rent3_backup_*.tar.gz or rent3_pool_*.tar.gz from Downloads
-if ($Latest -and -not $BackupFile) {
+# Auto-pick latest backup from Downloads if -Latest OR if TargetDir has no restored data yet
+$targetUsersJson = Join-Path $TargetDir "users.json"
+$needsInitialRestore = (-not $BackupFile) -and (-not (Test-Path -LiteralPath $targetUsersJson -PathType Leaf))
+if (($Latest -or $needsInitialRestore) -and -not $BackupFile) {
     $downloads = Join-Path $env:USERPROFILE "Downloads"
     $candidates = @()
     if (Test-Path -LiteralPath $downloads) {
@@ -93,6 +95,9 @@ if ($Latest -and -not $BackupFile) {
         $candidates += Get-ChildItem -LiteralPath $downloads -Filter "rent3_pool_*.tar.gz" -File -ErrorAction SilentlyContinue
     }
     if ($candidates.Count -eq 0) {
+        if ($needsInitialRestore) {
+            throw "로컬 Coolify 테스트 데이터($TargetDir)가 아직 없습니다. 먼저 '1_백업_다운로드.bat'로 Coolify 백업을 Downloads에 받은 뒤 다시 실행해 주세요."
+        }
         throw "No rent3_backup_*.tar.gz or rent3_pool_*.tar.gz backup found in $downloads"
     }
     $picked = $candidates | Sort-Object LastWriteTime -Descending | Select-Object -First 1
@@ -112,6 +117,13 @@ if ($portBusy) {
     Write-Host "[ERROR] Port $Port is already in use! Stop the running server (Ctrl+C) BEFORE restoring or starting." -ForegroundColor Red
     Write-Host "        (실행 중인 서버를 끄지 않고 복구하면 브라우저 요청이 빈 폴더를 덮어쓸 수 있어 중단했습니다.)" -ForegroundColor Yellow
     exit 1
+}
+
+# Remove legacy dev sample folder (data\rent3_pool) if still present; local tests always use isolated coolify_live copy
+$legacySampleDir = Join-Path $RootDir "data\rent3_pool"
+if (($TargetDir -ne $legacySampleDir) -and (Test-Path -LiteralPath $legacySampleDir)) {
+    Write-Host "[CLEAN] Removing unused legacy dev sample folder: data\rent3_pool" -ForegroundColor DarkGray
+    Remove-Item -LiteralPath $legacySampleDir -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 # If backup file provided: verify -> restore to staging -> safe swap with rollback
@@ -179,8 +191,9 @@ $env:RENT3_DEMO_SEED = "0"
 $cryptoStatus = if ($env:MASTER_CRYPTO_KEY -or $env:RENT3_CRYPTO_KEY) { "SET" } else { "NOT SET (optional: data\private\coolify.env)" }
 
 Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host " Starting BaseSaasApp with Coolify Backup Data Pool" -ForegroundColor Cyan
-Write-Host " - Pool Dir   : $TargetDir" -ForegroundColor White
+Write-Host " Starting Local Test Server (Isolated Coolify Data Copy)" -ForegroundColor Cyan
+Write-Host " - Pool Dir   : $TargetDir (Coolify 원본과 완전 격리)" -ForegroundColor White
+Write-Host " - Demo Seed  : OFF (개발 샘플 미생성)" -ForegroundColor White
 Write-Host " - Portal URL : http://localhost:$Port/rent3/" -ForegroundColor White
 Write-Host " - Crypto Key : $cryptoStatus" -ForegroundColor White
 Write-Host "============================================================" -ForegroundColor Cyan

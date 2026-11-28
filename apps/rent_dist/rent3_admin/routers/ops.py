@@ -3,7 +3,7 @@ apps/rent_dist/rent3_admin/routers/ops.py — 백업 · 홍보/유입/알림 · 
 """
 import os
 import tempfile
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
@@ -66,6 +66,7 @@ class PoolJsonUpdateReq(BaseModel):
 
 class BackupRestoreByNameReq(BaseModel):
     confirm: bool = False
+    create_pre_backup: Optional[bool] = None
 
 
 class RemoteCoolifyRestoreReq(BaseModel):
@@ -75,6 +76,15 @@ class RemoteCoolifyRestoreReq(BaseModel):
     password: str = ""
     mfa_ticket: str = ""
     mfa_code: str = ""
+
+
+class RemoteCoolifyPullReq(BaseModel):
+    target_url: str = ""
+    admin_id: str = ""
+    password: str = ""
+    mfa_ticket: str = ""
+    mfa_code: str = ""
+    save_creds: bool = False
 
 
 # ── 백업 ──
@@ -87,6 +97,7 @@ def list_backups(request: Request):
         or os.getenv("RENT3_PUBLIC_URL", "").strip()
         or bk.DEFAULT_COOLIFY_URL
     ).rstrip("/")
+    meta = pool().overview()
     return {
         "success": True,
         "backups": bk.list_backups(),
@@ -97,6 +108,9 @@ def list_backups(request: Request):
         "default_coolify_admin_id": (cfg.get("COOLIFY_ADMIN_ID") or "admin").strip() if is_local else "admin",
         "has_saved_coolify_pw": bool(is_local and (cfg.get("COOLIFY_ADMIN_PASSWORD") or "").strip()),
         "local_test_url": "http://localhost:8080",
+        "pool_folder": os.path.basename(os.path.normpath(pool().pool_dir)),
+        "pool_revision": int(meta.get("total_revision", 0)),
+        "last_restored_backup": str(meta.get("last_restored_backup") or ""),
     }
 
 
@@ -105,6 +119,25 @@ def run_backup():
     info = bk.create()
     v = bk.verify(bk.path_for(info["name"]))
     return {"success": True, "message": f"백업을 만들었습니다({info['name']}). 검사: {'이상 없음' if v['ok'] else '문제 있음'}", "backup": info, "verify": v}
+
+
+@router.post("/backups/pull-coolify", dependencies=ADMIN_ONLY)
+def pull_backup_from_coolify(req: RemoteCoolifyPullReq, request: Request):
+    """로컬 테스트 서버에서 Coolify 운영 서버의 현재 상태를 읽기 전용 백업(.tar.gz)으로 가져와 목록에 추가한다."""
+    if not is_local_request(request):
+        raise Forbidden("원격 Coolify 백업 가져오기는 로컬 테스트 서버에서만 사용할 수 있습니다.")
+    try:
+        res = bk.pull_backup_from_remote(
+            target_url=req.target_url,
+            admin_id=req.admin_id,
+            password=req.password,
+            mfa_ticket=req.mfa_ticket,
+            mfa_code=req.mfa_code,
+            save_creds=req.save_creds,
+        )
+    except ValueError as e:
+        raise DomainError(str(e))
+    return {"success": True, **res}
 
 
 @router.get("/backups/{name}/download", dependencies=ADMIN_ONLY)
@@ -129,20 +162,23 @@ def delete_backup_item(name: str):
 
 
 @router.post("/backups/{name}/restore", dependencies=ADMIN_ONLY)
-def restore_backup_by_name(name: str, req: BackupRestoreByNameReq):
-    """현재 서버에 보관된 백업(.tar.gz)으로 현재 서버 Data Pool을 안전 복원한다(직전 자동 안전 백업 포함)."""
+def restore_backup_by_name(name: str, req: BackupRestoreByNameReq, request: Request):
+    """현재 서버에 보관된 백업(.tar.gz)으로 현재 서버 Data Pool을 복원한다.
+    운영 서버(Coolify)는 기본으로 복원 직전 자동 안전 백업을 생성하고, 로컬 테스트 서버는 불필요한 중복 백업을 만들지 않는다(옵션으로 선택 가능)."""
     if not req.confirm:
         raise DomainError("복원 확인(confirm=true)이 필요합니다.")
+    make_pre = (not is_local_request(request)) if req.create_pre_backup is None else bool(req.create_pre_backup)
     try:
         p = bk.path_for(name)
-        res = bk.restore_live(p)
+        res = bk.restore_live(p, create_pre_backup=make_pre, source_name=name)
     except FileNotFoundError:
         raise DomainError("복원할 백업 파일을 찾을 수 없습니다.")
     except ValueError as e:
         raise DomainError(str(e))
+    pre_note = f" · 직전 안전 백업: {res['pre_backup']}" if res.get("pre_backup") else ""
     return {
         "success": True,
-        "message": f"백업({name})으로 현재 서버 Data Pool을 복원했습니다. 복원 직전 안전 백업: {res['pre_backup']}",
+        "message": f"백업({name})으로 복원했습니다 (Pool v{res.get('total_revision', 0)}{pre_note}).",
         **res,
     }
 
