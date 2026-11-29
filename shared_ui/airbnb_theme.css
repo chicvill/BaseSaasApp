@@ -338,53 +338,137 @@ a {
   color: #0284C7;
 }
 
-/* ── 12. 앱 공통 헤더 · 2x2 KPI 카드 · 채팅 말풍선 · 하단 빠른 탭바 ── */
+/* ── 12. 앱 공통 헤더 · 초컴팩트 KPI 카드 · 채팅 말풍선 · 하단 빠른 탭바 ── */
+.app-shell {
+  padding-top: 8px !important;
+}
 .app-shell > header.bass-card {
   background: linear-gradient(135deg, #EFF6FF 0%, #FFFFFF 66%) !important;
   border: 1px solid #DBEAFE !important;
+  padding: 7px 10px !important;
+  margin-bottom: 6px !important;
+  border-radius: 14px !important;
+}
+.app-shell > header.bass-card h1 {
+  font-size: 16.5px !important;
+  line-height: 1.2 !important;
+  margin: 0 !important;
+}
+.app-shell > header.bass-card #bldgSubtitle:empty {
+  display: none !important;
+}
+.app-shell > header.bass-card #bldgClock {
+  font-size: 10.5px !important;
+  line-height: 1.1 !important;
+  color: #64748B !important;
+}
+.app-shell > header.bass-card .r3-burger--icon {
+  width: 36px !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  border-radius: 10px !important;
+}
+.app-shell > header.bass-card .r3-burger--icon svg {
+  width: 20px !important;
+  height: 20px !important;
+}
+.app-shell > header.bass-card .r3-bell {
+  width: 36px !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  border-radius: 10px !important;
+  font-size: 17px !important;
+}
+.app-shell > header.bass-card .r3-nbadge {
+  top: -4px !important;
+  right: -4px !important;
+  min-width: 17px !important;
+  height: 17px !important;
+  font-size: 10.5px !important;
+  line-height: 17px !important;
+}
+.app-shell > header.bass-card .r3-hdr-logout {
+  height: 36px !important;
+  min-height: 36px !important;
+  border-radius: 10px !important;
+  padding: 0 9px !important;
+  font-size: 12px !important;
 }
 #kpiGrid.kpi-strip {
   display: grid !important;
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  gap: 8px !important;
-  margin-top: 10px !important;
+  gap: 5px !important;
+  margin: 6px 0 0 !important;
 }
 .r3-kpi {
   background: #FFFFFF;
   border: 1px solid #E2E8F0;
-  border-radius: 14px;
-  padding: 10px 12px;
+  border-radius: 10px;
+  padding: 6px 8px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  gap: 1px;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
   min-width: 0;
 }
 .r3-kpi--ok { background: #F0FDF4; border-color: #BBF7D0; }
 .r3-kpi--warn { background: #FFFBEB; border-color: #FDE68A; }
 .r3-kpi--err { background: #FEF2F2; border-color: #FECACA; }
 .r3-kpi--info { background: #EFF6FF; border-color: #BFDBFE; }
-.r3-kpi__lbl { font-size: 12px; font-weight: 700; color: #475569; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-.r3-kpi__hint { font-size: 12px; font-weight: 500; font-style: normal; color: #64748B; }
-.r3-kpi__val { font-size: 15.5px; font-weight: 800; color: #0F172A; line-height: 1.25; }
-.r3-kpi__sub { font-size: 12px; font-weight: 600; color: #64748B; line-height: 1.35; white-space: normal; }
-.r3-kpi__bar { height: 5px; border-radius: 999px; background: rgba(15, 23, 42, 0.08); overflow: hidden; margin-top: 2px; }
+.r3-kpi__lbl { font-size: 11.5px; font-weight: 700; color: #475569; display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; white-space: nowrap; }
+.r3-kpi__lbl em { font-style: normal; font-weight: 800; opacity: .9; }
+.r3-kpi__hint { font-size: 11px; font-weight: 500; font-style: normal; color: #64748B; }
+.r3-kpi__val { font-size: 14px; font-weight: 800; color: #0F172A; line-height: 1.2; white-space: nowrap; }
+.r3-kpi__sub { font-size: 10.5px; font-weight: 700; color: #64748B; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r3-kpi__bar { height: 3px; border-radius: 999px; background: rgba(15, 23, 42, 0.08); overflow: hidden; margin-top: 2px; }
 .r3-kpi__bar > i { display: block; height: 100%; border-radius: 999px; background: #16A34A; }
 .r3-kpi--info .r3-kpi__bar > i,
 .r3-kpi__half--occ .r3-kpi__bar > i { background: #2563EB; }
 .r3-kpi--warn .r3-kpi__bar > i { background: #D97706; }
 .r3-kpi--err .r3-kpi__bar > i { background: #DC2626; }
 .r3-kpi--split {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  align-items: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
-.r3-kpi__half { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.r3-kpi__half--occ { border-left: 1px solid #E2E8F0; padding-left: 10px; }
-@media (max-width: 559px) {
-  .r3-kpi--split { grid-template-columns: 1fr; gap: 6px; }
-  .r3-kpi__half--occ { border-left: 0; padding-left: 0; border-top: 1px solid #E2E8F0; padding-top: 6px; }
+.r3-kpi__half { display: inline-flex; align-items: baseline; gap: 4px; min-width: 0; white-space: nowrap; }
+.r3-kpi__half--occ { margin-left: auto; }
+
+/* 임대인 초컴팩트 2줄 KPI (1줄: 목표|가동률 · 2줄: 수납|대기|미납) */
+#kpiGrid.kpi-strip.r3-kpi-compact {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 4px !important;
+  margin-top: 5px !important;
+}
+#kpiGrid.r3-kpi-compact .r3-kpi {
+  padding: 4px 6px !important;
+  border-radius: 9px !important;
+  gap: 1px !important;
+  box-shadow: none !important;
+}
+#kpiGrid.r3-kpi-compact .r3-kpi--split {
+  grid-column: 1 / -1 !important;
+  padding: 4px 8px !important;
+  gap: 6px !important;
+  flex-wrap: nowrap !important;
+}
+#kpiGrid.r3-kpi-compact .r3-kpi__lbl {
+  font-size: 11px !important;
+  line-height: 1.2 !important;
+  gap: 2px !important;
+}
+#kpiGrid.r3-kpi-compact .r3-kpi__val {
+  font-size: clamp(11.5px, 3.3vw, 14px) !important;
+  line-height: 1.2 !important;
+  letter-spacing: -0.04em !important;
+}
+#kpiGrid.r3-kpi-compact .r3-kpi--split .r3-kpi__val {
+  font-size: clamp(11.5px, 3.2vw, 13.5px) !important;
+}
+#kpiGrid.r3-kpi-compact .r3-kpi__sub {
+  font-size: 10px !important;
+  line-height: 1.15 !important;
 }
 
 /* 채팅 말풍선 & 바 */

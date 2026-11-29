@@ -19,7 +19,7 @@
       const oldClkWrap = clk.parentNode;
       const col = document.createElement("div");
       col.className = "r3-hdr-right";
-      col.style.cssText = "display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none;margin-left:auto;";
+      col.style.cssText = "display:flex;flex-direction:column;align-items:flex-end;gap:1px;flex:none;margin-left:auto;";
       target.parentNode.insertBefore(col, target);
       target.style.marginLeft = "0";
       col.appendChild(clk);
@@ -73,16 +73,28 @@
     const overduePct = mTarget > 0 ? Math.max(0, Math.min(100, Math.round((mOverdue * 100) / mTarget))) : 0;
     const overdueColor = (mOverdue > 0 || priorOverdue > 0) ? "var(--err)" : "var(--ok)";
     const priorHtml = priorOverdue > 0
-      ? `<div class="r3-kpi__sub" style="color:var(--err);">이전 달 이월 +${fmtWon(priorOverdue)} (누적 ${fmtWon(totalOverdue)})</div>`
+      ? `<div class="r3-kpi__sub" style="color:var(--err);">이월 +${fmtWon(priorOverdue)}</div>`
       : "";
-    document.getElementById("kpiGrid").innerHTML =
+    const kpiEl = document.getElementById("kpiGrid");
+    kpiEl.classList.add("r3-kpi-compact");
+    kpiEl.innerHTML =
       `<div class="r3-kpi r3-kpi--split">` +
         `<div class="r3-kpi__half" aria-label="${ymMonth}월 목표액"><span class="r3-kpi__lbl">🎯 ${ymMonth}월 목표</span><strong class="r3-kpi__val">${fmtWon(mTarget)}</strong></div>` +
-        `<div class="r3-kpi__half r3-kpi__half--occ"><span class="r3-kpi__lbl">🏢 가동률</span><strong class="r3-kpi__val">${occRooms}실/${totRooms}실 (${occPct}%)</strong><div class="r3-kpi__bar"><i style="width:${occPct}%;"></i></div></div>` +
+        `<div class="r3-kpi__half r3-kpi__half--occ"><span class="r3-kpi__lbl">🏢 가동률</span><strong class="r3-kpi__val">${occRooms}/${totRooms}실(${occPct}%)</strong></div>` +
       `</div>` +
-      `<div class="r3-kpi r3-kpi--ok"><span class="r3-kpi__lbl">💰 수납액</span><strong class="r3-kpi__val" style="color:var(--ok);">${fmtWon(mPaid)} (${mRate}%)</strong><div class="r3-kpi__bar"><i style="width:${paidPct}%;"></i></div></div>` +
-      `<div class="r3-kpi ${mDueSoon > 0 ? "r3-kpi--warn" : ""}"><span class="r3-kpi__lbl">⏳ 대기액 <em class="r3-kpi__hint">납입일 이전/까지</em></span><strong class="r3-kpi__val" style="color:${mDueSoon > 0 ? "#B45309" : "var(--muted)"};">${fmtWon(mDueSoon)}${mTarget > 0 ? ` (${dueSoonPct}%)` : ""}</strong><div class="r3-kpi__bar"><i style="width:${dueSoonPct}%;"></i></div></div>` +
-      `<div class="r3-kpi ${(mOverdue > 0 || priorOverdue > 0) ? "r3-kpi--err" : "r3-kpi--ok"}"><span class="r3-kpi__lbl">❗ 미납액 <em class="r3-kpi__hint">납입일 경과</em></span><strong class="r3-kpi__val" style="color:${overdueColor};">${fmtWon(mOverdue)}${mTarget > 0 ? ` (${overduePct}%)` : ""}</strong><div class="r3-kpi__bar"><i style="width:${overduePct}%;"></i></div>${priorHtml}</div>`;
+      `<div class="r3-kpi r3-kpi--ok" title="수납액">` +
+        `<span class="r3-kpi__lbl">💰 수납액 <em>${mRate}%</em></span>` +
+        `<strong class="r3-kpi__val" style="color:var(--ok);">${fmtWon(mPaid)}</strong>` +
+      `</div>` +
+      `<div class="r3-kpi ${mDueSoon > 0 ? "r3-kpi--warn" : ""}" title="대기액 (납입일 이전/까지)">` +
+        `<span class="r3-kpi__lbl">⏳ 대기액${mTarget > 0 ? ` <em>${dueSoonPct}%</em>` : ""}</span>` +
+        `<strong class="r3-kpi__val" style="color:${mDueSoon > 0 ? "#B45309" : "var(--muted)"};">${fmtWon(mDueSoon)}</strong>` +
+      `</div>` +
+      `<div class="r3-kpi ${(mOverdue > 0 || priorOverdue > 0) ? "r3-kpi--err" : "r3-kpi--ok"}" title="미납액 (납입일 경과)">` +
+        `<span class="r3-kpi__lbl">❗ 미납액${mTarget > 0 ? ` <em>${overduePct}%</em>` : ""}</span>` +
+        `<strong class="r3-kpi__val" style="color:${overdueColor};">${fmtWon(mOverdue)}</strong>` +
+        `${priorHtml}` +
+      `</div>`;
 
     renderTab();
   }
