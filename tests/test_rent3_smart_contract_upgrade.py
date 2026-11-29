@@ -1607,6 +1607,23 @@ class TestRent3SmartContractUpgrade(unittest.TestCase):
         with mock.patch.dict(os.environ, {"RENT3_BACKUP_KEY": "short123"}):
             self.assertEqual(self.client.get("/api/rent3_admin/backups", headers={"X-Rent3-Backup-Key": "short123"}).status_code, 401)
 
+        # 5-c) 백업 목록은 파일명이 아니라 실제 생성 시각(mtime) 최신순으로 맨 위에 올라온다(UTC 파일명 혼동 방지)
+        bdir_sort = tempfile.mkdtemp(prefix="rent3_bk_sort_")
+        try:
+            with mock.patch.dict(os.environ, {"RENT3_BACKUP_DIR": bdir_sort}):
+                older = os.path.join(bdir_sort, "rent3_pool_20261129_073933.tar.gz")
+                newer = os.path.join(bdir_sort, "rent3_pool_20261129_015527.tar.gz")
+                with open(older, "wb") as fp:
+                    fp.write(b"old")
+                os.utime(older, (1700000000, 1700000000))
+                with open(newer, "wb") as fp:
+                    fp.write(b"new")
+                os.utime(newer, (1700003600, 1700003600))
+                listed = bk.list_backups()
+                self.assertEqual([x["name"] for x in listed], ["rent3_pool_20261129_015527.tar.gz", "rent3_pool_20261129_073933.tar.gz"])
+        finally:
+            shutil.rmtree(bdir_sort, ignore_errors=True)
+
         # 6) 서버 보관 백업 목록 조회(is_local · pool_folder 메타) · 이름 지정 복원 · 삭제 · 원격 Coolify 복원 가드 검증
         meta_r = self.client.get("/api/rent3_admin/backups", headers=admin_h)
         self.assertEqual(meta_r.status_code, 200, meta_r.text)

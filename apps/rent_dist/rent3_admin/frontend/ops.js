@@ -84,12 +84,22 @@
     }
   }
 
-  function showBackupResult(ok, title, detailHtml) {
+  function showBackupResult(ok, title, detailHtml, actionName, bkMeta) {
     const host = document.getElementById("bkActionResult");
     if (!host) return;
+    const actBtn = ok && actionName
+      ? `<button id="btnBkResMore" type="button" class="bk-more" aria-haspopup="menu" aria-expanded="false" aria-label="${Bass.escapeHtml(actionName)} 작업 메뉴">⋯</button>`
+      : "";
     host.innerHTML = ok
-      ? `<div style="margin:8px 0;padding:10px 12px;border-radius:10px;background:#ecfdf5;border:1px solid #86efac;color:#065f46;font-size:13px;line-height:1.6;"><strong>✅ ${Bass.escapeHtml(title)}</strong>${detailHtml ? `<div style="margin-top:4px;">${detailHtml}</div>` : ""}</div>`
+      ? `<div style="margin:8px 0;padding:10px 12px;border-radius:10px;background:#ecfdf5;border:1px solid #86efac;color:#065f46;font-size:13px;line-height:1.6;display:flex;align-items:center;justify-content:space-between;gap:10px;"><div style="min-width:0;"><strong>✅ ${Bass.escapeHtml(title)}</strong>${detailHtml ? `<div style="margin-top:4px;">${detailHtml}</div>` : ""}</div>${actBtn}</div>`
       : `<div style="margin:8px 0;padding:10px 12px;border-radius:10px;background:#fef2f2;border:1px solid #fca5a5;color:#991b1b;font-size:13px;line-height:1.6;"><strong>❌ ${Bass.escapeHtml(title)}</strong>${detailHtml ? `<div style="margin-top:4px;">${detailHtml}</div>` : ""}</div>`;
+    const btn = host.querySelector("#btnBkResMore");
+    if (btn && actionName) {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openBackupMenu(btn, actionName, bkMeta);
+      });
+    }
   }
 
   function openRestoreCoolifyModal(name, bkMeta) {
@@ -705,9 +715,10 @@
           return;
         }
         R3.closeModal();
+        const createdName = (r.backup && r.backup.name) || "";
         Bass.updateAppAlert("success", r.message || "Coolify 백업을 만들었습니다.");
-        await renderOpsTab();
-        showBackupResult(true, "Coolify 현재 상태 백업 완료", `생성 파일: <code>${E((r.backup && r.backup.name) || "")}</code>`);
+        const freshMeta = await renderOpsTab(createdName);
+        showBackupResult(true, "Coolify 현재 상태 백업 완료", `생성 파일: <code>${E(createdName)}</code>`, createdName, freshMeta || bkMeta);
       }, "Coolify 백업 가져오는 중... ⏳");
     });
   }
@@ -731,9 +742,10 @@
               openPullCoolifyBackupModal(bkMeta, r);
               return;
             }
+            const createdName = (r.backup && r.backup.name) || "";
             Bass.updateAppAlert("success", r.message || "Coolify 백업을 만들었습니다.");
-            await renderOpsTab();
-            showBackupResult(true, "Coolify 현재 상태 백업 완료", `생성 파일: <code>${Bass.escapeHtml((r.backup && r.backup.name) || "")}</code>`);
+            const freshMeta = await renderOpsTab(createdName);
+            showBackupResult(true, "Coolify 현재 상태 백업 완료", `생성 파일: <code>${Bass.escapeHtml(createdName)}</code>`, createdName, freshMeta || bkMeta);
           } catch (err) {
             if (err && /비밀번호|인증|로그인|키/.test(err.message || "")) {
               const fullMsg = err.hint ? `${err.message} (${err.hint})` : err.message;
@@ -750,8 +762,12 @@
       }
       Bass.withLock(this, async () => {
         const r = await Bass.api(APP_ID, "/backups/run", { method: "POST", body: {} });
+        const createdName = (r.backup && r.backup.name) || "";
         Bass.updateAppAlert(r.verify.ok ? "success" : "warning", r.message);
-        await renderOpsTab();
+        const freshMeta = await renderOpsTab(createdName);
+        if (createdName) {
+          showBackupResult(true, "Coolify 백업 완료", `생성 파일: <code>${Bass.escapeHtml(createdName)}</code>`, createdName, freshMeta || bkMeta);
+        }
       }, "Coolify 백업 생성 중... ⏳");
     });
     elTabContent.querySelectorAll("[data-bk-more]").forEach((btn) => {
@@ -928,7 +944,7 @@
     });
   }
 
-  async function renderOpsTab() {
+  async function renderOpsTab(justCreatedName) {
     ensureBackupMenuStyle();
     closeBackupMenu();
     elTabContent.innerHTML = '<div class="bass-muted" style="padding:14px;">불러오는 중...</div>';
@@ -936,13 +952,17 @@
     const isLocalHost = ["localhost", "127.0.0.1", "0.0.0.0", "::1"].includes(window.location.hostname);
     bk.is_local = bk.is_local !== undefined ? Boolean(bk.is_local) : isLocalHost;
     const restoredName = String(bk.last_restored_backup || "");
+    const newestCreated = String(justCreatedName || "");
     const rows = bk.backups.map((b) => {
       const isActiveRestored = Boolean(restoredName && restoredName === b.name);
+      const isJustCreated = Boolean(newestCreated && newestCreated === b.name);
+      const rowBg = isJustCreated ? "background:#eff6ff;border-radius:10px;padding:10px 8px;" : (isActiveRestored ? "background:#f0fdf4;border-radius:10px;padding:10px 8px;" : "");
       return `
-      <div class="bk-row" ${isActiveRestored ? 'style="background:#f0fdf4;border-radius:10px;padding:10px 8px;"' : ""}>
+      <div class="bk-row" ${rowBg ? `style="${rowBg}"` : ""}>
         <div class="bk-row__meta">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
             <code class="bk-row__name">${Bass.escapeHtml(b.name)}</code>
+            ${isJustCreated ? '<span style="font-size:12px;font-weight:800;padding:2px 8px;border-radius:999px;background:#dbeafe;color:#1d4ed8;">🆕 방금 생성</span>' : ""}
             ${isActiveRestored ? '<span style="font-size:12px;font-weight:800;padding:2px 8px;border-radius:999px;background:#dcfce7;color:#166534;">✅ 현재 복원됨</span>' : ""}
           </div>
           <div class="bass-muted" style="font-size:12px;margin-top:2px;">${Bass.escapeHtml(b.created_at.replace("T", " "))} · ${fmtKb(b.size)}</div>
@@ -1100,6 +1120,7 @@
 
     bindTestTools();
     bindMaintenanceAndAccountTools(bk);
+    return bk;
   }
 
   async function renderPoolTab() {

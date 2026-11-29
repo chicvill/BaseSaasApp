@@ -22,11 +22,12 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from .pool import POOL_COLLECTIONS, ROOT_DIR, pool
 
+KST = timezone(timedelta(hours=9))
 NAME_RE = re.compile(r"^rent3_pool_\d{8}_\d{6}\.tar\.gz$")
 RESTORE_TEMP_PREFIXES = (".restore_staging_", ".restore_prev_")
 CORE_POOL_JSONS = ("users.json", "buildings.json", "rooms.json", "contracts.json", "payments.json")
@@ -49,13 +50,35 @@ def backup_dir() -> str:
 
 def _info(path: str) -> Dict[str, Any]:
     st = os.stat(path)
-    return {"name": os.path.basename(path), "size": st.st_size, "created_at": datetime.fromtimestamp(st.st_mtime).isoformat(timespec="seconds")}
+    return {
+        "name": os.path.basename(path),
+        "size": st.st_size,
+        "created_at": datetime.fromtimestamp(st.st_mtime, KST).strftime("%Y-%m-%dT%H:%M:%S"),
+    }
 
 
 def list_backups() -> List[Dict[str, Any]]:
     d = backup_dir()
-    out = [_info(os.path.join(d, n)) for n in os.listdir(d) if NAME_RE.match(n)]
-    return sorted(out, key=lambda x: x["name"], reverse=True)
+    rows: List[Tuple[float, str, Dict[str, Any]]] = []
+    for n in os.listdir(d):
+        if not NAME_RE.match(n):
+            continue
+        p = os.path.join(d, n)
+        try:
+            st = os.stat(p)
+        except OSError:
+            continue
+        rows.append((
+            st.st_mtime,
+            n,
+            {
+                "name": n,
+                "size": st.st_size,
+                "created_at": datetime.fromtimestamp(st.st_mtime, KST).strftime("%Y-%m-%dT%H:%M:%S"),
+            },
+        ))
+    rows.sort(key=lambda r: (r[0], r[1]), reverse=True)
+    return [r[2] for r in rows]
 
 
 def path_for(name: str) -> str:
@@ -469,7 +492,7 @@ def push_restore_to_remote(
 
 def create() -> Dict[str, Any]:
     root, dest = pool().pool_dir, backup_dir()
-    name = f"rent3_pool_{datetime.now().strftime('%Y%m%d_%H%M%S')}.tar.gz"
+    name = f"rent3_pool_{datetime.now(KST).strftime('%Y%m%d_%H%M%S')}.tar.gz"
     final, tmp = os.path.join(dest, name), os.path.join(dest, name + ".tmp")
     n_files = 0
     with tarfile.open(tmp, "w:gz") as tf:
