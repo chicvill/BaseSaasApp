@@ -16,20 +16,9 @@
     state.listings = data.listings || [];
     state.branches = data.branches || [];
     state.openSessions = data.open_sessions || [];
-    state.demoAccounts = data.demo_accounts || [];
-    // 시연(로컬) 환경에서만 공통 비밀번호를 미리 채우고 데모 칩을 보여 준다. 배포 환경은 빈 칸.
-    const demoOn = state.demoAccounts.length > 0;
-    if (demoOn) {
-      if (!$("loginPassword").value) $("loginPassword").value = "1212";
-      if (!$("regPassword").value) $("regPassword").value = "1212";
-    }
-    if (!demoOn) {   // 운영: 성명 로그인·시연 계정 안내 없음(이름만으로는 로그인되지 않는다)
-      $("loginIdentifier").placeholder = "아이디, 이메일 또는 휴대폰 번호";
-      const lb = document.querySelector('label[for="loginIdentifier"]');
-      if (lb) lb.textContent = "아이디 / 휴대폰 번호 / 이메일";
-    }
+    state.demoAccounts = [];
     const demoBox = $("demoAccountGrid") && $("demoAccountGrid").parentElement;
-    if (demoBox) demoBox.style.display = demoOn ? "" : "none";
+    if (demoBox) demoBox.style.display = "none";
 
     $("statBuildingsRooms").textContent = `${st.total_buildings || 0}채 · ${st.total_rooms || 0}실`;
     $("statVacancies").textContent = `${st.vacant_published_count || 0}건 공개 중`;

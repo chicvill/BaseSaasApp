@@ -86,7 +86,6 @@
     } else if (preset === "admin") {
       sub.textContent = "총괄 관리인 계정으로 로그인하면 관리인 전용 앱 또는 통합 Data Pool 허브를 선택해 이동합니다.";
       $("loginIdentifier").value = "admin";
-      if (state.demoAccounts.length) $("loginPassword").value = "0202"; // 시연(로컬) 환경에서만 미리 채움
     } else {
       sub.textContent = "본인인증 로그인 즉시 계정의 역할에 맞는 전용 페이지로 자동 이동합니다.";
     }
@@ -174,42 +173,8 @@
 
   function renderDemoAccounts() {
     const box = $("demoAccountGrid");
-    box.innerHTML = state.demoAccounts.map((acc, idx) => `
-      <button type="button" class="or-demo-btn" data-demo-idx="${idx}">
-        <div style="font-weight:800; color:var(--or-blue);">${esc(acc.badge)}</div>
-        <div style="font-weight:600; margin-top:2px;">${esc(acc.label)}</div>
-        <div style="font-size:12px; color:var(--or-muted);">이동: <code>${esc(acc.target_desc)}</code></div>
-      </button>
-    `).join("");
-
-    box.querySelectorAll("[data-demo-idx]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const acc = state.demoAccounts[Number(btn.dataset.demoIdx)];
-        if (!acc) return;
-        Bass.withLock(btn, async () => {
-          const currentHint = $("loginTargetHint").value || "";
-          const effectiveHint = currentHint.startsWith("contract")
-            ? currentHint
-            : (acc.target_hint || currentHint);
-          const keep = wantKeepLoggedIn();
-          const res = await Bass.api(APP_ID, "/pool/auth/login", {
-            method: "POST",
-            body: {
-              login_mode: "account",
-              identifier: acc.identifier,
-              password: acc.password,
-              target_hint: effectiveHint,
-              device_id: Bass.deviceId(),
-              keep_logged_in: keep,
-            },
-          });
-          const done = await resolveConsent(await resolveMfa(res, keep), keep);
-          saveSession(done.user, done.token, done.refresh_token || "");
-          Bass.updateAppAlert("success", done.message, `이동 경로: ${done.redirect_url}`);
-          window.location.href = done.redirect_url;
-        }, "본인인증 확인 및 이동 중... ⏳");
-      });
-    });
+    if (!box) return;
+    box.innerHTML = "";
   }
 
   // ── 비밀번호 재설정 (본인인증 기반) ──
