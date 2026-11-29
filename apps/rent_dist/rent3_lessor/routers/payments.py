@@ -19,6 +19,7 @@ from apps.rent_dist._rent3_core import (
     ensure_pool_seeded,
     mailpay,
     normalize_branch_id,
+    pool_ai_query as pai,
 )
 from apps.rent_dist._rent3_core.authz import claims_from
 from apps.rent_dist._rent3_core.billing import SmsDepositParser
@@ -486,3 +487,12 @@ def mail_dismiss(intake_id: str, req: MailBranchReq):
     _mail_on()
     mailpay.dismiss(_my_lessor(req.branch), intake_id)
     return {"success": True}
+
+
+@router.get("/ai-query")
+async def lessor_ai_query(branch: str = "main", q: str = "", use_ai: bool = True):
+    """임대인 전용 읽기 전용 AI 자연어 조회(본인 건물 지점 데이터만 격리 조회)."""
+    ensure_pool_seeded()
+    b = normalize_branch_id(branch)
+    res = await pai.ask_readonly(q, use_ai=use_ai, forced_branch=b)
+    return {"success": True, "branch": b, **res}

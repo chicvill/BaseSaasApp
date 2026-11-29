@@ -1196,5 +1196,57 @@
     });
   }
 
-  Object.assign(A, { renderOpsTab, renderPoolTab });
+  function openAdminAiQueryModal() {
+    const E = Bass.escapeHtml;
+    const body = R3.openModal("🤖 AI 자연어 조회 (전 지점 · 읽기 전용)", `
+      <div style="font-size:13px;line-height:1.6;color:#1e293b;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+          <span class="bass-muted">날짜·이름·호실·미납·공실·만기를 말로 물으면 바로 찾아 표로 보여 줍니다.</span>
+          <span class="bass-badge bass-badge--ok">🔒 읽기 전용</span>
+        </div>
+        <div class="bass-row" style="gap:8px;flex-wrap:wrap;align-items:center;">
+          <input id="admModalAiQ" class="bass-input" style="flex:1;min-width:180px;min-height:44px;" placeholder="예: 2026.11.25 안동기 수납내역 찾아줘">
+          <button id="btnAdmModalAiGo" class="bass-btn bass-btn--primary" type="button" style="min-height:44px;padding:0 16px;">🔎 조회</button>
+        </div>
+        <div id="admModalAiChips" class="bass-row" style="gap:6px;flex-wrap:wrap;margin-top:8px;">
+          <button type="button" class="bass-btn bass-btn--sm" data-mai-q="이번 달 미납 호실 알려줘">이번 달 미납 호실</button>
+          <button type="button" class="bass-btn bass-btn--sm" data-mai-q="현재 공실 현황 알려줘">공실 현황</button>
+          <button type="button" class="bass-btn bass-btn--sm" data-mai-q="만기 임박 계약 알려줘">만기 임박 계약</button>
+          <button type="button" class="bass-btn bass-btn--sm" data-mai-q="최근 수납 10건 보여줘">최근 수납 10건</button>
+        </div>
+        <div id="admModalAiRes" style="margin-top:10px;max-height:52vh;overflow:auto;"></div>
+      </div>`);
+    const qInput = body.querySelector("#admModalAiQ");
+    const qBtn = body.querySelector("#btnAdmModalAiGo");
+    const qOut = body.querySelector("#admModalAiRes");
+    async function runQ(customQ) {
+      const q = (customQ != null ? String(customQ) : qInput.value).trim();
+      if (!q) { qOut.innerHTML = '<div style="color:var(--warn);font-size:13px;">궁금한 내용을 입력해 주세요.</div>'; return; }
+      qInput.value = q;
+      qOut.innerHTML = '<div class="bass-muted" style="font-size:13px;">🔎 조회 중...</div>';
+      const r = await Bass.api(APP_ID, "/pool-ai-query", { method: "POST", body: { question: q } });
+      const cols = r.columns || [];
+      const rows = r.rows || [];
+      const tbl = rows.length && cols.length
+        ? `<div style="overflow-x:auto;margin-top:8px;"><table style="width:100%;border-collapse:collapse;font-size:12.5px;">
+            <thead><tr>${cols.map((c) => `<th style="text-align:left;padding:6px 8px;border-bottom:2px solid var(--border);white-space:nowrap;">${E(c)}</th>`).join("")}</tr></thead>
+            <tbody>${rows.map((row) => `<tr>${cols.map((c) => `<td style="padding:6px 8px;border-bottom:1px solid var(--border);white-space:nowrap;">${E(row[c] == null ? "" : String(row[c]))}</td>`).join("")}</tr>`).join("")}</tbody>
+          </table></div>`
+        : "";
+      qOut.innerHTML = `<div style="padding:10px 12px;border-radius:10px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;font-size:13px;line-height:1.6;">
+        <strong>🤖 ${E(r.answer || "")}</strong>
+        <span style="font-size:12px;opacity:.8;margin-left:6px;">(총 ${Number(r.total || 0)}건 · 읽기 전용${r.ai_enhanced ? " · AI 요약" : ""})</span>
+      </div>${tbl}`;
+    }
+    qBtn.addEventListener("click", function () { Bass.withLock(this, () => runQ(), "조회 중... ⏳"); });
+    qInput.addEventListener("keydown", (e) => { if (e.key === "Enter") qBtn.click(); });
+    body.querySelector("#admModalAiChips").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-mai-q]");
+      if (!b) return;
+      Bass.withLock(qBtn, () => runQ(b.dataset.maiQ), "조회 중... ⏳");
+    });
+    setTimeout(() => qInput.focus(), 60);
+  }
+
+  Object.assign(A, { renderOpsTab, renderPoolTab, openAdminAiQueryModal });
 })();

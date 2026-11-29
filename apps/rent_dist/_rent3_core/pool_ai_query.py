@@ -137,24 +137,31 @@ def _extract_dates(q: str, today: date) -> Dict[str, Any]:
     }
 
 
-def _extract_entities(q: str) -> Dict[str, Any]:
-    """질의 문자열에서 실제 Data Pool에 존재하는 건물·호실·이름을 추출한다."""
+def _extract_entities(q: str, *, forced_branch: str = "") -> Dict[str, Any]:
+    """질의 문자열에서 실제 Data Pool에 존재하는 건물·호실·이름을 추출한다.
+    forced_branch가 지정되면(임대인 전용 조회) 해당 지점의 객체만 스캔하며 타 지점은 절대 참조하지 않는다."""
     q_low = q.lower()
     bmap = _building_map()
 
     # 건물/지점 매칭
-    branch = ""
-    branch_name = ""
-    for b in Building.all():
-        bname = b.building_name or ""
-        candidates = [c for c in (bname, b.branch) if c and len(c) >= 2]
-        # '시크빌[chic]' 형태에서도 앞부분 '시크빌' 매칭
-        if bname and "[" in bname:
-            candidates.append(bname.split("[", 1)[0].strip())
-        if any(c.lower() in q_low for c in candidates):
-            branch = b.branch
-            branch_name = bname or b.branch
-            break
+    branch = forced_branch.strip() if forced_branch else ""
+    branch_name = bmap.get(branch, branch) if branch else ""
+    if not branch:
+        for b in Building.all():
+            bname = b.building_name or ""
+            candidates = [c for c in (bname, b.branch) if c and len(c) >= 2]
+            # '시크빌[chic]' 형태에서도 앞부분 '시크빌' 매칭
+            if bname and "[" in bname:
+                candidates.append(bname.split("[", 1)[0].strip())
+            if any(c.lower() in q_low for c in candidates):
+                branch = b.branch
+                branch_name = bname or b.branch
+                break
+
+    rooms_src = Room.find(branch=branch) if forced_branch else Room.all()
+    tenants_src = Tenant.find(branch=branch) if forced_branch else Tenant.all()
+    contracts_src = Contract.find(branch=branch) if forced_branch else Contract.all()
+    pays_src = Pay.find(include_voided=True, branch=branch) if forced_branch else Pay.find(include_voided=True)
 
     # 호실 매칭 (예: 501호, 202호 또는 존재하는 호실 번호)
     room_no = ""
@@ -162,7 +169,7 @@ def _extract_entities(q: str) -> Dict[str, Any]:
     if m_room:
         room_no = m_room.group(1)
     else:
-        existing_rooms = {r.room_no for r in Room.all() if r.room_no}
+        existing_rooms = {r.room_no for r in rooms_src if r.room_no}
         for tok in re.findall(r"(?<!\d)(\d{3,4})(?!\d)", q):
             if tok in existing_rooms and not (2000 <= int(tok) <= 2099):
                 room_no = tok
@@ -170,16 +177,16 @@ def _extract_entities(q: str) -> Dict[str, Any]:
 
     # 이름 매칭 (임차인·계약·입금자명 중 2글자 이상인 실제 등록 이름, 긴 이름 우선)
     known_names: set[str] = set()
-    for t in Tenant.all():
+    for t in tenants_src:
         if t.name and len(t.name.strip()) >= 2:
             known_names.add(t.name.strip())
-    for c in Contract.all():
+    for c in contracts_src:
         if c.tenant_name and len(c.tenant_name.strip()) >= 2:
             known_names.add(c.tenant_name.strip())
         for pn in (c.payer_names or []):
             if pn and len(str(pn).strip()) >= 2:
                 known_names.add(str(pn).strip())
-    for p in Pay.find(include_voided=True):
+    for p in pays_src:
         if p.payer_name and len(p.payer_name.strip()) >= 2:
             known_names.add(p.payer_name.strip())
 
@@ -463,10 +470,27 @@ def _query_outlays(dt: Dict[str, Any], ent: Dict[str, Any]) -> Dict[str, Any]:
     return {"intent": "outlay", "answer": ans, "total": len(items), "summary_amount": total_amt, "columns": cols, "rows": rows}
 
 
-def _query_events(q: str, dt: Dict[str, Any], ent: Dict[str, Any]) -> Dict[str, Any]:
+def _query_events(q: str, dt: Dict[str, Any], ent: Dict[str, Any], *, forced_branch: str = "") -> Dict[str, Any]:
     evs = pool().recent_events(limit=200)
+    allowed_ids: Optional[set[str]] = None
+    if forced_branch:
+        allowed_ids = set()
+        for b in Building.find(branch=forced_branch):
+            allowed_ids.add(b.id)
+        for r in Room.find(branch=forced_branch):
+            allowed_ids.add(r.id)
+        for t in Tenant.find(branch=forced_branch):
+            allowed_ids.add(t.id)
+        for c in Contract.find(branch=forced_branch):
+            allowed_ids.add(c.id)
+        for p in Pay.find(include_voided=True, branch=forced_branch):
+            allowed_ids.add(p.id)
+        for o in Outlay.find(branch=forced_branch):
+            allowed_ids.add(o.id)
     matched = []
     for e in evs:
+        if allowed_ids is not None and str(e.get("id") or "") not in allowed_ids:
+            continue
         blob = f"{e.get('at','')} {e.get('collection','')} {e.get('action','')} {e.get('summary','')} {e.get('actor','')}"
         if ent["room_no"] and f"{ent['room_no']}호" not in blob and ent["room_no"] not in blob:
             continue
@@ -522,8 +546,9 @@ async def _polish_with_gemini(question: str, result: Dict[str, Any]) -> Tuple[st
     return result["answer"], False
 
 
-async def ask_readonly(question: str, *, use_ai: bool = True) -> Dict[str, Any]:
-    """관리인 자연어 질문을 읽기 전용으로 처리해 정확한 표·요약을 반환한다."""
+async def ask_readonly(question: str, *, use_ai: bool = True, forced_branch: str = "") -> Dict[str, Any]:
+    """자연어 질문을 읽기 전용으로 처리해 정확한 표·요약을 반환한다.
+    forced_branch가 지정되면 해당 건물(지점) 데이터만 격리 조회한다."""
     q = (question or "").strip()
     if not q:
         return {
@@ -538,7 +563,7 @@ async def ask_readonly(question: str, *, use_ai: bool = True) -> Dict[str, Any]:
 
     today = date_today()
     dt = _extract_dates(q, today)
-    ent = _extract_entities(q)
+    ent = _extract_entities(q, forced_branch=forced_branch)
     intent = _detect_intent(q, ent)
 
     if intent == "unpaid":
@@ -550,7 +575,7 @@ async def ask_readonly(question: str, *, use_ai: bool = True) -> Dict[str, Any]:
     elif intent == "outlay":
         res = _query_outlays(dt, ent)
     elif intent == "event":
-        res = _query_events(q, dt, ent)
+        res = _query_events(q, dt, ent, forced_branch=forced_branch)
     elif intent == "person_overview":
         # 호실/이름만 입력한 경우: 수납 내역 + 미납 요약 함께 제공
         pay_res = _query_payments(q, dt, ent)

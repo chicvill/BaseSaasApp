@@ -1763,20 +1763,20 @@ class TestRent3SmartContractUpgrade(unittest.TestCase):
         pool_html = rd("apps", "rent_dist", "rent3", "frontend", "pool.html")
         self.assertIn("/shared/ui/rent3_session_guard.js", pool_html)
         self.assertIn('href="/rent3_admin/"', pool_html)
-        for gone in ('href="/rent3_lessor/"', 'href="/rent3_tenant/"', 'href="/rent3_contract/"', 'id="eventList"'):
+        for gone in ('href="/rent3_lessor/"', 'href="/rent3_tenant/"', 'href="/rent3_contract/"', 'id="eventList"', 'id="aiQueryCard"'):
             self.assertNotIn(gone, pool_html, gone)
-        for needle in ('id="aiPoolQ"', 'id="btnAiPoolGo"', "/pool-ai-query", "읽기 전용"):
-            self.assertIn(needle, pool_html, needle)
 
     def test_16_admin_readonly_ai_pool_query_auth_and_results(self):
-        """관리인 전용 읽기 전용 AI 자연어 조회(/api/rent3_admin/pool-ai-query)는 비로그인/임대인을 차단하고, 수납·미납·공실 질의를 원본 변경 없이 정확히 반환한다."""
+        """관리인(/api/rent3_admin/pool-ai-query) 및 임대인(/api/rent3_lessor/ai-query) 읽기 전용 AI 자연어 조회의 권한·지점 격리·UI 배치를 검증한다."""
+        from urllib.parse import quote
         from apps.rent_dist._rent3_core import Pay
         from apps.rent_dist._rent3_core.authz import issue_claims_token
 
         admin_h = {"Authorization": f"Bearer {issue_claims_token('admin', 'admin', 'all', extra={'mfa': 1})}"}
         lh = self._lessor_headers("chic")
+        sunho_h = self._lessor_headers("sunho")
 
-        # 1) 비로그인(401)·임대인(401/403) 접근 차단
+        # 1) 관리인 AI 조회: 비로그인(401)·임대인(401/403) 접근 차단
         self.assertEqual(
             self.client.post("/api/rent3_admin/pool-ai-query", json={"question": "최근 수납 5건", "use_ai": False}).status_code,
             401,
@@ -1788,7 +1788,7 @@ class TestRent3SmartContractUpgrade(unittest.TestCase):
 
         # 2) 특정 날짜·이름 수납 조회 & 읽기 전용(건수 불변) 검증
         pays_before = Pay.find(include_voided=True)
-        p_sample = next(p for p in pays_before if p.status != "VOIDED" and p.payer_name)
+        p_sample = next(p for p in pays_before if p.status != "VOIDED" and p.payer_name and p.branch == "main")
         q_str = f"{p_sample.paid_date[:10].replace('-', '.')} {p_sample.payer_name} 수납내역 찾아줘"
         r_pay = self.client.post(
             "/api/rent3_admin/pool-ai-query",
@@ -1806,18 +1806,49 @@ class TestRent3SmartContractUpgrade(unittest.TestCase):
         for secret_k in ("password", "pin_hash", "doorlock_pwd", "lessor_account"):
             self.assertNotIn(secret_k, raw_txt)
 
-        # 3) 미납·공실·만기 질의 정상 동작
-        for q in ("이번 달 미납 호실 알려줘", "현재 공실 현황 알려줘", "만기 임박 계약 알려줘"):
-            rr = self.client.post("/api/rent3_admin/pool-ai-query", headers=admin_h, json={"question": q, "use_ai": False})
-            self.assertEqual(rr.status_code, 200, rr.text)
-            self.assertTrue(rr.json()["read_only"])
-            self.assertIn("answer", rr.json())
+        # 3) 임대인 AI 조회(/api/rent3_lessor/ai-query): 비로그인 401, 타 지점 403, 본인 지점만 격리 조회
+        self.assertEqual(
+            self.client.get(f"/api/rent3_lessor/ai-query?branch=main&q={quote('최근 수납 5건')}&use_ai=false").status_code,
+            401,
+        )
+        self.assertEqual(
+            self.client.get(f"/api/rent3_lessor/ai-query?branch=sunho&q={quote('최근 수납 5건')}&use_ai=false", headers=lh).status_code,
+            403,
+        )
+        # chic(main)이 질문 텍스트에 타 지점 건물명을 적더라도 main 데이터만 조회한다
+        r_lsr_cross = self.client.get(
+            f"/api/rent3_lessor/ai-query?branch=main&q={quote('선호아트빌 수납내역')}&use_ai=false",
+            headers=lh,
+        )
+        self.assertEqual(r_lsr_cross.status_code, 200, r_lsr_cross.text)
+        self.assertTrue(r_lsr_cross.json()["read_only"])
+        self.assertEqual(r_lsr_cross.json()["branch"], "main")
+        for row in r_lsr_cross.json().get("rows") or []:
+            self.assertNotIn("선호", str(row.get("건물", "")))
 
-        # 4) 관리인 앱 ops.js에도 AI 자연어 조회창과 단일 감사 스트림이 유지된다
+        r_lsr_ok = self.client.get(
+            f"/api/rent3_lessor/ai-query?branch=main&q={quote(q_str)}&use_ai=false",
+            headers=lh,
+        )
+        self.assertEqual(r_lsr_ok.status_code, 200, r_lsr_ok.text)
+        self.assertGreaterEqual(r_lsr_ok.json()["total"], 1)
+        self.assertEqual(
+            self.client.get(f"/api/rent3_lessor/ai-query?branch=sunho&q={quote('공실 현황')}&use_ai=false", headers=sunho_h).status_code,
+            200,
+        )
+
+        # 4) 관리인 앱(상단 버튼+모달+단일 감사 스트림) & 임대인 앱(수납 버튼 2분할 우측 자연어 조회 모달) UI 확인
+        with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_admin", "frontend", "index.html"), encoding="utf-8") as fp:
+            a_idx = fp.read()
         with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_admin", "frontend", "ops.js"), encoding="utf-8") as fp:
             ops_js = fp.read()
-        for needle in ('id="admAiPoolQ"', 'id="btnAdmAiPoolGo"', "/pool-ai-query", "_events.jsonl"):
+        with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_lessor", "frontend", "ledger.js"), encoding="utf-8") as fp:
+            ledger_js = fp.read()
+        self.assertIn('id="btnAdminAiQuery"', a_idx)
+        for needle in ("openAdminAiQueryModal", "/pool-ai-query", "_events.jsonl"):
             self.assertIn(needle, ops_js, needle)
+        for needle in ('id="bankSmsGo"', 'id="btnLessorAiQuery"', "openLessorAiQueryModal", "/ai-query?branch="):
+            self.assertIn(needle, ledger_js, needle)
 
 
 if __name__ == "__main__":

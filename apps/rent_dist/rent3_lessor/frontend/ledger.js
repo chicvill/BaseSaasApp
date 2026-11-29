@@ -571,7 +571,10 @@
       <div class="bass-card r3-zone r3-zone--sms" style="padding:8px 10px;margin-bottom:8px;">
         <label class="r3-lbl" for="bankSms" style="margin:0 0 6px;font-weight:800;">🏦 은행 입금 문자 붙여넣기 <span class="bass-muted" style="font-weight:500;">— 호실·입금자 이름으로 호실을 자동으로 찾습니다</span></label>
         <textarea id="bankSms" class="bass-input" rows="3" placeholder="[은행] 11/13 201호 홍길동 440,000원 입금"></textarea>
-        <button id="bankSmsGo" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:40px;margin-top:6px;">⚡ 문자 읽고 수납 처리</button>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;">
+          <button id="bankSmsGo" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:44px;">⚡ 문자 읽고 수납 처리</button>
+          <button id="btnLessorAiQuery" class="bass-btn" type="button" style="width:100%;min-height:44px;font-weight:700;border-color:var(--primary);color:var(--primary);">🤖 자연어 조회</button>
+        </div>
         <div id="smsWarn"></div>
       </div>
       ${incomingCallsHtml}
@@ -706,6 +709,10 @@
     document.getElementById("bankSmsGo").addEventListener("click", function () {
       Bass.withLock(this, () => runSms(false));
     });
+    const btnLsrAi = document.getElementById("btnLessorAiQuery");
+    if (btnLsrAi) {
+      btnLsrAi.addEventListener("click", () => openLessorAiQueryModal());
+    }
     async function doneSms(res) {
       Bass.updateAppAlert(res.level || "success", res.message);
       const pay = res.payment || {};
@@ -721,6 +728,59 @@
     }
     renderRoomPanel();
     if (S.autoRoom) { const a0 = S.autoRoom; S.autoRoom = ""; if (roomOf(a0)) openRoomModal(a0); }
+  }
+
+  function openLessorAiQueryModal() {
+    const E = Bass.escapeHtml;
+    const bName = (S.dash && S.dash.building && S.dash.building.building_name) || S.currentBranch || "내 건물";
+    const body = R3.openModal("🤖 AI 자연어 조회", `
+      <div style="font-size:13px;line-height:1.6;color:#1e293b;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+          <span class="bass-muted"><strong>${E(bName)}</strong>의 수납·미납·공실·만기를 말로 찾아보세요.</span>
+          <span class="bass-badge bass-badge--ok">🔒 읽기 전용</span>
+        </div>
+        <div class="bass-row" style="gap:8px;flex-wrap:wrap;align-items:center;">
+          <input id="lsrAiQ" class="bass-input" style="flex:1;min-width:180px;min-height:44px;" placeholder="예: 2026.11.25 안동기 수납내역 찾아줘">
+          <button id="btnLsrAiGo" class="bass-btn bass-btn--primary" type="button" style="min-height:44px;padding:0 16px;">🔎 조회</button>
+        </div>
+        <div id="lsrAiChips" class="bass-row" style="gap:6px;flex-wrap:wrap;margin-top:8px;">
+          <button type="button" class="bass-btn bass-btn--sm" data-lai-q="이번 달 미납 호실 알려줘">이번 달 미납 호실</button>
+          <button type="button" class="bass-btn bass-btn--sm" data-lai-q="현재 공실 현황 알려줘">공실 현황</button>
+          <button type="button" class="bass-btn bass-btn--sm" data-lai-q="만기 임박 계약 알려줘">만기 임박 계약</button>
+          <button type="button" class="bass-btn bass-btn--sm" data-lai-q="최근 수납 10건 보여줘">최근 수납 10건</button>
+        </div>
+        <div id="lsrAiRes" style="margin-top:10px;max-height:52vh;overflow:auto;"></div>
+      </div>`);
+    const qInput = body.querySelector("#lsrAiQ");
+    const qBtn = body.querySelector("#btnLsrAiGo");
+    const qOut = body.querySelector("#lsrAiRes");
+    async function runQ(customQ) {
+      const q = (customQ != null ? String(customQ) : qInput.value).trim();
+      if (!q) { qOut.innerHTML = '<div style="color:var(--warn);font-size:13px;">궁금한 내용을 입력해 주세요.</div>'; return; }
+      qInput.value = q;
+      qOut.innerHTML = '<div class="bass-muted" style="font-size:13px;">🔎 조회 중...</div>';
+      const r = await Bass.api(APP_ID, `/ai-query?branch=${encodeURIComponent(S.currentBranch)}&q=${encodeURIComponent(q)}`);
+      const cols = r.columns || [];
+      const rows = r.rows || [];
+      const tbl = rows.length && cols.length
+        ? `<div style="overflow-x:auto;margin-top:8px;"><table style="width:100%;border-collapse:collapse;font-size:12.5px;">
+            <thead><tr>${cols.map((c) => `<th style="text-align:left;padding:6px 8px;border-bottom:2px solid var(--border);white-space:nowrap;">${E(c)}</th>`).join("")}</tr></thead>
+            <tbody>${rows.map((row) => `<tr>${cols.map((c) => `<td style="padding:6px 8px;border-bottom:1px solid var(--border);white-space:nowrap;">${E(row[c] == null ? "" : String(row[c]))}</td>`).join("")}</tr>`).join("")}</tbody>
+          </table></div>`
+        : "";
+      qOut.innerHTML = `<div style="padding:10px 12px;border-radius:10px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;font-size:13px;line-height:1.6;">
+        <strong>🤖 ${E(r.answer || "")}</strong>
+        <span style="font-size:12px;opacity:.8;margin-left:6px;">(총 ${Number(r.total || 0)}건 · 읽기 전용${r.ai_enhanced ? " · AI 요약" : ""})</span>
+      </div>${tbl}`;
+    }
+    qBtn.addEventListener("click", function () { Bass.withLock(this, () => runQ(), "조회 중... ⏳"); });
+    qInput.addEventListener("keydown", (e) => { if (e.key === "Enter") qBtn.click(); });
+    body.querySelector("#lsrAiChips").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-lai-q]");
+      if (!b) return;
+      Bass.withLock(qBtn, () => runQ(b.dataset.laiQ), "조회 중... ⏳");
+    });
+    setTimeout(() => qInput.focus(), 60);
   }
 
   // 📥 납부현황 엑셀(CSV): 내려받기(백업·엑셀 편집) / 올리기(미리보기 → 확인 → 반영). 반영 전에 서버가 자동 백업한다.

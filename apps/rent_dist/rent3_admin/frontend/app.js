@@ -62,6 +62,13 @@
     });
   }
 
+  const btnAdminAi = document.getElementById("btnAdminAiQuery");
+  if (btnAdminAi) {
+    btnAdminAi.addEventListener("click", () => {
+      if (A.openAdminAiQueryModal) A.openAdminAiQueryModal();
+    });
+  }
+
   const btnMyAcc = document.getElementById("btnMyAccount");
   if (btnMyAcc) {
     btnMyAcc.addEventListener("click", () => {
