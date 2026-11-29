@@ -409,6 +409,35 @@
       </div>`;
   }
 
+  function wrapStageCard(done, title, detail, cardHtml) {
+    if (!done) return cardHtml;
+    return `
+      <details class="cg-done-fold">
+        <summary class="cg-done-fold__sum">
+          <span>✅ ${esc(title)}</span>
+          <span class="cg-done-fold__hint">${detail ? `${esc(detail)} · ` : ""}보기 ▾</span>
+        </summary>
+        ${cardHtml}
+      </details>`;
+  }
+
+  function activeStageKeyOf(s) {
+    if (!s) return "";
+    if (s.call_status === "CALLING") return "calling";
+    if (s.status === "COMPLETED") return "done";
+    if (s.mode === "RENEWAL") return `ren:${s.current_step}`;
+    if (s.current_step === 1) {
+      const idDone = Boolean(s.lessor_checked_tenant_id && s.tenant_checked_lessor_id);
+      if (!idDone) return "s1:id";
+      const lAcct = Boolean(s.lessor_account && splitBankAcct(s.lessor_account).no);
+      const tAcct = Boolean(s.tenant_refund_account && splitBankAcct(s.tenant_refund_account).no);
+      if (!(lAcct && tAcct)) return "s1:acct";
+      if (!isBankDone(s)) return "s1:1won";
+      return "s1:reg";
+    }
+    return `s${s.current_step}`;
+  }
+
   function buildSmartChatTimelineHtml(s, msgs, d) {
     const tm = s.terms || {};
     const lr = s.registry_data || {};
@@ -433,22 +462,23 @@
 
     if (s.call_status === "CALLING") {
       const callee = currentRole !== s.initiated_by_role;
+      const callerLabel = s.initiated_by_role === "lessor" ? `임대인(${s.lessor_name || "임대인"})` : `임차인(${(tm && tm.tenant_name) || "예비임차인"})`;
       const callCard = `
         <div class="cg-card cg-card--active">
           <div class="cg-card__top">
-            <span class="cg-card__tag">💬 1:1 방문 협의 채팅 · 대면 전</span>
-            <span class="bass-badge bass-badge--warn">${callee ? "임대인 알림 도착 · 채팅 가능" : "임대인 알림 전송 완료"}</span>
+            <span class="cg-card__tag">⏳ ${callee ? "상대방 입장 대기 완료 · 시작 준비" : "먼저 입장하여 대기 중"}</span>
+            <span class="bass-badge bass-badge--warn">${callee ? "입장 확인 필요" : `${esc(OTHER_KO)} 입장 대기`}</span>
           </div>
           <div class="cg-card__msg">
             ${callee
-              ? `<strong>${esc(s.building_name)} ${esc(s.room_no)}호</strong> 방문 협의 · 스마트 계약 요청이 도착했습니다.<br>먼저 아래 채팅창으로 <strong>방문 일정·문의사항을 자유롭게 협의</strong>하시고, 현장에서 <strong>대면</strong>을 마치면 아래 버튼으로 스마트 계약을 개시해 주세요.`
-              : `<strong>${esc(OTHER_KO)}</strong>에게 실시간 알림이 전송되었습니다.<br>아래 채팅창에서 <strong>1:1 방문 일정·조건을 자유롭게 협의</strong>하세요. 현장 <strong>대면</strong> 후 상대방이 <strong>[🤝 대면 완료 · 스마트 계약 개시]</strong>를 누르면 ① 신분증 확인부터 바로 시작됩니다.`}
+              ? `<strong>${esc(callerLabel)}</strong>님이 계약창에 먼저 입장하여 대기 중입니다.<br>아래 <strong>[🤝 입장 확인 · 스마트 계약 시작]</strong>을 누르면 이제부터 단계별 계약 대화창이 순서대로 열립니다.`
+              : `<strong>${esc(s.building_name)} ${esc(s.room_no)}호</strong> 계약창에 먼저 입장하여 대기 중입니다.<br>상대방(<strong>${esc(OTHER_KO)}</strong>)이 입장해 확인을 누르면 <strong>이제부터 ① 신분증 확인 대화창</strong>이 자동으로 나타납니다.`}
           </div>
           <div class="cg-link-row">
             ${callee && !adminProxy
-              ? `<button type="button" class="cg-link-btn cg-link-btn--primary js-cg-respond-now">🤝 대면 완료 · 스마트 계약 개시하기</button>
+              ? `<button type="button" class="cg-link-btn cg-link-btn--primary js-cg-respond-now">🤝 입장 확인 · 스마트 계약 시작</button>
                  <button type="button" class="cg-link-btn js-cg-open-step" data-step="0">📋 상세 연결 정보</button>`
-              : `<button type="button" class="cg-link-btn cg-link-btn--primary js-cg-open-step" data-step="0">📋 초대 QR · 사전 작성 열기 ↗</button>`}
+              : `<button type="button" class="cg-link-btn js-cg-open-step" data-step="0">📋 초대 QR · 사전 작성 열기 ↗</button>`}
           </div>
         </div>`;
       return pauseBannerHtml + callCard + msgs.map(renderMsg).join("");
@@ -474,7 +504,7 @@
       const idDone = Boolean(s.lessor_checked_tenant_id && s.tenant_checked_lessor_id);
       const canLessorId = canAct && currentRole === "lessor";
       const canTenantId = canAct && currentRole === "tenant";
-      parts.push(`
+      const cardIdHtml = `
         <div id="cgCardId" class="cg-card ${idDone ? "cg-card--done" : "cg-card--active"}">
           <div class="cg-card__top">
             <span class="cg-card__tag">🤖 스마트 계약 안내 · ① 대면 · 신분증 확인</span>
@@ -503,9 +533,10 @@
             <a class="bass-btn bass-btn--sm" href="tel:1382">☎️ 주민증 1382</a>
             <a class="bass-btn bass-btn--sm" href="https://www.gov.kr" target="_blank" rel="noopener">🏛️ 정부24 진위확인 ↗</a>
           </div>
-        </div>`);
+        </div>`;
+      parts.push(wrapStageCard(idDone, "① 대면 · 신분증 확인 완료", "양측 확인", cardIdHtml));
 
-      // 앱 개입 카드 ②: 임차료 송금 · 보증금 환불용 계좌번호 등록
+      // 앱 개입 카드 ②: 임차료 송금 · 보증금 환불용 계좌번호 등록 (① 신분증 확인 완료 후 등장)
       const bv = s.bank_verify || {};
       const lAcctParts = splitBankAcct(s.lessor_account);
       const tAcctParts = splitBankAcct(s.tenant_refund_account);
@@ -517,8 +548,10 @@
       const tAcctReady = Boolean(s.tenant_refund_account && tNoVal);
       const acctBothReady = lAcctReady && tAcctReady;
       const canEditBank = canAct && !s.lessor_signature && !s.tenant_signature;
-      parts.push(`
-        <div id="cgCardAccount" class="cg-card ${acctBothReady ? "cg-card--done" : (idDone ? "cg-card--active" : "")}">
+      const showAcctCard = idDone || lAcctReady || tAcctReady || s.current_step >= 2;
+      if (showAcctCard) {
+        const cardAcctHtml = `
+        <div id="cgCardAccount" class="cg-card ${acctBothReady ? "cg-card--done" : "cg-card--active"}">
           <div class="cg-card__top">
             <span class="cg-card__tag">🤖 스마트 계약 안내 · ② 계좌번호 등록 (수납·환불용)</span>
             <span class="bass-badge ${acctBothReady ? "bass-badge--ok" : "bass-badge--warn"}">${acctBothReady ? "양측 등록 완료 ✓" : "계좌 등록 필요"}</span>
@@ -556,9 +589,11 @@
                 </div>` : ""}
             </div>
           </div>
-        </div>`);
+        </div>`;
+        parts.push(wrapStageCard(acctBothReady, "② 계좌번호 등록 완료", "수납·환불 계좌 저장됨", cardAcctHtml));
+      }
 
-      // 앱 개입 카드 ③: 상호 1원 송수금 확인 (난수 4자리 코드)
+      // 앱 개입 카드 ③: 상호 1원 송수금 확인 (② 계좌 등록 완료 후 등장)
       const bankSkipped = s.bank_verify_mode === "SKIPPED_MUTUAL";
       const bankDone = isBankDone(s);
       const sendToName = currentRole === "tenant" ? (s.lessor_name || "임대인") : (tm.tenant_name || "임차인");
@@ -571,8 +606,10 @@
       const recvCodeIssued = currentRole === "tenant" ? Boolean(bv.to_tenant_code_issued) : Boolean(bv.to_lessor_code_issued);
       const skipLessor = Boolean(bv.skip_lessor_agreed);
       const skipTenant = Boolean(bv.skip_tenant_agreed);
-      parts.push(`
-        <div id="cgCardOneWon" class="cg-card ${bankDone ? "cg-card--done" : (acctBothReady ? "cg-card--active" : "")}">
+      const showOneWonCard = (idDone && acctBothReady) || bankDone || s.current_step >= 2;
+      if (showOneWonCard) {
+        const cardOneWonHtml = `
+        <div id="cgCardOneWon" class="cg-card ${bankDone ? "cg-card--done" : "cg-card--active"}">
           <div class="cg-card__top">
             <span class="cg-card__tag">🤖 스마트 계약 안내 · ③ 1원 송수금 확인 (난수 4자리)</span>
             <span class="bass-badge ${bankDone ? "bass-badge--ok" : "bass-badge--warn"}">${bankSkipped ? "양측 합의로 생략 ✓" : (bankDone ? "상호 1원 확인 완료 ✓" : "상호 확인 필요")}</span>
@@ -665,9 +702,11 @@
                 </label>
               </div>
             </details>` : ""}
-        </div>`);
+        </div>`;
+        parts.push(wrapStageCard(bankDone, "③ 1원 송수금 확인 완료", bankSkipped ? "합의 생략" : "상호 계좌 확인", cardOneWonHtml));
+      }
 
-      // 앱 개입 카드 ④: 법원등기소 등기부등본 열람 · 캡처 AI OCR 검토 (임대인 신분·소유권 재확인)
+      // 앱 개입 카드 ④: 법원등기소 등기부등본 열람 · 캡처 AI OCR 검토 (③ 1원 확인 완료 후 등장)
       const regSkipped = s.registry_check_mode === "SKIPPED_BY_TENANT";
       const regEnabled = !regSkipped;
       const regDone = Boolean(s.step1_lessor_confirmed && s.step1_tenant_locked);
@@ -679,8 +718,10 @@
       const canTenantRegChk = canAct && currentRole === "tenant" && !s.step1_tenant_locked && regEnabled;
       const canToggleReg = canAct && currentRole === "tenant" && s.current_step <= 3 && !s.lessor_signature && !s.tenant_signature;
       const regBadgeText = regSkipped ? "임차인 선택으로 생략 ✓" : (regDone ? "열람·확인 완료 ✓" : "임차인 열람 선택");
-      parts.push(`
-        <div id="cgCardRegistry" class="cg-card ${regDone || regSkipped ? "cg-card--done" : (s.current_step === 1 && bankDone ? "cg-card--active" : "")}">
+      const showRegCard = (idDone && acctBothReady && bankDone) || regDone || s.current_step >= 2;
+      if (showRegCard) {
+        const regCardHtml = `
+        <div id="cgCardRegistry" class="cg-card ${regDone || regSkipped ? "cg-card--done" : "cg-card--active"}">
           <div class="cg-card__top">
             <span class="cg-card__tag">🤖 스마트 계약 안내 · ④ 등기부등본 확인 (임대인 신분 재확인)</span>
             <span class="bass-badge ${regDone || regSkipped ? "bass-badge--ok" : "bass-badge--warn"}">${regBadgeText}</span>
@@ -756,7 +797,9 @@
           <div class="bass-muted" style="font-size:12px;margin-top:6px;">
             임대인 등기 제시: <strong>${s.step1_lessor_confirmed ? "제시 완료 ✓" : "대기 중"}</strong> (소유자 ${esc(lr.owner_name || s.lessor_name || "-")} · 채권최고액 ${fmtWon(lr.mortgage_amount)})
           </div>
-        </div>`);
+        </div>`;
+        parts.push(wrapStageCard(regDone && s.current_step >= 2, "④ 등기부등본 확인 완료", regSkipped ? "임차인 생략 선택" : "확인 완료", regCardHtml));
+      }
       parts.push(...msgs1.map(renderMsg));
     }
 
@@ -768,7 +811,7 @@
       const stdStepTarget = (!isRen && s.current_step === 2) ? 2 : 3;
       const canLessorAgree = canAct && currentRole === "lessor" && !s.step3_lessor_agreed;
       const canTenantAgree = canAct && currentRole === "tenant" && !s.step3_tenant_agreed;
-      parts.push(`
+      const stdCardHtml = `
         <div class="cg-card ${stdDone ? "cg-card--done" : ((s.current_step === 2 || s.current_step === 3) ? "cg-card--active" : "")}">
           <div class="cg-card__top">
             <span class="cg-card__tag">🤖 스마트 계약 안내 · ${isRen ? "① 표준계약서 확인" : "⑤ 표준계약서 내용 확인"}</span>
@@ -810,14 +853,15 @@
             </span>
             <input type="checkbox" class="js-cg-std-agree" data-role="tenant" ${s.step3_tenant_agreed ? "checked" : ""} ${canTenantAgree ? "" : "disabled"}>
           </label>
-        </div>`);
+        </div>`;
+      parts.push(wrapStageCard(stdDone && s.current_step >= 4, isRen ? "① 표준계약서 동의 완료" : "⑤ 표준계약서 동의 완료", `보증금 ${fmtWon(tm.deposit)} · 월세 ${fmtWon(tm.monthly_rent)}`, stdCardHtml));
       parts.push(...msgs23.map(renderMsg));
     }
 
     // 앱 개입 카드 ④: 상기 내용에 동의합니다 + 날짜 + 임대인/임차인 서명
     if (s.current_step >= 4) {
       const sigDone = Boolean(s.lessor_signature && s.tenant_signature);
-      parts.push(`
+      const signCardHtml = `
         <div class="cg-card ${sigDone ? "cg-card--done" : (s.current_step === 4 ? "cg-card--active" : "")}">
           <div class="cg-card__top">
             <span class="cg-card__tag">🤖 스마트 계약 안내 · ${isRen ? "② 전자서명" : "⑥ 전자서명"}</span>
@@ -850,7 +894,8 @@
           <div class="cg-link-row" style="margin-top:8px;">
             <button type="button" class="cg-link-btn js-cg-open-step" data-step="3">📄 표준계약서 다시 보기 ↗</button>
           </div>
-        </div>`);
+        </div>`;
+      parts.push(wrapStageCard(sigDone && s.current_step >= 5, isRen ? "② 전자서명 완료" : "⑥ 전자서명 완료", "양측 자필 서명", signCardHtml));
       parts.push(...msgs4.map(renderMsg));
     }
 
@@ -1093,8 +1138,11 @@
       const activeInBankInput = Boolean(document.activeElement && list.contains(document.activeElement) && document.activeElement.classList.contains("js-cg-bank-input"));
       if (sig !== S.wsChatLastSig && !activeInBankInput) {
         const firstRender = !S.wsChatLastSig;
+        const stageKey = activeStageKeyOf(s);
+        const stageChanged = Boolean(S.wsChatLastStage && S.wsChatLastStage !== stageKey);
         S.wsChatLastSig = sig;
-        const atBottom = firstRender || (list.scrollHeight - list.scrollTop - list.clientHeight < 60);
+        S.wsChatLastStage = stageKey;
+        const atBottom = firstRender || stageChanged || (list.scrollHeight - list.scrollTop - list.clientHeight < 60);
         list.innerHTML = buildSmartChatTimelineHtml(s, d.messages || [], d);
         if (atBottom) list.scrollTop = list.scrollHeight;
 
