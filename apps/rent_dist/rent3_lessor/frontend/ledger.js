@@ -225,6 +225,66 @@
     </div>`;
   }
 
+  function showSmsResultModal(rn, pay, remain, note) {
+    const E = Bass.escapeHtml;
+    const r = roomOf(rn);
+    const ct = (r && r.contract) || {};
+    const lg = (r && r.ledger) || {};
+    const who = ct.tenant_name || pay.payer_name || "";
+    const nUnpaid = r ? unpaidCount(r) : 0;
+    const dueSoon = r ? dueSoonOf(r) : 0;
+    const totalUnpaid = Number(lg.total_unpaid != null ? lg.total_unpaid : (remain || 0));
+
+    let stBg = "#ecfdf5", stBorder = "#86efac", stColor = "#065f46", stText = "🟢 현재 상태: 완납 (미납 없음)";
+    if (nUnpaid > 0) {
+      stBg = "#fef2f2"; stBorder = "#fca5a5"; stColor = "#991b1b";
+      stText = `🔴 현재 상태: 미납 ${nUnpaid}건 (잔여 ${fmtWon(totalUnpaid)})`;
+    } else if (dueSoon > 0) {
+      stBg = "#fffbeb"; stBorder = "#fcd34d"; stColor = "#92400e";
+      stText = `🕒 현재 상태: 납부 예정 ${fmtWon(dueSoon)}`;
+    }
+
+    const recentMonths = [...(lg.months || [])]
+      .filter((m) => m.due > 0 || m.paid > 0 || m.unpaid > 0)
+      .reverse()
+      .slice(0, 3);
+    const recentHtml = recentMonths.length
+      ? `<div style="margin-top:10px;border:1px solid var(--border);border-radius:10px;overflow:hidden;">
+          <div style="padding:6px 10px;background:#f8fafc;font-size:12px;font-weight:700;color:#475569;border-bottom:1px solid var(--border);">최근 월별 수납 상태</div>
+          ${recentMonths.map((m) => {
+            const badge = m.unpaid > 0
+              ? (m.phase === "DUE_SOON"
+                ? `<span style="color:#b45309;font-weight:700;">🕒 납부 예정 ${fmtWon(m.unpaid)}</span>`
+                : `<span style="color:#b91c1c;font-weight:700;">미납 ${fmtWon(m.unpaid)}</span>`)
+              : `<span style="color:#047857;font-weight:700;">✅ 완납 (${fmtWon(m.paid || m.due)})</span>`;
+            return `<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 10px;font-size:13px;border-bottom:1px solid var(--border);"><span><strong>${E(shortYm(m.ym))}</strong></span><span>${badge}</span></div>`;
+          }).join("")}
+        </div>`
+      : "";
+
+    const body = openModal(`✅ ${E(rn)}호 ${E(who)} · 수납 완료`, `
+      <div style="font-size:13.5px;line-height:1.6;color:#1e293b;">
+        <div style="padding:10px 12px;border-radius:10px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;margin-bottom:8px;">
+          <div style="font-size:15px;font-weight:800;">💰 ${fmtWon(pay.total_amount || 0)} 수납 반영</div>
+          <div style="font-size:12.5px;margin-top:2px;">입금일 ${E(dotDate(pay.paid_date || ""))}${pay.billing_month ? ` · 귀속월 ${E(shortYm(pay.billing_month))}` : ""}${note ? `<br>${E(note.replace(/^\s*—\s*/, ""))}` : ""}</div>
+        </div>
+        <div style="padding:10px 12px;border-radius:10px;background:${stBg};border:1px solid ${stBorder};color:${stColor};font-weight:800;font-size:14px;">
+          ${stText}
+        </div>
+        ${recentHtml}
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;">
+          <button type="button" id="btnSmsResFull" class="bass-btn" style="min-height:42px;font-size:13px;">📋 전체 수납내역</button>
+          <button type="button" id="btnSmsResReceipt" class="bass-btn" style="min-height:42px;font-size:13px;">📨 영수 문자</button>
+        </div>
+        <button type="button" id="btnSmsResClose" class="bass-btn bass-btn--primary" style="width:100%;min-height:46px;margin-top:8px;font-weight:800;">닫기</button>
+      </div>`);
+    const box = body.closest(".r3-modal__box");
+    if (box) box.style.maxWidth = "440px";
+    body.querySelector("#btnSmsResClose").addEventListener("click", closeModal);
+    body.querySelector("#btnSmsResFull").addEventListener("click", () => openRoomModal(rn));
+    body.querySelector("#btnSmsResReceipt").addEventListener("click", () => sendReceiptSms(rn, pay, remain));
+  }
+
   // 호실 수납 창: 호실 단추·이체 확인 알림·문자 수납 결과를 누르면 그 호실의 계약 요약 + 수납내역이 창으로 열린다
   function openRoomModal(no) {
     S.selRoomNo = String(no);
@@ -809,9 +869,10 @@
       const note = res.forced_by_name ? " — 입금자명 기준으로 반영" : "";
       S.payFlash = { no: rn, text: `${rn}호 ${fmtWon(pay.total_amount || 0)} 수납 처리 완료 (${dotDate(pay.paid_date || "")})${note}` };
       S.selRoomNo = rn;
+      const smsEl = document.getElementById("bankSms");
+      if (smsEl) smsEl.value = "";
       await L.refresh();
-      openRoomModal(rn);
-      await sendReceiptSms(rn, pay, remain);
+      showSmsResultModal(rn, pay, remain, note);
     }
     renderRoomPanel();
     if (S.autoRoom) { const a0 = S.autoRoom; S.autoRoom = ""; if (roomOf(a0)) openRoomModal(a0); }
