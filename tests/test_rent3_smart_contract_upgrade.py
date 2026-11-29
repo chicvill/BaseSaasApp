@@ -1125,15 +1125,17 @@ class TestRent3SmartContractUpgrade(unittest.TestCase):
             self.assertIn(needle, c_reg, needle)
         self.assertIn("openIrosGuideModal", c_chat)
 
-        # 로그인 창에서 관리인 전용 Data Pool 체크박스가 제거되고, admin 로그인 후 선택 패널로 이동했는지 검증
+        # admin 로그인 시 중간 선택창 없이 바로 총괄 관리인 앱(/rent3_admin/)으로 직행하고, 총괄 관리인 창에서 '통합 Data Pool' 버튼으로 이동한다
         p_idx = rd("rent3", "frontend", "index.html")
         p_auth = rd("rent3", "frontend", "auth.js")
+        a_idx = rd("rent3_admin", "frontend", "index.html")
         self.assertNotIn("chkAdminPoolHub", p_idx)
         self.assertNotIn("chkAdminPoolHub", p_auth)
-        for needle in ('id="adminDestChooser"', 'id="btnAdminGoApp"', 'id="btnAdminGoPool"'):
-            self.assertIn(needle, p_idx, needle)
-        for needle in ("function showAdminDestChooser", "function finishLoginRedirect"):
-            self.assertIn(needle, p_auth, needle)
+        self.assertNotIn("adminDestChooser", p_idx)
+        self.assertNotIn("showAdminDestChooser", p_auth)
+        self.assertIn("function finishLoginRedirect", p_auth)
+        self.assertIn('id="btnGoDataPool"', a_idx)
+        self.assertIn('href="/rent3/pool.html"', a_idx)
 
     def test_12_registry_lifecycle_listing_preview_and_balance_archive(self):
         """매물 하단 임대인 제시본 공개(민감키 비노출) → 잔금 시 임차인 직접 열람 AI 분석·임대인 확인본 비교·서버 원본 보관을 end-to-end 검증한다."""

@@ -329,23 +329,6 @@
         <div style="text-align:center;margin-top:8px;"><a href="#" id="lnkForgot" style="font-size:12.5px;">비밀번호를 잊으셨나요?</a></div>
       </form>
 
-      <!-- 관리인(admin) 로그인 완료 후 이동 화면 선택 -->
-      <div id="adminDestChooser" style="display:none; padding:4px 0;">
-        <div style="font-size:13.5px; background:#eff6ff; color:#1e3a8a; border:1px solid #bfdbfe; border-radius:10px; padding:10px 12px; margin-bottom:12px; line-height:1.55;">
-          👑 <strong id="adminDestWho">관리인</strong> 로그인 완료 — 이동할 화면을 선택해 주세요.
-        </div>
-        <div style="display:grid; gap:10px;">
-          <button type="button" id="btnAdminGoApp" class="or-btn or-btn--blue" style="width:100%; padding:13px 14px; text-align:left; display:flex; justify-content:space-between; align-items:center; gap:8px;">
-            <span><strong>👑 총괄 관리인 전용 앱</strong><br><span style="font-size:12px; opacity:.9; font-weight:500;">가맹 승인 · 지점 현황 · 원격 지원 (<code>/rent3_admin/</code>)</span></span>
-            <span style="font-size:16px;">→</span>
-          </button>
-          <button type="button" id="btnAdminGoPool" class="or-btn or-btn--outline" style="width:100%; padding:13px 14px; text-align:left; display:flex; justify-content:space-between; align-items:center; gap:8px;">
-            <span><strong>🌐 통합 Data Pool 허브</strong><br><span style="font-size:12px; color:var(--or-muted); font-weight:500;">실시간 Data Pool 관제 · 백업 · 복구 (<code>/rent3/pool.html</code>)</span></span>
-            <span style="font-size:16px;">→</span>
-          </button>
-        </div>
-      </div>
-
       <!-- 비밀번호 재설정 (본인인증 기반) -->
       <form id="formReset" style="display:none;">
         <div style="font-size:12px; background:#fffbeb; color:#92400e; border:1px solid #fde68a; border-radius:8px; padding:8px 10px; margin-bottom:10px;">

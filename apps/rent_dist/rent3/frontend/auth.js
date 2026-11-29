@@ -8,8 +8,6 @@
   function switchAuthTab(tabName) {
     const tabs = $("authModalTabs");
     if (tabs) tabs.style.display = "";
-    const adm = $("adminDestChooser");
-    if (adm) adm.style.display = "none";
     document.querySelectorAll("[data-auth-tab]").forEach((btn) => {
       btn.classList.toggle("is-active", btn.dataset.authTab === tabName);
     });
@@ -27,39 +25,11 @@
     }
   }
 
-  function showAdminDestChooser(done) {
-    const adm = $("adminDestChooser");
-    if (!adm) {
-      closeAuthModal();
-      window.location.href = (done && done.redirect_url) || "/rent3_admin/";
-      return;
-    }
-    const tabs = $("authModalTabs");
-    if (tabs) tabs.style.display = "none";
-    $("formAccountLogin").style.display = "none";
-    $("formRegister").style.display = "none";
-    const fr = $("formReset"); if (fr) fr.style.display = "none";
-    const alertBox = $("authModalAlert");
-    if (alertBox) { alertBox.style.display = "none"; alertBox.innerHTML = ""; }
-    const who = $("adminDestWho");
-    if (who) who.textContent = (done && done.user && (done.user.name || done.user.username)) || "관리인(admin)";
-    const sub = $("authModalSub");
-    if (sub) sub.textContent = "관리인 인증이 완료되었습니다. 아래에서 이동할 관리 화면을 선택해 주세요.";
-    adm.style.display = "block";
-    $("authModal").classList.add("is-open");
-    Bass.updateAppAlert("success", (done && done.message) || "관리인 로그인 완료", "총괄 관리인 앱 또는 통합 Data Pool 허브를 선택하세요.");
-  }
-
-  function finishLoginRedirect(done, explicitHint = "") {
-    const role = String((done && (done.role || (done.user && done.user.role))) || "").toLowerCase();
-    const isAdminRole = role === "admin" || role === "superadmin";
-    if (isAdminRole && !explicitHint) {
-      showAdminDestChooser(done);
-      return;
-    }
+  function finishLoginRedirect(done) {
+    const dest = (done && done.redirect_url) || "/rent3_admin/";
     closeAuthModal();
-    Bass.updateAppAlert("success", done.message, `자동 이동: ${done.redirect_url}`);
-    window.location.href = done.redirect_url;
+    Bass.updateAppAlert("success", (done && done.message) || "로그인 완료", `자동 이동: ${dest}`);
+    window.location.href = dest;
   }
 
   function openAuthModal({ tab = "login", preset = "", targetHint = "" } = {}) {
@@ -84,7 +54,7 @@
       const ex = state.demoAccounts.find((d) => d.group === "임대인");
       if (ex) $("loginIdentifier").value = ex.identifier;
     } else if (preset === "admin") {
-      sub.textContent = "총괄 관리인 계정으로 로그인하면 관리인 전용 앱 또는 통합 Data Pool 허브를 선택해 이동합니다.";
+      sub.textContent = "총괄 관리인 계정으로 로그인하면 총괄 관리인 전용 화면(/rent3_admin/)으로 바로 이동합니다.";
       $("loginIdentifier").value = "admin";
     } else {
       sub.textContent = "본인인증 로그인 즉시 계정의 역할에 맞는 전용 페이지로 자동 이동합니다.";
@@ -239,12 +209,7 @@
       $("regLessorFields").style.display = $("regRole").value === "lessor" ? "block" : "none";
     });
 
-    const btnAdmApp = $("btnAdminGoApp");
-    if (btnAdmApp) btnAdmApp.addEventListener("click", () => { closeAuthModal(); window.location.href = "/rent3_admin/"; });
-    const btnAdmPool = $("btnAdminGoPool");
-    if (btnAdmPool) btnAdmPool.addEventListener("click", () => { closeAuthModal(); window.location.href = "/rent3/pool.html"; });
-
-    // 통합 계정 본인인증 로그인 제출 -> 역할 판별 후 자동 리다이렉트(관리인은 로그인 후 화면 선택)
+    // 통합 계정 본인인증 로그인 제출 -> 역할 판별 후 전용 화면으로 바로 이동(관리인도 총괄 관리인 앱으로 직행)
     $("formAccountLogin").addEventListener("submit", (e) => {
       e.preventDefault();
       const btn = $("btnSubmitLogin");
