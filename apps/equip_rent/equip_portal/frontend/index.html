@@ -30,15 +30,15 @@
 
     <section class="er-card" id="heroSearch" aria-label="장비 검색" style="margin-top:14px">
       <h2>🔎 장비 찾기</h2>
-      <div class="er-row" id="typeChips" role="group" aria-label="장비 유형"></div>
-      <div class="er-row" style="margin-top:10px">
-        <label class="er-field">지역<select id="fRegion"><option value="">전체 지역</option></select></label>
-        <label class="er-field">최소 톤수<input id="fMin" type="number" min="0" step="1" placeholder="예: 5"></label>
-        <label class="er-field">최대 톤수<input id="fMax" type="number" min="0" step="1" placeholder="예: 50"></label>
-        <label class="er-field">청구 단위<select id="fBilling"><option value="">월대·일대 전체</option><option value="MONTHLY">월대 가능</option><option value="DAILY">일대 가능</option></select></label>
-        <label class="er-field">검색어<input id="fQ" placeholder="장비명·규격·등록번호"></label>
+      <div class="er-row er-chips-scroll" id="typeChips" role="group" aria-label="장비 유형"></div>
+      <div class="er-row er-filters" style="margin-top:10px">
+        <label class="er-field er-f-region"><span class="er-field__lbl">지역</span><select id="fRegion"><option value="">전체 지역</option></select></label>
+        <label class="er-field er-f-min"><span class="er-field__lbl">최소 톤수</span><input id="fMin" type="number" min="0" step="1" placeholder="최소 톤 (예: 5)"></label>
+        <label class="er-field er-f-max"><span class="er-field__lbl">최대 톤수</span><input id="fMax" type="number" min="0" step="1" placeholder="최대 톤 (예: 50)"></label>
+        <label class="er-field er-f-billing"><span class="er-field__lbl">청구 단위</span><select id="fBilling"><option value="">월대·일대 전체</option><option value="MONTHLY">월대 가능</option><option value="DAILY">일대 가능</option></select></label>
+        <label class="er-field er-f-q"><span class="er-field__lbl">검색어</span><input id="fQ" type="search" placeholder="🔍 장비명·규격·등록번호"></label>
       </div>
-      <div class="er-row" style="margin-top:8px">
+      <div class="er-row er-filters__foot" style="margin-top:8px">
         <label class="er-row" style="font-size:14px"><input type="checkbox" id="fAvail"> 지금 임대 가능한 장비만</label>
         <span class="er-top__sp"></span><span class="er-muted" id="resultCount"></span>
       </div>

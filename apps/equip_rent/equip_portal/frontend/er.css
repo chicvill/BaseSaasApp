@@ -112,5 +112,21 @@ body.er { margin: 0; font-family: Pretendard, "Malgun Gothic", system-ui, sans-s
   .er-hero h1 { font-size: 21px; } .er-top__who { display: none; }
   .er-top { padding: 8px 12px; gap: 8px; }
   .er-top__brand, .er-top button { white-space: nowrap; } }
+@media (max-width: 640px) {
+  /* 포털 장비 찾기: 유형 칩은 가로 스크롤 한 줄, 필터는 2열 격자, 라벨은 화면에서 숨기고 스크린리더에만 */
+  #heroSearch { padding: 12px; }
+  #heroSearch h2 { font-size: 16px; margin-bottom: 8px; }
+  .er-chips-scroll { flex-wrap: nowrap; overflow-x: auto; gap: 6px; margin: 0 -12px; padding: 0 12px 4px; scrollbar-width: none; }
+  .er-chips-scroll::-webkit-scrollbar { display: none; }
+  .er-chips-scroll .er-chip { flex: none; padding: 5px 11px; }
+  .er-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px !important;
+    grid-template-areas: "q q" "region billing" "min max"; }
+  .er-filters .er-field { min-width: 0; }
+  .er-filters input, .er-filters select { width: 100%; min-width: 0; padding: 7px 9px; }
+  .er-f-q { grid-area: q; } .er-f-region { grid-area: region; } .er-f-billing { grid-area: billing; }
+  .er-f-min { grid-area: min; } .er-f-max { grid-area: max; }
+  .er-field__lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .er-filters__foot { margin-top: 6px !important; }
+}
 @media (max-width: 420px) { .er-top__brand small { display: none; } }
 @media print { .er-top, .er-menu, .er-tabs, .er-modal__foot, .er-btn { display: none !important; } body.er { background: #fff; } }
