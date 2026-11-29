@@ -1847,8 +1847,10 @@ class TestRent3SmartContractUpgrade(unittest.TestCase):
         self.assertIn('id="btnAdminAiQuery"', a_idx)
         for needle in ("openAdminAiQueryModal", "/pool-ai-query", "_events.jsonl"):
             self.assertIn(needle, ops_js, needle)
-        for needle in ('id="bankSmsGo"', 'id="btnLessorAiQuery"', "openLessorAiQueryModal", "/ai-query?branch="):
+        for needle in ('id="bankSmsGo"', 'id="lessorAiCard"', 'id="lsrAiQ"', 'id="roomListFold"', "/ai-query?branch="):
             self.assertIn(needle, ledger_js, needle)
+        self.assertLess(ledger_js.index('id="bankSmsGo"'), ledger_js.index('id="lessorAiCard"'))
+        self.assertLess(ledger_js.index('id="lessorAiCard"'), ledger_js.index('id="roomListFold"'))
 
 
 if __name__ == "__main__":
