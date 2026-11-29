@@ -736,9 +736,10 @@
             showBackupResult(true, "Coolify 현재 상태 백업 완료", `생성 파일: <code>${Bass.escapeHtml((r.backup && r.backup.name) || "")}</code>`);
           } catch (err) {
             if (err && /비밀번호|인증|로그인|키/.test(err.message || "")) {
+              const fullMsg = err.hint ? `${err.message} (${err.hint})` : err.message;
               openPullCoolifyBackupModal(
                 { ...bkMeta, has_saved_coolify_pw: false, has_saved_backup_key: false },
-                { message: err.message }
+                { message: fullMsg }
               );
               return;
             }
@@ -956,6 +957,7 @@
             <h3 style="margin:0;">🛟 Data Pool 백업 · 복원</h3>
             <div class="bass-muted" style="font-size:12.5px;margin-top:4px;line-height:1.5;">
               현재 서버: <strong>${bk.is_local ? `🧪 Test용 서버 (로컬 8080 · ${Bass.escapeHtml(bk.pool_folder || "coolify_live")} · Coolify 원본 격리)` : "☁️ Coolify 운영 서버"}</strong>
+              ${!bk.is_local ? (bk.server_backup_key_configured ? ' · <span style="color:#065f46;font-weight:700;">🔑 전용 키 적용됨</span>' : ' · <span style="color:#b45309;font-weight:700;">⚠️ 전용 키 미적용 (Redeploy 필요)</span>') : ""}
               ${bk.pool_revision ? ` · Pool <strong>v${Bass.escapeHtml(bk.pool_revision)}</strong>` : ""}
               · 최근 ${bk.keep}개 보관 · 각 항목의 <strong>⋯</strong>에서 복원·삭제
             </div>

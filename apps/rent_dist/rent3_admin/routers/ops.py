@@ -31,16 +31,54 @@ from ._deps import ADMIN_ONLY, _admin_label
 router = APIRouter()
 
 
+def _strip_quotes(val: str) -> str:
+    v = (val or "").strip()
+    if len(v) >= 2 and ((v[0] == '"' and v[-1] == '"') or (v[0] == "'" and v[-1] == "'")):
+        v = v[1:-1].strip()
+    return v
+
+
+def _server_backup_key() -> str:
+    return _strip_quotes(os.getenv("RENT3_BACKUP_KEY", ""))
+
+
+def _provided_backup_key(request: Request) -> str:
+    k = _strip_quotes(request.headers.get("x-rent3-backup-key", ""))
+    if not k:
+        auth = request.headers.get("authorization", "").strip()
+        if auth.lower().startswith("backupkey "):
+            k = _strip_quotes(auth[10:])
+    return k
+
+
 def _require_backup_access(request: Request) -> None:
     """백업 원격 동기화(조회·생성·다운로드·업로드 복원) 권한 확인:
-    1) 서버 환경변수 RENT3_BACKUP_KEY(16자 이상)와 X-Rent3-Backup-Key 헤더가 정확히 일치하면 허용
-    2) 그 외에는 기존 본사 관리인(ADMIN_ONLY)과 동일하게 검증"""
-    expected = os.getenv("RENT3_BACKUP_KEY", "").strip()
-    provided = request.headers.get("x-rent3-backup-key", "").strip()
+    1) 서버 환경변수 RENT3_BACKUP_KEY(16자 이상)와 X-Rent3-Backup-Key(또는 Authorization: BackupKey)가 일치하면 허용
+    2) 전용 키가 전송됐는데 서버 미적용·불일치이면 원인만 안전하게 안내(키 원문 절대 노출 금지)
+    3) 그 외에는 기존 본사 관리인(ADMIN_ONLY)과 동일하게 검증"""
+    expected = _server_backup_key()
+    provided = _provided_backup_key(request)
     if len(expected) >= 16 and provided and hmac.compare_digest(provided, expected):
         return
+    auth_hdr = request.headers.get("authorization", "").strip()
+    has_bearer = auth_hdr.lower().startswith("bearer ")
+    if provided and not has_bearer:
+        if not expected:
+            raise Unauthorized(
+                "원격 서버 컨테이너에 RENT3_BACKUP_KEY가 아직 적용되지 않았습니다.",
+                hint="Coolify에서 'Restart'가 아니라 'Redeploy'(또는 Force Rebuild)를 실행한 뒤 다시 시도해 주세요.",
+            )
+        if len(expected) < 16:
+            raise Unauthorized(
+                "원격 서버의 RENT3_BACKUP_KEY가 16자 미만입니다.",
+                hint="16자 이상으로 설정한 뒤 Redeploy해 주세요.",
+            )
+        raise Unauthorized(
+            "전용 백업 키(RENT3_BACKUP_KEY)가 원격 서버 설정값과 일치하지 않습니다.",
+            hint=f"전송 {len(provided)}자 / 서버 {len(expected)}자 — Coolify 환경변수와 내 PC coolify.env 값이 같은지 확인해 주세요.",
+        )
     not_revoked(request)
-    user = current_user(request.headers.get("authorization", ""))
+    user = current_user(auth_hdr)
     if user is None:
         raise Unauthorized("로그인이 필요합니다.", hint="포털에서 로그인한 뒤 다시 시도해 주세요.")
     if user.role not in ("superadmin", "admin"):
@@ -132,6 +170,7 @@ def list_backups(request: Request):
         "default_coolify_admin_id": (cfg.get("COOLIFY_ADMIN_ID") or "admin").strip() if is_local else "admin",
         "has_saved_coolify_pw": bool(is_local and (cfg.get("COOLIFY_ADMIN_PASSWORD") or "").strip()),
         "has_saved_backup_key": bool(is_local and len(local_bkey) >= 16),
+        "server_backup_key_configured": len(_server_backup_key()) >= 16,
         "local_test_url": "http://localhost:8080",
         "pool_folder": os.path.basename(os.path.normpath(pool().pool_dir)),
         "pool_revision": int(meta.get("total_revision", 0)),

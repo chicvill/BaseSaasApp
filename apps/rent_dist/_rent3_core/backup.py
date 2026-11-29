@@ -171,6 +171,7 @@ def _remote_json(
     headers = {"Content-Type": "application/json; charset=utf-8", "Accept": "application/json"}
     if backup_key:
         headers["X-Rent3-Backup-Key"] = backup_key
+        headers["Authorization"] = f"BackupKey {backup_key}"
     elif token:
         headers["Authorization"] = f"Bearer {token}"
     req = urllib.request.Request(
@@ -197,7 +198,11 @@ def _remote_download_file(
     timeout: int = 180,
 ) -> int:
     url = base_url.rstrip("/") + f"/api/rent3_admin/backups/{urllib.parse.quote(name)}/download"
-    headers = {"X-Rent3-Backup-Key": backup_key} if backup_key else {"Authorization": f"Bearer {token}"}
+    headers = (
+        {"X-Rent3-Backup-Key": backup_key, "Authorization": f"BackupKey {backup_key}"}
+        if backup_key
+        else {"Authorization": f"Bearer {token}"}
+    )
     req = urllib.request.Request(url, headers=headers, method="GET")
     tmp = dest_path + ".tmp"
     total = 0
@@ -380,6 +385,7 @@ def _remote_upload_restore(
         conn.putheader("Host", parsed.netloc)
         if backup_key:
             conn.putheader("X-Rent3-Backup-Key", backup_key)
+            conn.putheader("Authorization", f"BackupKey {backup_key}")
         elif token:
             conn.putheader("Authorization", f"Bearer {token}")
         conn.putheader("Accept", "application/json")
