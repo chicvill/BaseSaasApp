@@ -9,19 +9,24 @@
     buildMenu, fmtWon, pinLimit, applyPinBar, fullLogin, closeDrawer, openModal,
   } = L;
 
-  // 날짜·시각을 🔔 바로 위(오른쪽 끝)에 둔다: ☰·🔔 이 있는 머리줄에 오른쪽 세로 묶음(시각 위, 🔔 아래)을 만든다.
+  // 날짜·시각을 🔔·로그아웃 묶음 바로 위(오른쪽 끝)에 둔다: ☰ 이 있는 머리줄에 오른쪽 세로 묶음(시각 위, 🔔·로그아웃 아래)을 만든다.
   (function placeClockAboveBell() {
     const put = () => {
       const bell = document.querySelector(".r3-bell:not(.r3-bell--float)"), clk = document.getElementById("bldgClock");
-      if (!bell || !clk || !bell.parentNode) return !!(bell && bell.parentNode && bell.parentNode.classList.contains("r3-hdr-right"));
-      if (bell.parentNode.classList.contains("r3-hdr-right")) return true;
+      if (!bell || !clk || !bell.parentNode) return false;
+      const target = bell.parentNode.classList.contains("r3-hdr-actions") ? bell.parentNode : bell;
+      if (target.parentNode && target.parentNode.classList.contains("r3-hdr-right")) return true;
+      const oldClkWrap = clk.parentNode;
       const col = document.createElement("div");
       col.className = "r3-hdr-right";
-      col.style.cssText = "display:flex;flex-direction:column;align-items:flex-end;flex:none;margin-left:auto;";
-      bell.parentNode.insertBefore(col, bell);
-      bell.style.marginLeft = "0";
+      col.style.cssText = "display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none;margin-left:auto;";
+      target.parentNode.insertBefore(col, target);
+      target.style.marginLeft = "0";
       col.appendChild(clk);
-      col.appendChild(bell);
+      col.appendChild(target);
+      if (oldClkWrap && oldClkWrap !== col && !oldClkWrap.textContent.trim() && !oldClkWrap.querySelector("button,a,input,select")) {
+        oldClkWrap.style.display = "none";
+      }
       return true;
     };
     if (put()) return;

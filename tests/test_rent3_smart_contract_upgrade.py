@@ -1766,6 +1766,10 @@ class TestRent3SmartContractUpgrade(unittest.TestCase):
         for gone in ('href="/rent3_lessor/"', 'href="/rent3_tenant/"', 'href="/rent3_contract/"', 'id="eventList"', 'id="aiQueryCard"'):
             self.assertNotIn(gone, pool_html, gone)
 
+        hb_js = rd("apps", "rent_dist", "rent3", "frontend", "hamburger.js")
+        for needle in ("r3-hdr-logout", "r3-hdr-actions", "data-r3-moved-out", "/rent3/?logout=1"):
+            self.assertIn(needle, hb_js, needle)
+
     def test_16_admin_readonly_ai_pool_query_auth_and_results(self):
         """관리인(/api/rent3_admin/pool-ai-query) 및 임대인(/api/rent3_lessor/ai-query) 읽기 전용 AI 자연어 조회의 권한·지점 격리·UI 배치를 검증한다."""
         from urllib.parse import quote

@@ -58,7 +58,9 @@
     bell.addEventListener("click", openFresh);
     var host = state.opts && state.opts.bellHost ? document.querySelector(state.opts.bellHost) : null;   // ☰ 가 없는 앱(전자계약)은 지정한 자리에 단다
     var burger = document.querySelector("[data-r3-burger]");
+    var actions = burger && burger.parentNode ? burger.parentNode.querySelector(":scope > .r3-hdr-actions") : null;
     if (host) { host.appendChild(bell); }
+    else if (actions) { actions.insertBefore(bell, actions.firstChild); }                                            // ☰ 와 같은 줄 오른쪽 묶음(🔔 + 🚪 로그아웃)
     else if (burger && burger.parentNode) { bell.style.marginLeft = "auto"; burger.parentNode.appendChild(bell); }   // ☰ 와 같은 줄의 오른쪽 끝(건수는 🔔 에만 단다)
     else { bell.classList.add("r3-bell--float"); document.body.appendChild(bell); }
     state.bell = bell;

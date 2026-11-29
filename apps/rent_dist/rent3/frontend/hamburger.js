@@ -58,6 +58,12 @@
     "color:#fff;background:linear-gradient(135deg,var(--primary,#2563eb),var(--primary-2,#0ea5e9));box-shadow:0 6px 16px -6px rgba(37,99,235,.7)}",
     ".r3-burger--icon svg{width:26px;height:26px;display:block}",
     ".r3-burger--icon:active{transform:scale(.95)}",
+    ".r3-hdr-actions{display:inline-flex;align-items:center;gap:6px;flex:none;margin-left:auto}",
+    ".r3-hdr-logout{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:4px;height:48px;min-height:48px;padding:0 12px;border-radius:14px;",
+    "border:1px solid var(--border,#e2e8f0);background:var(--surface,#fff);color:#334155;font:inherit;font-size:13px;font-weight:700;text-decoration:none;white-space:nowrap;cursor:pointer;box-sizing:border-box}",
+    ".r3-hdr-logout:hover,.r3-hdr-logout:active{background:#fef2f2;border-color:#fca5a5;color:#b91c1c}",
+    "@media (max-width:420px){.r3-hdr-logout{padding:0 10px;font-size:12.5px}}",
+    ".r3-drawer [data-r3-moved-out]{display:none!important}",
 
     /* 네이버 스타일 중앙 기능별 아이콘 모달 */
     ".r3-drawer{position:fixed;top:50%;left:50%;width:min(680px,94vw);max-height:86vh;z-index:9999;overflow-y:auto;",
@@ -167,9 +173,16 @@
     drawer.insertBefore(btn, secs[0]);
   }
 
+  function hideMovedLogout(drawer) {
+    if (!drawer || drawer.dataset.logoutOutside !== "1") return;
+    Array.prototype.forEach.call(drawer.querySelectorAll('a[href="/rent3/?logout=1"]'), function (el) {
+      el.setAttribute("data-r3-moved-out", "1");
+    });
+  }
+
   function layoutGrid(drawer, head, searchWrap, emptyMsg) {
     if (!drawer) return;
-    try { return layoutGridInner(drawer, head, searchWrap, emptyMsg); } finally { ensureMoreToggle(drawer); }
+    try { return layoutGridInner(drawer, head, searchWrap, emptyMsg); } finally { hideMovedLogout(drawer); ensureMoreToggle(drawer); }
   }
 
   function layoutGridInner(drawer, head, searchWrap, emptyMsg) {
@@ -263,7 +276,7 @@
       var sections = drawer.querySelectorAll(".r3-drawer__section");
       var visibleTotal = 0;
       Array.prototype.forEach.call(sections, function (sec) {
-        var tiles = sec.querySelectorAll("a:not([data-r3-plain]), button.r3-item, .tab-btn");
+        var tiles = sec.querySelectorAll("a:not([data-r3-plain]):not([data-r3-moved-out]), button.r3-item, .tab-btn");
         var secVisible = 0;
         Array.prototype.forEach.call(tiles, function (t) {
           var txt = (t.getAttribute("data-r3-label") || t.textContent || "").toLowerCase();
@@ -313,13 +326,38 @@
       b.classList.add("r3-burger");
       var hdr = b.closest("header.bass-card");
       var row = hdr && hdr.querySelector(":scope > .bass-row");
-      if (row) {                       // 앱 머리줄: ☰ 를 제목 앞으로 옮기고 '더보기' 글자는 없앤다
+      if (row) {                       // 앱 머리줄: ☰ 를 제목 앞으로 옮기고 '더보기' 글자는 없애며, 로그아웃은 오른쪽 끝으로 꺼낸다
         row.insertBefore(b, row.firstChild);
         row.style.cssText += ";justify-content:flex-start;flex-wrap:nowrap;align-items:center;gap:10px";
-        Array.prototype.forEach.call(row.children, function (c) { if (c !== b && c.tagName === "DIV") { c.style.flex = "1 1 auto"; c.style.minWidth = "0"; } });
+        Array.prototype.forEach.call(row.children, function (c) {
+          if (c !== b && !c.classList.contains("r3-hdr-actions") && c.tagName === "DIV") {
+            if (!c.textContent.trim() && !c.querySelector("h1,h2,h3,button,a,input,select,#bldgClock")) {
+              c.style.display = "none";
+            } else {
+              c.style.flex = "1 1 auto";
+              c.style.minWidth = "0";
+            }
+          }
+        });
         b.classList.add("r3-burger--icon");
         b.innerHTML = ICON;
         b.setAttribute("aria-label", "메뉴 열기");
+        if (!row.querySelector(".r3-hdr-logout")) {
+          var actions = row.querySelector(".r3-hdr-actions");
+          if (!actions) {
+            actions = document.createElement("div");
+            actions.className = "r3-hdr-actions";
+            row.appendChild(actions);
+          }
+          var outLink = document.createElement("a");
+          outLink.href = "/rent3/?logout=1";
+          outLink.className = "r3-hdr-logout";
+          outLink.setAttribute("aria-label", "로그아웃");
+          outLink.textContent = "🚪 로그아웃";
+          actions.appendChild(outLink);
+          drawer.dataset.logoutOutside = "1";
+          hideMovedLogout(drawer);
+        }
       }
       b.setAttribute("aria-haspopup", "dialog");
       b.addEventListener("click", function () { setOpen(!drawer.classList.contains("is-open")); });
