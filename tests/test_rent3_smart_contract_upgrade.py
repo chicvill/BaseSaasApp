@@ -1841,17 +1841,44 @@ class TestRent3SmartContractUpgrade(unittest.TestCase):
             200,
         )
 
-        # 4) 관리인 앱(상단 버튼+모달+단일 감사 스트림) & 임대인 앱(수납 버튼 2분할 우측 자연어 조회 모달) UI 확인
+        # 4) 관리인 앱(상단 버튼+모달+단일 감사 스트림) & 임대인 앱(자연어 음성입력·풀다운·메뉴 이동·호실 접기) UI 확인
+        with open(os.path.join(ROOT, "shared_ui", "r3_modal.js"), encoding="utf-8") as fp:
+            modal_js = fp.read()
         with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_admin", "frontend", "index.html"), encoding="utf-8") as fp:
             a_idx = fp.read()
         with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_admin", "frontend", "ops.js"), encoding="utf-8") as fp:
             ops_js = fp.read()
         with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_lessor", "frontend", "ledger.js"), encoding="utf-8") as fp:
             ledger_js = fp.read()
+        for needle in ("bindVoiceInput", "webkitSpeechRecognition", "r3-mic-btn"):
+            self.assertIn(needle, modal_js, needle)
         self.assertIn('id="btnAdminAiQuery"', a_idx)
-        for needle in ("openAdminAiQueryModal", "/pool-ai-query", "_events.jsonl"):
+        for needle in (
+            "openAdminAiQueryModal",
+            "/pool-ai-query",
+            "_events.jsonl",
+            'id="btnAdmModalAiMic"',
+            'id="admModalAiQuickSelect"',
+            "tryAdminMenuCommand",
+            "R3.bindVoiceInput",
+        ):
             self.assertIn(needle, ops_js, needle)
-        for needle in ('id="bankSmsGo"', 'id="lessorAiCard"', 'id="lsrAiQ"', 'id="roomListFold"', "showSmsResultModal", 'id="btnSmsResClose"', "/ai-query?branch="):
+        for needle in (
+            'id="bankSmsGo"',
+            'id="lessorAiCard"',
+            'id="lsrAiQ"',
+            'id="btnLsrAiMic"',
+            'id="lsrAiQuickSelect"',
+            'value="nav:rooms"',
+            'value="nav:messages"',
+            'value="nav:support"',
+            "tryLessorMenuCommand",
+            "navigateLessorMenu",
+            'id="roomListFold"',
+            "showSmsResultModal",
+            'id="btnSmsResClose"',
+            "/ai-query?branch=",
+        ):
             self.assertIn(needle, ledger_js, needle)
         self.assertLess(ledger_js.index('id="bankSmsGo"'), ledger_js.index('id="lessorAiCard"'))
         self.assertLess(ledger_js.index('id="lessorAiCard"'), ledger_js.index('id="roomListFold"'))

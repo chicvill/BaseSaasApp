@@ -1123,6 +1123,58 @@
     return bk;
   }
 
+  const ADMIN_AI_QUICK_OPTIONS_HTML = `
+    <option value="">⚡ 빠른 조회 · 메뉴 바로 이동 선택...</option>
+    <optgroup label="🔎 AI 빠른 조회">
+      <option value="q:이번 달 미납 호실 알려줘">❗ 이번 달 미납 호실</option>
+      <option value="q:현재 공실 현황 알려줘">🚪 공실 현황</option>
+      <option value="q:만기 임박 계약 알려줘">⏰ 만기 임박 계약</option>
+      <option value="q:최근 수납 10건 보여줘">🧾 최근 수납 10건</option>
+    </optgroup>
+    <optgroup label="🚀 관리인 메뉴 이동">
+      <option value="nav:support">💬 채팅 · 원격 지원</option>
+      <option value="nav:lessors">🏢 임대인 가맹 · 월 가맹비</option>
+      <option value="nav:portfolio">📊 전 지점 건물 현황</option>
+      <option value="nav:ops">🛟 운영 안전 · 백업 · 계정</option>
+      <option value="nav:pool">📂 Data Pool 탐색기</option>
+      <option value="nav:pool_hub">🌐 통합 Data Pool 허브</option>
+    </optgroup>
+  `;
+
+  function navigateAdminMenu(key, closeIfModal) {
+    const map = {
+      support: { label: "채팅 · 원격 지원", run: () => A.switchAdminTab && A.switchAdminTab("support") },
+      lessors: { label: "임대인 가맹 · 월 가맹비", run: () => A.switchAdminTab && A.switchAdminTab("lessors") },
+      portfolio: { label: "전 지점 건물 현황", run: () => A.switchAdminTab && A.switchAdminTab("portfolio") },
+      ops: { label: "운영 안전 · 백업 · 계정", run: () => A.switchAdminTab && A.switchAdminTab("ops") },
+      pool: { label: "Data Pool 탐색기", run: () => A.switchAdminTab && A.switchAdminTab("pool") },
+      pool_hub: { label: "통합 Data Pool 허브", run: () => { window.location.href = "/rent3/pool.html"; } },
+    };
+    const item = map[key];
+    if (!item) return false;
+    if (closeIfModal && window.R3 && R3.closeModal) R3.closeModal();
+    Bass.updateAppAlert("info", `🚀 '${item.label}' 메뉴로 이동했습니다.`);
+    item.run();
+    return true;
+  }
+
+  function tryAdminMenuCommand(rawQ, closeIfModal) {
+    const s = String(rawQ || "").trim();
+    const compact = s.replace(/\s+/g, "").toLowerCase();
+    if (!compact) return false;
+    const hasDateOrRoom = /\d{4}[.\-/]\d{1,2}|\d{1,2}\s*월|\d{2,4}\s*호/.test(s);
+    const looksDataQuery = /(수납내역|입금내역|납부내역|미납호실|공실현황|만기임박|최근수납|얼마|몇건)/.test(compact);
+    if (hasDateOrRoom || looksDataQuery) return false;
+
+    if (/채팅|원격지원|고객문의|지원채팅/.test(compact)) return navigateAdminMenu("support", closeIfModal);
+    if (/가맹|임대인심사|월이용료/.test(compact)) return navigateAdminMenu("lessors", closeIfModal);
+    if (/건물현황|지점현황|전지점|포트폴리오/.test(compact)) return navigateAdminMenu("portfolio", closeIfModal);
+    if (/백업|복원|운영안전|2단계|mfa|시험임차인|시험계정|중복점검/.test(compact)) return navigateAdminMenu("ops", closeIfModal);
+    if (/통합.*풀|데이터풀허브|풀허브/.test(compact)) return navigateAdminMenu("pool_hub", closeIfModal);
+    if (/데이터풀|풀탐색|감사스트림/.test(compact)) return navigateAdminMenu("pool", closeIfModal);
+    return false;
+  }
+
   async function renderPoolTab() {
     const events = (S.ov && S.ov.recent_events) || [];
     const E = Bass.escapeHtml;
@@ -1134,16 +1186,14 @@
           <h3 style="margin:0;">🤖 AI 자연어 조회</h3>
           <span class="bass-badge bass-badge--ok">🔒 읽기 전용 · 원본 수정 불가</span>
         </div>
-        <div class="bass-muted" style="font-size:12.5px;line-height:1.6;margin:6px 0 10px;">날짜·이름·호실·미납·공실·만기를 말로 물으면 Data Pool에서 바로 찾아 표로 보여 줍니다(비밀번호·도어락·계좌번호 제외).</div>
-        <div class="bass-row" style="gap:8px;flex-wrap:wrap;align-items:center;">
-          <input id="admAiPoolQ" class="bass-input" style="flex:1;min-width:200px;min-height:44px;" placeholder="예: 2026.11.25 안동기 수납내역 찾아줘">
-          <button id="btnAdmAiPoolGo" class="bass-btn bass-btn--primary" type="button" style="min-height:44px;padding:0 18px;">🔎 AI 조회</button>
+        <div class="bass-muted" style="font-size:12.5px;line-height:1.6;margin:6px 0 10px;">날짜·이름·호실·미납·공실·만기를 말로 묻거나 메뉴 이름을 말하면 바로 이동합니다(비밀번호·도어락·계좌번호 제외).</div>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:nowrap;">
+          <input id="admAiPoolQ" class="bass-input" style="flex:1;min-width:0;min-height:44px;" placeholder="예: 2026.11.25 안동기 수납, 백업, 채팅">
+          <button id="btnAdmAiPoolMic" class="bass-btn r3-mic-btn" type="button" aria-label="음성 입력" title="음성으로 말하기">🎤</button>
+          <button id="btnAdmAiPoolGo" class="bass-btn bass-btn--primary" type="button" style="min-height:44px;padding:0 14px;flex:none;white-space:nowrap;">🔎 조회</button>
         </div>
-        <div id="admAiPoolChips" class="bass-row" style="gap:6px;flex-wrap:wrap;margin-top:8px;">
-          <button type="button" class="bass-btn bass-btn--sm" data-adm-ai-q="이번 달 미납 호실 알려줘">이번 달 미납 호실</button>
-          <button type="button" class="bass-btn bass-btn--sm" data-adm-ai-q="현재 공실 현황 알려줘">공실 현황</button>
-          <button type="button" class="bass-btn bass-btn--sm" data-adm-ai-q="만기 임박 계약 알려줘">만기 임박 계약</button>
-          <button type="button" class="bass-btn bass-btn--sm" data-adm-ai-q="최근 수납 10건 보여줘">최근 수납 10건</button>
+        <div style="margin-top:8px;">
+          <select id="admAiQuickSelect" class="bass-select" aria-label="빠른 조회 및 관리인 메뉴 이동" style="width:100%;min-height:44px;font-size:13.5px;">${ADMIN_AI_QUICK_OPTIONS_HTML}</select>
         </div>
         <div id="admAiPoolResult" style="margin-top:10px;"></div>
       </div>
@@ -1166,12 +1216,15 @@
     `;
 
     const qInput = document.getElementById("admAiPoolQ");
+    const qMic = document.getElementById("btnAdmAiPoolMic");
     const qBtn = document.getElementById("btnAdmAiPoolGo");
+    const qSel = document.getElementById("admAiQuickSelect");
     const qOut = document.getElementById("admAiPoolResult");
     async function runAdmAi(customQ) {
       const q = (customQ != null ? String(customQ) : qInput.value).trim();
-      if (!q) { Bass.updateAppAlert("warning", "궁금한 내용을 입력해 주세요. 예: 2026.11.25 안동기 수납내역 찾아줘"); return; }
+      if (!q) { Bass.updateAppAlert("warning", "궁금한 내용이나 이동할 메뉴를 입력해 주세요. 예: 2026.11.25 안동기 수납내역 찾아줘"); return; }
       qInput.value = q;
+      if (tryAdminMenuCommand(q, false)) return;
       qOut.innerHTML = '<div class="bass-muted" style="font-size:13px;">🔎 Data Pool에서 조회 중...</div>';
       const r = await Bass.api(APP_ID, "/pool-ai-query", { method: "POST", body: { question: q } });
       const cols = r.columns || [];
@@ -1189,11 +1242,20 @@
     }
     qBtn.addEventListener("click", function () { Bass.withLock(this, () => runAdmAi(), "조회 중... ⏳"); });
     qInput.addEventListener("keydown", (e) => { if (e.key === "Enter") qBtn.click(); });
-    document.getElementById("admAiPoolChips").addEventListener("click", (e) => {
-      const b = e.target.closest("[data-adm-ai-q]");
-      if (!b) return;
-      Bass.withLock(qBtn, () => runAdmAi(b.dataset.admAiQ), "조회 중... ⏳");
-    });
+    if (qMic && window.R3 && R3.bindVoiceInput) {
+      R3.bindVoiceInput(qMic, qInput, (txt) => {
+        Bass.withLock(qBtn, () => runAdmAi(txt), "조회 중... ⏳");
+      });
+    }
+    if (qSel) {
+      qSel.addEventListener("change", () => {
+        const v = qSel.value;
+        qSel.value = "";
+        if (!v) return;
+        if (v.startsWith("nav:")) navigateAdminMenu(v.slice(4), false);
+        else if (v.startsWith("q:")) Bass.withLock(qBtn, () => runAdmAi(v.slice(2)), "조회 중... ⏳");
+      });
+    }
   }
 
   function openAdminAiQueryModal() {
@@ -1201,28 +1263,29 @@
     const body = R3.openModal("🤖 AI 자연어 조회 (전 지점 · 읽기 전용)", `
       <div style="font-size:13px;line-height:1.6;color:#1e293b;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-          <span class="bass-muted">날짜·이름·호실·미납·공실·만기를 말로 물으면 바로 찾아 표로 보여 줍니다.</span>
+          <span class="bass-muted">수납·미납·공실·만기를 말로 묻거나 메뉴 이름을 말하면 바로 이동합니다.</span>
           <span class="bass-badge bass-badge--ok">🔒 읽기 전용</span>
         </div>
-        <div class="bass-row" style="gap:8px;flex-wrap:wrap;align-items:center;">
-          <input id="admModalAiQ" class="bass-input" style="flex:1;min-width:180px;min-height:44px;" placeholder="예: 2026.11.25 안동기 수납내역 찾아줘">
-          <button id="btnAdmModalAiGo" class="bass-btn bass-btn--primary" type="button" style="min-height:44px;padding:0 16px;">🔎 조회</button>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:nowrap;">
+          <input id="admModalAiQ" class="bass-input" style="flex:1;min-width:0;min-height:44px;" placeholder="예: 2026.11.25 안동기 수납, 백업, 채팅">
+          <button id="btnAdmModalAiMic" class="bass-btn r3-mic-btn" type="button" aria-label="음성 입력" title="음성으로 말하기">🎤</button>
+          <button id="btnAdmModalAiGo" class="bass-btn bass-btn--primary" type="button" style="min-height:44px;padding:0 14px;flex:none;white-space:nowrap;">🔎 조회</button>
         </div>
-        <div id="admModalAiChips" class="bass-row" style="gap:6px;flex-wrap:wrap;margin-top:8px;">
-          <button type="button" class="bass-btn bass-btn--sm" data-mai-q="이번 달 미납 호실 알려줘">이번 달 미납 호실</button>
-          <button type="button" class="bass-btn bass-btn--sm" data-mai-q="현재 공실 현황 알려줘">공실 현황</button>
-          <button type="button" class="bass-btn bass-btn--sm" data-mai-q="만기 임박 계약 알려줘">만기 임박 계약</button>
-          <button type="button" class="bass-btn bass-btn--sm" data-mai-q="최근 수납 10건 보여줘">최근 수납 10건</button>
+        <div style="margin-top:8px;">
+          <select id="admModalAiQuickSelect" class="bass-select" aria-label="빠른 조회 및 관리인 메뉴 이동" style="width:100%;min-height:44px;font-size:13.5px;">${ADMIN_AI_QUICK_OPTIONS_HTML}</select>
         </div>
         <div id="admModalAiRes" style="margin-top:10px;max-height:52vh;overflow:auto;"></div>
       </div>`);
     const qInput = body.querySelector("#admModalAiQ");
+    const qMic = body.querySelector("#btnAdmModalAiMic");
     const qBtn = body.querySelector("#btnAdmModalAiGo");
+    const qSel = body.querySelector("#admModalAiQuickSelect");
     const qOut = body.querySelector("#admModalAiRes");
     async function runQ(customQ) {
       const q = (customQ != null ? String(customQ) : qInput.value).trim();
-      if (!q) { qOut.innerHTML = '<div style="color:var(--warn);font-size:13px;">궁금한 내용을 입력해 주세요.</div>'; return; }
+      if (!q) { qOut.innerHTML = '<div style="color:var(--warn);font-size:13px;">궁금한 내용이나 이동할 메뉴를 입력하거나 🎤 말씀해 주세요.</div>'; return; }
       qInput.value = q;
+      if (tryAdminMenuCommand(q, true)) return;
       qOut.innerHTML = '<div class="bass-muted" style="font-size:13px;">🔎 조회 중...</div>';
       const r = await Bass.api(APP_ID, "/pool-ai-query", { method: "POST", body: { question: q } });
       const cols = r.columns || [];
@@ -1240,11 +1303,20 @@
     }
     qBtn.addEventListener("click", function () { Bass.withLock(this, () => runQ(), "조회 중... ⏳"); });
     qInput.addEventListener("keydown", (e) => { if (e.key === "Enter") qBtn.click(); });
-    body.querySelector("#admModalAiChips").addEventListener("click", (e) => {
-      const b = e.target.closest("[data-mai-q]");
-      if (!b) return;
-      Bass.withLock(qBtn, () => runQ(b.dataset.maiQ), "조회 중... ⏳");
-    });
+    if (qMic && window.R3 && R3.bindVoiceInput) {
+      R3.bindVoiceInput(qMic, qInput, (txt) => {
+        Bass.withLock(qBtn, () => runQ(txt), "조회 중... ⏳");
+      });
+    }
+    if (qSel) {
+      qSel.addEventListener("change", () => {
+        const v = qSel.value;
+        qSel.value = "";
+        if (!v) return;
+        if (v.startsWith("nav:")) navigateAdminMenu(v.slice(4), true);
+        else if (v.startsWith("q:")) Bass.withLock(qBtn, () => runQ(v.slice(2)), "조회 중... ⏳");
+      });
+    }
     setTimeout(() => qInput.focus(), 60);
   }
 

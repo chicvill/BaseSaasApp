@@ -652,18 +652,38 @@
 
       <div class="bass-card" id="lessorAiCard" style="padding:10px 12px;margin-bottom:8px;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-          <label class="r3-lbl" for="lsrAiQ" style="margin:0;font-weight:800;">🤖 AI 자연어 조회 <span class="bass-muted" style="font-weight:500;">— ${E(bName)} 수납·미납·공실·만기</span></label>
+          <label class="r3-lbl" for="lsrAiQ" style="margin:0;font-weight:800;">🤖 AI 자연어 조회 <span class="bass-muted" style="font-weight:500;">— ${E(bName)} 수납·메뉴 이동</span></label>
           <span class="bass-badge bass-badge--ok">🔒 읽기 전용</span>
         </div>
-        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-          <input id="lsrAiQ" class="bass-input" style="flex:1;min-width:180px;min-height:44px;" placeholder="예: 2026.11.25 안동기 수납내역 찾아줘">
-          <button id="btnLsrAiGo" class="bass-btn bass-btn--primary" type="button" style="min-height:44px;padding:0 16px;">🔎 조회</button>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:nowrap;">
+          <input id="lsrAiQ" class="bass-input" style="flex:1;min-width:0;min-height:44px;" placeholder="예: 안동기 수납, 매물 등록, 임차인 채팅">
+          <button id="btnLsrAiMic" class="bass-btn r3-mic-btn" type="button" aria-label="음성 입력" title="음성으로 말하기">🎤</button>
+          <button id="btnLsrAiGo" class="bass-btn bass-btn--primary" type="button" style="min-height:44px;padding:0 12px;flex:none;white-space:nowrap;">🔎 조회</button>
         </div>
-        <div id="lsrAiChips" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
-          <button type="button" class="bass-btn bass-btn--sm" data-lai-q="이번 달 미납 호실 알려줘">이번 달 미납 호실</button>
-          <button type="button" class="bass-btn bass-btn--sm" data-lai-q="현재 공실 현황 알려줘">공실 현황</button>
-          <button type="button" class="bass-btn bass-btn--sm" data-lai-q="만기 임박 계약 알려줘">만기 임박 계약</button>
-          <button type="button" class="bass-btn bass-btn--sm" data-lai-q="최근 수납 10건 보여줘">최근 수납 10건</button>
+        <div style="margin-top:8px;">
+          <select id="lsrAiQuickSelect" class="bass-select" aria-label="빠른 조회 및 메뉴 이동" style="width:100%;min-height:44px;font-size:13.5px;">
+            <option value="">⚡ 빠른 조회 · 메뉴 바로 이동 선택...</option>
+            <optgroup label="🔎 AI 빠른 조회">
+              <option value="q:이번 달 미납 호실 알려줘">❗ 이번 달 미납 호실</option>
+              <option value="q:현재 공실 현황 알려줘">🚪 공실 현황</option>
+              <option value="q:만기 임박 계약 알려줘">⏰ 만기 임박 계약</option>
+              <option value="q:최근 수납 10건 보여줘">🧾 최근 수납 10건</option>
+            </optgroup>
+            <optgroup label="🚀 메뉴 바로 이동">
+              <option value="nav:rooms">🏷️ 임대매물 등록</option>
+              <option value="nav:messages">💬 임차인과 채팅 (호실별)</option>
+              <option value="nav:support">🛡️ 관리자와 채팅 (원격 지원)</option>
+              <option value="nav:registry">📜 등기부 확인 (등기클린)</option>
+              <option value="nav:broker">📸 중개 계약서 사진 등록</option>
+              <option value="nav:tax">🧾 세무 · 경비 · 결산</option>
+              <option value="nav:expiry">⚖️ 만기 통보</option>
+              <option value="nav:notice">🔔 일괄 납입 통보</option>
+              <option value="nav:ops">🔧 A/S 접수</option>
+              <option value="nav:contract">🤝 스마트 계약</option>
+              <option value="nav:csv">📥 납부현황 엑셀(CSV)</option>
+              <option value="nav:rooms_fold">🏠 호실별 수납내역 펼치기</option>
+            </optgroup>
+          </select>
         </div>
         <div id="lsrAiRes" style="margin-top:8px;"></div>
       </div>
@@ -816,12 +836,87 @@
       Bass.withLock(this, () => runSms(false));
     });
     const lsrAiInput = document.getElementById("lsrAiQ");
+    const lsrAiMic = document.getElementById("btnLsrAiMic");
     const lsrAiBtn = document.getElementById("btnLsrAiGo");
+    const lsrAiSel = document.getElementById("lsrAiQuickSelect");
     const lsrAiOut = document.getElementById("lsrAiRes");
+
+    function navigateLessorMenu(key) {
+      const pinAllowed = ["messages", "ops", "rooms_fold"];
+      if (VIA_PIN && !pinAllowed.includes(key)) {
+        Bass.updateAppAlert("warning", "간편 비밀번호 화면에서는 이 메뉴를 열 수 없습니다.", "아이디·비밀번호로 로그인하면 모든 메뉴를 사용할 수 있습니다.");
+        return true;
+      }
+      const actions = {
+        rooms: { label: "임대매물 등록", run: () => L.switchTab("rooms") },
+        messages: { label: "임차인과 채팅", run: () => L.switchTab("messages") },
+        support: { label: "관리자와 채팅 (원격 지원)", run: () => { if (window.R3Shell && R3Shell.openSupportChat) R3Shell.openSupportChat(); } },
+        registry: { label: "등기부 확인", run: () => L.switchTab("registry") },
+        broker: { label: "중개 계약서 사진 등록", run: () => L.switchTab("broker") },
+        tax: { label: "세무 · 경비 · 결산", run: () => L.switchTab("tax") },
+        expiry: { label: "만기 통보", run: () => L.switchTab("expiry") },
+        notice: { label: "일괄 납입 통보", run: () => L.switchTab("notice") },
+        ops: { label: "A/S 접수", run: () => L.switchTab("ops") },
+        contract: { label: "스마트 계약", run: () => { window.location.href = "/rent3_contract/?role=lessor"; } },
+        csv: { label: "납부현황 엑셀(CSV)", run: () => showLedgerCsvModal() },
+        tax_invoice: { label: "세금계산서 · 현금영수증 발행", run: () => { if (L.goTaxView) L.goTaxView("invoice"); else L.switchTab("tax"); } },
+        mgmt_fee: { label: "관리비 산출근거", run: () => { if (L.showMgmtFeeModal) L.showMgmtFeeModal().catch(Bass.showError); } },
+        building: { label: "건물 정보 수정", run: () => { if (L.showBuildingModal) L.showBuildingModal(); } },
+        bldgtax: { label: "부가세·소득세 대상 호실 설정", run: () => L.switchTab("bldgtax") },
+        account: { label: "내 정보 · 비밀번호 변경", run: () => { if (window.R3Shell && R3Shell.openAccountSettings) R3Shell.openAccountSettings(); } },
+        rooms_fold: {
+          label: "호실별 수납내역",
+          run: () => {
+            if (foldEl) {
+              foldEl.open = true;
+              S.roomsExpanded = true;
+              if (foldHint) foldHint.textContent = "접기 ▴";
+              foldEl.scrollIntoView({ behavior: "smooth", block: "start" });
+            }
+          },
+        },
+      };
+      const item = actions[key];
+      if (!item) return false;
+      Bass.updateAppAlert("info", `🚀 '${item.label}' 메뉴로 이동했습니다.`);
+      item.run();
+      return true;
+    }
+
+    function tryLessorMenuCommand(rawQ) {
+      const s = String(rawQ || "").trim();
+      const compact = s.replace(/\s+/g, "").toLowerCase();
+      if (!compact) return false;
+      const hasDateOrRoom = /\d{4}[.\-/]\d{1,2}|\d{1,2}\s*월|\d{2,4}\s*호/.test(s);
+      const looksDataQuery = /(수납내역|입금내역|납부내역|미납호실|미납목록|공실현황|만기임박|최근수납|얼마|몇건)/.test(compact);
+
+      if (/(관리자|관리인|운영자|본사|고객센터|원격지원).*(채팅|문의|연결|지원|대화)|원격지원|관리자채팅|관리인채팅/.test(compact)) return navigateLessorMenu("support");
+      if (/(임차인|입주자|세입자).*(채팅|대화|메시지|톡)|^채팅(방|창|열어|이동|메뉴|해줘|가기)?$/.test(compact)) return navigateLessorMenu("messages");
+      if (/(임대)?매물(등록|관리|공개|메뉴|올리)/.test(compact)) return navigateLessorMenu("rooms");
+      if (/등기부|등기클린/.test(compact)) return navigateLessorMenu("registry");
+      if (/중개계약|계약서사진/.test(compact)) return navigateLessorMenu("broker");
+      if (/만기(통보|안내|발송)/.test(compact)) return navigateLessorMenu("expiry");
+      if (/(일괄)?납입통보|일괄통보|미납통보|납부독촉/.test(compact)) return navigateLessorMenu("notice");
+      if (/a\/?s|에이에스|수리접수|고장신고|시설접수|하자접수/.test(compact)) return navigateLessorMenu("ops");
+      if (/스마트계약|전자계약|공동계약|서식계약/.test(compact)) return navigateLessorMenu("contract");
+      if (/엑셀|csv|장부다운|납부현황다운/.test(compact)) return navigateLessorMenu("csv");
+      if (/세금계산서|현금영수증/.test(compact)) return navigateLessorMenu("tax_invoice");
+      if (/관리비산출|관리비근거/.test(compact)) return navigateLessorMenu("mgmt_fee");
+      if (/건물정보(수정|설정)?|건물설정/.test(compact)) return navigateLessorMenu("building");
+      if (/(부가세|소득세|과세).*(대상|호실설정)/.test(compact)) return navigateLessorMenu("bldgtax");
+      if (/내정보|비밀번호변경|암호변경/.test(compact)) return navigateLessorMenu("account");
+      if (!hasDateOrRoom && /호실별수납|호실목록|호실펼|전체호실/.test(compact)) return navigateLessorMenu("rooms_fold");
+      if (!hasDateOrRoom && !looksDataQuery) {
+        if (/세무|경비|결산|부가세|종소세|소득세/.test(compact)) return navigateLessorMenu("tax");
+      }
+      return false;
+    }
+
     async function runLessorAi(customQ) {
       const q = (customQ != null ? String(customQ) : lsrAiInput.value).trim();
-      if (!q) { lsrAiOut.innerHTML = '<div style="color:var(--warn);font-size:13px;">궁금한 내용을 입력해 주세요.</div>'; return; }
+      if (!q) { lsrAiOut.innerHTML = '<div style="color:var(--warn);font-size:13px;">궁금한 내용이나 이동할 메뉴를 입력하거나 🎤 말씀해 주세요.</div>'; return; }
       lsrAiInput.value = q;
+      if (tryLessorMenuCommand(q)) return;
       lsrAiOut.innerHTML = '<div class="bass-muted" style="font-size:13px;">🔎 조회 중...</div>';
       const r = await Bass.api(APP_ID, `/ai-query?branch=${encodeURIComponent(S.currentBranch)}&q=${encodeURIComponent(q)}`);
       const cols = r.columns || [];
@@ -851,12 +946,21 @@
     if (lsrAiBtn && lsrAiInput) {
       lsrAiBtn.addEventListener("click", function () { Bass.withLock(this, () => runLessorAi(), "조회 중... ⏳"); });
       lsrAiInput.addEventListener("keydown", (e) => { if (e.key === "Enter") lsrAiBtn.click(); });
-      const chips = document.getElementById("lsrAiChips");
-      if (chips) {
-        chips.addEventListener("click", (e) => {
-          const b = e.target.closest("[data-lai-q]");
-          if (!b) return;
-          Bass.withLock(lsrAiBtn, () => runLessorAi(b.dataset.laiQ), "조회 중... ⏳");
+      if (lsrAiMic && window.R3 && R3.bindVoiceInput) {
+        R3.bindVoiceInput(lsrAiMic, lsrAiInput, (txt) => {
+          Bass.withLock(lsrAiBtn, () => runLessorAi(txt), "조회 중... ⏳");
+        });
+      }
+      if (lsrAiSel) {
+        lsrAiSel.addEventListener("change", () => {
+          const v = lsrAiSel.value;
+          lsrAiSel.value = "";
+          if (!v) return;
+          if (v.startsWith("nav:")) {
+            navigateLessorMenu(v.slice(4));
+          } else if (v.startsWith("q:")) {
+            Bass.withLock(lsrAiBtn, () => runLessorAi(v.slice(2)), "조회 중... ⏳");
+          }
         });
       }
     }
