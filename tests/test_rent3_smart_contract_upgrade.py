@@ -1762,6 +1762,9 @@ class TestRent3SmartContractUpgrade(unittest.TestCase):
 
         pool_html = rd("apps", "rent_dist", "rent3", "frontend", "pool.html")
         self.assertIn("/shared/ui/rent3_session_guard.js", pool_html)
+        self.assertIn('href="/rent3_admin/"', pool_html)
+        for gone in ('href="/rent3_lessor/"', 'href="/rent3_tenant/"', 'href="/rent3_contract/"'):
+            self.assertNotIn(gone, pool_html, gone)
 
 
 if __name__ == "__main__":

@@ -7,7 +7,6 @@
   <link rel="stylesheet" href="/shared/ui/base.css">
   <style>
     .hub-shell { max-width: 1080px; margin: 0 auto; padding: 18px 14px 70px; }
-    .app-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 14px 0; }
     pre.json-box { background: hsl(232 42% 6%); border: 1px solid var(--border-strong); border-radius: 12px; padding: 14px; font-size: 12px; max-height: 420px; overflow: auto; color: #e2e8f0; }
   </style>
 <script src="/shared/ui/auth_fetch.js"></script>
@@ -19,48 +18,20 @@
     <div id="app-alert"></div>
 
     <div class="nav-pills" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
-      <a class="bass-btn bass-btn--sm" href="/rent3_admin/">👑 관리인 앱</a>
-      <a class="bass-btn bass-btn--sm" href="/rent3_lessor/">🏢 임대인 앱</a>
-      <a class="bass-btn bass-btn--sm" href="/rent3_tenant/">🔑 임차인 앱</a>
-      <a class="bass-btn bass-btn--sm" href="/rent3_contract/">🤝 스마트 계약 앱</a>
+      <a class="bass-btn bass-btn--sm bass-btn--primary" href="/rent3_admin/">👑 총괄 관리인 앱</a>
       <a class="bass-btn bass-btn--sm" href="manual.html">📘 매뉴얼</a>
     </div>
 
     <header class="bass-card">
-      <div class="bass-row" style="justify-content:space-between;">
+      <div class="bass-row" style="justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
         <div>
-          <span class="bass-badge bass-badge--info">AGENT.md 아키텍처 헌법 구현체</span>
-          <h1 class="bass-gradient-text" style="font-size:24px;margin-top:6px;">🌐 Rent3 통합관리 · 실시간 공동 JSON Data Pool 허브</h1>
-          <div class="bass-muted" style="font-size:13.5px;">불변의 BaseSaasApp 위에서 분리된 4개 역할/기능 앱이 하나의 <code>data/rent3_pool/*.json</code>을 실시간 공유합니다.</div>
+          <span class="bass-badge bass-badge--info">관리인 전용 · 실시간 공동 JSON Data Pool</span>
+          <h1 class="bass-gradient-text" style="font-size:22px;margin-top:6px;">🌐 Rent3 통합 Data Pool 원문 · 검색</h1>
+          <div class="bass-muted" style="font-size:13px;">본사 총괄 관리인만 열람할 수 있으며, 임대인·임차인 화면 참여는 <strong>총괄 관리인 앱 → 채팅·원격 지원</strong>의 정식 허용 절차로만 가능합니다.</div>
         </div>
-        <div class="bass-row">
-          <a class="bass-btn bass-btn--sm" href="/rent3/Rent3_통합_사용자_매뉴얼.pdf" target="_blank" rel="noopener">📕 통합 사용자 매뉴얼 PDF (36p)</a>
-          <a class="bass-btn bass-btn--sm bass-btn--primary" href="/rent3/Rent3_QA_Test_Checklist.pdf" target="_blank" rel="noopener">📋 QA 테스트 체크리스트 PDF</a>
+        <div class="bass-row" style="gap:6px;flex-wrap:wrap;">
           <span id="hubRevBadge" class="bass-badge bass-badge--ok bass-badge--pulse">동기화 중...</span>
         </div>
-      </div>
-
-      <div class="app-grid">
-        <a class="bass-card is-interactive" href="/rent3_admin/" style="padding:16px;">
-          <div style="font-size:24px;">👑</div>
-          <h3 style="margin-top:6px;font-size:16px;">관리인용 앱 (rent3_admin)</h3>
-          <div class="bass-muted" style="font-size:12.5px;">임대인 가맹 심사 · 월 SaaS 사용료 정산 · 전 지점 NOI · RTMS 감시</div>
-        </a>
-        <a class="bass-card is-interactive" href="/rent3_lessor/" style="padding:16px;">
-          <div style="font-size:24px;">🏢</div>
-          <h3 style="margin-top:6px;font-size:16px;">임대인용 앱 (rent3_lessor)</h3>
-          <div class="bass-muted" style="font-size:12.5px;">호실/공실 관리 · 은행문자 파싱 & FIFO 수납 · 공용경비·종소세</div>
-        </a>
-        <a class="bass-card is-interactive" href="/rent3_tenant/" style="padding:16px;">
-          <div style="font-size:24px;">🔑</div>
-          <h3 style="margin-top:6px;font-size:16px;">임차인용 앱 (rent3_tenant)</h3>
-          <div class="bass-muted" style="font-size:12.5px;">복비 0원 공실 탐색 · 마이홈 납부/도어락/주차 · 17% 세액공제 증명서</div>
-        </a>
-        <a class="bass-card is-interactive" href="/rent3_contract/" style="padding:16px;border-color:var(--primary);">
-          <div style="font-size:24px;">🤝</div>
-          <h3 style="margin-top:6px;font-size:16px;">스마트 계약 앱 (rent3_contract)</h3>
-          <div class="bass-muted" style="font-size:12.5px;">임대인·임차인 동시 열람 · Revision Lock · 자필서명 · 확정일자 봉인</div>
-        </a>
       </div>
     </header>
 
