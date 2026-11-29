@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from core.errors import DomainError
 from apps.rent_dist._rent3_core import CoSignSession, Contract, contract_ai, contract_chat
+from apps.rent_dist._rent3_core import contract_script
 from ._deps import _chat_actor, _session_view, _touch_chat_session
 
 router = APIRouter()
@@ -68,6 +69,18 @@ def contract_message_post(session_id: str, req: ContractMsgReq, request: Request
         "item": contract_chat.public_item(m),
         "open_count": len(contract_chat.open_items(s.id)),
     }
+
+
+@router.get("/sessions/{session_id}/script")
+def contract_script_view(session_id: str, request: Request, since_rev: str = ""):
+    """대화형 계약 대본: 진행 막대 · 지금 할 일(누구 차례인지·입력 위젯) · 지나간 대화 기록. 당사자만(관리인은 보기 전용).
+    since_rev 가 지금 대본과 같으면 바뀐 것이 없다는 짧은 응답만 돌려준다(3초 폴링 절약)."""
+    s = CoSignSession.by_code_or_id(session_id)
+    who = _chat_actor(request, s)
+    rev = contract_script.script_rev(s)
+    if since_rev and since_rev == rev:
+        return {"success": True, "changed": False, "rev": rev}
+    return {"success": True, "changed": True, "script": contract_script.script_view(s, who["role"])}
 
 
 @router.get("/sessions/{session_id}/chat-digest")

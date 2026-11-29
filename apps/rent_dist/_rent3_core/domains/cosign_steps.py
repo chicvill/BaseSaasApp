@@ -625,6 +625,23 @@ def complete_step5_and_seal(
         "renewal_scheduled": renewal_later,
     }
 
+def mark_deposit_sent(self: CoSignSession, role: str, app_source: str = "rent3_contract") -> CoSignSession:
+    """임차인이 계약금을 임대인 계좌로 보냈다고 알린다(대화형 계약 '송금했어요'). 체결은 임대인의 입금 확인으로만 된다."""
+    self._ensure_ready_for_steps()
+    if role != "tenant":
+        raise DomainError("계약금 송금 알림은 임차인만 보낼 수 있습니다.")
+    if not (self.lessor_signature and self.tenant_signature):
+        raise DomainError("양측 전자서명이 끝난 뒤에 계약금을 보내 주세요.", hint="서명 전에는 계약 조건이 바뀔 수 있습니다.")
+    if self.deposit_sent_at:
+        return self
+    self.deposit_sent_at = now_iso()
+    saved = self.save(action="deposit_sent_by_tenant", app_source=app_source)
+    from ..contract_chat import system_note
+    amount = int((self.terms or {}).get("contract_deposit") or 0)
+    system_note(saved, f"💸 임차인이 계약금 {amount:,}원을 보냈다고 알렸습니다. 임대인은 은행 앱 입금 내역에서 확인해 주세요.", step=5)
+    return saved
+
+
 def _ensure_in_progress(self: CoSignSession) -> None:
     if self.status == "PAUSED":
         raise Conflict(

@@ -15,6 +15,7 @@ from apps.rent_dist._rent3_core import (
     Room,
     Tenant,
     contract_chat,
+    contract_script,
     ensure_pool_seeded,
     franchise as fr,
     listing_pdf,
@@ -450,6 +451,7 @@ def get_session(token: str, request: Request):
         "renewal_context": renewal_ctx,
         "room_info": room_info,
         "chat": contract_chat.summary_for(s, who["role"] or None),   # 읽음 처리 없이 안 읽은 수·열린 요청 수 (2.5초 갱신에 포함)
+        "script": contract_script.script_view(s, who["role"]),       # 대화형 계약 대본(지금 할 일·대화 기록) — CHAT_FLOW_PLAN.md
     }
 
 

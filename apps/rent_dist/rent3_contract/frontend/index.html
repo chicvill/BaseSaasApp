@@ -210,6 +210,60 @@
   </style>
   <link rel="stylesheet" href="/shared/ui/r3_readable.css">
   <link rel="stylesheet" href="/shared/ui/airbnb_theme.css">
+  <style>
+    /* ── 대화형 스마트 계약 (convo.js · ?ui=cards 면 예전 카드 화면) ── */
+    body.cv-convo #stepperBar, body.cv-convo #turnLine, body.cv-convo #wsActionBar, body.cv-convo #cmCall,
+    body.cv-convo #wsChatComposer > .bass-row { display: none !important; }
+    body.cv-convo .cg-chat-stream { max-height: none; min-height: 40vh; overflow: visible; padding: 8px 2px 12px; }
+    .cv-progress { margin-top: 8px; position: relative; }
+    .cv-progress__btn { width: 100%; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 10px;
+      border: 1px solid var(--border, #e2e8f0); background: var(--surface, #fff); color: inherit; font-size: 13px; font-weight: 700; cursor: pointer; text-align: left; }
+    .cv-progress__dots { display: flex; gap: 3px; flex: 0 1 auto; flex-wrap: wrap; }
+    .cv-progress__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cv-dot { width: 8px; height: 8px; border-radius: 50%; background: #cbd5e1; display: inline-block; }
+    .cv-dot.is-done { background: #16a34a; } .cv-dot.is-skipped { background: #94a3b8; }
+    .cv-dot.is-current { background: #f97316; box-shadow: 0 0 0 3px rgba(249, 115, 22, .25); }
+    .cv-progress__list { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 40; margin: 0; padding: 8px 12px 8px 14px;
+      list-style: none; background: var(--surface, #fff); border: 1px solid var(--border, #e2e8f0); border-radius: 12px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, .15); font-size: 13px; line-height: 1.9; max-height: 60vh; overflow-y: auto; }
+    .cv-progress__list .is-current { font-weight: 800; } .cv-progress__list .is-pending { color: #94a3b8; }
+    .cv-row { display: flex; gap: 6px; margin: 8px 0; align-items: flex-end; }
+    .cv-row--mine { justify-content: flex-end; }
+    .cv-ava { flex: none; width: 28px; height: 28px; border-radius: 50%; background: #ede9fe; display: grid; place-items: center; font-size: 16px; }
+    .cv-bubble { max-width: min(78%, 520px); padding: 8px 12px; border-radius: 14px 14px 14px 4px; background: var(--surface, #fff);
+      border: 1px solid var(--border, #e2e8f0); font-size: 14px; line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere; }
+    .cv-row--ai .cv-bubble { background: #f5f3ff; border-color: #ddd6fe; color: #1e1b4b; }
+    .cv-row--ai.is-now .cv-bubble { border: 2px solid #f97316; }
+    .cv-bubble--mine { border-radius: 14px 14px 4px 14px; background: #fff7ed; border-color: #fed7aa; color: #431407; }
+    .cv-meta { font-size: 12px; color: #64748b; margin-bottom: 2px; }
+    .cv-footer { position: sticky; bottom: 0; z-index: 25; margin: 0 -14px; padding: 8px 14px calc(8px + env(safe-area-inset-bottom));
+      background: var(--bg, #f8fafc); border-top: 1px solid var(--border, #e2e8f0); box-shadow: 0 -6px 18px rgba(15, 23, 42, .06); }
+    .cv-dock { max-height: 45vh; overflow-y: auto; margin-bottom: 8px; padding: 10px 12px; border-radius: 12px; background: var(--surface, #fff);
+      border: 2px solid #fdba74; font-size: 13.5px; }
+    .cv-dock[hidden] { display: none; }
+    .cv-dock__head { font-weight: 800; margin-bottom: 6px; }
+    .cv-dock__head.is-wait { color: #475569; } .cv-dock:has(.is-wait) { border-color: var(--border, #e2e8f0); }
+    .cv-acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+    .cv-acts .bass-btn { min-height: 40px; }
+    .cv-form { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .cv-form .bass-input { min-width: 0; font-size: 15px; }
+    .cv-code-input { width: 7.5em; letter-spacing: .3em; text-align: center; font-size: 18px !important; }
+    .cv-code { font-size: 17px; letter-spacing: .15em; color: #c2410c; }
+    .cv-note { font-size: 13px; line-height: 1.55; margin-top: 4px; color: #334155; }
+    .cv-warn { color: #b45309; font-weight: 700; }
+    .cv-check { display: flex; gap: 6px; align-items: flex-start; font-size: 13px; margin-top: 6px; cursor: pointer; line-height: 1.5; }
+    .cv-links { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12.5px; margin-top: 6px; }
+    .cv-terms { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 3px 10px; font-size: 13px; padding: 6px 8px; background: #f8fafc; border-radius: 8px; }
+    .cv-terms span { color: #64748b; }
+    .cv-chat-toggle { display: inline-flex; gap: 4px; align-items: center; font-size: 12.5px; color: #475569; margin-bottom: 4px; cursor: pointer; }
+    .cv-chat-toggle[hidden] { display: none; }
+    body.cv-convo .cg-ai-bar { flex-wrap: nowrap; overflow-x: auto; }
+    .cv-jump { position: absolute; right: 14px; top: -42px; border: 0; border-radius: 999px; padding: 7px 12px; font-size: 13px; font-weight: 700;
+      background: #f97316; color: #fff; box-shadow: 0 4px 14px rgba(249, 115, 22, .35); cursor: pointer; }
+    .cv-jump[hidden] { display: none; }
+    .cv-risk { font-size: 14px; line-height: 1.6; } .cv-risk ul { padding-left: 18px; margin: 6px 0 10px; }
+    @media (max-width: 420px) { .cv-terms { grid-template-columns: auto 1fr; } .cv-bubble { max-width: 86%; } }
+  </style>
 </head>
 <body>
   <main class="app-shell">
@@ -307,6 +361,7 @@
   <script src="core.js"></script>
   <script src="home.js"></script>
   <script src="chat.js"></script>
+  <script src="convo.js"></script>
   <script src="registry.js"></script>
   <script src="steps.js"></script>
   <script src="app.js"></script>

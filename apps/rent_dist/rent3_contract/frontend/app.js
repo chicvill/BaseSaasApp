@@ -106,6 +106,7 @@
     S.renewalContext = res.renewal_context || null;
     S.roomInfo = res.room_info || null;
     S.chatSummary = res.chat || S.chatSummary;
+    if (res.script) { S.script = res.script; S.scriptFor = res.session.id; }   // 대화형 계약 대본(convo.js)
     C.updateChatFab();
     C.updateTurnLine();
 

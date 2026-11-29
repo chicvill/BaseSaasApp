@@ -1101,6 +1101,7 @@
 
   let wsChatBusy = false;
   async function refreshInlineChat(markRead = true) {
+    if (C.convoMode && C.convoRefresh) return C.convoRefresh(markRead);   // 대화형 화면(convo.js)이 그린다
     const list = document.getElementById("wsChatList");
     if (!S.activeSession || !list || wsChatBusy) return;
     wsChatBusy = true;

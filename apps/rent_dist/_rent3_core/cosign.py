@@ -141,6 +141,7 @@ class CoSignSession(PoolObj):
     integrity_hash: str = ""
 
     # Step 5: 계약금 결제 확인 및 최종 계약 원장 생성 결과
+    deposit_sent_at: str = ""                # 임차인이 계약금을 보냈다고 알린 시각(대화형 계약 '송금했어요') — 체결 조건은 아님
     deposit_paid_confirmed: bool = False
     payment_method: str = "TRANSFER"
     created_contract_id: str = ""
@@ -224,6 +225,7 @@ class CoSignSession(PoolObj):
     agree_step3 = _steps.agree_step3
     sign_step4 = _steps.sign_step4
     complete_step5_and_seal = _steps.complete_step5_and_seal
+    mark_deposit_sent = _steps.mark_deposit_sent
     _ensure_in_progress = _steps._ensure_in_progress
     _ensure_ready_for_steps = _steps._ensure_ready_for_steps
 
