@@ -101,7 +101,12 @@ def read_local_coolify_env() -> Dict[str, str]:
     return out
 
 
-def save_local_coolify_env(target_url: str = "", admin_id: str = "", password: str = "") -> None:
+def save_local_coolify_env(
+    target_url: str = "",
+    admin_id: str = "",
+    password: str = "",
+    backup_key: str = "",
+) -> None:
     """로컬 전용(git 제외) data/private/coolify.env 에 Coolify 접속 정보를 안전하게 저장(기존 MASTER_CRYPTO_KEY 등은 보존)."""
     env_path = os.path.join(ROOT_DIR, "data", "private", "coolify.env")
     os.makedirs(os.path.dirname(env_path), exist_ok=True)
@@ -112,6 +117,8 @@ def save_local_coolify_env(target_url: str = "", admin_id: str = "", password: s
         updates["COOLIFY_ADMIN_ID"] = admin_id.strip()
     if password.strip():
         updates["COOLIFY_ADMIN_PASSWORD"] = password.strip()
+    if backup_key.strip():
+        updates["RENT3_BACKUP_KEY"] = backup_key.strip()
     if not updates:
         return
     lines: List[str] = []
@@ -152,10 +159,19 @@ def _remote_err(raw: bytes, status: int) -> str:
     return f"원격 서버 오류 (HTTP {status})"
 
 
-def _remote_json(base_url: str, path: str, body: Dict[str, Any], token: str = "", timeout: int = 60) -> Dict[str, Any]:
+def _remote_json(
+    base_url: str,
+    path: str,
+    body: Dict[str, Any],
+    token: str = "",
+    backup_key: str = "",
+    timeout: int = 60,
+) -> Dict[str, Any]:
     url = base_url.rstrip("/") + path
     headers = {"Content-Type": "application/json; charset=utf-8", "Accept": "application/json"}
-    if token:
+    if backup_key:
+        headers["X-Rent3-Backup-Key"] = backup_key
+    elif token:
         headers["Authorization"] = f"Bearer {token}"
     req = urllib.request.Request(
         url,
@@ -172,9 +188,17 @@ def _remote_json(base_url: str, path: str, body: Dict[str, Any], token: str = ""
         raise ValueError(f"원격 서버({base_url})에 연결하지 못했습니다: {e.reason}") from None
 
 
-def _remote_download_file(base_url: str, name: str, dest_path: str, token: str, timeout: int = 180) -> int:
+def _remote_download_file(
+    base_url: str,
+    name: str,
+    dest_path: str,
+    token: str = "",
+    backup_key: str = "",
+    timeout: int = 180,
+) -> int:
     url = base_url.rstrip("/") + f"/api/rent3_admin/backups/{urllib.parse.quote(name)}/download"
-    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"}, method="GET")
+    headers = {"X-Rent3-Backup-Key": backup_key} if backup_key else {"Authorization": f"Bearer {token}"}
+    req = urllib.request.Request(url, headers=headers, method="GET")
     tmp = dest_path + ".tmp"
     total = 0
     try:
@@ -199,6 +223,21 @@ def _remote_download_file(base_url: str, name: str, dest_path: str, token: str, 
                 pass
 
 
+def _resolve_remote_base_url(target_url: str, cfg: Dict[str, str]) -> str:
+    base_url = (target_url or cfg.get("COOLIFY_URL") or os.getenv("RENT3_PUBLIC_URL") or DEFAULT_COOLIFY_URL).strip().rstrip("/")
+    if not base_url.startswith(("https://", "http://")):
+        base_url = "https://" + base_url
+    parsed = urllib.parse.urlparse(base_url)
+    host = (parsed.hostname or "").lower()
+    if not host or host in ("localhost", "127.0.0.1", "0.0.0.0", "::1"):
+        raise ValueError("원격 Coolify 서버 주소가 올바르지 않습니다(로컬 주소는 지정할 수 없습니다).")
+    return base_url
+
+
+def _resolve_backup_key(backup_key: str, cfg: Dict[str, str]) -> str:
+    return (backup_key or cfg.get("RENT3_BACKUP_KEY") or os.getenv("RENT3_BACKUP_KEY") or "").strip()
+
+
 def _remote_auth_coolify(
     *,
     target_url: str = "",
@@ -209,13 +248,7 @@ def _remote_auth_coolify(
 ) -> Tuple[str, Optional[str], Optional[Dict[str, Any]]]:
     """Coolify 관리인 인증. 성공 시 (base_url, token, None), MFA 필요 시 (base_url, None, mfa_payload) 반환."""
     cfg = read_local_coolify_env()
-    base_url = (target_url or cfg.get("COOLIFY_URL") or os.getenv("RENT3_PUBLIC_URL") or DEFAULT_COOLIFY_URL).strip().rstrip("/")
-    if not base_url.startswith(("https://", "http://")):
-        base_url = "https://" + base_url
-    parsed = urllib.parse.urlparse(base_url)
-    host = (parsed.hostname or "").lower()
-    if not host or host in ("localhost", "127.0.0.1", "0.0.0.0", "::1"):
-        raise ValueError("원격 Coolify 서버 주소가 올바르지 않습니다(로컬 주소는 지정할 수 없습니다).")
+    base_url = _resolve_remote_base_url(target_url, cfg)
 
     if mfa_ticket and mfa_code:
         auth_res = _remote_json(
@@ -227,7 +260,7 @@ def _remote_auth_coolify(
         uid = (admin_id or cfg.get("COOLIFY_ADMIN_ID") or "admin").strip()
         pw = (password or cfg.get("COOLIFY_ADMIN_PASSWORD") or "").strip()
         if not pw:
-            raise ValueError("Coolify 관리인 비밀번호를 입력해 주세요.")
+            raise ValueError("Coolify 관리인 비밀번호 또는 전용 백업 키(RENT3_BACKUP_KEY)를 입력해 주세요.")
         auth_res = _remote_json(
             base_url,
             "/api/rent3/pool/auth/login",
@@ -253,29 +286,39 @@ def pull_backup_from_remote(
     target_url: str = "",
     admin_id: str = "",
     password: str = "",
+    backup_key: str = "",
     mfa_ticket: str = "",
     mfa_code: str = "",
     save_creds: bool = False,
 ) -> Dict[str, Any]:
-    """Coolify 운영 서버의 현재 상태를 실시간 백업(읽기 전용)해 로컬 백업 목록(_backups)에 저장한다."""
-    base_url, token, mfa_out = _remote_auth_coolify(
-        target_url=target_url,
-        admin_id=admin_id,
-        password=password,
-        mfa_ticket=mfa_ticket,
-        mfa_code=mfa_code,
-    )
-    if mfa_out is not None:
-        return mfa_out
-    assert token is not None
+    """Coolify 운영 서버의 현재 상태를 실시간 백업(읽기 전용)해 로컬 백업 목록(_backups)에 저장한다.
+    전용 백업 키(RENT3_BACKUP_KEY)가 있으면 로그인·OTP·잠금 없이 즉시 1클릭 백업한다."""
+    cfg = read_local_coolify_env()
+    bkey = _resolve_backup_key(backup_key, cfg)
+    token = ""
+    if bkey and not (password.strip() or mfa_ticket.strip()):
+        base_url = _resolve_remote_base_url(target_url, cfg)
+    else:
+        bkey = ""
+        base_url, tok, mfa_out = _remote_auth_coolify(
+            target_url=target_url,
+            admin_id=admin_id,
+            password=password,
+            mfa_ticket=mfa_ticket,
+            mfa_code=mfa_code,
+        )
+        if mfa_out is not None:
+            return mfa_out
+        assert tok is not None
+        token = tok
 
-    run_res = _remote_json(base_url, "/api/rent3_admin/backups/run", {}, token=token, timeout=120)
+    run_res = _remote_json(base_url, "/api/rent3_admin/backups/run", {}, token=token, backup_key=bkey, timeout=120)
     server_name = str((run_res.get("backup") or {}).get("name") or "")
     if not NAME_RE.match(server_name):
         raise ValueError("Coolify 서버가 올바른 백업 파일명을 반환하지 않았습니다.")
 
     dest_path = os.path.join(backup_dir(), server_name)
-    _remote_download_file(base_url, server_name, dest_path, token=token)
+    _remote_download_file(base_url, server_name, dest_path, token=token, backup_key=bkey)
     v = verify(dest_path)
     if not v["ok"]:
         try:
@@ -285,17 +328,24 @@ def pull_backup_from_remote(
         raise ValueError("내려받은 Coolify 백업 검증에 실패했습니다: " + "; ".join(v["problems"]))
     prune()
     if save_creds:
-        save_local_coolify_env(base_url, admin_id or "admin", password)
+        save_local_coolify_env(base_url, admin_id or "admin", password, backup_key=bkey)
     return {
         "mfa_required": False,
         "target_url": base_url,
         "backup": _info(dest_path),
         "verify": v,
+        "auth_mode": "backup_key" if bkey else "password",
         "message": f"Coolify 현재 상태를 백업했습니다({server_name}).",
     }
 
 
-def _remote_upload_restore(base_url: str, file_path: str, token: str, timeout: int = 240) -> Dict[str, Any]:
+def _remote_upload_restore(
+    base_url: str,
+    file_path: str,
+    token: str = "",
+    backup_key: str = "",
+    timeout: int = 240,
+) -> Dict[str, Any]:
     parsed = urllib.parse.urlparse(base_url.rstrip("/") + "/api/rent3_admin/backups/restore")
     boundary = f"----Rent3RemoteRestore{uuid.uuid4().hex}"
     filename = os.path.basename(file_path).replace('"', "_")
@@ -328,7 +378,10 @@ def _remote_upload_restore(base_url: str, file_path: str, token: str, timeout: i
     try:
         conn.putrequest("POST", req_path)
         conn.putheader("Host", parsed.netloc)
-        conn.putheader("Authorization", f"Bearer {token}")
+        if backup_key:
+            conn.putheader("X-Rent3-Backup-Key", backup_key)
+        elif token:
+            conn.putheader("Authorization", f"Bearer {token}")
         conn.putheader("Accept", "application/json")
         conn.putheader("Content-Type", f"multipart/form-data; boundary={boundary}")
         conn.putheader("Content-Length", str(content_length))
@@ -366,6 +419,7 @@ def push_restore_to_remote(
     target_url: str = "",
     admin_id: str = "",
     password: str = "",
+    backup_key: str = "",
     mfa_ticket: str = "",
     mfa_code: str = "",
 ) -> Dict[str, Any]:
@@ -375,18 +429,26 @@ def push_restore_to_remote(
     if not v["ok"]:
         raise ValueError("백업 파일이 온전하지 않아 원격 복원할 수 없습니다: " + "; ".join(v["problems"]))
 
-    base_url, token, mfa_out = _remote_auth_coolify(
-        target_url=target_url,
-        admin_id=admin_id,
-        password=password,
-        mfa_ticket=mfa_ticket,
-        mfa_code=mfa_code,
-    )
-    if mfa_out is not None:
-        return mfa_out
-    assert token is not None
+    cfg = read_local_coolify_env()
+    bkey = _resolve_backup_key(backup_key, cfg)
+    token = ""
+    if bkey and not (password.strip() or mfa_ticket.strip()):
+        base_url = _resolve_remote_base_url(target_url, cfg)
+    else:
+        bkey = ""
+        base_url, tok, mfa_out = _remote_auth_coolify(
+            target_url=target_url,
+            admin_id=admin_id,
+            password=password,
+            mfa_ticket=mfa_ticket,
+            mfa_code=mfa_code,
+        )
+        if mfa_out is not None:
+            return mfa_out
+        assert tok is not None
+        token = tok
 
-    res = _remote_upload_restore(base_url, src_path, token)
+    res = _remote_upload_restore(base_url, src_path, token=token, backup_key=bkey)
     return {
         "mfa_required": False,
         "target_url": base_url,
@@ -394,6 +456,7 @@ def push_restore_to_remote(
         "pre_backup": str(res.get("pre_backup") or ""),
         "collections": res.get("collections") or {},
         "files": int(res.get("files") or v["files"]),
+        "auth_mode": "backup_key" if bkey else "password",
         "message": str(res.get("message") or f"Coolify 서버({base_url})에 {name} 백업을 복원했습니다."),
     }
 

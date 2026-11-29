@@ -203,6 +203,7 @@ def api_json(
     path: str,
     body: Optional[Dict[str, Any]] = None,
     token: str = "",
+    backup_key: str = "",
     timeout: int = 60,
 ) -> Tuple[int, Dict[str, Any]]:
     url = base_url.rstrip("/") + path
@@ -211,7 +212,9 @@ def api_json(
     if body is not None:
         data = json.dumps(body, ensure_ascii=False).encode("utf-8")
         headers["Content-Type"] = "application/json; charset=utf-8"
-    if token:
+    if backup_key:
+        headers["X-Rent3-Backup-Key"] = backup_key
+    elif token:
         headers["Authorization"] = f"Bearer {token}"
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
@@ -225,9 +228,17 @@ def api_json(
         raise RuntimeError(f"서버 연결 실패 ({url}): {e.reason}") from None
 
 
-def download_backup_file(base_url: str, name: str, dest_path: str, token: str, timeout: int = 180) -> int:
+def download_backup_file(
+    base_url: str,
+    name: str,
+    dest_path: str,
+    token: str = "",
+    backup_key: str = "",
+    timeout: int = 180,
+) -> int:
     url = base_url.rstrip("/") + f"/api/rent3_admin/backups/{urllib.parse.quote(name)}/download"
-    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"}, method="GET")
+    headers = {"X-Rent3-Backup-Key": backup_key} if backup_key else {"Authorization": f"Bearer {token}"}
+    req = urllib.request.Request(url, headers=headers, method="GET")
     tmp_path = dest_path + ".tmp"
     total = 0
     try:
@@ -253,7 +264,13 @@ def download_backup_file(base_url: str, name: str, dest_path: str, token: str, t
                 pass
 
 
-def upload_restore_file(base_url: str, file_path: str, token: str, timeout: int = 240) -> Dict[str, Any]:
+def upload_restore_file(
+    base_url: str,
+    file_path: str,
+    token: str = "",
+    backup_key: str = "",
+    timeout: int = 240,
+) -> Dict[str, Any]:
     """multipart/form-data 로 대용량 .tar.gz 파일을 스트리밍 업로드한다."""
     parsed = urllib.parse.urlparse(base_url.rstrip("/") + "/api/rent3_admin/backups/restore")
     boundary = f"----Rent3SyncBoundary{uuid.uuid4().hex}"
@@ -287,7 +304,10 @@ def upload_restore_file(base_url: str, file_path: str, token: str, timeout: int 
     try:
         conn.putrequest("POST", req_path)
         conn.putheader("Host", parsed.netloc)
-        conn.putheader("Authorization", f"Bearer {token}")
+        if backup_key:
+            conn.putheader("X-Rent3-Backup-Key", backup_key)
+        elif token:
+            conn.putheader("Authorization", f"Bearer {token}")
         conn.putheader("Accept", "application/json")
         conn.putheader("Content-Type", f"multipart/form-data; boundary={boundary}")
         conn.putheader("Content-Length", str(content_length))
@@ -317,9 +337,14 @@ def upload_restore_file(base_url: str, file_path: str, token: str, timeout: int 
         conn.close()
 
 
-def prompt_coolify_login(env_cfg: Dict[str, str]) -> Tuple[str, str]:
-    """Coolify 주소와 관리인 로그인(2단계 인증 포함)을 거쳐 액세스 토큰을 반환한다."""
+def prompt_coolify_auth(env_cfg: Dict[str, str]) -> Tuple[str, str, str]:
+    """Coolify 접속 인증: RENT3_BACKUP_KEY 가 있으면 비밀번호 없이 즉시 통과, 없으면 관리인 로그인(+2단계 인증).
+    반환값: (base_url, bearer_token, backup_key)"""
     default_url = (env_cfg.get("COOLIFY_URL") or DEFAULT_COOLIFY_URL).strip().rstrip("/")
+    bkey = (env_cfg.get("RENT3_BACKUP_KEY") or os.getenv("RENT3_BACKUP_KEY") or "").strip()
+    if len(bkey) >= 16:
+        print(f"\n  [OK] 전용 백업 키(RENT3_BACKUP_KEY) 사용 ({default_url})")
+        return default_url, "", bkey
     default_id = (env_cfg.get("COOLIFY_ADMIN_ID") or "admin").strip()
     saved_pw = (env_cfg.get("COOLIFY_ADMIN_PASSWORD") or "").strip()
 
@@ -366,7 +391,7 @@ def prompt_coolify_login(env_cfg: Dict[str, str]) -> Tuple[str, str]:
         raise RuntimeError(f"관리인 계정이 아닙니다(현재 역할: {role or '알 수 없음'}). 관리인(admin) 계정으로 로그인해 주세요.")
 
     print(f"  [OK] 관리인 로그인 성공 ({base_url})")
-    return base_url, token
+    return base_url, token, ""
 
 
 def find_download_backups(dl_dir: str, limit: int = 15) -> List[str]:
@@ -455,16 +480,16 @@ def cmd_backup(args: argparse.Namespace) -> int:
     source = (args.source or "").strip().lower() or "coolify"
 
     if source == "coolify":
-        base_url, token = prompt_coolify_login(env_cfg)
+        base_url, token, bkey = prompt_coolify_auth(env_cfg)
         print("\n  [1/3] Coolify 서버에서 최신 백업 생성 중...")
-        _, run_res = api_json(base_url, "POST", "/api/rent3_admin/backups/run", {}, token=token, timeout=120)
+        _, run_res = api_json(base_url, "POST", "/api/rent3_admin/backups/run", {}, token=token, backup_key=bkey, timeout=120)
         server_name = str((run_res.get("backup") or {}).get("name") or "")
         if not server_name:
             raise RuntimeError("서버가 백업 파일 이름을 돌려주지 않았습니다.")
         print(f"        서버 백업 생성 완료: {server_name}")
 
         print(f"  [2/3] Downloads 폴더로 내려받는 중 → {os.path.basename(dest_path)}")
-        dl_bytes = download_backup_file(base_url, server_name, dest_path, token=token)
+        dl_bytes = download_backup_file(base_url, server_name, dest_path, token=token, backup_key=bkey)
 
         print("  [3/3] 다운로드된 백업 파일 무결성 검사 중...")
         v = bk.verify(dest_path)
@@ -516,8 +541,8 @@ def cmd_restore_coolify(args: argparse.Namespace) -> int:
     print(f"        검사 통과 (파일 {v['files']}개 · 크기 {fmt_size(os.path.getsize(chosen))})")
     print(f"        백업 내용 : {format_counts_line(counts)}")
 
-    print("\n  [2/4] Coolify 관리인 로그인")
-    base_url, token = prompt_coolify_login(env_cfg)
+    print("\n  [2/4] Coolify 인증")
+    base_url, token, bkey = prompt_coolify_auth(env_cfg)
 
     print()
     print("  [주의] Coolify 운영 서버의 현재 Data Pool을 위 백업 파일로 교체합니다.")
@@ -530,7 +555,7 @@ def cmd_restore_coolify(args: argparse.Namespace) -> int:
         return 0
 
     print("\n  [3/4] 백업 업로드 및 Coolify 서버 복원 실행 중... (잠시 기다려 주세요)")
-    res = upload_restore_file(base_url, chosen, token=token)
+    res = upload_restore_file(base_url, chosen, token=token, backup_key=bkey)
 
     print("  [4/4] 완료!")
     print()

@@ -1,13 +1,15 @@
 """
 apps/rent_dist/rent3_admin/routers/ops.py — 백업 · 홍보/유입/알림 · 이관/정리 도구 · Data Pool 검색/수정/열람.
 """
+import hmac
 import os
 import tempfile
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, File, Form, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from core.auth import Unauthorized, current_user
 from core.errors import DomainError, Forbidden
 from apps.rent_dist._rent3_core import (
     POOL_COLLECTIONS,
@@ -23,10 +25,29 @@ from apps.rent_dist._rent3_core import (
     poolsearch as ps,
     roomdefaults as rd,
 )
-from apps.rent_dist._rent3_core.authz import is_local_request
+from apps.rent_dist._rent3_core.authz import is_local_request, not_revoked
 from ._deps import ADMIN_ONLY, _admin_label
 
 router = APIRouter()
+
+
+def _require_backup_access(request: Request) -> None:
+    """백업 원격 동기화(조회·생성·다운로드·업로드 복원) 권한 확인:
+    1) 서버 환경변수 RENT3_BACKUP_KEY(16자 이상)와 X-Rent3-Backup-Key 헤더가 정확히 일치하면 허용
+    2) 그 외에는 기존 본사 관리인(ADMIN_ONLY)과 동일하게 검증"""
+    expected = os.getenv("RENT3_BACKUP_KEY", "").strip()
+    provided = request.headers.get("x-rent3-backup-key", "").strip()
+    if len(expected) >= 16 and provided and hmac.compare_digest(provided, expected):
+        return
+    not_revoked(request)
+    user = current_user(request.headers.get("authorization", ""))
+    if user is None:
+        raise Unauthorized("로그인이 필요합니다.", hint="포털에서 로그인한 뒤 다시 시도해 주세요.")
+    if user.role not in ("superadmin", "admin"):
+        raise Forbidden(f"'{user.role}' 권한으로는 실행할 수 없습니다.", hint="필요 권한: superadmin, admin")
+
+
+BACKUP_ACCESS = [Depends(_require_backup_access)]
 
 
 class CarrySplitReq(BaseModel):
@@ -74,6 +95,7 @@ class RemoteCoolifyRestoreReq(BaseModel):
     target_url: str = ""
     admin_id: str = ""
     password: str = ""
+    backup_key: str = ""
     mfa_ticket: str = ""
     mfa_code: str = ""
 
@@ -82,13 +104,14 @@ class RemoteCoolifyPullReq(BaseModel):
     target_url: str = ""
     admin_id: str = ""
     password: str = ""
+    backup_key: str = ""
     mfa_ticket: str = ""
     mfa_code: str = ""
     save_creds: bool = False
 
 
 # ── 백업 ──
-@router.get("/backups", dependencies=ADMIN_ONLY)
+@router.get("/backups", dependencies=BACKUP_ACCESS)
 def list_backups(request: Request):
     is_local = is_local_request(request)
     cfg = bk.read_local_coolify_env() if is_local else {}
@@ -97,6 +120,7 @@ def list_backups(request: Request):
         or os.getenv("RENT3_PUBLIC_URL", "").strip()
         or bk.DEFAULT_COOLIFY_URL
     ).rstrip("/")
+    local_bkey = (cfg.get("RENT3_BACKUP_KEY") or os.getenv("RENT3_BACKUP_KEY") or "").strip() if is_local else ""
     meta = pool().overview()
     return {
         "success": True,
@@ -107,6 +131,7 @@ def list_backups(request: Request):
         "default_coolify_url": default_coolify,
         "default_coolify_admin_id": (cfg.get("COOLIFY_ADMIN_ID") or "admin").strip() if is_local else "admin",
         "has_saved_coolify_pw": bool(is_local and (cfg.get("COOLIFY_ADMIN_PASSWORD") or "").strip()),
+        "has_saved_backup_key": bool(is_local and len(local_bkey) >= 16),
         "local_test_url": "http://localhost:8080",
         "pool_folder": os.path.basename(os.path.normpath(pool().pool_dir)),
         "pool_revision": int(meta.get("total_revision", 0)),
@@ -114,7 +139,7 @@ def list_backups(request: Request):
     }
 
 
-@router.post("/backups/run", dependencies=ADMIN_ONLY)
+@router.post("/backups/run", dependencies=BACKUP_ACCESS)
 def run_backup():
     info = bk.create()
     v = bk.verify(bk.path_for(info["name"]))
@@ -131,6 +156,7 @@ def pull_backup_from_coolify(req: RemoteCoolifyPullReq, request: Request):
             target_url=req.target_url,
             admin_id=req.admin_id,
             password=req.password,
+            backup_key=req.backup_key,
             mfa_ticket=req.mfa_ticket,
             mfa_code=req.mfa_code,
             save_creds=req.save_creds,
@@ -140,7 +166,7 @@ def pull_backup_from_coolify(req: RemoteCoolifyPullReq, request: Request):
     return {"success": True, **res}
 
 
-@router.get("/backups/{name}/download", dependencies=ADMIN_ONLY)
+@router.get("/backups/{name}/download", dependencies=BACKUP_ACCESS)
 def download_backup(name: str):
     """백업 내려받기 — 개인정보가 들어 있으므로 안전하게 보관할 것."""
     try:
@@ -196,6 +222,7 @@ def restore_backup_to_coolify(name: str, req: RemoteCoolifyRestoreReq, request: 
             target_url=req.target_url,
             admin_id=req.admin_id,
             password=req.password,
+            backup_key=req.backup_key,
             mfa_ticket=req.mfa_ticket,
             mfa_code=req.mfa_code,
         )
@@ -209,15 +236,28 @@ def restore_backup_to_coolify(name: str, req: RemoteCoolifyRestoreReq, request: 
 MAX_RESTORE_UPLOAD_BYTES = 200 * 1024 * 1024  # 200MB
 
 
-@router.post("/backups/restore", dependencies=ADMIN_ONLY)
-async def restore_backup_upload(file: UploadFile = File(...), confirm: str = Form("false")):
-    """백업(.tar.gz)을 업로드하여 현재 운영 Data Pool에 안전 복원한다(관리인 전용, 복원 직전 자동 안전 백업 생성)."""
+@router.post("/backups/restore", dependencies=BACKUP_ACCESS)
+async def restore_backup_upload(
+    request: Request,
+    file: UploadFile = File(...),
+    confirm: str = Form("false"),
+    create_pre_backup: str = Form(""),
+):
+    """백업(.tar.gz)을 업로드하여 현재 서버 Data Pool에 무중단 복원한다(관리인 또는 전용 백업 키)."""
     if str(confirm or "").strip().lower() not in ("true", "1", "yes"):
         raise DomainError("복원 확인(confirm=true)이 필요합니다.", hint="운영 데이터 교체 작업이므로 확인 값이 필요합니다.")
 
     orig_name = os.path.basename(file.filename or "")
     if not orig_name.lower().endswith((".tar.gz", ".tgz")):
         raise DomainError("백업 파일은 .tar.gz 형식이어야 합니다.")
+
+    raw_pre = str(create_pre_backup or "").strip().lower()
+    if raw_pre in ("false", "0", "no"):
+        make_pre = False
+    elif raw_pre in ("true", "1", "yes"):
+        make_pre = True
+    else:
+        make_pre = True
 
     tmp_path = ""
     total = 0
@@ -237,13 +277,14 @@ async def restore_backup_upload(file: UploadFile = File(...), confirm: str = For
             raise DomainError("업로드된 백업 파일이 비어 있습니다.")
 
         try:
-            res = bk.restore_live(tmp_path)
+            res = bk.restore_live(tmp_path, create_pre_backup=make_pre, source_name=orig_name)
         except ValueError as e:
             raise DomainError(str(e))
 
+        pre_note = f" · 직전 안전 백업: {res['pre_backup']}" if res.get("pre_backup") else ""
         return {
             "success": True,
-            "message": f"백업({orig_name})을 운영 Data Pool에 복원했습니다. 복원 직전 안전 백업: {res['pre_backup']}",
+            "message": f"백업({orig_name})을 무중단 복원했습니다 (Pool v{res.get('total_revision', 0)}{pre_note}).",
             **res,
         }
     finally:

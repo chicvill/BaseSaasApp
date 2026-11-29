@@ -1558,6 +1558,10 @@ class TestRent3SmartContractUpgrade(unittest.TestCase):
             admin_ops_js = fp.read()
         for needle in (
             "💾 백업하기",
+            "📂 파일 복원",
+            "btnBkUploadRestore",
+            "openUploadFileRestoreModal",
+            "RENT3_BACKUP_KEY",
             "data-bk-more",
             "☁️ 복원 - Coolify 서버",
             "🧪 복원 - Test용 서버 (로컬 8080)",
@@ -1566,6 +1570,31 @@ class TestRent3SmartContractUpgrade(unittest.TestCase):
             "openBackupMenu",
         ):
             self.assertIn(needle, admin_ops_js, needle)
+
+        # 5-b) 전용 백업 키(RENT3_BACKUP_KEY) 접근 통제: 16자 이상 일치 시 백업 4종만 통과, 불일치·짧은 키·일반 관리인 API(/overview)는 차단
+        test_bkey = "rent3_sync_secret_key_0123456789"
+        with mock.patch.dict(os.environ, {"RENT3_BACKUP_KEY": test_bkey}):
+            self.assertEqual(self.client.get("/api/rent3_admin/backups", headers={"X-Rent3-Backup-Key": "wrong_key_0123456789"}).status_code, 401)
+            bk_key_r = self.client.get("/api/rent3_admin/backups", headers={"X-Rent3-Backup-Key": test_bkey})
+            self.assertEqual(bk_key_r.status_code, 200, bk_key_r.text)
+            self.assertEqual(self.client.get("/api/rent3_admin/overview", headers={"X-Rent3-Backup-Key": test_bkey}).status_code, 401)
+            run_key_r = self.client.post("/api/rent3_admin/backups/run", headers={"X-Rent3-Backup-Key": test_bkey}, json={})
+            self.assertEqual(run_key_r.status_code, 200, run_key_r.text)
+            dl_key_r = self.client.get(
+                f"/api/rent3_admin/backups/{run_key_r.json()['backup']['name']}/download",
+                headers={"X-Rent3-Backup-Key": test_bkey},
+            )
+            self.assertEqual(dl_key_r.status_code, 200)
+            up_key_r = self.client.post(
+                "/api/rent3_admin/backups/restore",
+                headers={"X-Rent3-Backup-Key": test_bkey},
+                data={"confirm": "true", "create_pre_backup": "false"},
+                files={"file": ("rent3_backup_20261130_06-00.tar.gz", valid_tar_bytes, "application/gzip")},
+            )
+            self.assertEqual(up_key_r.status_code, 200, up_key_r.text)
+            self.assertEqual(up_key_r.json()["pre_backup"], "")
+        with mock.patch.dict(os.environ, {"RENT3_BACKUP_KEY": "short123"}):
+            self.assertEqual(self.client.get("/api/rent3_admin/backups", headers={"X-Rent3-Backup-Key": "short123"}).status_code, 401)
 
         # 6) 서버 보관 백업 목록 조회(is_local · pool_folder 메타) · 이름 지정 복원 · 삭제 · 원격 Coolify 복원 가드 검증
         meta_r = self.client.get("/api/rent3_admin/backups", headers=admin_h)
