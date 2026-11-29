@@ -35,6 +35,27 @@
       </div>
     </header>
 
+    <section class="bass-card" id="aiQueryCard" style="margin-top:14px;">
+      <div class="bass-row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <h3 style="margin:0;">🤖 AI 자연어 조회</h3>
+        <span class="bass-badge bass-badge--ok">🔒 읽기 전용 · 원본 수정 불가</span>
+      </div>
+      <div class="bass-muted" style="font-size:12.5px;margin:6px 0 10px;">
+        날짜·이름·호실·미납·공실·만기를 말로 물으면 Data Pool에서 바로 찾아 표로 보여 줍니다(비밀번호·도어락·계좌번호 제외).
+      </div>
+      <div class="bass-row" style="gap:8px;flex-wrap:wrap;align-items:center;">
+        <input id="aiPoolQ" class="bass-input" style="flex:1;min-width:220px;min-height:44px;" placeholder="예: 2026.11.25 안동기 수납내역 찾아줘">
+        <button id="btnAiPoolGo" class="bass-btn bass-btn--primary" type="button" style="min-height:44px;padding:0 18px;">🔎 AI 조회</button>
+      </div>
+      <div id="aiPoolChips" class="bass-row" style="gap:6px;flex-wrap:wrap;margin-top:8px;">
+        <button type="button" class="bass-btn bass-btn--sm" data-ai-q="이번 달 미납 호실 알려줘">이번 달 미납 호실</button>
+        <button type="button" class="bass-btn bass-btn--sm" data-ai-q="현재 공실 현황 알려줘">공실 현황</button>
+        <button type="button" class="bass-btn bass-btn--sm" data-ai-q="만기 임박 계약 알려줘">만기 임박 계약</button>
+        <button type="button" class="bass-btn bass-btn--sm" data-ai-q="최근 수납 10건 보여줘">최근 수납 10건</button>
+      </div>
+      <div id="aiPoolResult" style="margin-top:10px;"></div>
+    </section>
+
     <section class="bass-card" style="margin-top:14px;">
       <h3>📂 공동 JSON Data Pool 파일별 실시간 상태</h3>
       <div class="bass-row" style="gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0;">
@@ -49,11 +70,6 @@
       </div>
       <div id="rawHits" hidden></div>
       <pre id="rawJsonBox" class="json-box">로딩 중...</pre>
-    </section>
-
-    <section class="bass-card" style="margin-top:14px;">
-      <h3>⚡ 앱 간 실시간 객체 업데이트 이벤트 로그 (<code>_events.jsonl</code>)</h3>
-      <div id="eventList"></div>
     </section>
   </main>
 
@@ -89,13 +105,6 @@
 
         const rawRes = await Bass.api("rent3", `/pool/files/${encodeURIComponent(currentCol)}`);
         if (!window.__rawHold) document.getElementById("rawJsonBox").textContent = JSON.stringify(rawRes, null, 2);      // 검색 결과를 보거나 고치는 중에는 3초 갱신이 덮어쓰지 않는다
-
-        document.getElementById("eventList").innerHTML = (res.recent_events || []).slice(0, 15).map((e) => `
-          <div style="padding:7px 8px;border-bottom:1px solid var(--border);font-size:12.5px;">
-            <code>${Bass.escapeHtml(e.at)}</code> · <span class="bass-badge">${Bass.escapeHtml(e.app_source)}</span>
-            <strong>${Bass.escapeHtml(e.collection)}.json</strong> [${Bass.escapeHtml(e.action)}] — ${Bass.escapeHtml(e.summary)}
-          </div>
-        `).join("");
       }
 
       loadHub().catch(Bass.showError);
@@ -158,6 +167,34 @@
       $("rawGo").addEventListener("click", function () { Bass.withLock(this, search); });
       $("rawQ").addEventListener("keydown", (e) => { if (e.key === "Enter") $("rawGo").click(); });
       $("rawAll").addEventListener("click", () => { $("rawQ").value = ""; reset(); });
+
+      async function runAiQuery(customQ) {
+        const q = (customQ != null ? String(customQ) : $("aiPoolQ").value).trim();
+        if (!q) { Bass.updateAppAlert("warning", "궁금한 내용을 입력해 주세요. 예: 2026.11.25 안동기 수납내역 찾아줘"); return; }
+        $("aiPoolQ").value = q;
+        const out = $("aiPoolResult");
+        out.innerHTML = '<div class="bass-muted" style="font-size:13px;">🔎 Data Pool에서 조회 중...</div>';
+        const r = await api("/pool-ai-query", { method: "POST", body: { question: q } });
+        const cols = r.columns || [];
+        const rows = r.rows || [];
+        const tbl = rows.length && cols.length
+          ? `<div style="overflow-x:auto;margin-top:8px;"><table style="width:100%;border-collapse:collapse;font-size:13px;">
+              <thead><tr>${cols.map((c) => `<th style="text-align:left;padding:7px 8px;border-bottom:2px solid var(--border);white-space:nowrap;">${E(c)}</th>`).join("")}</tr></thead>
+              <tbody>${rows.map((row) => `<tr>${cols.map((c) => `<td style="padding:7px 8px;border-bottom:1px solid var(--border);white-space:nowrap;">${E(row[c] == null ? "" : String(row[c]))}</td>`).join("")}</tr>`).join("")}</tbody>
+            </table></div>`
+          : "";
+        out.innerHTML = `<div style="padding:10px 12px;border-radius:10px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;font-size:13.5px;line-height:1.6;">
+          <strong>🤖 ${E(r.answer || "")}</strong>
+          <span style="font-size:12px;opacity:.8;margin-left:6px;">(총 ${Number(r.total || 0)}건 · 읽기 전용${r.ai_enhanced ? " · AI 요약" : ""})</span>
+        </div>${tbl}`;
+      }
+      $("btnAiPoolGo").addEventListener("click", function () { Bass.withLock(this, () => runAiQuery(), "조회 중... ⏳"); });
+      $("aiPoolQ").addEventListener("keydown", (e) => { if (e.key === "Enter") $("btnAiPoolGo").click(); });
+      $("aiPoolChips").addEventListener("click", (e) => {
+        const b = e.target.closest("[data-ai-q]");
+        if (!b) return;
+        Bass.withLock($("btnAiPoolGo"), () => runAiQuery(b.dataset.aiQ), "조회 중... ⏳");
+      });
     })();
   </script>
 <script src="/shared/ui/phone_fmt.js"></script>

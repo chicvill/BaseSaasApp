@@ -1763,8 +1763,61 @@ class TestRent3SmartContractUpgrade(unittest.TestCase):
         pool_html = rd("apps", "rent_dist", "rent3", "frontend", "pool.html")
         self.assertIn("/shared/ui/rent3_session_guard.js", pool_html)
         self.assertIn('href="/rent3_admin/"', pool_html)
-        for gone in ('href="/rent3_lessor/"', 'href="/rent3_tenant/"', 'href="/rent3_contract/"'):
+        for gone in ('href="/rent3_lessor/"', 'href="/rent3_tenant/"', 'href="/rent3_contract/"', 'id="eventList"'):
             self.assertNotIn(gone, pool_html, gone)
+        for needle in ('id="aiPoolQ"', 'id="btnAiPoolGo"', "/pool-ai-query", "읽기 전용"):
+            self.assertIn(needle, pool_html, needle)
+
+    def test_16_admin_readonly_ai_pool_query_auth_and_results(self):
+        """관리인 전용 읽기 전용 AI 자연어 조회(/api/rent3_admin/pool-ai-query)는 비로그인/임대인을 차단하고, 수납·미납·공실 질의를 원본 변경 없이 정확히 반환한다."""
+        from apps.rent_dist._rent3_core import Pay
+        from apps.rent_dist._rent3_core.authz import issue_claims_token
+
+        admin_h = {"Authorization": f"Bearer {issue_claims_token('admin', 'admin', 'all', extra={'mfa': 1})}"}
+        lh = self._lessor_headers("chic")
+
+        # 1) 비로그인(401)·임대인(401/403) 접근 차단
+        self.assertEqual(
+            self.client.post("/api/rent3_admin/pool-ai-query", json={"question": "최근 수납 5건", "use_ai": False}).status_code,
+            401,
+        )
+        self.assertIn(
+            self.client.post("/api/rent3_admin/pool-ai-query", headers=lh, json={"question": "최근 수납 5건", "use_ai": False}).status_code,
+            (401, 403),
+        )
+
+        # 2) 특정 날짜·이름 수납 조회 & 읽기 전용(건수 불변) 검증
+        pays_before = Pay.find(include_voided=True)
+        p_sample = next(p for p in pays_before if p.status != "VOIDED" and p.payer_name)
+        q_str = f"{p_sample.paid_date[:10].replace('-', '.')} {p_sample.payer_name} 수납내역 찾아줘"
+        r_pay = self.client.post(
+            "/api/rent3_admin/pool-ai-query",
+            headers=admin_h,
+            json={"question": q_str, "use_ai": False},
+        )
+        self.assertEqual(r_pay.status_code, 200, r_pay.text)
+        body = r_pay.json()
+        self.assertTrue(body["read_only"])
+        self.assertGreaterEqual(body["total"], 1)
+        self.assertTrue(any(p_sample.payer_name in str(row.get("입금자", "")) for row in body["rows"]))
+        self.assertEqual(len(Pay.find(include_voided=True)), len(pays_before))
+        # 민감 필드(비밀번호/도어락/계좌) 절대 미포함
+        raw_txt = r_pay.text
+        for secret_k in ("password", "pin_hash", "doorlock_pwd", "lessor_account"):
+            self.assertNotIn(secret_k, raw_txt)
+
+        # 3) 미납·공실·만기 질의 정상 동작
+        for q in ("이번 달 미납 호실 알려줘", "현재 공실 현황 알려줘", "만기 임박 계약 알려줘"):
+            rr = self.client.post("/api/rent3_admin/pool-ai-query", headers=admin_h, json={"question": q, "use_ai": False})
+            self.assertEqual(rr.status_code, 200, rr.text)
+            self.assertTrue(rr.json()["read_only"])
+            self.assertIn("answer", rr.json())
+
+        # 4) 관리인 앱 ops.js에도 AI 자연어 조회창과 단일 감사 스트림이 유지된다
+        with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_admin", "frontend", "ops.js"), encoding="utf-8") as fp:
+            ops_js = fp.read()
+        for needle in ('id="admAiPoolQ"', 'id="btnAdmAiPoolGo"', "/pool-ai-query", "_events.jsonl"):
+            self.assertIn(needle, ops_js, needle)
 
 
 if __name__ == "__main__":
