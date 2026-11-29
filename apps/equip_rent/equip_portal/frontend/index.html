@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#111827">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="EquipRent">
+  <link rel="manifest" href="/equip_portal/manifest.json">
+  <link rel="apple-touch-icon" href="/equip_portal/icons/apple-touch-icon.png">
+  <link rel="icon" href="/equip_portal/icons/icon-192.png">
+  <title>EquipRent — 건설장비 직거래 포털 · 임대인과 직접, 수수료 없이</title>
+  <link rel="stylesheet" href="/shared/ui/base.css">
+  <link rel="stylesheet" href="/equip_portal/er.css">
+</head>
+<body class="er">
+  <main class="er-wrap">
+    <section class="er-hero">
+      <h1>임대인과 직접, 수수료 없이 계약하세요</h1>
+      <p>크레인 · 굴착기 · 지게차 · 콘크리트펌프 · 고소작업대 — 공정위 표준계약서(제10059호) 기반 스마트 전자계약과 다중 장비 임차료 관리까지</p>
+      <div class="er-row" style="margin-top:14px">
+        <a class="er-btn" href="/equip_contract/">🤝 스마트 계약 시작</a>
+        <a class="er-btn er-btn--ghost" href="/equip_lessor/">🚜 임대사 콘솔</a>
+        <a class="er-btn er-btn--ghost" href="/equip_lessee/">👷 건설사 콘솔</a>
+      </div>
+    </section>
+
+    <section class="er-kpis" id="stats" aria-label="현황"></section>
+
+    <section class="er-card" id="heroSearch" aria-label="장비 검색" style="margin-top:14px">
+      <h2>🔎 장비 찾기</h2>
+      <div class="er-row" id="typeChips" role="group" aria-label="장비 유형"></div>
+      <div class="er-row" style="margin-top:10px">
+        <label class="er-field">지역<select id="fRegion"><option value="">전체 지역</option></select></label>
+        <label class="er-field">최소 톤수<input id="fMin" type="number" min="0" step="1" placeholder="예: 5"></label>
+        <label class="er-field">최대 톤수<input id="fMax" type="number" min="0" step="1" placeholder="예: 50"></label>
+        <label class="er-field">청구 단위<select id="fBilling"><option value="">월대·일대 전체</option><option value="MONTHLY">월대 가능</option><option value="DAILY">일대 가능</option></select></label>
+        <label class="er-field">검색어<input id="fQ" placeholder="장비명·규격·등록번호"></label>
+      </div>
+      <div class="er-row" style="margin-top:8px">
+        <label class="er-row" style="font-size:14px"><input type="checkbox" id="fAvail"> 지금 임대 가능한 장비만</label>
+        <span class="er-top__sp"></span><span class="er-muted" id="resultCount"></span>
+      </div>
+    </section>
+
+    <section class="er-grid" id="results" aria-live="polite"></section>
+  </main>
+  <script src="/shared/ui/bass.js"></script>
+  <script src="/equip_portal/er.js"></script>
+  <script src="/equip_portal/pwa.js"></script>
+  <script src="/equip_portal/app.js"></script>
+</body>
+</html>

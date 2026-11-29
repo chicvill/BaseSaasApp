@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🤝 EquipRent 건설기계 스마트 전자계약 매뉴얼</title><style>
+body{font-family:Pretendard,"Malgun Gothic",sans-serif;background:#f8fafc;color:#0f172a;margin:0;font-size:14px;line-height:1.65}
+main{max-width:860px;margin:0 auto;padding:20px;background:#fff}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:22px 0 8px;color:#b45309;border-bottom:2px solid #fde68a;padding-bottom:4px}
+h3{font-size:15px;margin:14px 0 6px}table{border-collapse:collapse;width:100%;font-size:13px}td,th{border:1px solid #cbd5e1;padding:6px 8px;text-align:left;vertical-align:top}
+th{background:#fef3c7}.muted{color:#475569;font-size:13px}.bar{display:flex;gap:8px;margin:10px 0}
+.bar a,.bar button{font:inherit;font-size:14px;padding:8px 12px;border-radius:9px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;text-decoration:none;cursor:pointer}
+code{background:#f1f5f9;padding:1px 4px;border-radius:4px}
+@page{size:A4;margin:14mm}@media print{.bar{display:none}body{background:#fff}main{padding:0;max-width:none}h2{break-after:avoid}table{break-inside:avoid}}
+</style></head>
+<body><main>
+<div class="bar"><a href="./">← 앱으로</a><button type="button" onclick="window.print()">🖨 A4 인쇄</button></div>
+<h1>🤝 EquipRent 건설기계 스마트 전자계약 매뉴얼</h1><p class="muted">EquipRent — 건설장비·중장비 스마트 임대차 및 다중 임차료 관리 (BaseSaasApp 제로터치 앱) · 버전 1.0.0</p>
+
+<h2>1. 계약방 열기 · 참가 (Step 0)</h2><p>임대사는 <b>새 계약방 열기</b>에서 자사 임대 가능 장비를 고르거나, 건설사는 포털의 <b>계약 요청</b>으로 계약방을 엽니다. 상대방은 6자리 <b>초대 코드</b>로 참가합니다. 화면은 3초마다 자동 동기화되어 양측이 같은 채팅을 봅니다.</p>
+<h2>2. 단계별 진행</h2><table><tr><th>단계</th><th>채팅 앱 카드</th><th>모달 내용</th></tr>
+<tr><td>Step 1 적격·안전</td><td>담당자·사업자 확인 [✓] + [건설기계 적격·보험 확인 모달]</td><td>① 등록원부 소유자 일치·저당/압류 없음(임대사) ② 정기검사 유효 ③ 의무보험 유효(사용 종료일까지 자동 판정) ④ 대여대금 지급보증서 번호·확인(건설사). 서류 텍스트 자동 읽기(선택)는 참고용입니다.</td></tr>
+<tr><td>Step 2 출고 점검</td><td>[출고 전 장비 점검표·사진 확인]</td><td>외관·유압·와이어·안전장치·계기판·하부주행체 점검, 가동시간계, 메모, 사진 최대 12장. 사진은 긴 변 1600px JPEG 로 압축 후 SHA-256 으로 봉인됩니다.</td></tr>
+<tr><td>Step 3 표준계약서</td><td>[공정위 건설기계임대차 표준계약서 확인] + 임대인/임차인 동의</td><td>좌우·상하 스크롤 계약서 시트. 월대/일대 단가, 기간, 가동시간(8h/174h)·할증, 유류·운반·기사·숙식 부담, 지급기한·지연이자, 현장·발주자, 특약을 채팅에서 일괄 제시·수락합니다. <b>조건이 바뀌면 개정번호(r)가 올라가고 양측 동의·서명이 자동 초기화</b>됩니다.</td></tr>
+<tr><td>Step 4 전자서명</td><td>"상기 내용에 동의합니다." + 날짜 + 서명</td><td>자필 서명 캔버스. 양측 서명이 끝나면 계약 전체(장비·적격·점검·사진 해시·조건·서명 해시)의 SHA-256 무결성 해시가 생성됩니다.</td></tr>
+<tr><td>Step 5 현장 인도</td><td>장비 인도(키·운행 개시) 확인</td><td>양측 확인 시 EquipContract 원장 생성, 장비 상태 <b>현장 투입(DEPLOYED)</b>, 임대사·건설사 장부에 즉시 추가. RTMS·전입신고·확정일자·5% 상한·도어락은 적용하지 않습니다.</td></tr></table>
+<h2>3. 계약방 종료</h2><p><b>계약방 종료</b> 시 장비 예약이 해제되어 다시 임대 가능 상태가 됩니다.</p>
+<h2>4. 무결성 확인</h2><p><code>GET /api/equip_contract/verify/&lt;해시&gt;</code> 로 해시가 체결 계약과 일치하는지 확인할 수 있습니다(개인정보 비노출).</p>
+<h2>공통 사항</h2><ul>
+<li><b>회사 계정</b>: 사업자등록번호 + PIN(4자리 이상)으로 로그인합니다. 데모 계정 — 임대사 <code>123-45-67890</code>(한빛중기), <code>220-81-12345</code>(대성크레인) / 건설사 <code>301-86-55555</code>(미래건설), <code>412-81-77777</code>(동해토건). 데모 PIN 은 서버 환경변수 <code>EQUIP_SEED_PIN</code> 값(미설정 시 <code>1234</code>)입니다. 운영 전 반드시 바꾸세요.</li>
+<li><b>데이터 저장</b>: 모든 데이터는 <code>data/equip_rent_pool/*.json</code> 공동 Data Pool 에 원자적으로 즉시 저장되며(시간 단위 자동 백업 <code>_backup/</code>), Rent3 부동산 데이터(<code>data/rent3_pool</code>)와 완전히 분리됩니다.</li>
+<li><b>알림</b>: 화면 상단 색상 배너로 결과를 안내합니다(초록 성공 · 황색 안내 · 주황 입력 불일치 · 적색 실패).</li>
+<li><b>메뉴</b>: 오른쪽 위 ☰ 에서 포털·스마트 계약·임대사 콘솔·건설사 콘솔·매뉴얼·앱 설치(PWA)로 이동합니다.</li>
+<li><b>실행</b>: 통합 게이트웨이 <code>py -3.14 run.py</code> 후 <code>http://localhost:8080/equip_portal/</code>. 4개 앱이 서로의 API·공통 화면(<code>/equip_portal/er.js</code>)을 사용하므로 통합 모드 실행을 권장합니다.</li></ul>
+</main></body></html>

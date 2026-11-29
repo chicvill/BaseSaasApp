@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🚜 EquipRent 임대사 콘솔 매뉴얼</title><style>
+body{font-family:Pretendard,"Malgun Gothic",sans-serif;background:#f8fafc;color:#0f172a;margin:0;font-size:14px;line-height:1.65}
+main{max-width:860px;margin:0 auto;padding:20px;background:#fff}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:22px 0 8px;color:#b45309;border-bottom:2px solid #fde68a;padding-bottom:4px}
+h3{font-size:15px;margin:14px 0 6px}table{border-collapse:collapse;width:100%;font-size:13px}td,th{border:1px solid #cbd5e1;padding:6px 8px;text-align:left;vertical-align:top}
+th{background:#fef3c7}.muted{color:#475569;font-size:13px}.bar{display:flex;gap:8px;margin:10px 0}
+.bar a,.bar button{font:inherit;font-size:14px;padding:8px 12px;border-radius:9px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;text-decoration:none;cursor:pointer}
+code{background:#f1f5f9;padding:1px 4px;border-radius:4px}
+@page{size:A4;margin:14mm}@media print{.bar{display:none}body{background:#fff}main{padding:0;max-width:none}h2{break-after:avoid}table{break-inside:avoid}}
+</style></head>
+<body><main>
+<div class="bar"><a href="./">← 앱으로</a><button type="button" onclick="window.print()">🖨 A4 인쇄</button></div>
+<h1>🚜 EquipRent 임대사 콘솔 매뉴얼</h1><p class="muted">EquipRent — 건설장비·중장비 스마트 임대차 및 다중 임차료 관리 (BaseSaasApp 제로터치 앱) · 버전 1.0.0</p>
+
+<h2>1. 대시보드</h2><p>보유 장비 수·가동률, 상태별 대수, 진행/반납 대기 계약, 누적 청구·입금·미수·체불·지연이자를 보여 줍니다. <b>체불 경보</b>는 지급기한을 넘긴 청구서를, <b>정기검사·보험 경고</b>는 만료·30일 이내 만료 예정 장비를 표시합니다.</p>
+<h2>2. 보유 장비</h2><p>장비 등록·수정(유형, 등록번호, 규격, 톤수, 월대/일대, 할증, 기준 가동시간, 정기검사·보험, 부대비용 부담, 지급보증 필수 여부, 포털 공개). 상태는 정비(MAINTENANCE) ↔ 임대 가능(AVAILABLE)만 직접 바꾸며, 예약·투입은 스마트 계약으로만 바뀝니다. 계약 이력이 있는 장비는 삭제할 수 없습니다.</p>
+<h2>3. 계약·현장</h2><p>건설사·현장·상태로 필터합니다. 상세에서 출고 vs 반납 사진 비교, 가동일지 <b>기사 확인</b>, 부대비 추가, 반납 요청 건의 <b>반납 확인·계약 종료</b>(장비는 임대 가능으로 전환, 해당 월 자동 재마감)를 처리합니다.</p>
+<h2>4. 수납장부 (FIFO)</h2><table><tr><th>항목</th><th>규칙</th></tr>
+<tr><td>월 마감</td><td>장비 계약별 청구서 생성·재계산(여러 번 실행해도 중복 없음)</td></tr>
+<tr><td>월대</td><td>월대 × 사용일수/해당월 일수, 초과가동 = 월 가동시간 − 174h × 일할비율</td></tr>
+<tr><td>일대</td><td>가동일수(가동시간 &gt; 0) × 일대, 초과가동 = 일별 8h 초과분 합계</td></tr>
+<tr><td>부가세</td><td>별도 10%(원 미만 절사) / 포함 계약은 1/11</td></tr>
+<tr><td>지급기한</td><td>청구기간 종료일 + 약정 일수</td></tr>
+<tr><td>입금 상계</td><td>입금일 순으로 지급기한이 빠른 청구서부터 FIFO. 장비를 지정한 입금은 해당 장비 청구서를 먼저 상계. 남는 금액은 선수금</td></tr>
+<tr><td>지연이자</td><td>지급기한 다음날부터 실제 상계일까지 미납 잔액 × 연이율 × 일수/365</td></tr></table>
+<h2>5. 세금계산서</h2><p>건설사·월을 골라 현장별 합산 청구서를 확인·인쇄하고, <b>홈택스 일괄발행 CSV</b>(건설사 1곳당 1장, 품목 최대 4개 — 초과 시 현장 단위 묶음)를 내려받아 홈택스에 업로드합니다. 내려받은 청구분은 '발행됨'으로 잠겨 가동일지를 수정할 수 없습니다.</p>
+<h2>공통 사항</h2><ul>
+<li><b>회사 계정</b>: 사업자등록번호 + PIN(4자리 이상)으로 로그인합니다. 데모 계정 — 임대사 <code>123-45-67890</code>(한빛중기), <code>220-81-12345</code>(대성크레인) / 건설사 <code>301-86-55555</code>(미래건설), <code>412-81-77777</code>(동해토건). 데모 PIN 은 서버 환경변수 <code>EQUIP_SEED_PIN</code> 값(미설정 시 <code>1234</code>)입니다. 운영 전 반드시 바꾸세요.</li>
+<li><b>데이터 저장</b>: 모든 데이터는 <code>data/equip_rent_pool/*.json</code> 공동 Data Pool 에 원자적으로 즉시 저장되며(시간 단위 자동 백업 <code>_backup/</code>), Rent3 부동산 데이터(<code>data/rent3_pool</code>)와 완전히 분리됩니다.</li>
+<li><b>알림</b>: 화면 상단 색상 배너로 결과를 안내합니다(초록 성공 · 황색 안내 · 주황 입력 불일치 · 적색 실패).</li>
+<li><b>메뉴</b>: 오른쪽 위 ☰ 에서 포털·스마트 계약·임대사 콘솔·건설사 콘솔·매뉴얼·앱 설치(PWA)로 이동합니다.</li>
+<li><b>실행</b>: 통합 게이트웨이 <code>py -3.14 run.py</code> 후 <code>http://localhost:8080/equip_portal/</code>. 4개 앱이 서로의 API·공통 화면(<code>/equip_portal/er.js</code>)을 사용하므로 통합 모드 실행을 권장합니다.</li></ul>
+</main></body></html>

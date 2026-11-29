@@ -1,0 +1,19 @@
+{
+  "id": "/equip_portal/",
+  "name": "EquipRent — 건설장비 직거래 스마트 임대차",
+  "short_name": "EquipRent",
+  "description": "크레인·굴착기·지게차 등 건설장비를 임대인과 직접, 수수료 없이 계약하고 다중 장비 임차료를 관리하는 앱",
+  "start_url": "/equip_portal/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#111827",
+  "lang": "ko",
+  "categories": ["business", "productivity"],
+  "icons": [
+    { "src": "/equip_portal/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/equip_portal/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/equip_portal/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

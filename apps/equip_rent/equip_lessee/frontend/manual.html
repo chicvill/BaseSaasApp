@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>👷 EquipRent 건설사 콘솔 매뉴얼</title><style>
+body{font-family:Pretendard,"Malgun Gothic",sans-serif;background:#f8fafc;color:#0f172a;margin:0;font-size:14px;line-height:1.65}
+main{max-width:860px;margin:0 auto;padding:20px;background:#fff}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:22px 0 8px;color:#b45309;border-bottom:2px solid #fde68a;padding-bottom:4px}
+h3{font-size:15px;margin:14px 0 6px}table{border-collapse:collapse;width:100%;font-size:13px}td,th{border:1px solid #cbd5e1;padding:6px 8px;text-align:left;vertical-align:top}
+th{background:#fef3c7}.muted{color:#475569;font-size:13px}.bar{display:flex;gap:8px;margin:10px 0}
+.bar a,.bar button{font:inherit;font-size:14px;padding:8px 12px;border-radius:9px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;text-decoration:none;cursor:pointer}
+code{background:#f1f5f9;padding:1px 4px;border-radius:4px}
+@page{size:A4;margin:14mm}@media print{.bar{display:none}body{background:#fff}main{padding:0;max-width:none}h2{break-after:avoid}table{break-inside:avoid}}
+</style></head>
+<body><main>
+<div class="bar"><a href="./">← 앱으로</a><button type="button" onclick="window.print()">🖨 A4 인쇄</button></div>
+<h1>👷 EquipRent 건설사 콘솔 매뉴얼</h1><p class="muted">EquipRent — 건설장비·중장비 스마트 임대차 및 다중 임차료 관리 (BaseSaasApp 제로터치 앱) · 버전 1.0.0</p>
+
+<h2>1. 현장별 장비</h2><p>한 계정에서 여러 현장과 각 현장에 투입된 여러 장비(임대사·상태·기간·단가·가동 누계)를 한눈에 봅니다. 이번 달 예상 청구액, 미지급·기한 초과·지연이자 경보가 함께 표시됩니다.</p>
+<h2>2. 가동일지</h2><p>장비 계약을 골라 작업일·가동시간·대기 사유(우천·강풍·현장대기 등)·메모를 기록합니다. 초과시간을 비우면 일 기준 시간(기본 8h) 초과분이 자동 계산됩니다. 건설사 기록은 '현장 확인', 임대사 확인은 '기사 확인'으로 표시됩니다. 세금계산서가 발행된 달은 수정할 수 없습니다.</p>
+<h2>3. 월별 합산 청구</h2><p><b>확정 청구서</b>(임대사 월 마감분)를 현장별로 묶어 보여 주고, <b>예상 청구액</b>은 현재 가동일지로 저장 없이 미리 계산합니다.</p>
+<h2>4. 반납 정산</h2><p>반납할 장비를 고르고 반납 사진(SHA-256 봉인, 출고 사진과 동일 파일 불가)과 점검표·가동시간계를 입력해 <b>반납 요청</b>합니다. 출고 vs 반납 사진·점검표가 나란히 비교되며, 임대사가 반납을 확인하면 계약이 종료됩니다.</p>
+<h2>5. 현장 관리</h2><p>현장명·소재지·발주자(원청)·건설기계 대여대금 지급보증서 번호·발급기관을 등록합니다. 스마트 계약 Step 3 에서 등록된 현장을 선택할 수 있습니다.</p>
+<h2>공통 사항</h2><ul>
+<li><b>회사 계정</b>: 사업자등록번호 + PIN(4자리 이상)으로 로그인합니다. 데모 계정 — 임대사 <code>123-45-67890</code>(한빛중기), <code>220-81-12345</code>(대성크레인) / 건설사 <code>301-86-55555</code>(미래건설), <code>412-81-77777</code>(동해토건). 데모 PIN 은 서버 환경변수 <code>EQUIP_SEED_PIN</code> 값(미설정 시 <code>1234</code>)입니다. 운영 전 반드시 바꾸세요.</li>
+<li><b>데이터 저장</b>: 모든 데이터는 <code>data/equip_rent_pool/*.json</code> 공동 Data Pool 에 원자적으로 즉시 저장되며(시간 단위 자동 백업 <code>_backup/</code>), Rent3 부동산 데이터(<code>data/rent3_pool</code>)와 완전히 분리됩니다.</li>
+<li><b>알림</b>: 화면 상단 색상 배너로 결과를 안내합니다(초록 성공 · 황색 안내 · 주황 입력 불일치 · 적색 실패).</li>
+<li><b>메뉴</b>: 오른쪽 위 ☰ 에서 포털·스마트 계약·임대사 콘솔·건설사 콘솔·매뉴얼·앱 설치(PWA)로 이동합니다.</li>
+<li><b>실행</b>: 통합 게이트웨이 <code>py -3.14 run.py</code> 후 <code>http://localhost:8080/equip_portal/</code>. 4개 앱이 서로의 API·공통 화면(<code>/equip_portal/er.js</code>)을 사용하므로 통합 모드 실행을 권장합니다.</li></ul>
+</main></body></html>

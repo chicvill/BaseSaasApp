@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#111827">
+  <link rel="manifest" href="/equip_portal/manifest.json">
+  <link rel="icon" href="/equip_portal/icons/icon-192.png">
+  <title>EquipRent — 임대사 콘솔</title>
+  <link rel="stylesheet" href="/shared/ui/base.css">
+  <link rel="stylesheet" href="/equip_portal/er.css">
+</head>
+<body class="er">
+  <main class="er-wrap">
+    <nav class="er-tabs" id="tabs" aria-label="임대사 콘솔 메뉴" hidden>
+      <button type="button" class="er-tab on" data-tab="dash">📊 대시보드</button>
+      <button type="button" class="er-tab" data-tab="equip">🚜 보유 장비</button>
+      <button type="button" class="er-tab" data-tab="contracts">📑 계약·현장</button>
+      <button type="button" class="er-tab" data-tab="ledger">💰 수납장부</button>
+      <button type="button" class="er-tab" data-tab="tax">🧾 세금계산서</button>
+    </nav>
+    <div id="view" aria-live="polite"></div>
+  </main>
+  <script src="/shared/ui/bass.js"></script>
+  <script src="/equip_portal/er.js"></script>
+  <script src="/equip_portal/pwa.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
