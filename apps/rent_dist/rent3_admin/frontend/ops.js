@@ -68,6 +68,22 @@
     triggerBlobDownload(await r.blob(), formatDownloadBackupName(name));
   }
 
+  function bindAntiAutofillPw(root, inputId, toggleId) {
+    const inp = root.querySelector(`#${inputId}`);
+    if (!inp) return;
+    inp.value = "";
+    inp.style.webkitTextSecurity = "disc";
+    const tgl = root.querySelector(`#${toggleId}`);
+    if (tgl) {
+      tgl.addEventListener("click", () => {
+        const masked = inp.style.webkitTextSecurity !== "none";
+        inp.style.webkitTextSecurity = masked ? "none" : "disc";
+        tgl.textContent = masked ? "숨김" : "보기";
+        inp.focus();
+      });
+    }
+  }
+
   function showBackupResult(ok, title, detailHtml) {
     const host = document.getElementById("bkActionResult");
     if (!host) return;
@@ -140,7 +156,10 @@
             </div>
             <div>
               <label for="bkCoolPw" style="display:block;font-weight:700;font-size:12.5px;margin-bottom:3px;">관리인 비밀번호</label>
-              <input id="bkCoolPw" class="bass-input" type="password" autocomplete="new-password" placeholder="${hasSavedPw ? "coolify.env 설정 사용(비워두면 자동)" : "비밀번호 입력"}" style="width:100%;min-height:44px;">
+              <div style="display:flex;gap:4px;">
+                <input id="bkCoolPw" name="r3_cool_sec" class="bass-input" type="text" autocomplete="off" spellcheck="false" placeholder="${hasSavedPw ? "coolify.env 설정 사용(비워두면 자동)" : "비밀번호 직접 입력"}" style="flex:1;min-width:0;min-height:44px;-webkit-text-security:disc;">
+                <button id="btnToggleCoolPw" class="bass-btn" type="button" style="min-width:52px;min-height:44px;padding:0 10px;font-size:12.5px;">보기</button>
+              </div>
             </div>
           </div>
           <div id="bkCoolMfaWrap" style="display:none;">
@@ -158,6 +177,7 @@
           <button id="btnCancelBkModal" class="bass-btn" type="button" style="min-height:46px;">취소</button>
         </div>
       </div>`);
+    bindAntiAutofillPw(body, "bkCoolPw", "btnToggleCoolPw");
     body.querySelector("#btnCancelBkModal").addEventListener("click", () => R3.closeModal());
     body.querySelector("#btnExecCoolPush").addEventListener("click", function () {
       const msg = body.querySelector("#bkModalMsg");
@@ -260,7 +280,10 @@
             </div>
             <div>
               <label for="bkTestPw" style="display:block;font-weight:700;font-size:12.5px;margin-bottom:3px;">로컬 관리인 비밀번호</label>
-              <input id="bkTestPw" class="bass-input" type="password" autocomplete="new-password" value="" placeholder="관리인 비밀번호 입력" style="width:100%;min-height:44px;">
+              <div style="display:flex;gap:4px;">
+                <input id="bkTestPw" name="r3_test_sec" class="bass-input" type="text" autocomplete="off" spellcheck="false" value="" placeholder="관리인 비밀번호 직접 입력" style="flex:1;min-width:0;min-height:44px;-webkit-text-security:disc;">
+                <button id="btnToggleTestPw" class="bass-btn" type="button" style="min-width:52px;min-height:44px;padding:0 10px;font-size:12.5px;">보기</button>
+              </div>
             </div>
           </div>
         </div>
@@ -270,6 +293,7 @@
           <button id="btnCancelBkModal" class="bass-btn" type="button" style="min-height:46px;">취소</button>
         </div>
       </div>`);
+    bindAntiAutofillPw(body, "bkTestPw", "btnToggleTestPw");
     body.querySelector("#btnCancelBkModal").addEventListener("click", () => R3.closeModal());
     body.querySelector("#btnExecTestPush").addEventListener("click", function () {
       const msg = body.querySelector("#bkModalMsg");
@@ -536,7 +560,10 @@
             </div>
             <div>
               <label for="bkPullPw" style="display:block;font-weight:700;font-size:12.5px;margin-bottom:3px;">Coolify 관리인 비밀번호</label>
-              <input id="bkPullPw" class="bass-input" type="password" autocomplete="new-password" placeholder="${hasSavedPw ? "저장된 비밀번호 사용" : "비밀번호 입력"}" style="width:100%;min-height:44px;">
+              <div style="display:flex;gap:4px;">
+                <input id="bkPullPw" name="r3_pull_sec" class="bass-input" type="text" autocomplete="off" spellcheck="false" placeholder="${hasSavedPw ? "저장된 비밀번호 사용" : "비밀번호 직접 입력"}" style="flex:1;min-width:0;min-height:44px;-webkit-text-security:disc;">
+                <button id="btnTogglePullPw" class="bass-btn" type="button" style="min-width:52px;min-height:44px;padding:0 10px;font-size:12.5px;">보기</button>
+              </div>
             </div>
           </div>
           <div id="bkPullMfaWrap" style="display:${pendingMfaTicket ? "block" : "none"};">
@@ -554,6 +581,7 @@
           <button id="btnCancelBkModal" class="bass-btn" type="button" style="min-height:46px;">취소</button>
         </div>
       </div>`);
+    bindAntiAutofillPw(body, "bkPullPw", "btnTogglePullPw");
     body.querySelector("#btnCancelBkModal").addEventListener("click", () => R3.closeModal());
     body.querySelector("#btnExecPullCoolify").addEventListener("click", function () {
       const msg = body.querySelector("#bkModalMsg");
