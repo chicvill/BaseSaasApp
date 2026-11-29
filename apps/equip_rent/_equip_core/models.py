@@ -17,6 +17,22 @@ from core.errors import Conflict, DomainError, Mismatch
 
 from .pool import PoolObj, now_iso
 
+MAX_EQUIP_PHOTOS = 8
+EQUIP_PHOTO_DIR = "equip_photos"
+_UNSPLASH = "https://images.unsplash.com/photo-{}?w=800&q=80"
+# 임대사가 사진을 올리기 전까지 포털·콘솔에 보여줄 유형별 대표 예시 사진 (Unsplash 무료 라이선스).
+TYPE_SAMPLE_PHOTOS = {k: _UNSPLASH.format(v) for k, v in {
+    "크레인": "1770149683239-e22145da01ab", "굴착기": "1580901369227-308f6f40bdeb", "지게차": "1620388640785-892616248ec8",
+    "콘크리트펌프": "1779518084451-f9a3386015f9", "고소작업대": "1756402664856-91a90f90b70b", "덤프트럭": "1760568787655-247d67618f37",
+    "로더": "1751054786365-4b02b690d301", "롤러": "1782442002533-1aec0cf5a9d8", "항타기": "1575281923032-f40d94ef6160",
+    "기타": "1575281923032-f40d94ef6160"}.items()}
+
+
+def equip_photo_url(file: str) -> str:
+    """임대사가 올린 매물 사진의 공개 URL (포털 API 가 서빙)."""
+    return "/api/equip_portal/photos/" + file.split("/")[-1]
+
+
 EQUIPMENT_TYPES = ("크레인", "굴착기", "지게차", "콘크리트펌프", "고소작업대", "덤프트럭", "로더", "롤러", "항타기", "기타")
 EQUIP_STATUSES = ("AVAILABLE", "RESERVED", "DEPLOYED", "MAINTENANCE")
 BILLING_UNITS = ("MONTHLY", "DAILY")
@@ -107,6 +123,7 @@ class Equipment(PoolObj):
     status: str = "AVAILABLE"
     spec_pdf_url: str = ""
     published: bool = True
+    photos: List[Dict[str, Any]] = Field(default_factory=list)  # 매물 사진 [{sha256, file, size, at, label}] · 0번이 대표
 
     def validate_fields(self) -> "Equipment":
         if self.equipment_type not in EQUIPMENT_TYPES:
@@ -157,6 +174,9 @@ class Equipment(PoolObj):
         d["insurance_ok"] = self.insurance_valid()
         lessor = LessorCompany.get(self.lessor_id)
         d["lessor_name"] = lessor.company_name if lessor else ""
+        d["photos"] = [{**x, "url": equip_photo_url(x["file"])} for x in self.photos]
+        d["cover_url"] = d["photos"][0]["url"] if self.photos else TYPE_SAMPLE_PHOTOS.get(self.equipment_type, TYPE_SAMPLE_PHOTOS["기타"])
+        d["cover_is_sample"] = not self.photos
         return d
 
 

@@ -3,6 +3,9 @@ apps/equip_rent/equip_portal/api.py — 공개 장비 탐색 · 사양 PDF · �
 """
 from __future__ import annotations
 
+import os
+import re
+
 from fastapi import APIRouter, Depends
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
@@ -10,6 +13,8 @@ from pydantic import BaseModel, Field
 from core.errors import Conflict, Mismatch, NotFound
 from apps.equip_rent._equip_core import (EQUIPMENT_TYPES, EquipContract, Equipment, LesseeCompany, LessorCompany, Principal,
                                          any_company, hash_pin, issue_token, login, norm_biz_no)
+from apps.equip_rent._equip_core import pool
+from apps.equip_rent._equip_core.models import EQUIP_PHOTO_DIR
 from apps.equip_rent._equip_core.spec_pdf import spec_pdf_path
 
 router = APIRouter()
@@ -69,6 +74,23 @@ def spec_pdf(equipment_id: str):
         raise NotFound("비공개 장비입니다.")
     return FileResponse(spec_pdf_path(e), media_type="application/pdf",
                         headers={"Content-Disposition": f"inline; filename=equip_spec_{e.id}.pdf"})
+
+
+_PHOTO_RE = re.compile(r"^[0-9a-f]{64}\.(jpg|png|webp)$")
+
+
+@router.get("/photos/{name}")
+def equip_photo(name: str):
+    """공개 매물 사진. 공개(published) 장비에 등록된 사진만 내려준다."""
+    if not _PHOTO_RE.match(name):
+        raise NotFound("사진을 찾을 수 없습니다.")
+    digest = name.split(".")[0]
+    if not any(x.get("sha256") == digest for e in Equipment.all() if e.published for x in e.photos):
+        raise NotFound("공개된 매물 사진이 아닙니다.")
+    path = os.path.join(pool().pool_dir, EQUIP_PHOTO_DIR, name)
+    if not os.path.exists(path):
+        raise NotFound("사진 파일이 없습니다.")
+    return FileResponse(path, headers={"Cache-Control": "public, max-age=86400"})
 
 
 @router.get("/stats")

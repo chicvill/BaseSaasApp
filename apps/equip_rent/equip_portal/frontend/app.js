@@ -25,6 +25,7 @@
     try {
       const r = await api("equip_portal", "/equipment?" + q.toString());
       document.getElementById("resultCount").textContent = `${r.count}대`;
+      lastItems = r.items;
       document.getElementById("results").innerHTML = r.items.length ? r.items.map(card).join("") :
         '<div class="er-card">조건에 맞는 장비가 없습니다. 필터를 조정해 보세요.</div>';
     } catch (e) { window.ER.showError(e); }
@@ -33,6 +34,8 @@
 
   function card(e) {
     return `<article class="er-card er-eq">
+      <div class="er-eq__cover"><img loading="lazy" alt="${esc(e.equipment_name)} 사진" src="${esc(e.cover_url)}">
+        ${e.cover_is_sample ? '<span class="er-eq__tag">유형 예시 사진</span>' : e.photos.length > 1 ? `<button type="button" class="er-eq__tag er-eq__more" data-gal="${e.id}">📷 ${e.photos.length}장 보기</button>` : ""}</div>
       <div class="er-row"><span class="er-eq__type">${esc(e.equipment_type)}</span>${badge(e.status)}</div>
       <div class="er-eq__name">${esc(e.equipment_name)}</div>
       <div class="er-muted">${esc(e.model_spec)}</div>
@@ -49,7 +52,15 @@
       </div></article>`;
   }
 
+  let lastItems = [];
   document.getElementById("results").addEventListener("click", (ev) => {
+    const gal = ev.target.closest("[data-gal]");
+    if (gal) {
+      const e = lastItems.find((x) => x.id === gal.dataset.gal);
+      if (e) modal(`${e.equipment_name} — 매물 사진 ${e.photos.length}장`, `<div class="er-gallery">${e.photos.map((p) =>
+        `<figure><img alt="${esc(p.label || e.equipment_name)}" src="${esc(p.url)}"><figcaption>${esc(p.label || "")}</figcaption></figure>`).join("")}</div>`);
+      return;
+    }
     const pdf = ev.target.closest("[data-pdf]");
     if (pdf) {
       const url = `/api/equip_portal/equipment/${pdf.dataset.pdf}/spec.pdf`;

@@ -135,6 +135,53 @@ class TestPortal(Base):
         self.ok(self.c.get("/api/equip_lessee/dashboard", headers=lessee))
 
 
+class TestListingPhotos(Base):
+    def test_lessor_uploads_listing_photos(self):
+        lessor = self.login("lessor", "123-45-67890")
+        other = self.login("lessor", "220-81-12345")
+        items = self.ok(self.c.get("/api/equip_portal/equipment"))["items"]
+        # 사진이 없으면 유형별 예시 사진이 대표 사진으로 나온다.
+        self.assertTrue(all(i["cover_url"].startswith("https://images.unsplash.com/") and i["cover_is_sample"] for i in items))
+        mine = self.ok(self.c.get("/api/equip_lessor/equipment", headers=lessor))["items"][0]
+        eid = mine["id"]
+        url = f"/api/equip_lessor/equipment/{eid}/photos"
+        self.ok(self.c.post(url, json={"data_url": png((10, 20, 30))}), 401)
+        self.ok(self.c.post(url, json={"data_url": png((10, 20, 30))}, headers=other), 403)
+        self.ok(self.c.post(url, json={"data_url": "data:image/png;base64,AAAA"}, headers=lessor), 422)
+        a = self.ok(self.c.post(url, json={"data_url": png((10, 20, 30)), "label": "좌측 외관"}, headers=lessor))["item"]
+        self.ok(self.c.post(url, json={"data_url": png((10, 20, 30))}, headers=lessor), 409)
+        b = self.ok(self.c.post(url, json={"data_url": png((40, 50, 60))}, headers=lessor))["item"]
+        self.assertEqual(len(b["photos"]), 2)
+        self.assertFalse(b["cover_is_sample"])
+        self.assertEqual(b["cover_url"], a["photos"][0]["url"])
+        # 포털 공개 열람: 인증 없이 사진이 내려온다.
+        card = next(i for i in self.ok(self.c.get("/api/equip_portal/equipment"))["items"] if i["id"] == eid)
+        self.assertEqual(len(card["photos"]), 2)
+        r = self.c.get(card["cover_url"])
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.content[1:4], b"PNG")
+        self.assertEqual(self.c.get("/api/equip_portal/photos/" + "0" * 64 + ".png").status_code, 404)
+        self.assertEqual(self.c.get("/api/equip_portal/photos/..%2Fsecret.png").status_code, 404)
+        # 대표 사진 변경 · 삭제
+        second = b["photos"][1]["sha256"]
+        c = self.ok(self.c.post(f"{url}/{second}/cover", json={}, headers=lessor))["item"]
+        self.assertEqual(c["photos"][0]["sha256"], second)
+        # 사양 PDF 에 대표 사진이 들어간다.
+        pdf = self.c.get(f"/api/equip_portal/equipment/{eid}/spec.pdf")
+        self.assertEqual(pdf.status_code, 200)
+        self.assertIn(b"/Image", pdf.content)
+        # 비공개로 바꾸면 포털 사진 URL 도 막힌다.
+        self.ok(self.c.put(f"/api/equip_lessor/equipment/{eid}", json={"published": False}, headers=lessor))
+        self.assertEqual(self.c.get(c["cover_url"]).status_code, 404)
+        self.ok(self.c.put(f"/api/equip_lessor/equipment/{eid}", json={"published": True}, headers=lessor))
+        d = self.ok(self.c.delete(f"{url}/{second}", headers=lessor))["item"]
+        self.assertEqual(len(d["photos"]), 1)
+        self.ok(self.c.delete(f"{url}/{second}", headers=lessor), 404)
+        for i in range(7):
+            self.ok(self.c.post(url, json={"data_url": png((100 + i, 0, 0))}, headers=lessor))
+        self.ok(self.c.post(url, json={"data_url": png((200, 200, 0))}, headers=lessor), 409)
+
+
 class TestSmartContractFlow(Base):
     def _open(self):
         lessor = self.login("lessor", "123-45-67890")

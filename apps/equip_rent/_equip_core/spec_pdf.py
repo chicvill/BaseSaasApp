@@ -11,7 +11,7 @@ import io
 import json
 import os
 import threading
-from typing import List, Optional, Tuple
+from typing import Any, List, Optional, Tuple
 
 from .models import Equipment, LessorCompany
 from .pool import pool
@@ -62,6 +62,22 @@ def _fingerprint(eq: Equipment, lessor: Optional[LessorCompany]) -> str:
     return hashlib.sha256(json.dumps(d, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
 
 
+def _cover(eq: Equipment, mm: float) -> List[Any]:
+    """임대사가 올린 대표 매물 사진(로컬 파일)을 PDF 상단에 넣는다. 사진이 없으면 생략."""
+    if not eq.photos:
+        return []
+    from reportlab.platypus import Image, Spacer  # type: ignore[import-untyped]
+    path = os.path.join(pool().pool_dir, eq.photos[0]["file"])
+    try:
+        from reportlab.lib.utils import ImageReader  # type: ignore[import-untyped]
+        w, h = ImageReader(path).getSize()
+    except Exception:
+        return []
+    bw = 120 * mm
+    bh = min(bw * h / w, 80 * mm)
+    return [Image(path, width=bh * w / h, height=bh), Spacer(1, 4)]
+
+
 def build_spec_pdf(eq: Equipment) -> bytes:
     from reportlab.lib import colors  # type: ignore[import-untyped]
     from reportlab.lib.pagesizes import A4  # type: ignore[import-untyped]
@@ -97,6 +113,7 @@ def build_spec_pdf(eq: Equipment) -> bytes:
         Paragraph(f"{eq.equipment_type} · {eq.equipment_name} · 등록번호 {eq.reg_no}", body),
         Paragraph("공정거래위원회 「건설기계임대차 표준계약서」(표준약관 제10059호) 필수 기재 항목 기준 안내서", small),
         Spacer(1, 6),
+        *_cover(eq, mm),
         Paragraph("1. 목적물(장비 사양)", h2),
         table([("건설기계명", eq.equipment_name), ("유형", eq.equipment_type), ("등록번호", eq.reg_no),
                ("형식·규격", eq.model_spec), ("톤수", f"{eq.tonnage:g}톤" if eq.tonnage else "-"),

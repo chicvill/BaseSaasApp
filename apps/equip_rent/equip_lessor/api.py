@@ -10,10 +10,12 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import Response
 from pydantic import BaseModel
 
-from core.errors import Conflict, Forbidden
+from core.errors import Conflict, Forbidden, NotFound
 from apps.equip_rent._equip_core import (EquipContract, EquipPayment, Equipment, LesseeCompany, OperationLog, Principal,
                                          WorkSite, lessor_only)
 from apps.equip_rent._equip_core import billing
+from apps.equip_rent._equip_core.cosign import decode_data_url, store_image
+from apps.equip_rent._equip_core.models import EQUIP_PHOTO_DIR, MAX_EQUIP_PHOTOS
 from apps.equip_rent._equip_core.web import contract_view, contracts_for, files_router
 
 router = APIRouter(dependencies=[Depends(lessor_only)])
@@ -86,6 +88,49 @@ def edit_equipment(eid: str, body: Dict[str, Any], p: Principal = Depends(lessor
     merged = {**e.model_dump(), **{k: v for k, v in body.items() if k in EDITABLE}}
     e = Equipment(**merged).validate_fields().save()
     return {"success": True, "message": "장비 정보가 저장되었습니다. 사양 PDF 는 다음 열람 시 자동 갱신됩니다.", "item": e.public_view()}
+
+
+class EquipPhotoIn(BaseModel):
+    data_url: str
+    label: str = ""
+
+
+@router.post("/equipment/{eid}/photos")
+def add_equipment_photo(eid: str, body: EquipPhotoIn, p: Principal = Depends(lessor_only)):
+    e = _mine_eq(eid, p)
+    if len(e.photos) >= MAX_EQUIP_PHOTOS:
+        raise Conflict(f"매물 사진은 장비당 최대 {MAX_EQUIP_PHOTOS}장까지 등록할 수 있습니다.", hint="기존 사진을 삭제한 뒤 다시 올려 주세요.")
+    raw, ext = decode_data_url(body.data_url)
+    meta = store_image(raw, ext, folder=EQUIP_PHOTO_DIR)
+    if any(x["sha256"] == meta["sha256"] for x in e.photos):
+        raise Conflict("같은 사진이 이미 등록되어 있습니다.")
+    meta["label"] = body.label.strip()[:40]
+    e.photos.append(meta)
+    e.save()
+    return {"success": True, "message": f"매물 사진을 등록했습니다 ({len(e.photos)}/{MAX_EQUIP_PHOTOS}).", "item": e.public_view()}
+
+
+def _photo_index(e: Equipment, sha: str) -> int:
+    i = next((i for i, x in enumerate(e.photos) if x["sha256"] == sha), -1)
+    if i < 0:
+        raise NotFound("해당 사진이 이 장비에 없습니다.")
+    return i
+
+
+@router.post("/equipment/{eid}/photos/{sha}/cover")
+def set_cover_photo(eid: str, sha: str, p: Principal = Depends(lessor_only)):
+    e = _mine_eq(eid, p)
+    e.photos.insert(0, e.photos.pop(_photo_index(e, sha)))
+    e.save()
+    return {"success": True, "message": "대표 사진으로 지정했습니다.", "item": e.public_view()}
+
+
+@router.delete("/equipment/{eid}/photos/{sha}")
+def delete_equipment_photo(eid: str, sha: str, p: Principal = Depends(lessor_only)):
+    e = _mine_eq(eid, p)
+    e.photos.pop(_photo_index(e, sha))
+    e.save()
+    return {"success": True, "message": "매물 사진을 삭제했습니다.", "item": e.public_view()}
 
 
 class StatusIn(BaseModel):

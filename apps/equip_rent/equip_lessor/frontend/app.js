@@ -44,18 +44,53 @@
     const r = await api(APP, "/equipment");
     view.innerHTML = `<div class="er-card"><div class="er-row"><h2 style="flex:1;margin:0">보유 장비 ${r.items.length}대</h2>
       <button type="button" class="er-btn" id="addEq">＋ 장비 등록</button><a class="er-btn er-btn--ghost" href="/equip_contract/">🤝 계약방 열기</a></div></div>
-      <div class="er-table-wrap"><table class="er-table"><thead><tr><th>유형</th><th>장비명 / 등록번호</th><th>상태</th><th>투입 현장 · 건설사</th><th class="num">월대</th><th class="num">일대</th><th>검사</th><th>보험</th><th></th></tr></thead><tbody>
-      ${r.items.map((e) => `<tr><td>${esc(e.equipment_type)}</td><td><b>${esc(e.equipment_name)}</b><br><span class="er-muted">${esc(e.reg_no)} · ${esc(e.model_spec)}</span></td><td>${badge(e.status)}${e.published ? "" : ' <span class="er-badge">비공개</span>'}</td>
+      <div class="er-table-wrap"><table class="er-table"><thead><tr><th>사진</th><th>유형</th><th>장비명 / 등록번호</th><th>상태</th><th>투입 현장 · 건설사</th><th class="num">월대</th><th class="num">일대</th><th>검사</th><th>보험</th><th></th></tr></thead><tbody>
+      ${r.items.map((e) => `<tr><td><img class="er-thumb" loading="lazy" alt="${esc(e.equipment_name)}" src="${esc(e.cover_url)}"><span class="er-muted">${e.cover_is_sample ? "예시" : e.photos.length + "장"}</span></td><td>${esc(e.equipment_type)}</td><td><b>${esc(e.equipment_name)}</b><br><span class="er-muted">${esc(e.reg_no)} · ${esc(e.model_spec)}</span></td><td>${badge(e.status)}${e.published ? "" : ' <span class="er-badge">비공개</span>'}</td>
         <td>${e.current_contract ? `${esc((e.current_contract.site || {}).site_name || "")}<br><span class="er-muted">${esc(e.current_contract.lessee_name)}</span>` : "-"}</td>
         <td class="num">${e.rate_monthly ? won(e.rate_monthly) : "-"}</td><td class="num">${e.rate_daily ? won(e.rate_daily) : "-"}</td>
         <td>${e.inspection_ok ? "✓ " : "⚠ "}${esc(e.inspection_until)}</td><td>${e.insurance_ok ? "✓ " : "⚠ "}${esc(e.insurance_info.valid_until || "")}</td>
         <td><button type="button" class="er-btn er-btn--ghost er-btn--sm" data-edit="${e.id}">수정</button>
+        <button type="button" class="er-btn er-btn--ghost er-btn--sm" data-photo="${e.id}">📷 사진</button>
         ${e.status === "AVAILABLE" ? `<button type="button" class="er-btn er-btn--ghost er-btn--sm" data-st="${e.id}" data-to="MAINTENANCE">정비 전환</button>` : ""}
         ${e.status === "MAINTENANCE" ? `<button type="button" class="er-btn er-btn--ghost er-btn--sm" data-st="${e.id}" data-to="AVAILABLE">임대 가능 전환</button>` : ""}
         <a class="er-btn er-btn--ghost er-btn--sm" href="/api/equip_portal/equipment/${e.id}/spec.pdf" target="_blank" rel="noopener">PDF</a></td></tr>`).join("")}</tbody></table></div>`;
     view.querySelector("#addEq").addEventListener("click", () => eqForm(null));
+    view.querySelectorAll("[data-photo]").forEach((b) => b.addEventListener("click", () => photoModal(r.items.find((x) => x.id === b.dataset.photo))));
     view.querySelectorAll("[data-edit]").forEach((b) => b.addEventListener("click", () => eqForm(r.items.find((x) => x.id === b.dataset.edit))));
     view.querySelectorAll("[data-st]").forEach((b) => b.addEventListener("click", (e) => lock(e.currentTarget, async () => { await api(APP, `/equipment/${b.dataset.st}/status`, { body: { status: b.dataset.to } }); equip(); })));
+  }
+
+  const MAX_EQ_PHOTOS = 8;
+  function photoModal(e) {
+    const m = modal(`${e.equipment_name} — 매물 사진`, `<div id="phBody"></div>`);
+    const body = m.querySelector("#phBody");
+    function paint() {
+      body.innerHTML = `<p class="er-muted">포털 매물 카드·사양 PDF 에 표시됩니다. 첫 번째 사진이 대표 사진입니다 (최대 ${MAX_EQ_PHOTOS}장, 긴 변 1600px 로 자동 축소).</p>
+        ${e.photos.length ? "" : `<p class="er-muted">아직 올린 사진이 없어 '${esc(e.equipment_type)}' 유형 예시 사진이 표시되고 있습니다.</p>`}
+        <div class="er-gallery">${e.photos.map((p, i) => `<figure><img alt="${esc(p.label || e.equipment_name)}" src="${esc(p.url)}">
+          <figcaption>${i === 0 ? '<span class="er-badge er-badge--ok">대표</span> ' : ""}${esc(p.label || "")}<br><div class="er-row" style="margin-top:4px">
+          ${i ? `<button type="button" class="er-btn er-btn--ghost er-btn--sm" data-cover="${p.sha256}">대표로 지정</button>` : ""}
+          <button type="button" class="er-btn er-btn--ghost er-btn--sm" data-rm="${p.sha256}">삭제</button></div></figcaption></figure>`).join("")}</div>
+        ${e.photos.length < MAX_EQ_PHOTOS ? `<div class="er-row" style="margin-top:12px"><label class="er-field">사진 설명(선택)<input id="phLabel" maxlength="40" placeholder="예: 좌측 외관, 붐 전개"></label>
+          <label class="er-btn">＋ 사진 선택<input id="phFile" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden></label></div>` : ""}`;
+      const f = body.querySelector("#phFile");
+      if (f) f.addEventListener("change", async () => {
+        const files = [...f.files].slice(0, MAX_EQ_PHOTOS - e.photos.length);
+        const label = body.querySelector("#phLabel").value.trim();
+        try {
+          for (const file of files) {
+            const r = await api(APP, `/equipment/${e.id}/photos`, { body: { data_url: await ER.readImage(file, 1600), label } });
+            e = r.item;
+          }
+        } catch (err) { ER.showError(err); }
+        paint(); equip();
+      });
+      body.querySelectorAll("[data-cover]").forEach((b) => b.addEventListener("click", (ev) => lock(ev.currentTarget, async () => {
+        e = (await api(APP, `/equipment/${e.id}/photos/${b.dataset.cover}/cover`, { body: {} })).item; paint(); equip(); })));
+      body.querySelectorAll("[data-rm]").forEach((b) => b.addEventListener("click", (ev) => lock(ev.currentTarget, async () => {
+        e = (await api(APP, `/equipment/${e.id}/photos/${b.dataset.rm}`, { method: "DELETE" })).item; paint(); equip(); })));
+    }
+    paint();
   }
 
   function eqForm(e) {

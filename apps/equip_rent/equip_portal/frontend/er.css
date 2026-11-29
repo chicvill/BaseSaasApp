@@ -67,6 +67,14 @@ body.er { margin: 0; font-family: Pretendard, "Malgun Gothic", system-ui, sans-s
 .er-scrollhint { font-size: 12px; color: var(--er-muted); }
 /* 장비 카드 */
 .er-eq { display: flex; flex-direction: column; gap: 6px; }
+.er-eq__cover { position: relative; margin: -16px -16px 4px; aspect-ratio: 16 / 10; background: #e2e8f0; border-radius: 14px 14px 0 0; overflow: hidden; }
+.er-eq__cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.er-eq__tag { position: absolute; right: 8px; bottom: 8px; background: rgba(17, 24, 39, .72); color: #fff; font-size: 12px; padding: 3px 8px; border-radius: 999px; border: 0; }
+.er-eq__more { cursor: pointer; }
+.er-thumb { width: 72px; height: 52px; object-fit: cover; border-radius: 6px; border: 1px solid var(--er-line); display: block; }
+.er-gallery { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); min-width: min(720px, 100%); }
+.er-gallery figure { margin: 0; font-size: 12px; }
+.er-gallery img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; border: 1px solid var(--er-line); }
 .er-eq__type { font-size: 12px; color: var(--er-brand-d); font-weight: 800; }
 .er-eq__name { font-size: 16px; font-weight: 800; }
 .er-eq__rates { font-size: 13px; }
