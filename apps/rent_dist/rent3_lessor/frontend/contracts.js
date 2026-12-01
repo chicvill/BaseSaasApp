@@ -689,70 +689,79 @@
     });
   }
 
-  // 운영 ▸ 만기 통보: 만기 6~2개월 법정 통보 대상 목록 + 전체 입주 호실 만기 임박 순 현황
+  // 운영 ▸ 만기 통보: 법정 통보 대상과 전체 입주 호실 만기 현황을 단일 리스트로 통합 (5줄 스크롤 · D-day/호실 정렬)
   function renderExpiryTab() {
-    const noticeRooms = [...(S.dash.expiry_notice_rooms || [])]
-      .sort((a, b) => (a.days_to_expiry ?? 9999) - (b.days_to_expiry ?? 9999));
+    const noticeByRoom = new Map((S.dash.expiry_notice_rooms || []).map((nr) => [String(nr.room_no), nr]));
     const stLabel = (st) => ({
       UNREQUESTED: "미통보",
-      AWAITING_TENANT: "회신 대기",
-      MOVEOUT_PLANNED: "전출 예정",
-      STAY_CONFIRMED: "연장 희망",
-      RENEWAL_PREVIEWED: "예고 발송",
-      RENEWAL_ACKNOWLEDGED: "동의 완료",
+      AWAITING_TENANT: "회신대기",
+      MOVEOUT_PLANNED: "전출대기",
+      STAY_CONFIRMED: "연장희망",
+      RENEWAL_PREVIEWED: "예고발송",
+      RENEWAL_ACKNOWLEDGED: "동의완료",
     }[st] || st || "미통보");
     const stBadge = (st) => {
       if (st === "STAY_CONFIRMED" || st === "RENEWAL_PREVIEWED" || st === "RENEWAL_ACKNOWLEDGED") return "bass-badge--ok";
       if (st === "AWAITING_TENANT" || st === "MOVEOUT_PLANNED") return "bass-badge--info";
       return "bass-badge--warn";
     };
+    const sortMode = S.expirySortMode === "room" ? "room" : "days";
+    const cmpRoom = (a, b) => String(a.room_no || "").localeCompare(String(b.room_no || ""), "ko", { numeric: true });
     const allOccupied = (S.dash.rooms || [])
       .filter((r) => r.is_occupied && r.contract)
-      .sort((a, b) => ((a.ledger && a.ledger.days_to_expiry) ?? 99999) - ((b.ledger && b.ledger.days_to_expiry) ?? 99999));
+      .sort((a, b) => {
+        if (sortMode === "room") return cmpRoom(a, b);
+        const da = (a.ledger && a.ledger.days_to_expiry != null) ? a.ledger.days_to_expiry : 99999;
+        const db = (b.ledger && b.ledger.days_to_expiry != null) ? b.ledger.days_to_expiry : 99999;
+        return da !== db ? da - db : cmpRoom(a, b);
+      });
+    const noticeCount = allOccupied.filter((r) => Boolean((r.expiry_window && r.expiry_window.in_6_to_2_months_window) || noticeByRoom.has(String(r.room_no)))).length;
 
     elTabContent.innerHTML = `
-      <div class="bass-card" style="margin-bottom:14px;${noticeRooms.length ? "border-left:4px solid var(--warn);" : ""}">
-        <div class="bass-row" style="justify-content:space-between;gap:8px;flex-wrap:wrap;">
+      <div class="bass-card" style="${noticeCount ? "border-left:4px solid var(--warn);" : ""}">
+        <div class="bass-row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
           <div>
-            <h3 style="margin:0;">⚖️ 만기 6~2개월 법정 통보 대상 (${noticeRooms.length}실)</h3>
-            <p class="bass-muted" style="font-size:13px;margin:4px 0 0;">
-              만기 <strong>6개월 ~ 2개월 전</strong> 호실입니다. 눌러서 전출계획 확인이나 연장 예고를 보내세요.
+            <h3 style="margin:0;">📅 입주 호실 만기 현황 (${allOccupied.length}실)</h3>
+            <p class="bass-muted" style="font-size:12.5px;margin:3px 0 0;">
+              호실을 눌러 전출계획 확인·연장 예고를 처리하세요.
+              ${noticeCount ? `<span class="bass-badge bass-badge--warn" style="margin-left:4px;">⚖️ 만기 6~2개월 법정통보 ${noticeCount}실</span>` : ""}
             </p>
           </div>
-          ${noticeRooms.length ? `<span class="bass-badge bass-badge--warn">법정 통지구간</span>` : ""}
+          <div class="bass-row" style="gap:4px;" role="group" aria-label="만기 현황 정렬">
+            <button type="button" class="bass-btn bass-btn--sm exp-sort-btn ${sortMode === "days" ? "bass-btn--primary" : ""}" data-sort="days">⏳ 만기일수순</button>
+            <button type="button" class="bass-btn bass-btn--sm exp-sort-btn ${sortMode === "room" ? "bass-btn--primary" : ""}" data-sort="room">🚪 호실순</button>
+          </div>
         </div>
-        <div style="margin-top:10px;">
-          ${noticeRooms.length ? noticeRooms.map((nr) => `
-            <button type="button" class="bass-btn exp-room-btn" data-room="${Bass.escapeHtml(nr.room_no)}"
-              style="width:100%;min-height:52px;text-align:left;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;">
-              <div>
-                <strong>${Bass.escapeHtml(nr.room_no)}호 ${Bass.escapeHtml(nr.tenant_name || "")}</strong>
-                <div class="bass-muted" style="font-size:12.5px;margin-top:2px;">만기 ${Bass.escapeHtml(dotDate(nr.expiry_date))}${nr.days_to_expiry != null ? ` (D-${nr.days_to_expiry})` : ""} · 마감 ${Bass.escapeHtml(dotDate(nr.notice_deadline_date))}</div>
-              </div>
-              <span class="bass-badge ${stBadge(nr.check_status)}" style="white-space:nowrap;">${Bass.escapeHtml(stLabel(nr.check_status))}</span>
-            </button>
-          `).join("") : `<div class="bass-muted" style="font-size:13px;">현재 만기 6~2개월 전 구간에 해당하는 호실이 없습니다.</div>`}
-        </div>
-      </div>
-
-      <div class="bass-card">
-        <h3 style="margin:0 0 8px;">📅 전체 입주 호실 만기 현황 (${allOccupied.length}실 · 임박 순)</h3>
-        <div style="max-height:42vh;overflow-y:auto;">
+        <div style="max-height:290px;overflow-y:scroll;padding-right:4px;scrollbar-gutter:stable;">
           ${allOccupied.map((r) => {
             const ct = r.contract;
-            const days = r.ledger && r.ledger.days_to_expiry;
-            const inWin = Boolean(r.expiry_window && r.expiry_window.in_6_to_2_months_window);
+            const nr = noticeByRoom.get(String(r.room_no));
+            const days = (r.ledger && r.ledger.days_to_expiry != null) ? r.ledger.days_to_expiry : (nr ? nr.days_to_expiry : null);
+            const inWin = Boolean((r.expiry_window && r.expiry_window.in_6_to_2_months_window) || nr);
             const ec = r.expiry_check;
+            const statusCode = (ec && ec.status) || (nr && nr.check_status) || (inWin ? "UNREQUESTED" : "");
+            const dLabel = days != null ? (days >= 0 ? `D-${days}` : `D+${Math.abs(days)}`) : "-";
             return `
               <button type="button" class="bass-btn exp-room-btn" data-room="${Bass.escapeHtml(r.room_no)}"
-                style="width:100%;min-height:48px;text-align:left;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:8px;${inWin ? "border-color:var(--warn);" : ""}">
-                <span><strong>${Bass.escapeHtml(r.room_no)}호</strong> ${Bass.escapeHtml(ct.tenant_name || "")} · ${Bass.escapeHtml(dotDate(ct.expiry_date))}</span>
-                <span class="bass-badge ${inWin ? "bass-badge--warn" : ""}" style="white-space:nowrap;">${days != null ? (days >= 0 ? `D-${days}` : `만기+${Math.abs(days)}일`) : "-"}${ec ? ` · ${Bass.escapeHtml(stLabel(ec.status))}` : ""}</span>
+                style="width:100%;min-height:48px;text-align:left;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px;${inWin ? "border-color:var(--warn);" : ""}">
+                <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                  <strong>${Bass.escapeHtml(r.room_no)}호</strong> ${Bass.escapeHtml(ct.tenant_name || "")} · ${Bass.escapeHtml(dotDate(ct.expiry_date))}${inWin ? ` <span class="bass-muted" style="font-size:12px;">(6~2개월)</span>` : ""}
+                </span>
+                <span style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0;">
+                  <span class="bass-badge ${inWin || (days != null && days <= 60) ? "bass-badge--warn" : ""}" style="white-space:nowrap;">${Bass.escapeHtml(dLabel)}</span>
+                  ${statusCode ? `<span class="bass-badge ${stBadge(statusCode)}" style="white-space:nowrap;">${Bass.escapeHtml(stLabel(statusCode))}</span>` : ""}
+                </span>
               </button>`;
           }).join("") || `<div class="bass-muted" style="font-size:13px;">입주 중인 호실이 없습니다.</div>`}
         </div>
       </div>
     `;
+    elTabContent.querySelectorAll(".exp-sort-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        S.expirySortMode = btn.dataset.sort === "room" ? "room" : "days";
+        renderExpiryTab();
+      });
+    });
     elTabContent.querySelectorAll(".exp-room-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         S.selRoomNo = btn.dataset.room;
