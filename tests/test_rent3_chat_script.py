@@ -313,7 +313,7 @@ class TestRent3ChatScript(unittest.TestCase):
                 o.delete(action="t")
 
     # ── Phase 2: 답변 연결 ──
-    def _answer(self, sid: str, h: dict, stage: str, action: str, value: dict = None, code: int = 200) -> dict:
+    def _answer(self, sid: str, h: dict, stage: str, action: str, value: dict | None = None, code: int = 200) -> dict:
         r = self.client.post(f"{API}/sessions/{sid}/script/answer", headers=h,
                              json={"stage": stage, "action": action, "value": value or {}})
         self.assertEqual(r.status_code, code, r.text)
