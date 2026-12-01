@@ -472,6 +472,71 @@ class TestRent3ChatScript(unittest.TestCase):
         self.assertTrue(sizes and min(sizes) >= 12, sizes)
         self.assertIn("position: sticky; bottom: 0", css)
 
+    def test_09_option_list_and_same_day_recheck_metadata(self):
+        """시설 점검 위젯은 임대인·임차인 모두에게 옵션 리스트를 노출하고, 당일 등기부 열람 시 recheck.viewed_today=True를 반환한다."""
+        from apps.rent_dist._rent3_core import CoSignSession
+        lh = self._lh()
+        self._room(lh, "937")
+        tid, th = self._prospect("최옵션", "010-9370-9370")
+        try:
+            sid = self._ok(self.client.post(f"{API}/sessions/call", headers=lh, json={
+                "caller_role": "lessor", "branch": "main", "room_no": "937", "mode": "NEW",
+                "id_tenant": tid, "tenant_name": "최옵션", "tenant_phone": "010-9370-9370"}))["session"]["id"]
+            self._ok(self.client.post(f"{API}/sessions/{sid}/respond", headers=th, json={"role": "tenant"}))
+            for h in (lh, th):
+                self._answer(sid, h, "id_check", "confirm")
+            if self._script(sid, lh)["current"]["key"] == "lessor_account":
+                self._answer(sid, lh, "lessor_account", "account", {"text": "농협 123-4567-8901"})
+            self._answer(sid, th, "tenant_account", "account", {"text": "국민 987-6543-2109"})
+            self._answer(sid, th, "one_won", "skip", {"reason": "대면 확인"})
+            self._answer(sid, lh, "one_won", "skip")
+            if self._script(sid, lh)["current"]["key"] == "registry_lessor":
+                self._answer(sid, lh, "registry_lessor", "present")
+            # 당일 임차인 직접 열람
+            s = CoSignSession.require(sid)
+            s.option_checks = [
+                {"item": "에어컨", "quantity": 1, "condition": "정상", "checked": True},
+                {"item": "냉장고", "quantity": 1, "condition": "정상", "checked": True},
+            ]
+            s.save()
+            owner = s.registry_data.get("owner_name") or s.lessor_name
+            self._ok(self.client.post(f"{API}/sessions/{sid}/tenant-registry", headers=th, json={"registry": {
+                "viewed_directly": True, "viewed_at": datetime.now().strftime("%Y-%m-%dT%H:%M"),
+                "owner_name": owner, "mortgage_amount": 0, "seizure_or_trust": "없음"}}))
+            self._ok(self.client.post(f"{API}/sessions/{sid}/step1", headers=th, json={"role": "tenant", "checked_counterparty_id": True}))
+
+            # 시설 점검: 임대인·임차인 모두 option_items 확인
+            sc_l = self._script(sid, lh)
+            self.assertEqual(sc_l["current"]["key"], "facility")
+            self.assertIn("에어컨", sc_l["current"]["ask"])
+            wl = sc_l["current"]["widget"]
+            self.assertEqual([o["item"] for o in wl["option_items"]], ["에어컨", "냉장고"])
+            self._ok(self.client.post(f"{API}/sessions/{sid}/step2", headers=lh, json={"role": "lessor", "facility_notes": "에어컨 정상 작동"}))
+            sc_t = self._script(sid, th)
+            wt = sc_t["current"]["widget"]
+            self.assertEqual([o["item"] for o in wt["option_items"]], ["에어컨", "냉장고"])
+            self.assertEqual(wt["facility_notes"], "에어컨 정상 작동")
+            self._ok(self.client.post(f"{API}/sessions/{sid}/step2", headers=th, json={"role": "tenant"}))
+
+            # 동의·서명 후 recheck 위젯의 viewed_today 확인
+            rev = CoSignSession.require(sid).revision
+            for h, role in ((lh, "lessor"), (th, "tenant")):
+                self._ok(self.client.post(f"{API}/sessions/{sid}/step3/agree", headers=h, json={"role": role, "expected_revision": rev}))
+            for h, role, name in ((lh, "lessor", "김임대"), (th, "tenant", "최옵션")):
+                self._ok(self.client.post(f"{API}/sessions/{sid}/step4/sign", headers=h, json={"role": role, "signature": name, "expected_revision": rev}))
+            rc_w = self._script(sid, th)["current"]["widget"]
+            self.assertEqual(rc_w["type"], "recheck")
+            self.assertTrue(rc_w["viewed_today"])
+
+            # 전날 열람한 경우에는 viewed_today=False로 재열람을 요구한다
+            s = CoSignSession.require(sid)
+            s.tenant_registry["viewed_at"] = "2020-01-01T10:00"
+            s.tenant_registry["submitted_at"] = "2020-01-01T10:00"
+            s.save()
+            self.assertFalse(self._script(sid, th)["current"]["widget"]["viewed_today"])
+        finally:
+            self._cleanup("937", tid)
+
 
 if __name__ == "__main__":
     unittest.main()

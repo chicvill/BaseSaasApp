@@ -32,6 +32,7 @@
   let pendingConfirm = null;   // 글자 답 되묻기 {stage, action, value, text}
   let forceChat = false;       // '일반 대화로 보내기' 토글
   let dockSig = "";            // 액션 독 마지막 그림 서명
+  let autoRecheckedKey = "";   // 당일 등기부 확인 완료 시 재열람 자동 통과 키(sid:rev)
 
   // ── 레이아웃: 진행 막대 · 고정 하단(독 + 입력창) ──
   function ensureLayout() {
@@ -209,13 +210,31 @@
   function btnHtml(label, attrs, primary) {
     return `<button type="button" class="bass-btn bass-btn--sm ${primary ? "bass-btn--primary" : ""}" ${attrs}>${label}</button>`;
   }
+  function optionListHtml(w) {
+    const items = Array.isArray(w.option_items) ? w.option_items : null;
+    if (!items) return "";
+    const chips = items.length
+      ? items.map((o) => {
+          const qty = o.quantity && Number(o.quantity) > 1 ? ` ×${o.quantity}` : "";
+          const cond = o.condition || "정상";
+          const mark = o.checked === false ? "⚠️" : "✓";
+          return `<span class="cv-opt-chip ${o.checked === false ? "is-warn" : ""}">${mark} ${esc(o.item || "옵션")}${esc(qty)} <em>(${esc(cond)})</em></span>`;
+        }).join("")
+      : `<span class="cv-opt-empty">등록된 옵션 항목이 없습니다.</span>`;
+    const notes = (w.facility_notes || "").trim();
+    return `<div class="cv-opts">
+      <div class="cv-opts__head">🛋️ 옵션 리스트 (${items.length}개) · 사진 ${w.photos || 0}장</div>
+      <div class="cv-opts__list">${chips}</div>
+      ${notes ? `<div class="cv-opts__notes">📝 시설 메모: ${esc(notes)}</div>` : ""}
+    </div>`;
+  }
   function widgetHtml(s, cur) {
     const w = cur.widget || {};
     const bv = s.bank_verify || {};
     const skip = w.skip ? btnHtml(esc(w.skip.label), `data-cv="skip"`) : "";
     switch (w.type) {
       case "buttons":
-        return `<div class="cv-acts">${(w.buttons || []).map((b, i) => btnHtml(esc(b.label), `data-cv="btn" data-i="${i}"`, i === 0)).join("")}
+        return `${optionListHtml(w)}<div class="cv-acts">${(w.buttons || []).map((b, i) => btnHtml(esc(b.label), `data-cv="btn" data-i="${i}"`, i === 0)).join("")}
           ${w.detail ? btnHtml(esc(w.detail.label), `data-cv="facility-open"`) : ""}</div>
           ${(w.links || []).length ? `<div class="cv-links">${w.links.map((l) => `<a href="${esc(l.href)}" target="_blank" rel="noopener">${esc(l.label)}</a>`).join("")}</div>` : ""}`;
       case "account":
@@ -240,7 +259,7 @@
           ${btnHtml("📄 등기부등본 열람 방법", `data-cv="iros"`, true)}${btnHtml("📝 열람 결과 입력·PDF 올리기", `data-cv="reg-form"`)}
           ${btnHtml("열람 생략 (본인 선택)", `data-cv="reg-skip"`)}</div>`;
       case "facility":
-        return `<div class="cv-note">옵션 ${w.options || 0}개 · 사진 ${w.photos || 0}장 기록됨</div>
+        return `${optionListHtml(w)}
           <div class="cv-acts">${btnHtml("🛋️ 점검표·사진 작성", `data-cv="facility-open"`)}${btnHtml("✅ 점검 완료", `data-cv="inspect"`, true)}</div>`;
       case "agree": {
         const t = s.terms || {};
@@ -254,6 +273,10 @@
       case "sign":
         return `<div class="cv-acts">${btnHtml("✍️ 서명하기", `data-cv="sign"`, true)}${btnHtml("📄 표준계약서 다시 보기", `data-cv="doc"`)}</div>`;
       case "recheck":
+        if (w.viewed_today) {
+          return `<div class="cv-note">오늘 계약 중 확인하신 등기부등본으로 자동 확인을 진행합니다. (3차 확인은 잔금 처리 전 진행)</div>
+            <div class="cv-acts">${btnHtml("✅ 변동 없음 · 계속 진행", `data-cv="recheck-ok"`, true)}</div>`;
+        }
         return `<div class="cv-acts">${btnHtml("📄 다시 열람 방법", `data-cv="iros"`)}${btnHtml("✅ 변동 없음", `data-cv="recheck-ok"`, true)}
           ${btnHtml("⛔ 변동 있음 · 계약 중단", `data-cv="recheck-bad"`)}</div>`;
       case "deposit_send":
@@ -280,7 +303,7 @@
     // 바뀐 것이 없으면 다시 그리지 않는다(2.5초 폴링마다 버튼이 새로 생기면 누르는 순간 사라질 수 있다)
     const bv = s.bank_verify || {};
     const dsig = [sc.rev, s.revision, s.status, s.pause_reason || "", JSON.stringify(pendingConfirm),
-      bv.to_lessor_code || "", bv.to_tenant_code || "", (s.option_checks || []).length, (s.facility_photos || []).length].join("|");
+      bv.to_lessor_code || "", bv.to_tenant_code || "", JSON.stringify(s.option_checks || []), s.facility_notes || "", (s.facility_photos || []).length].join("|");
     if (!force && dsig === dockSig) return;
     dockSig = dsig;
     let html = "";
@@ -398,6 +421,7 @@
     const s = S.activeSession;
     if (!s || !list || busy) return;
     busy = true;
+    let shouldAutoRecheck = false;
     try {
       ensureLayout();
       if (!S.script || S.scriptFor !== s.id) {
@@ -434,10 +458,20 @@
         renderDock(false);
       }
       updateJump();
+      // 당일 계약 중 이미 등기부등본을 직접 확인한 경우, 서명 직후 중복 재열람을 자동 통과(3차 확인은 잔금 처리 전 진행)
+      const rc = sc && !sc.paused && sc.current;
+      const rcKey = `${s.id}:${s.revision}`;
+      if (rc && rc.key === "recheck" && rc.my_turn && !adminProxy && rc.widget && rc.widget.viewed_today && autoRecheckedKey !== rcKey) {
+        autoRecheckedKey = rcKey;
+        shouldAutoRecheck = true;
+      }
     } catch (e) {
       Bass.showError(e);
     } finally {
       busy = false;
+    }
+    if (shouldAutoRecheck) {
+      await answer(null, "recheck", "recheck", { changed: false });
     }
   }
 

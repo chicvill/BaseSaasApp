@@ -83,6 +83,55 @@ def _registry_skipped(s: Any) -> bool:
     return s.registry_check_mode == "SKIPPED_BY_TENANT"
 
 
+def _tenant_viewed_registry_today(s: Any) -> bool:
+    """계약 진행 당일(오늘) 임차인이 이미 등기부등본을 직접 열람·확인했는지 여부."""
+    tr = s.tenant_registry or {}
+    if not tr.get("submitted"):
+        return False
+    from datetime import date
+    today = date.today().isoformat()
+    viewed = str(tr.get("viewed_at") or tr.get("submitted_at") or "")[:10]
+    return bool(viewed and viewed == today)
+
+
+def _option_items(s: Any) -> List[Dict[str, Any]]:
+    """세션(없으면 매물 호실)에 등록된 옵션 목록을 표시용 표준 리스트로 반환한다."""
+    raw = list(s.option_checks or [])
+    if not raw and getattr(s, "id_room", ""):
+        try:
+            from .domains.building import Room
+            room = Room.get(s.id_room)
+            if room is not None:
+                raw = list(room.option_list or [])
+        except Exception:
+            raw = []
+    out: List[Dict[str, Any]] = []
+    for o in raw:
+        if isinstance(o, dict):
+            out.append({
+                "item": str(o.get("item") or o.get("name") or "옵션"),
+                "quantity": int(o.get("quantity") or 1),
+                "condition": str(o.get("condition") or o.get("status") or "정상"),
+                "checked": bool(o.get("checked", True)),
+            })
+        elif isinstance(o, str) and o.strip():
+            out.append({"item": o.strip(), "quantity": 1, "condition": "정상", "checked": True})
+    return out
+
+
+def _facility_ask(s: Any) -> str:
+    opts = _option_items(s)
+    opt_names = ", ".join(
+        f"{o['item']}({o['quantity']}개)" if o["quantity"] > 1 else o["item"]
+        for o in opts
+    )
+    opt_part = f" [옵션: {opt_names}]" if opt_names else ""
+    return (
+        f"{_lessor_name(s)}님, 옵션과 시설(도배·장판·수압·배수·도어락) 상태를 함께 점검해 기록해 주세요.{opt_part} "
+        f"{_tenant_name(s)}님은 내용이 맞으면 확인해 주세요."
+    )
+
+
 def _place(s: Any) -> str:
     return f"{s.building_name} {s.room_no}호".strip()
 
@@ -212,6 +261,8 @@ def _ans_sign(s: Any, role: str) -> str:
 def _ans_recheck(s: Any, role: str) -> str:
     if str(s.tenant_recheck_at or "").startswith("SKIPPED_BY_TENANT:"):
         return "등기부 열람을 생략해 재열람도 생략합니다."
+    if _tenant_viewed_registry_today(s):
+        return "당일 계약 중 확인한 등기부로 체결 직전 확인 완료 (3차 확인은 잔금 처리 전 진행)"
     return "체결 직전 다시 열람했고 변동이 없습니다."
 
 
@@ -269,7 +320,7 @@ STAGES: List[Stage] = [
           at=lambda s, role: str((s.tenant_registry or {}).get("submitted_at") or (s.tenant_registry or {}).get("skipped_at") or ""),
           applies=_is_new),
     Stage("facility", "옵션·시설 점검", ("lessor", "tenant"), _t_facility,
-          ask=lambda s: f"{_lessor_name(s)}님, 옵션과 시설(도배·장판·수압·배수·도어락) 상태를 함께 점검해 기록해 주세요. {_tenant_name(s)}님은 내용이 맞으면 확인해 주세요.",
+          ask=_facility_ask,
           answer=lambda s, role: "점검 내용을 기록했습니다." if role == "lessor" else "점검 내용 확인했습니다.",
           at=_no_time, applies=_is_new),
     Stage("agree", "계약 조건·표준계약서 동의", ("lessor", "tenant"), _t_agree,
@@ -282,8 +333,12 @@ STAGES: List[Stage] = [
           ask=lambda s: "두 분 모두 자필 서명을 해 주세요. 서명하면 계약 내용이 SHA-256으로 봉인됩니다.",
           answer=_ans_sign,
           at=lambda s, role: (s.lessor_signed_at if role == "lessor" else s.tenant_signed_at) or ""),
-    Stage("recheck", "체결 직전 등기부 재열람", ("tenant",), _t_recheck,
-          ask=lambda s: f"{_tenant_name(s)}님, 체결 직전에 등기부등본을 한 번 더 열람해 그 사이 근저당·압류·소유자 변동이 없는지 확인해 주세요.",
+    Stage("recheck", "체결 직전 등기부 확인", ("tenant",), _t_recheck,
+          ask=lambda s: (
+              f"{_tenant_name(s)}님, 오늘 계약 중 직접 확인하신 등기부등본으로 체결 직전 확인을 이어갑니다. (3차 확인은 잔금 처리 전에 진행합니다.)"
+              if _tenant_viewed_registry_today(s)
+              else f"{_tenant_name(s)}님, 체결 직전에 등기부등본을 한 번 더 열람해 그 사이 근저당·압류·소유자 변동이 없는지 확인해 주세요."
+          ),
           answer=_ans_recheck, at=_at_recheck, applies=_is_new),
     Stage("deposit_pay", "계약금 송금", ("tenant",), _t_deposit_pay,
           ask=lambda s: f"{_tenant_name(s)}님, 계약금 {_won((s.terms or {}).get('contract_deposit'))}을 {lessor_account_label(s) or '임대인 계좌'} ({_lessor_name(s)})으로 보내 주세요.",
@@ -361,18 +416,24 @@ def _widget(s: Any, st: Stage, role: str, task: str) -> Dict[str, Any]:
                     "skip": {"action": "skip", "label": "열람 생략 (본인 선택)", "confirm_required": True}}
         return {"type": "buttons", "buttons": [{"action": "confirm", "label": "✅ 열람 결과 확인 완료"}]}
     if k == "facility":
+        opt_items = _option_items(s)
+        notes = str(getattr(s, "facility_notes", "") or "")
+        photos = len(s.facility_photos or [])
         if role == "lessor":
-            return {"type": "facility", "options": len(s.option_checks or []), "photos": len(s.facility_photos or []),
-                    "photo_endpoint": "facility-photos"}
+            return {"type": "facility", "options": len(opt_items), "option_items": opt_items,
+                    "facility_notes": notes, "photos": photos, "photo_endpoint": "facility-photos"}
         return {"type": "buttons", "buttons": [{"action": "confirm", "label": "✅ 점검 내용 확인"}],
-                "detail": {"action": "open_facility", "label": "🛋️ 점검표·사진 보기"}}
+                "detail": {"action": "open_facility", "label": "🛋️ 점검표·사진 보기"},
+                "options": len(opt_items), "option_items": opt_items,
+                "facility_notes": notes, "photos": photos}
     if k == "agree":
         from . import contract_chat
         return {"type": "agree", "revision": s.revision, "open_requests": len(contract_chat.open_items(s.id))}
     if k == "sign":
         return {"type": "sign", "revision": s.revision, "endpoint": "step4/sign"}
     if k == "recheck":
-        return {"type": "recheck", "address": s.building_address or s.building_name, "room_no": s.room_no}
+        return {"type": "recheck", "address": s.building_address or s.building_name, "room_no": s.room_no,
+                "viewed_today": _tenant_viewed_registry_today(s)}
     if k == "deposit_pay":
         return {"type": "deposit_send", "amount": int((s.terms or {}).get("contract_deposit") or 0),
                 "account": lessor_account_label(s), "holder": _lessor_name(s)}
