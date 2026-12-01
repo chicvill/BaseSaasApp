@@ -137,6 +137,18 @@ def delete_facility_photo(session_id: str, photo_id: str, req: FacilityPhotoDele
     return {"success": True, "message": "사진을 지웠습니다.", "session": _session_view(s, request, req.role)}
 
 
+@router.post("/sessions/{session_id}/reopen-facility")
+def reopen_facility(session_id: str, req: ReopenTermsReq, request: Request):
+    """서명 전 단계에서 옵션·시설 점검(2단계)을 다시 열어 수정·재합의한다."""
+    s = CoSignSession.by_code_or_id(session_id)
+    s.reopen_facility(role=req.role, app_source=APP_SRC)
+    return {
+        "success": True,
+        "message": "옵션·시설 점검 단계를 다시 열었습니다. 수정 후 양측 확인을 다시 진행해 주세요.",
+        "session": _session_view(s, request, req.role),
+    }
+
+
 @router.post("/sessions/{session_id}/reopen-terms")
 def reopen_terms(session_id: str, req: ReopenTermsReq, request: Request):
     """서명 이후 조건 변경: 경고를 확인(confirm)하면 양측 서명·동의가 지워지고 3단계로 돌아간다."""

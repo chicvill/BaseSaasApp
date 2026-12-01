@@ -1,0 +1,677 @@
+/* apps/rent_dist/rent3_contract/frontend/wizard.js — 대면 스마트 계약 13단계 가로 탭 + 3컬럼(합의 사항·임대인·임차인) 체크 테이블 UI.
+ *
+ * 원칙:
+ *   - 대면 계약이므로 채팅창·말풍선 없이 상단 가로 스크롤 탭 + 깔끔한 3컬럼 합의 테이블만 표시한다.
+ *   - 이전 단계가 완료되어야 다음 단계 탭이 활성화되며, 서명 전에는 완료된 앞 탭을 눌러 수정할 수 있다.
+ *   - 세부 작업(등기부 발급·AI분석, 옵션 체크, 상태 점검, 표준계약서, 전자서명 등)은 전용 모달에서 처리하고
+ *     확인을 누르면 모달이 닫히며 메인 테이블에는 결과(✅)만 깔끔하게 표시된다.
+ *   - 예전 화면은 ?ui=chat (대화형) 또는 ?ui=cards (카드형) 으로 언제든 전환할 수 있다.
+ */
+(function () {
+  "use strict";
+  const C = window.R3C;
+  if (!C) return;
+  const { APP_ID, adminProxy, currentRole, state: S, esc, fmtWon, hhmm } = C;
+
+  const UI_KEY = "rent3_contract_ui";
+  let uiMode = "wizard";
+  try {
+    const q = C.params.get("ui");
+    if (q === "wizard" || q === "chat" || q === "cards") window.localStorage.setItem(UI_KEY, q);
+    uiMode = window.localStorage.getItem(UI_KEY) || "wizard";
+  } catch (_) {
+    uiMode = C.params.get("ui") || "wizard";
+  }
+  C.wizardMode = uiMode !== "chat" && uiMode !== "cards";
+  if (!C.wizardMode) return;
+
+  // 대화형(convo.js) 대신 위저드 모드를 활성화한다
+  C.convoMode = true;
+  document.body.classList.remove("cv-convo");
+  document.body.classList.add("wz-mode");
+
+  let selectedKey = "";
+  let lastAutoKey = "";
+  let autoRecheckedKey = "";
+  let autoModalOpenedKey = "";
+  let lastRenderSig = "";
+  let busy = false;
+
+  // ── 도우미 ──
+  function lessorName(s) { return (s && s.lessor_name) || "임대인"; }
+  function tenantName(s) { return (s && s.terms && s.terms.tenant_name) || "임차인"; }
+  function isRenewal(s) { return Boolean(s && s.mode === "RENEWAL"); }
+  function bankSkip(s) { return s.current_step >= 2 && s.bank_verify_mode !== "REQUIRED"; }
+  function bankDone(s) {
+    if (s.bank_verify_mode === "NOT_REQUIRED" || s.bank_verify_mode === "SKIPPED_MUTUAL") return true;
+    const bv = s.bank_verify || {};
+    if (bv.to_lessor_verified && bv.to_tenant_verified) return true;
+    return bankSkip(s);
+  }
+  function regDone(s) {
+    return s.registry_check_mode === "SKIPPED_BY_TENANT" || (Boolean(s.step1_lessor_confirmed) && Boolean(s.step1_tenant_locked));
+  }
+  function facilityDone(s) {
+    return Boolean(s.step2_lessor_confirmed) && Boolean(s.step2_tenant_locked);
+  }
+  function agreeDone(s) {
+    return Boolean(s.step3_lessor_agreed) && Boolean(s.step3_tenant_agreed);
+  }
+  function signDone(s) {
+    return Boolean(s.lessor_signature) && Boolean(s.tenant_signature);
+  }
+  function completed(s) { return s.status === "COMPLETED"; }
+  function balRegDone(s) {
+    const ct = S.sealedContract;
+    const bc = ct && ct.balance_registry_check;
+    return Boolean(bc && bc.checked_at && !bc.changed);
+  }
+  function keysReleased() {
+    const ct = S.sealedContract;
+    return Boolean(ct && ct.keys_released === true);
+  }
+
+  function optionItems(s) {
+    const raw = (s.option_checks && s.option_checks.length)
+      ? s.option_checks
+      : ((S.roomInfo && S.roomInfo.listing_spec && S.roomInfo.listing_spec.options) || []);
+    return raw.map((o) => (typeof o === "string"
+      ? { item: o, quantity: 1, condition: "정상", checked: true }
+      : { item: o.item || o.name || "옵션", quantity: Number(o.quantity || 1), condition: o.condition || "정상", checked: o.checked !== false }));
+  }
+
+  // ── 13단계 정의 (연장 재계약은 4단계 축약) ──
+  function buildSteps(s) {
+    const callDone = s.call_status === "CONNECTED";
+    const idDone = Boolean(s.lessor_checked_tenant_id) && Boolean(s.tenant_checked_lessor_id);
+    const defs = isRenewal(s)
+      ? [
+          { key: "enter", label: "① 입장", done: callDone },
+          { key: "terms", label: "② 표준계약서", done: agreeDone(s) || completed(s) },
+          { key: "sign", label: "③ 전자서명", done: signDone(s) || completed(s) },
+          { key: "completed", label: "④ 계약 완료", done: completed(s) },
+        ]
+      : [
+          { key: "enter", label: "① 입장", done: callDone },
+          { key: "id_check", label: "② 신분 확인", done: idDone || completed(s) },
+          { key: "bank_1won", label: "③ 계좌·1원", done: bankDone(s) || completed(s) },
+          { key: "registry1", label: "④ 등기부1", done: regDone(s) || completed(s) },
+          { key: "options", label: "⑤ 옵션 확인", done: facilityDone(s) || completed(s) },
+          { key: "facility", label: "⑥ 상태 확인", done: facilityDone(s) || completed(s) },
+          { key: "terms", label: "⑦ 표준계약서", done: agreeDone(s) || completed(s) },
+          { key: "sign", label: "⑧ 전자서명", done: signDone(s) || completed(s) },
+          { key: "deposit", label: "⑨ 계약금", done: completed(s) },
+          { key: "completed", label: "⑩ 계약 완료", done: completed(s) },
+          { key: "registry2", label: "⑪ 등기부2", done: completed(s) && balRegDone(s) },
+          { key: "balance", label: "⑫ 잔금 송금", done: completed(s) && keysReleased() },
+          { key: "movein", label: "⑬ 입주·인도", done: completed(s) && keysReleased() },
+        ];
+
+    let foundCurrent = false;
+    return defs.map((d) => {
+      if (d.done) return { ...d, state: "done" };
+      if (!foundCurrent) {
+        foundCurrent = true;
+        return { ...d, state: "current" };
+      }
+      return { ...d, state: "locked" };
+    });
+  }
+
+  // ── 레이아웃 ──
+  function ensureLayout() {
+    if (document.getElementById("wzRoot")) return;
+    const ws = document.getElementById("chatWorkspace");
+    if (!ws) return;
+    const root = document.createElement("div");
+    root.id = "wzRoot";
+    root.className = "wz-root";
+    root.innerHTML = `
+      <nav id="wzTabs" class="wz-tabs" role="tablist" aria-label="스마트 계약 진행 단계"></nav>
+      <div id="wzBody" class="wz-body"></div>
+    `;
+    ws.insertBefore(root, ws.firstChild);
+  }
+
+  // ── 서버 호출 ──
+  async function apiPost(path, body) {
+    const res = await Bass.api(APP_ID, path, { method: "POST", body: body || {} });
+    if (res.message) Bass.updateAppAlert(res.level || "success", res.message);
+    if (res.script) S.script = res.script;
+    await C.fetchActiveSession(true);
+    return res;
+  }
+
+  async function scriptAnswer(stage, action, value) {
+    return apiPost(`/sessions/${S.activeSession.id}/script/answer`, {
+      stage, action, value: value || {}, rev: (S.script && S.script.rev) || "",
+    });
+  }
+
+  // ── 셀/버튼 헬퍼 ──
+  const badgeOk = (txt, at) => `<span class="wz-ok">✅ ${esc(txt || "완료")}${at ? `<small>${esc(hhmm(at))}</small>` : ""}</span>`;
+  const badgeWait = (txt) => `<span class="wz-wait">⏳ ${esc(txt || "대기")}</span>`;
+  const dash = () => `<span class="wz-dash">—</span>`;
+  const actBtn = (label, act, primary, extra) =>
+    `<button type="button" class="bass-btn bass-btn--sm ${primary ? "bass-btn--primary" : ""}" data-wz="${act}" ${extra || ""}>${label}</button>`;
+
+  function cellFor(role, done, doneText, doneAt, myActionHtml, waitText) {
+    if (done) return badgeOk(doneText, doneAt);
+    if (!adminProxy && currentRole === role && myActionHtml) return myActionHtml;
+    return badgeWait(waitText || "대기");
+  }
+
+  function tableHtml(s, rows, footerHtml) {
+    const ln = lessorName(s);
+    const tn = tenantName(s);
+    return `
+      <table class="wz-table">
+        <thead>
+          <tr>
+            <th class="wz-col-item">합의 사항</th>
+            <th class="wz-col-party ${currentRole === "lessor" ? "is-me" : ""}">${esc(ln)}<small>임대인${currentRole === "lessor" ? " (나)" : ""}</small></th>
+            <th class="wz-col-party ${currentRole === "tenant" ? "is-me" : ""}">${esc(tn)}<small>임차인${currentRole === "tenant" ? " (나)" : ""}</small></th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.map((r) => `<tr><td class="wz-item">${r[0]}</td><td class="wz-cell">${r[1]}</td><td class="wz-cell">${r[2]}</td></tr>`).join("")}
+        </tbody>
+      </table>
+      ${footerHtml ? `<div class="wz-foot">${footerHtml}</div>` : ""}
+    `;
+  }
+
+  // ── 단계별 모달 ──
+  function openBankModal(s) {
+    const bv = s.bank_verify || {};
+    const myDone = currentRole === "lessor" ? Boolean(bv.to_lessor_verified) : Boolean(bv.to_tenant_verified);
+    const myBank = currentRole === "lessor" ? (bv.lessor_bank || "") : (bv.tenant_bank || "");
+    const myAcct = currentRole === "lessor" ? (bv.lessor_account_no || "") : (bv.tenant_account_no || "");
+    const sendKey = currentRole === "lessor" ? "to_tenant" : "to_lessor";
+    const recvKey = currentRole === "lessor" ? "to_lessor" : "to_tenant";
+    const toName = currentRole === "lessor" ? tenantName(s) : lessorName(s);
+    const toAcct = currentRole === "lessor"
+      ? `${bv.tenant_bank || ""} ${bv.tenant_account_no || ""}`.trim()
+      : `${bv.lessor_bank || ""} ${bv.lessor_account_no || ""}`.trim() || s.lessor_account || "";
+    const sendCode = currentRole === "lessor" ? bv.to_tenant_code : bv.to_lessor_code;
+    const sent = Boolean(bv[`${sendKey}_sent_at`]);
+    const otherSent = Boolean(bv[`${recvKey}_sent_at`]);
+
+    const body = R3.openModal("🏦 계좌 등록 · 1원 확인", `
+      <div class="wz-modal">
+        <div class="wz-sec">
+          <strong>1) 내 ${currentRole === "lessor" ? "수납" : "보증금 환불"} 계좌 등록</strong>
+          <div class="wz-row" style="margin-top:6px;">
+            <input id="wzBank" class="bass-input" placeholder="은행 (예: 농협)" value="${esc(myBank)}" style="flex:0 1 120px;">
+            <input id="wzAcct" class="bass-input" placeholder="계좌번호" value="${esc(myAcct)}" style="flex:1;">
+            <button type="button" id="wzSaveAcct" class="bass-btn bass-btn--sm bass-btn--primary">저장</button>
+          </div>
+        </div>
+        ${myAcct && toAcct && !myDone ? `
+          <div class="wz-sec">
+            <strong>2) 1원 송금 (상대 계좌 확인)</strong>
+            <div class="wz-hint">${esc(toName)}님 계좌: <strong>${esc(toAcct)}</strong> · 받는 분 표시 숫자: <strong style="color:#c2410c;font-size:16px;">${esc(sendCode || "----")}</strong></div>
+            ${!sent ? `
+              <label class="wz-chk"><input type="checkbox" id="wzHolderOk"><span>예금주가 ${esc(toName)}님임을 확인했습니다</span></label>
+              <button type="button" id="wzSend1Won" class="bass-btn bass-btn--sm bass-btn--primary" style="margin-top:6px;">💸 1원 보냈어요</button>
+            ` : `<div class="wz-ok" style="margin-top:4px;">✅ 1원 송금 완료</div>`}
+          </div>
+          <div class="wz-sec">
+            <strong>3) 받은 1원 숫자 4자리 입력</strong>
+            ${otherSent ? `
+              <div class="wz-row" style="margin-top:6px;">
+                <input id="wzCode4" class="bass-input" maxlength="4" inputmode="numeric" placeholder="4자리 숫자" style="width:120px;text-align:center;font-size:16px;">
+                <button type="button" id="wzVerifyCode" class="bass-btn bass-btn--sm bass-btn--primary">확인</button>
+              </div>
+            ` : `<div class="wz-hint">상대방이 1원을 보낼 때까지 기다려 주세요.</div>`}
+          </div>
+        ` : ""}
+        <div class="wz-sec" style="border-top:1px dashed #cbd5e1;padding-top:10px;">
+          <div class="wz-hint">대면으로 실물 신분증과 통장을 직접 확인하셨다면 양측 합의로 1원 확인을 생략할 수 있습니다.</div>
+          <button type="button" id="wzSkip1Won" class="bass-btn bass-btn--sm" style="margin-top:6px;">양측 합의로 1원 확인 생략</button>
+        </div>
+      </div>
+    `);
+    body.querySelector("#wzSaveAcct").addEventListener("click", function () {
+      Bass.withLock(this, async () => {
+        await apiPost(`/sessions/${s.id}/bank-account`, {
+          role: currentRole, bank_name: body.querySelector("#wzBank").value.trim(), account_no: body.querySelector("#wzAcct").value.trim(),
+        });
+        R3.closeModal();
+      });
+    });
+    const sendBtn = body.querySelector("#wzSend1Won");
+    if (sendBtn) sendBtn.addEventListener("click", function () {
+      Bass.withLock(this, async () => {
+        await apiPost(`/sessions/${s.id}/bank-verify/sent`, { role: currentRole, holder_name_checked: Boolean(body.querySelector("#wzHolderOk").checked) });
+        R3.closeModal();
+      });
+    });
+    const verBtn = body.querySelector("#wzVerifyCode");
+    if (verBtn) verBtn.addEventListener("click", function () {
+      Bass.withLock(this, async () => {
+        await apiPost(`/sessions/${s.id}/bank-verify/confirm`, { role: currentRole, code: body.querySelector("#wzCode4").value.trim() });
+        R3.closeModal();
+      });
+    });
+    body.querySelector("#wzSkip1Won").addEventListener("click", function () {
+      Bass.withLock(this, async () => {
+        await apiPost(`/sessions/${s.id}/bank-verify/skip`, { role: currentRole, agree: true, reason: "대면 실물 신분증 확인 대체" });
+        R3.closeModal();
+      });
+    });
+  }
+
+  function openOptionsModal(s) {
+    const items = optionItems(s);
+    const canEdit = currentRole === "lessor" && s.current_step <= 2 && !s.step2_lessor_confirmed && !adminProxy;
+    const canConfirm = !adminProxy && s.current_step <= 2 && ((currentRole === "lessor" && !s.step2_lessor_confirmed) || (currentRole === "tenant" && s.step2_lessor_confirmed && !s.step2_tenant_locked));
+    const body = R3.openModal("🛋️ 옵션 리스트 확인", `
+      <div class="wz-modal">
+        <div class="wz-hint" style="margin-bottom:8px;">호실에 포함된 옵션을 함께 확인하고 각 항목을 체크한 뒤 아래 <strong>확인</strong>을 눌러 주세요.</div>
+        <div class="wz-opt-table">
+          ${items.length ? items.map((o, i) => `
+            <label class="wz-opt-row">
+              <input type="checkbox" class="wz-opt-cb" data-i="${i}" ${o.checked ? "checked" : ""}>
+              <span class="wz-opt-name"><strong>${esc(o.item)}</strong>${o.quantity > 1 ? ` ×${o.quantity}` : ""}</span>
+              ${canEdit
+                ? `<input type="text" class="bass-input wz-opt-cond" data-i="${i}" value="${esc(o.condition)}" style="width:96px;min-height:34px;font-size:12.5px;">`
+                : `<span class="bass-badge">${esc(o.condition)}</span>`}
+            </label>
+          `).join("") : `<div class="wz-hint">등록된 옵션 항목이 없습니다.</div>`}
+        </div>
+        <div class="wz-row" style="margin-top:12px;justify-content:flex-end;">
+          <button type="button" id="wzOptClose" class="bass-btn bass-btn--sm">닫기</button>
+          ${canConfirm ? `<button type="button" id="wzOptOk" class="bass-btn bass-btn--sm bass-btn--primary">✅ 옵션 확인 완료</button>` : ""}
+        </div>
+      </div>
+    `);
+    body.querySelector("#wzOptClose").addEventListener("click", () => R3.closeModal());
+    const okBtn = body.querySelector("#wzOptOk");
+    if (okBtn) {
+      okBtn.addEventListener("click", function () {
+        Bass.withLock(this, async () => {
+          if (currentRole === "lessor") {
+            const updated = items.map((o, i) => {
+              const cb = body.querySelector(`.wz-opt-cb[data-i="${i}"]`);
+              const cond = body.querySelector(`.wz-opt-cond[data-i="${i}"]`);
+              return { ...o, checked: cb ? cb.checked : true, condition: cond ? cond.value.trim() || "정상" : o.condition };
+            });
+            await apiPost(`/sessions/${s.id}/step2`, { role: "lessor", option_checks: updated, facility_notes: s.facility_notes || "" });
+          } else {
+            await apiPost(`/sessions/${s.id}/step2`, { role: "tenant" });
+          }
+          R3.closeModal();
+        });
+      });
+    }
+  }
+
+  function openDepositConfirmModal(s) {
+    const dep = Number((s.terms && s.terms.contract_deposit) || 0);
+    const body = R3.openModal("💰 계약금 입금 확인 · 계약 체결", `
+      <div class="wz-modal">
+        <div class="wz-hint" style="margin-bottom:8px;">계약금 <strong>${esc(fmtWon(dep))}</strong>이 본인 통장에 실제로 입금되었는지 은행 앱에서 확인해 주세요.</div>
+        <label class="wz-chk"><input type="checkbox" id="wzOwnAcctOk"><span>내 은행 앱 <strong>입금 내역</strong>에서 계약금이 들어온 것을 직접 확인했습니다</span></label>
+        <div class="wz-row" style="margin-top:12px;justify-content:flex-end;">
+          <button type="button" id="wzDepCancel" class="bass-btn bass-btn--sm">취소</button>
+          <button type="button" id="wzDepOk" class="bass-btn bass-btn--sm bass-btn--primary">🎉 입금 확인 · 계약 체결</button>
+        </div>
+      </div>
+    `);
+    body.querySelector("#wzDepCancel").addEventListener("click", () => R3.closeModal());
+    body.querySelector("#wzDepOk").addEventListener("click", function () {
+      Bass.withLock(this, async () => {
+        await apiPost(`/sessions/${s.id}/step5/complete`, {
+          payment_method: "TRANSFER",
+          own_account_checked: Boolean(body.querySelector("#wzOwnAcctOk").checked),
+        });
+        R3.closeModal();
+      });
+    });
+  }
+
+  // ── 단계별 3컬럼 테이블 생성 ──
+  function renderStepBody(s, step) {
+    const t = s.terms || {};
+    const bv = s.bank_verify || {};
+    const tr = s.tenant_registry || {};
+    const canReopenStep2 = !adminProxy && s.status === "IN_PROGRESS" && s.current_step < 4 && facilityDone(s);
+    const canReopenTerms = !adminProxy && s.status === "IN_PROGRESS" && s.current_step >= 4;
+
+    if (s.status === "CANCELLED") {
+      return `<div class="bass-card" style="border-left:4px solid var(--err);"><strong>⛔ 계약이 중단되었습니다</strong><div class="wz-hint" style="margin-top:4px;">${esc(s.cancel_reason || "")}</div></div>`;
+    }
+    if (s.status === "PAUSED") {
+      return `<div class="bass-card" style="border-left:4px solid var(--warn);"><strong>⏸ 계약 보류 중</strong><div class="wz-hint" style="margin:4px 0 8px;">${esc(s.pause_reason || "사유 없음")}</div>${!adminProxy ? actBtn("▶️ 이어서 진행하기", "resume", true) : ""}</div>`;
+    }
+
+    switch (step.key) {
+      case "enter": {
+        const lIn = Boolean(s.lessor_login_verified) || s.initiated_by_role === "lessor" || s.call_status === "CONNECTED";
+        const tIn = Boolean(s.tenant_login_verified) || s.initiated_by_role === "tenant" || s.call_status === "CONNECTED";
+        return tableHtml(s, [
+          [
+            `<strong>계약방 입장</strong><div class="wz-sub">${esc(s.building_name)} ${esc(s.room_no)}호 · 입장 코드 <code>${esc(s.session_code || "-")}</code></div>`,
+            cellFor("lessor", lIn, "입장 완료", s.initiated_by_role === "lessor" ? s.called_at : s.responded_at, actBtn("🤝 입장하기", "respond", true)),
+            cellFor("tenant", tIn, "입장 완료", s.initiated_by_role === "tenant" ? s.called_at : s.responded_at, actBtn("🤝 입장하기", "respond", true)),
+          ],
+        ]);
+      }
+
+      case "id_check": {
+        return tableHtml(s, [
+          [
+            `<strong>대면 실물 신분증 확인</strong><div class="wz-sub">서로 신분증 사진·이름 대조 · <a href="tel:1382">1382</a> · <a href="https://www.gov.kr" target="_blank" rel="noopener">정부24</a></div>`,
+            cellFor("lessor", Boolean(s.lessor_checked_tenant_id), "확인 완료", s.lessor_id_checked_at, actBtn("✅ 신분증 확인", "id_ok", true)),
+            cellFor("tenant", Boolean(s.tenant_checked_lessor_id), "확인 완료", s.tenant_id_checked_at, actBtn("✅ 신분증 확인", "id_ok", true)),
+          ],
+        ]);
+      }
+
+      case "bank_1won": {
+        const lOk = bankDone(s) || Boolean(bv.to_lessor_verified);
+        const tOk = bankDone(s) || Boolean(bv.to_tenant_verified);
+        const skipped = s.bank_verify_mode === "SKIPPED_MUTUAL";
+        return tableHtml(s, [
+          [
+            `<strong>계좌 등록 · 1원 실명 확인</strong><div class="wz-sub">${skipped ? "양측 합의로 생략됨" : "수납/환불 계좌 등록 후 1원 4자리 확인 (또는 합의 생략)"}</div>`,
+            cellFor("lessor", lOk, skipped ? "합의 생략" : "확인 완료", bv.to_lessor_verified_at, actBtn("🏦 계좌·1원 열기", "open_bank", true)),
+            cellFor("tenant", tOk, skipped ? "합의 생략" : "확인 완료", bv.to_tenant_verified_at, actBtn("🏦 계좌·1원 열기", "open_bank", true)),
+          ],
+        ]);
+      }
+
+      case "registry1": {
+        const regSkipped = s.registry_check_mode === "SKIPPED_BY_TENANT";
+        const lOk = Boolean(s.step1_lessor_confirmed) || regSkipped;
+        const tOk = Boolean(s.step1_tenant_locked) || regSkipped;
+        const sum = tr.submitted
+          ? `소유자 ${tr.owner_name || "-"} · 근저당 ${fmtWon(tr.mortgage_amount || 0)} · 압류 ${tr.seizure_or_trust || "없음"}`
+          : (regSkipped ? "임차인 본인 선택으로 열람 생략" : "인터넷등기소 직접 열람 → AI 분석 → 확인");
+        return tableHtml(s, [
+          [
+            `<strong>임대인 등기부 제시</strong><div class="wz-sub">${esc(s.building_address || s.building_name)} ${esc(s.room_no)}호</div>`,
+            cellFor("lessor", lOk, "제시 완료", "", actBtn("📄 제시 완료", "reg_lessor", true)),
+            dash(),
+          ],
+          [
+            `<strong>임차인 등기부 직접 열람 · AI 확인</strong><div class="wz-sub">${esc(sum)}</div>`,
+            dash(),
+            cellFor("tenant", tOk, regSkipped ? "생략" : "확인 완료", tr.submitted_at, actBtn("🏛️ 등기부 확인 열기", "open_reg1", true)),
+          ],
+        ], tOk && !adminProxy ? actBtn("🔍 등기부 기록 보기", "open_reg1", false) : "");
+      }
+
+      case "options": {
+        const opts = optionItems(s);
+        const preview = opts.slice(0, 6).map((o) => o.item).join(", ") + (opts.length > 6 ? ` 외 ${opts.length - 6}개` : "");
+        return tableHtml(s, [
+          [
+            `<strong>옵션 리스트 확인 (${opts.length}개)</strong><div class="wz-sub">${esc(preview || "등록된 옵션 없음")}</div>`,
+            cellFor("lessor", Boolean(s.step2_lessor_confirmed), "확인 완료", "", actBtn("🛋️ 옵션 체크 열기", "open_options", true)),
+            cellFor("tenant", Boolean(s.step2_tenant_locked), "확인 완료", "", s.step2_lessor_confirmed ? actBtn("🛋️ 옵션 체크 열기", "open_options", true) : "", "임대인 확인 대기"),
+          ],
+        ], [
+          actBtn("🛋️ 옵션 목록 보기", "open_options", false),
+          canReopenStep2 ? actBtn("✏️ 수정 다시 열기", "reopen_step2", false) : "",
+        ].filter(Boolean).join(" "));
+      }
+
+      case "facility": {
+        const photos = (s.facility_photos || []).length;
+        return tableHtml(s, [
+          [
+            `<strong>시설 상태 점검 · 사진 기록</strong><div class="wz-sub">사진 ${photos}장 · 메모: ${esc(s.facility_notes || "없음")}</div>`,
+            cellFor("lessor", Boolean(s.step2_lessor_confirmed), "점검 완료", "", actBtn("📷 상태 점검 열기", "open_facility", true)),
+            cellFor("tenant", Boolean(s.step2_tenant_locked), "확인 완료", "", s.step2_lessor_confirmed ? actBtn("📷 상태 확인 열기", "open_facility", true) : "", "임대인 점검 대기"),
+          ],
+        ], [
+          actBtn("📷 점검표·사진 보기", "open_facility", false),
+          canReopenStep2 ? actBtn("✏️ 수정 다시 열기", "reopen_step2", false) : "",
+        ].filter(Boolean).join(" "));
+      }
+
+      case "terms": {
+        const summary = `보증금 ${fmtWon(t.deposit)} · 월세 ${fmtWon(t.monthly_rent)} · 관리비 ${fmtWon(t.maintenance_fee)} · ${t.move_in_date || "-"} (${t.lease_term_months || 12}개월)`;
+        return tableHtml(s, [
+          [
+            `<strong>표준임대차계약서 · 특약 동의 (v${s.revision})</strong><div class="wz-sub">${esc(summary)}</div>`,
+            cellFor("lessor", Boolean(s.step3_lessor_agreed), `동의 (v${s.revision})`, "", actBtn("📄 계약서 확인·동의", "open_terms", true)),
+            cellFor("tenant", Boolean(s.step3_tenant_agreed), `동의 (v${s.revision})`, "", actBtn("📄 계약서 확인·동의", "open_terms", true)),
+          ],
+        ], [
+          actBtn("📄 표준계약서 보기", "open_terms", false),
+          canReopenTerms ? actBtn("↩️ 조건 다시 열기", "reopen_terms", false) : "",
+        ].filter(Boolean).join(" "));
+      }
+
+      case "sign": {
+        return tableHtml(s, [
+          [
+            `<strong>자필 전자서명 · SHA-256 봉인</strong><div class="wz-sub">양측 서명 완료 시 계약 내용이 위변조 방지 해시로 봉인됩니다.</div>`,
+            cellFor("lessor", Boolean(s.lessor_signature), "서명 완료", s.lessor_signed_at, actBtn("✍️ 서명하기", "open_sign", true)),
+            cellFor("tenant", Boolean(s.tenant_signature), "서명 완료", s.tenant_signed_at, actBtn("✍️ 서명하기", "open_sign", true)),
+          ],
+        ], canReopenTerms ? actBtn("↩️ 서명 취소 후 조건 수정", "reopen_terms", false) : "");
+      }
+
+      case "deposit": {
+        const dep = Number(t.contract_deposit || 0);
+        const sent = Boolean(s.deposit_sent_at) || completed(s);
+        return tableHtml(s, [
+          [
+            `<strong>계약금 송금 (${fmtWon(dep)})</strong><div class="wz-sub">수납 계좌: ${esc(s.lessor_account || "-")} (${esc(lessorName(s))})</div>`,
+            dash(),
+            cellFor("tenant", sent, "송금 완료", s.deposit_sent_at, actBtn("💸 송금했어요", "deposit_sent", true)),
+          ],
+          [
+            `<strong>내 통장 입금 확인 · 최종 체결</strong><div class="wz-sub">은행 앱에서 실제 입금을 확인한 뒤 체결합니다.</div>`,
+            cellFor("lessor", completed(s), "체결 완료", s.completed_at, actBtn("💰 입금 확인 · 체결", "open_deposit_ok", true)),
+            dash(),
+          ],
+        ]);
+      }
+
+      case "completed": {
+        const ct = S.sealedContract;
+        return tableHtml(s, [
+          [
+            `<strong>스마트 전자계약 체결 · 서버 PDF 보관</strong><div class="wz-sub">계약번호 ${esc((ct && ct.id) || s.created_contract_id || "-")} · 접수번호 ${esc(s.fixed_date_no || "-")}</div>`,
+            badgeOk("체결 완료", s.completed_at),
+            badgeOk("체결 완료", s.completed_at),
+          ],
+          [
+            `<strong>주택임대차 계약 신고 (전월세 신고)</strong><div class="wz-sub">체결일로부터 30일 이내 부동산거래관리시스템(rtms.molit.go.kr) 또는 주민센터 신고</div>`,
+            `<span class="wz-info">📌 30일 이내</span>`,
+            `<span class="wz-info">📌 30일 이내</span>`,
+          ],
+        ], `
+          <button type="button" class="bass-btn bass-btn--sm bass-btn--primary" data-wz="dl_pdf">📥 계약서 PDF 다운로드</button>
+          <button type="button" class="bass-btn bass-btn--sm" data-wz="print_pdf">🖨️ A4 인쇄</button>
+        `);
+      }
+
+      case "registry2": {
+        const bc = S.sealedContract && S.sealedContract.balance_registry_check;
+        const ok = balRegDone(s);
+        return tableHtml(s, [
+          [
+            `<strong>잔금 송금 직전 등기부 재열람 (3차 확인)</strong><div class="wz-sub">계약~잔금일 사이 신규 근저당·압류 변동이 없는지 확인합니다.</div>`,
+            dash(),
+            cellFor("tenant", ok, "변동 없음", bc && bc.checked_at, actBtn("🏛️ 잔금 전 등기부 확인", "open_reg2", true)),
+          ],
+        ]);
+      }
+
+      case "balance": {
+        const bal = Math.max(Number(t.deposit || 0) - Number(t.contract_deposit || 0), 0);
+        const rel = keysReleased();
+        return tableHtml(s, [
+          [
+            `<strong>잔금 송금 · 입금 확인 (${fmtWon(bal)})</strong><div class="wz-sub">입주일(${esc(t.move_in_date || "-")}) · 계좌 ${esc(s.lessor_account || "-")}</div>`,
+            rel ? badgeOk("입금 확인") : (currentRole === "lessor" ? `<a class="bass-btn bass-btn--sm bass-btn--primary" href="/rent3_lessor/">🏢 임대인 장부에서 확인</a>` : badgeWait("임대인 확인")),
+            rel ? badgeOk("잔금 완료") : (currentRole === "tenant" ? `<a class="bass-btn bass-btn--sm bass-btn--primary" href="/rent3_tenant/">🔑 임차인 마이홈으로</a>` : badgeWait("잔금 송금")),
+          ],
+        ]);
+      }
+
+      case "movein": {
+        const rel = keysReleased();
+        return tableHtml(s, [
+          [
+            `<strong>도어락 · 공동현관 비밀번호 교부</strong><div class="wz-sub">잔금 입금 확인 즉시 임차인 마이홈에 자동 공개됩니다.</div>`,
+            rel ? badgeOk("교부 완료") : badgeWait("잔금 후 공개"),
+            rel ? badgeOk("수령 완료") : badgeWait("잔금 후 공개"),
+          ],
+          [
+            `<strong>전입신고 · 확정일자 받기</strong><div class="wz-sub">입주 당일 주민센터 또는 정부24·인터넷등기소에서 신청 (대항력·우선변제권 확보)</div>`,
+            dash(),
+            `<a class="bass-btn bass-btn--sm" href="https://www.gov.kr" target="_blank" rel="noopener">🏛️ 정부24 전입신고 ↗</a>`,
+          ],
+        ]);
+      }
+
+      default:
+        return "";
+    }
+  }
+
+  function bindBody(body, s) {
+    body.querySelectorAll("[data-wz]").forEach((btn) => {
+      btn.addEventListener("click", function () {
+        const act = this.dataset.wz;
+        switch (act) {
+          case "respond": C.respondToIncomingCall(this, s.id); return;
+          case "id_ok": Bass.withLock(this, () => apiPost(`/sessions/${s.id}/verify-id`, { role: currentRole, checked: true })); return;
+          case "open_bank": openBankModal(s); return;
+          case "reg_lessor": Bass.withLock(this, () => apiPost(`/sessions/${s.id}/step1`, { role: "lessor" })); return;
+          case "open_reg1": C.openStepModal(1, { forceDoc: true }); return;
+          case "open_options": openOptionsModal(s); return;
+          case "open_facility": C.openStepModal(2, { forceDoc: true }); return;
+          case "open_terms": C.openStepModal(3, { forceDoc: true }); return;
+          case "open_sign": C.openStepModal(4, { forceDoc: true }); return;
+          case "deposit_sent": Bass.withLock(this, () => scriptAnswer("deposit_pay", "sent", {})); return;
+          case "open_deposit_ok": openDepositConfirmModal(s); return;
+          case "reopen_step2":
+            if (!window.confirm("옵션·시설 점검 단계를 다시 열까요?\n양측 확인과 계약 조건 동의가 초기화됩니다.")) return;
+            Bass.withLock(this, () => apiPost(`/sessions/${s.id}/reopen-facility`, { role: currentRole, confirm: true }));
+            return;
+          case "reopen_terms":
+            if (!window.confirm("조건을 다시 열까요?\n양측 서명과 계약 조건 동의가 초기화되고 표준계약서 단계로 돌아갑니다.")) return;
+            Bass.withLock(this, () => apiPost(`/sessions/${s.id}/reopen-terms`, { role: currentRole, confirm: true }));
+            return;
+          case "resume": document.getElementById("btnPauseContract").click(); return;
+          case "dl_pdf": {
+            const dlBtn = document.getElementById("btnDownloadContractPdf");
+            if (dlBtn) { dlBtn.click(); return; }
+            if (C.printContractPdf) C.printContractPdf(s, S.sealedContract);
+            return;
+          }
+          case "print_pdf":
+            if (C.printContractPdf) C.printContractPdf(s, S.sealedContract);
+            else window.print();
+            return;
+          case "open_reg2": C.openBalRegModal(s); return;
+          default:
+        }
+      });
+    });
+  }
+
+  function renderWizard(force) {
+    const s = S.activeSession;
+    if (!s) return;
+    ensureLayout();
+    const tabsEl = document.getElementById("wzTabs");
+    const bodyEl = document.getElementById("wzBody");
+    if (!tabsEl || !bodyEl) return;
+
+    const steps = buildSteps(s);
+    const curStep = steps.find((x) => x.state === "current") || steps[steps.length - 1];
+
+    // 진행 단계가 바뀌면 자동으로 새 현재 탭으로 이동
+    if (!selectedKey || !steps.some((x) => x.key === selectedKey) || curStep.key !== lastAutoKey) {
+      selectedKey = curStep.key;
+      lastAutoKey = curStep.key;
+    }
+    const active = steps.find((x) => x.key === selectedKey) || curStep;
+
+    const sig = JSON.stringify([
+      s.id, s.status, s.call_status, s.current_step, s.revision, selectedKey,
+      s.lessor_checked_tenant_id, s.tenant_checked_lessor_id, s.bank_verify_mode,
+      s.bank_verify && s.bank_verify.to_lessor_verified, s.bank_verify && s.bank_verify.to_tenant_verified,
+      s.step1_lessor_confirmed, s.step1_tenant_locked, s.step2_lessor_confirmed, s.step2_tenant_locked,
+      s.step3_lessor_agreed, s.step3_tenant_agreed, Boolean(s.lessor_signature), Boolean(s.tenant_signature),
+      s.deposit_sent_at, s.tenant_recheck_at, s.completed_at, (s.option_checks || []).length, (s.facility_photos || []).length,
+      S.sealedContract && S.sealedContract.keys_released,
+      S.sealedContract && S.sealedContract.balance_registry_check && S.sealedContract.balance_registry_check.checked_at,
+    ]);
+    if (!force && sig === lastRenderSig) return;
+    lastRenderSig = sig;
+
+    tabsEl.innerHTML = steps.map((st) => {
+      const icon = st.state === "done" ? "✅" : (st.state === "current" ? "🟠" : "🔒");
+      const isSel = st.key === active.key;
+      return `<button type="button" role="tab" aria-selected="${isSel}" class="wz-tab is-${st.state} ${isSel ? "is-selected" : ""}" data-key="${st.key}" ${st.state === "locked" ? "disabled" : ""}>${icon} ${esc(st.label)}</button>`;
+    }).join("");
+
+    tabsEl.querySelectorAll(".wz-tab").forEach((b) => {
+      b.addEventListener("click", () => {
+        if (b.disabled) return;
+        selectedKey = b.dataset.key;
+        renderWizard(true);
+      });
+    });
+
+    const selBtn = tabsEl.querySelector(".wz-tab.is-selected");
+    if (selBtn && selBtn.scrollIntoView) {
+      selBtn.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+    }
+
+    bodyEl.innerHTML = renderStepBody(s, active);
+    bindBody(bodyEl, s);
+  }
+
+  async function wizardRefresh() {
+    const s = S.activeSession;
+    if (!s || busy) return;
+    busy = true;
+    let shouldAutoRecheck = false;
+    try {
+      renderWizard(false);
+      // 당일 등기부 직접 열람을 마친 경우 서명 직후 중복 재열람을 자동 통과
+      const sc = S.script;
+      const rc = sc && !sc.paused && sc.current;
+      const rcKey = `${s.id}:${s.revision}`;
+      if (rc && rc.key === "recheck" && rc.my_turn && !adminProxy && rc.widget && rc.widget.viewed_today && autoRecheckedKey !== rcKey) {
+        autoRecheckedKey = rcKey;
+        shouldAutoRecheck = true;
+      }
+      // 세부 작업 탭(등기부1, 옵션, 표준계약서)에 처음 진입했을 때 내 차례이면 모달 자동 오픈
+      const steps = buildSteps(s);
+      const cur = steps.find((x) => x.state === "current");
+      const modalGateKey = cur ? `${s.id}:${s.revision}:${cur.key}:${currentRole}` : "";
+      if (cur && !adminProxy && s.status === "IN_PROGRESS" && autoModalOpenedKey !== modalGateKey && !S.stepModalOpen) {
+        if (cur.key === "registry1" && currentRole === "tenant" && s.step1_lessor_confirmed && !s.step1_tenant_locked) {
+          autoModalOpenedKey = modalGateKey;
+          setTimeout(() => C.openStepModal(1, { forceDoc: true }), 120);
+        } else if (cur.key === "options" && ((currentRole === "lessor" && !s.step2_lessor_confirmed) || (currentRole === "tenant" && s.step2_lessor_confirmed && !s.step2_tenant_locked))) {
+          autoModalOpenedKey = modalGateKey;
+          setTimeout(() => openOptionsModal(s), 120);
+        }
+      }
+    } catch (e) {
+      Bass.showError(e);
+    } finally {
+      busy = false;
+    }
+    if (shouldAutoRecheck) {
+      await scriptAnswer("recheck", "recheck", { changed: false });
+    }
+  }
+
+  C.convoRefresh = wizardRefresh;
+  C.wizardRefresh = wizardRefresh;
+  C.renderWsActionBar = function () {};
+})();

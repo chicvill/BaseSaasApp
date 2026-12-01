@@ -614,6 +614,60 @@ class TestRent3ChatScript(unittest.TestCase):
             except Exception:
                 pass
 
+    def test_11_wizard_ui_and_reopen_facility(self):
+        """서명 전 옵션·시설 점검을 다시 열 수 있고(reopen-facility), wizard.js 13단계 탭 + 3컬럼 테이블이 정상 연결되어 있다."""
+        from apps.rent_dist._rent3_core import CoSignSession
+        lh = self._lh()
+        self._room(lh, "939")
+        tid, th = self._prospect("위저드임차", "010-9390-9390")
+        try:
+            sid = self._ok(self.client.post(f"{API}/sessions/call", headers=lh, json={
+                "caller_role": "lessor", "branch": "main", "room_no": "939", "mode": "NEW",
+                "id_tenant": tid, "tenant_name": "위저드임차", "tenant_phone": "010-9390-9390"}))["session"]["id"]
+            self._ok(self.client.post(f"{API}/sessions/{sid}/respond", headers=th, json={"role": "tenant"}))
+            for h in (lh, th):
+                self._answer(sid, h, "id_check", "confirm")
+            if self._script(sid, lh)["current"]["key"] == "lessor_account":
+                self._answer(sid, lh, "lessor_account", "account", {"text": "농협 123-4567-8901"})
+            self._answer(sid, th, "tenant_account", "account", {"text": "국민 987-6543-2109"})
+            self._answer(sid, th, "one_won", "skip", {"reason": "대면"})
+            self._answer(sid, lh, "one_won", "skip")
+            if self._script(sid, lh)["current"]["key"] == "registry_lessor":
+                self._answer(sid, lh, "registry_lessor", "present")
+            self._answer(sid, th, "registry_tenant", "skip", {"acknowledged": True})
+            self._ok(self.client.post(f"{API}/sessions/{sid}/step2", headers=lh, json={"role": "lessor", "facility_notes": "초기 메모"}))
+            self._ok(self.client.post(f"{API}/sessions/{sid}/step2", headers=th, json={"role": "tenant"}))
+            self.assertEqual(CoSignSession.require(sid).current_step, 3)
+
+            # 3단계(서명 전)에서 옵션·시설 점검 다시 열기 성공 → 2단계로 복귀
+            re = self._ok(self.client.post(f"{API}/sessions/{sid}/reopen-facility", headers=lh, json={"role": "lessor", "confirm": True}))
+            self.assertEqual(re["session"]["current_step"], 2)
+            self.assertFalse(re["session"]["step2_lessor_confirmed"])
+            self.assertFalse(re["session"]["step2_tenant_locked"])
+
+            # 다시 완료 후 4단계(서명) 진입 시에는 reopen-facility 차단(400)
+            self._ok(self.client.post(f"{API}/sessions/{sid}/step2", headers=lh, json={"role": "lessor", "facility_notes": "수정 메모"}))
+            self._ok(self.client.post(f"{API}/sessions/{sid}/step2", headers=th, json={"role": "tenant"}))
+            rev = CoSignSession.require(sid).revision
+            for h, role in ((lh, "lessor"), (th, "tenant")):
+                self._ok(self.client.post(f"{API}/sessions/{sid}/step3/agree", headers=h, json={"role": role, "expected_revision": rev}))
+            r_blk = self.client.post(f"{API}/sessions/{sid}/reopen-facility", headers=lh, json={"role": "lessor", "confirm": True})
+            self.assertEqual(r_blk.status_code, 400)
+        finally:
+            self._cleanup("939", tid)
+
+        fe = os.path.join(ROOT, "apps", "rent_dist", "rent3_contract", "frontend")
+        with open(os.path.join(fe, "index.html"), encoding="utf-8") as fp:
+            html = fp.read()
+        with open(os.path.join(fe, "wizard.js"), encoding="utf-8") as fp:
+            wz = fp.read()
+        self.assertIn('src="wizard.js"', html)
+        self.assertIn("body.wz-mode", html)
+        for label in ("① 입장", "② 신분 확인", "③ 계좌·1원", "④ 등기부1", "⑤ 옵션 확인", "⑥ 상태 확인",
+                      "⑦ 표준계약서", "⑧ 전자서명", "⑨ 계약금", "⑩ 계약 완료", "⑪ 등기부2", "⑫ 잔금 송금", "⑬ 입주·인도",
+                      "합의 사항", "openOptionsModal", "/reopen-facility"):
+            self.assertIn(label, wz, label)
+
 
 if __name__ == "__main__":
     unittest.main()

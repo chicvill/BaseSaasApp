@@ -218,6 +218,7 @@ class CoSignSession(PoolObj):
     remove_facility_photo = _steps.remove_facility_photo
     facility_photo_path = _steps.facility_photo_path
     terms_changes = _steps.terms_changes
+    reopen_facility = _steps.reopen_facility
     reopen_terms = _steps.reopen_terms
     update_terms = _steps.update_terms
     pre_contract_min_move_in = _steps.pre_contract_min_move_in

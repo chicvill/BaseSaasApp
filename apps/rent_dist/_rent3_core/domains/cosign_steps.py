@@ -157,6 +157,21 @@ def terms_changes(self: CoSignSession, updates: Dict[str, Any]) -> List[str]:
             out.append(k)
     return out
 
+def reopen_facility(self: CoSignSession, role: str, app_source: str = "rent3_contract") -> CoSignSession:
+    """서명(4단계) 전 단계에서 옵션·시설 점검(2단계)을 다시 열어 수정·재합의한다."""
+    self._ensure_ready_for_steps()
+    if self.mode == "RENEWAL":
+        raise DomainError("연장 재계약은 옵션·시설 점검 단계가 없습니다.")
+    if self.current_step >= 4:
+        raise DomainError("이미 전자서명 단계(④)에 진입해 옵션·시설 점검을 바로 열 수 없습니다.", hint="먼저 '조건 다시 열기'로 서명을 초기화해 주세요.")
+    self.step2_lessor_confirmed = False
+    self.step2_tenant_locked = False
+    self.step3_lessor_agreed = False
+    self.step3_tenant_agreed = False
+    self.current_step = 2
+    return self.save(action=f"facility_reopened_by_{role}", app_source=app_source)
+
+
 def reopen_terms(self: CoSignSession, role: str, app_source: str = "rent3_contract") -> CoSignSession:
     """서명(4단계) 이후 조건을 바꿔야 할 때의 유일한 길: 양측 서명·3단계 동의를 지우고 3단계로 돌아간다(리비전 +1)."""
     self._ensure_ready_for_steps()
