@@ -680,7 +680,7 @@
                 <option value="nav:notice">🔔 일괄 납입 통보</option>
                 <option value="nav:ops">🔧 A/S 접수</option>
                 <option value="nav:csv">📥 납부현황 엑셀(CSV)</option>
-                <option value="nav:rooms_fold">🏠 호실별 수납내역 펼치기</option>
+                <option value="nav:rooms_fold">🏠 호실별 수납내역 보기</option>
               </optgroup>
             </select>
           </span>
@@ -696,24 +696,16 @@
       ${connHtml}
       ${pendHtml}
 
-      <details id="roomListFold" class="bass-card" style="padding:8px 10px;margin-top:4px;" ${isRoomsOpen ? "open" : ""}>
-        <summary style="list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;font-weight:800;font-size:14.5px;">
+      <section id="roomListFold" class="bass-card" style="padding:10px 12px;margin-top:4px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;font-weight:800;font-size:14.5px;">
           <span>🏠 호실별 수납내역 <span class="bass-muted" style="font-weight:600;font-size:12.5px;">(${E(statParts.join(" · "))})</span></span>
-          <span id="roomFoldHint" class="bass-btn bass-btn--sm" style="pointer-events:none;">${isRoomsOpen ? "접기 ▴" : "펼치기 ▾"}</span>
-        </summary>
-        <div class="bass-muted" style="font-size:12px;margin:6px 0 8px;">호실 터치: 수납내역 · ⋯ 터치: 호실 메뉴</div>
-        <div class="rl-list" id="roomList">${rooms.map(roomRow).join("") || '<div class="bass-muted">등록된 호실이 없습니다.</div>'}</div>
-      </details>
+        </div>
+        <div class="bass-muted" style="font-size:12px;margin:2px 0 8px;">호실 터치: 수납내역 · ⋯ 터치: 호실 메뉴</div>
+        <div class="rl-list" id="roomList" style="max-height:344px;overflow-y:scroll;padding-right:4px;scrollbar-gutter:stable;">${rooms.map(roomRow).join("") || '<div class="bass-muted">등록된 호실이 없습니다.</div>'}</div>
+      </section>
     `;
     const goRoom = (no) => { closeRoomContextMenu(); S.payFlash = null; openRoomModal(no); };
     const foldEl = document.getElementById("roomListFold");
-    const foldHint = document.getElementById("roomFoldHint");
-    if (foldEl) {
-      foldEl.addEventListener("toggle", () => {
-        S.roomsExpanded = foldEl.open;
-        if (foldHint) foldHint.textContent = foldEl.open ? "접기 ▴" : "펼치기 ▾";
-      });
-    }
     elTabContent.querySelectorAll(".rl-row").forEach((b) => b.addEventListener("click", () => goRoom(b.dataset.room)));
     elTabContent.querySelectorAll(".rl-more").forEach((b) => b.addEventListener("click", (ev) => {
       ev.stopPropagation();
@@ -870,9 +862,6 @@
           label: "호실별 수납내역",
           run: () => {
             if (foldEl) {
-              foldEl.open = true;
-              S.roomsExpanded = true;
-              if (foldHint) foldHint.textContent = "접기 ▴";
               foldEl.scrollIntoView({ behavior: "smooth", block: "start" });
             }
           },
