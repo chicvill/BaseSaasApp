@@ -97,6 +97,10 @@ def _extract_dates(q: str, today: date) -> Dict[str, Any]:
     if not ym:
         if "이번 달" in q or "이번달" in q or "당월" in q:
             ym = f"{today.year:04d}-{today.month:02d}"
+        elif "다음 달" in q or "다음달" in q or "익월" in q:
+            ny = today.year + (1 if today.month == 12 else 0)
+            nm = 1 if today.month == 12 else today.month + 1
+            ym = f"{ny:04d}-{nm:02d}"
         elif "지난달" in q or "지난 달" in q or "저번달" in q or "저번 달" in q or "전월" in q:
             first = today.replace(day=1) - timedelta(days=1)
             ym = f"{first.year:04d}-{first.month:02d}"
@@ -105,7 +109,7 @@ def _extract_dates(q: str, today: date) -> Dict[str, Any]:
             if m:
                 mo = int(m.group(1))
                 if 1 <= mo <= 12:
-                    y = today.year - 1 if ("작년" in q or "지난해" in q) else today.year
+                    y = today.year - 1 if ("작년" in q or "지난해" in q) else (today.year + 1 if ("내년" in q or "명년" in q) else today.year)
                     ym = f"{y:04d}-{mo:02d}"
 
     if not year:
@@ -207,6 +211,8 @@ def _detect_intent(q: str, entities: Dict[str, Any]) -> str:
         return "unpaid"
     if any(k in q for k in ("공실", "빈 방", "빈방", "입주 가능")):
         return "vacancy"
+    if any(k in q for k in ("목표액", "목표", "청구액", "청구 합계", "청구합계", "받을 돈", "받을돈", "수납 예정액", "수납예정액", "월세 합계", "월세합계", "수납률", "수납 현황", "수납현황")):
+        return "monthly_target"
     if any(k in q for k in ("수납", "입금", "납부", "월세 낸", "결제", "이체", "무효")):
         return "payment"
     if any(k in q for k in ("만기", "계약", "보증금", "전입", "퇴실", "재계약", "연장")):
@@ -309,6 +315,84 @@ def _query_payments(q: str, dt: Dict[str, Any], ent: Dict[str, Any]) -> Dict[str
         "summary_amount": active_sum,
         "columns": cols,
         "rows": rows,
+    }
+
+
+def _query_monthly_target(q: str, dt: Dict[str, Any], ent: Dict[str, Any]) -> Dict[str, Any]:
+    """특정 월(기본: 당월)의 수납 목표액(청구 합계)·수납액·대기액·미납액을 대시보드 원장과 동일하게 집계한다."""
+    bmap = ent["bmap"]
+    target_ym = dt["ym"] or current_ym()
+    rooms = Room.find(branch=ent["branch"]) if ent["branch"] else Room.all()
+    rooms = sorted(rooms, key=lambda r: (r.branch, r.room_no))
+
+    monthly_target = 0
+    monthly_collected = 0
+    monthly_due_soon = 0
+    monthly_overdue = 0
+    rows: List[Dict[str, Any]] = []
+
+    for r in rooms:
+        if ent["room_no"] and r.room_no != ent["room_no"]:
+            continue
+        if not r.active_contract_id:
+            continue
+        ct = Contract.get(r.active_contract_id)
+        if not ct:
+            continue
+        if ent["person_name"] and ent["person_name"] not in (ct.tenant_name or ""):
+            continue
+        lg = ct.ledger(up_to_ym=target_ym)
+        cur_row = next((m for m in lg.get("months", []) if m.get("ym") == target_ym), None)
+        if not cur_row:
+            continue
+        due = int(cur_row.get("due", 0))
+        paid = int(cur_row.get("paid", 0))
+        unpaid = int(cur_row.get("unpaid", 0))
+        if due <= 0 and paid <= 0 and unpaid <= 0:
+            continue
+        phase = cur_row.get("phase", "")
+        monthly_target += due
+        monthly_collected += paid
+        if unpaid > 0:
+            if phase == "DUE_SOON":
+                monthly_due_soon += unpaid
+                st_label = "납부 예정"
+            else:
+                monthly_overdue += unpaid
+                st_label = "미납"
+        else:
+            st_label = "완납"
+        rows.append(
+            {
+                "건물": _branch_label(r.branch, bmap),
+                "호실": f"{r.room_no}호",
+                "임차인": ct.tenant_name or "",
+                "청구월": target_ym,
+                "목표액": _won(due),
+                "수납액": _won(paid),
+                "잔여": _won(unpaid),
+                "상태": st_label,
+            }
+        )
+
+    rate = round(monthly_collected * 100 / monthly_target) if monthly_target > 0 else 0
+    who = " ".join(x for x in (ent["branch_name"], f"{ent['room_no']}호" if ent["room_no"] else "", ent["person_name"]) if x) or "전체"
+    if not rows:
+        ans = f"{who} {target_ym} 청구 대상 호실이 없습니다 (목표액 0원)."
+    else:
+        ans = (
+            f"{who} {target_ym} 수납 목표액은 {_won(monthly_target)}입니다 "
+            f"({len(rows)}실 · 수납 {_won(monthly_collected)} [{rate}%] · 대기 {_won(monthly_due_soon)} · 미납 {_won(monthly_overdue)})."
+        )
+
+    cols = ["건물", "호실", "임차인", "청구월", "목표액", "수납액", "잔여", "상태"]
+    return {
+        "intent": "monthly_target",
+        "answer": ans,
+        "total": len(rows),
+        "summary_amount": monthly_target,
+        "columns": cols,
+        "rows": rows[: dt["limit"]],
     }
 
 
@@ -570,6 +654,8 @@ async def ask_readonly(question: str, *, use_ai: bool = True, forced_branch: str
         res = _query_unpaid(q, dt, ent)
     elif intent == "vacancy":
         res = _query_vacancies(dt, ent)
+    elif intent == "monthly_target":
+        res = _query_monthly_target(q, dt, ent)
     elif intent == "contract":
         res = _query_contracts(q, dt, ent)
     elif intent == "outlay":

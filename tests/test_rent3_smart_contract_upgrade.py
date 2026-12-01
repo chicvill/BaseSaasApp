@@ -1841,6 +1841,26 @@ class TestRent3SmartContractUpgrade(unittest.TestCase):
             200,
         )
 
+        # 3-1) 월별 수납 목표액 조회: 11월·12월 모두 대시보드 monthly_target 원장 집계와 1원 단위 일치
+        from apps.rent_dist._rent3_core.models import date_today
+        cur_y = date_today().year
+        for mo in (11, 12):
+            ym = f"{cur_y:04d}-{mo:02d}"
+            dash_m = self.client.get(f"/api/rent3_lessor/dashboard?branch=main&up_to_ym={ym}", headers=lh)
+            self.assertEqual(dash_m.status_code, 200, dash_m.text)
+            expected_target = int(dash_m.json()["monthly_target"])
+            r_tgt = self.client.get(
+                f"/api/rent3_lessor/ai-query?branch=main&q={quote(f'{mo}월 수납 목표액은?')}&use_ai=false",
+                headers=lh,
+            )
+            self.assertEqual(r_tgt.status_code, 200, r_tgt.text)
+            tgt_body = r_tgt.json()
+            self.assertEqual(tgt_body["parsed"]["intent"], "monthly_target")
+            self.assertEqual(tgt_body["parsed"]["ym"], ym)
+            self.assertGreater(expected_target, 0)
+            self.assertIn(f"{expected_target:,}원", tgt_body["answer"])
+            self.assertNotIn("수납 내역이 없습니다", tgt_body["answer"])
+
         # 4) 관리인 앱(상단 버튼+모달+단일 감사 스트림) & 임대인 앱(자연어 음성입력·풀다운·메뉴 이동·호실 접기) UI 확인
         with open(os.path.join(ROOT, "shared_ui", "r3_modal.js"), encoding="utf-8") as fp:
             modal_js = fp.read()
