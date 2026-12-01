@@ -555,11 +555,12 @@
   function openUploadFileRestoreModal(bkMeta) {
     const E = Bass.escapeHtml;
     const isLocal = Boolean(bkMeta && bkMeta.is_local);
-    const body = R3.openModal("📂 PC 백업 파일로 무중단 복원", `
+    const body = R3.openModal("🚑 깨어진 서버 데이터 복구 (외부 백업 파일)", `
       <div style="font-size:13.5px;line-height:1.6;color:#1e293b;">
         <div style="padding:10px 12px;border-radius:10px;background:${isLocal ? "#eff6ff" : "#fffbeb"};border:1px solid ${isLocal ? "#bfdbfe" : "#fcd34d"};color:${isLocal ? "#1e3a8a" : "#78350f"};margin-bottom:10px;">
           <strong>대상 서버:</strong> ${isLocal ? `🧪 Test용 서버 (${E(window.location.host)} · Coolify 원본 격리)` : `☁️ Coolify 운영 서버 (${E(window.location.host)})`}<br>
-          내 PC(<code>Downloads</code> 등)의 <code>.tar.gz</code> 백업 파일을 선택하면 <strong>서버를 끄지 않고 즉시 복원</strong>합니다.
+          서버 장애·초기화 등으로 내부 백업 목록이 깨졌을 때, PC(<code>Downloads</code>·USB 등)에 따로 보관해 둔 <code>.tar.gz</code> 파일로 <strong>서버를 끄지 않고 긴급 복구</strong>합니다.<br>
+          <span style="font-size:12px;">※ 평소 Coolify ↔ PC 동기화는 아래 백업 목록의 <strong>[복원 - Test용 서버 / Coolify 서버]</strong> 버튼을 사용하세요.</span>
         </div>
         <div style="display:grid;gap:10px;">
           <div>
@@ -983,8 +984,8 @@
             </div>
           </div>
           <div class="bass-row" style="gap:8px;flex-wrap:wrap;">
-            <button id="btnBkRun" class="bass-btn bass-btn--primary" type="button" style="min-height:44px;padding:0 18px;font-weight:800;">💾 백업하기</button>
-            <button id="btnBkUploadRestore" class="bass-btn" type="button" style="min-height:44px;padding:0 14px;font-weight:700;">📂 파일 복원</button>
+            <button id="btnBkRun" class="bass-btn bass-btn--primary" type="button" style="min-height:44px;padding:0 18px;font-weight:800;">💾 Coolify 백업하기</button>
+            <button id="btnBkUploadRestore" class="bass-btn" type="button" style="min-height:44px;padding:0 14px;font-weight:700;">🚑 깨어진 서버 데이터 복구</button>
           </div>
         </div>
         <div id="bkActionResult"></div>
