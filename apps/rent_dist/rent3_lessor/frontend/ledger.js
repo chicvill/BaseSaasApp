@@ -977,6 +977,7 @@
       if (smsEl) smsEl.value = "";
       await L.refresh();
       showSmsResultModal(rn, pay, remain, note);
+      await sendReceiptSms(rn, pay, remain);
     }
     renderRoomPanel();
     if (S.autoRoom) { const a0 = S.autoRoom; S.autoRoom = ""; if (roomOf(a0)) openRoomModal(a0); }
