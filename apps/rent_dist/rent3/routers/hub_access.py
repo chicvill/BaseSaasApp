@@ -133,6 +133,18 @@ def support_my_thread(request: Request) -> Dict[str, Any]:
 def support_my_post(req: SupportPostReq, request: Request) -> Dict[str, Any]:
     user = _support_user(request)
     m = sup.post_user_message(user, req.body)
+    try:
+        from apps.rent_dist._rent3_core import webpush
+        uname = getattr(user, "name", "") or "사용자"
+        preview = (req.body or "").strip().replace("\n", " ")[:50]
+        webpush.notify_admin(
+            title=f"💬 {uname}님 문의 채팅",
+            body=preview or "새 문의 메시지가 도착했습니다.",
+            url="/rent3_admin/?tab=support",
+            tag=f"rent3-support-{getattr(user, 'id', 'user')}",
+        )
+    except Exception:
+        pass
     return {"success": True, "message": "관리인에게 보냈습니다.", "item": sup.public_message(m)}
 
 
@@ -622,3 +634,104 @@ def connect_status(req: ConnectStatusReq, request: Request) -> Dict[str, Any]:
         ratelimit.fail("connectstatus", keys)
         raise
     return {"success": True, **out}
+
+
+# ── 백그라운드 웹 푸시(Web Push · VAPID) 구독 관리 ──
+class PushKeysReq(BaseModel):
+    p256dh: str
+    auth: str
+
+
+class PushSubscribeReq(BaseModel):
+    endpoint: str
+    keys: PushKeysReq
+
+
+class PushUnsubscribeReq(BaseModel):
+    endpoint: str = ""
+
+
+def _push_identity(request: Request) -> Dict[str, str]:
+    c = need_claims(request)
+    role = str(c.get("r") or c.get("role") or "")
+    raw_u = str(c.get("u") or c.get("sub") or "")
+    uid = raw_u.split(":", 1)[1] if ":" in raw_u else raw_u
+    branch = str(c.get("b") or c.get("branch") or "")
+    if role == "lessor" and not branch:
+        lsr = Lessor.get(uid)
+        if lsr:
+            branch = lsr.branch
+    elif role == "tenant" and not branch:
+        t = Tenant.get(uid)
+        if t:
+            branch = t.branch
+    return {"role": role, "user_id": uid, "branch": branch}
+
+
+@router.get("/push/vapid-public-key")
+def push_vapid_public_key() -> Dict[str, Any]:
+    from apps.rent_dist._rent3_core import webpush
+    return {"success": True, "public_key": webpush.public_vapid_key()}
+
+
+@router.get("/push/status")
+def push_status(request: Request) -> Dict[str, Any]:
+    from apps.rent_dist._rent3_core import webpush
+    ident = _push_identity(request)
+    subs = webpush.list_subscriptions(
+        role=ident["role"],
+        user_id=ident["user_id"] if ident["role"] != "admin" else "",
+        branch=ident["branch"] if ident["role"] == "lessor" else "",
+    )
+    return {
+        "success": True,
+        "public_key": webpush.public_vapid_key(),
+        "subscribed_count": len(subs),
+        "endpoints": [s.get("endpoint", "") for s in subs],
+    }
+
+
+@router.post("/push/subscribe")
+def push_subscribe(req: PushSubscribeReq, request: Request) -> Dict[str, Any]:
+    from apps.rent_dist._rent3_core import webpush
+    ident = _push_identity(request)
+    try:
+        item = webpush.subscribe(
+            role=ident["role"],
+            user_id=ident["user_id"],
+            branch=ident["branch"],
+            endpoint=req.endpoint,
+            p256dh=req.keys.p256dh,
+            auth=req.keys.auth,
+            user_agent=request.headers.get("user-agent", ""),
+        )
+    except ValueError as err:
+        raise DomainError(str(err))
+    return {"success": True, "message": "휴대폰 백그라운드 팝업 알림이 켜졌습니다.", "endpoint": item["endpoint"]}
+
+
+@router.post("/push/unsubscribe")
+def push_unsubscribe(req: PushUnsubscribeReq, request: Request) -> Dict[str, Any]:
+    from apps.rent_dist._rent3_core import webpush
+    ident = _push_identity(request)
+    removed = webpush.unsubscribe(req.endpoint, role=ident["role"], user_id=ident["user_id"])
+    return {"success": True, "removed": removed, "message": "휴대폰 백그라운드 팝업 알림을 껐습니다."}
+
+
+@router.post("/push/test")
+def push_test(request: Request) -> Dict[str, Any]:
+    from apps.rent_dist._rent3_core import webpush
+    ident = _push_identity(request)
+    target_url = "/rent3_lessor/" if ident["role"] == "lessor" else ("/rent3_admin/" if ident["role"] == "admin" else "/rent3_tenant/")
+    n = webpush.push_to(
+        role=ident["role"],
+        user_id=ident["user_id"] if ident["role"] != "admin" else "",
+        branch=ident["branch"] if ident["role"] == "lessor" else "",
+        title="🔔 Rent3 팝업 알림 테스트",
+        body="정상 연결되었습니다! 계약 요청·입금 이체 알림·1:1 채팅이 오면 이렇게 팝업이 뜹니다.",
+        url=target_url,
+        tag="rent3-push-test",
+    )
+    if n == 0:
+        raise DomainError("이 계정에 등록된 알림 기기가 없습니다.", hint="먼저 [🔔 팝업 알림 켜기] 버튼을 눌러 알림을 허용해 주세요.")
+    return {"success": True, "sent": n, "message": f"등록된 기기 {n}대로 테스트 팝업 알림을 보냈습니다."}

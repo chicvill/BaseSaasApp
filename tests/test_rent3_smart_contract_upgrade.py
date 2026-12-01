@@ -1903,6 +1903,110 @@ class TestRent3SmartContractUpgrade(unittest.TestCase):
         self.assertLess(ledger_js.index('id="bankSmsGo"'), ledger_js.index('id="lessorAiCard"'))
         self.assertLess(ledger_js.index('id="lessorAiCard"'), ledger_js.index('id="roomListFold"'))
 
+    def test_17_web_push_vapid_encryption_subscription_and_triggers(self):
+        """RFC 8291/8292 웹 푸시 암호화·VAPID 서명·구독 API 및 계약 요청/입금 이체 알림/1:1 채팅 푸시 트리거를 검증한다."""
+        import base64
+        import json
+        import os
+        import struct
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+        from apps.rent_dist._rent3_core import Room, Tenant, webpush
+        from apps.rent_dist._rent3_core.authz import tenant_token
+
+        def b64u(b: bytes) -> str:
+            return base64.urlsafe_b64encode(b).rstrip(b"=").decode("ascii")
+
+        # 1) RFC 8291 aes128gcm 암복호화 라운드트립 검증
+        ua_priv = ec.generate_private_key(ec.SECP256R1())
+        ua_pub_bytes = ua_priv.public_key().public_bytes(
+            serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
+        )
+        ua_auth = os.urandom(16)
+        raw_msg = json.dumps({"title": "🏠 403호 계약 요청", "body": "테스트", "url": "/rent3_contract/"}, ensure_ascii=False).encode("utf-8")
+        enc = webpush.encrypt_payload(raw_msg, b64u(ua_pub_bytes), b64u(ua_auth))
+
+        salt = enc[:16]
+        rs = struct.unpack("!I", enc[16:20])[0]
+        idlen = enc[20]
+        as_pub_bytes = enc[21 : 21 + idlen]
+        ciphertext = enc[21 + idlen :]
+        self.assertEqual(rs, 4096)
+        self.assertEqual(idlen, 65)
+
+        as_pub = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), as_pub_bytes)
+        shared = ua_priv.exchange(ec.ECDH(), as_pub)
+        ikm = HKDF(algorithm=hashes.SHA256(), length=32, salt=ua_auth, info=b"WebPush: info\x00" + ua_pub_bytes + as_pub_bytes).derive(shared)
+        cek = HKDF(algorithm=hashes.SHA256(), length=16, salt=salt, info=b"Content-Encoding: aes128gcm\x00").derive(ikm)
+        nonce = HKDF(algorithm=hashes.SHA256(), length=12, salt=salt, info=b"Content-Encoding: nonce\x00").derive(ikm)
+        decrypted = AESGCM(cek).decrypt(nonce, ciphertext, None)
+        self.assertTrue(decrypted.endswith(b"\x02"))
+        self.assertEqual(json.loads(decrypted[:-1].decode("utf-8"))["title"], "🏠 403호 계약 요청")
+
+        # 2) VAPID 공개키 & 구독/상태/해지 API
+        lh = self._lessor_headers("chic")
+        r_key = self.client.get("/api/rent3/pool/push/vapid-public-key")
+        self.assertEqual(r_key.status_code, 200, r_key.text)
+        self.assertTrue(len(r_key.json()["public_key"]) >= 80)
+
+        ep_lessor = "https://fcm.googleapis.com/fcm/send/test-lessor-endpoint"
+        r_sub = self.client.post(
+            "/api/rent3/pool/push/subscribe",
+            headers=lh,
+            json={"endpoint": ep_lessor, "keys": {"p256dh": b64u(ua_pub_bytes), "auth": b64u(ua_auth)}},
+        )
+        self.assertEqual(r_sub.status_code, 200, r_sub.text)
+
+        r_st = self.client.get("/api/rent3/pool/push/status", headers=lh)
+        self.assertEqual(r_st.status_code, 200, r_st.text)
+        self.assertGreaterEqual(r_st.json()["subscribed_count"], 1)
+
+        # 3) 발송 트리거 검증 (입금 이체 알림 + 1:1 채팅)
+        captured = []
+        old_sender = webpush._HTTP_SENDER
+        def fake_sender(endpoint, body, headers):
+            captured.append((endpoint, body, headers))
+            return 201
+
+        try:
+            webpush._HTTP_SENDER = fake_sender
+            # 동기 발송 테스트
+            sent = webpush.notify_lessor("main", title="🏠 403호 계약 요청", body="홍길동님 계약 요청", url="/rent3_contract/", sync=True)
+            self.assertGreaterEqual(sent, 1)
+            self.assertEqual(captured[-1][0], ep_lessor)
+            self.assertTrue(captured[-1][2]["Authorization"].startswith("vapid t="))
+
+            # 실제 엔드포인트 트리거 (임차인 입금 이체 알림 & 1:1 채팅)
+            t = next(x for x in Tenant.find(branch="main") if x.room_no)
+            th = {"Authorization": f"Bearer {tenant_token(t)}"}
+            before_n = len(captured)
+            r_tn = self.client.post(f"/api/rent3_tenant/myhome/{t.id}/transfer-notice", headers=th, json={"amount": 440000, "memo": "월세"})
+            self.assertEqual(r_tn.status_code, 200, r_tn.text)
+            r_cm = self.client.post(f"/api/rent3_tenant/myhome/{t.id}/messages", headers=th, json={"body": "안녕하세요 문의드립니다"})
+            self.assertEqual(r_cm.status_code, 200, r_cm.text)
+            # 데몬 스레드 완료 잠시 대기
+            import time as _t
+            for _ in range(20):
+                if len(captured) >= before_n + 2:
+                    break
+                _t.sleep(0.05)
+            self.assertGreaterEqual(len(captured), before_n + 2)
+        finally:
+            webpush._HTTP_SENDER = old_sender
+            self.client.post("/api/rent3/pool/push/unsubscribe", headers=lh, json={"endpoint": ep_lessor})
+
+        # 4) 프론트엔드 sw.js 및 r3_notify.js 푸시 핸들러/구독 UI 확인
+        with open(os.path.join(ROOT, "apps", "rent_dist", "rent3", "frontend", "sw.js"), encoding="utf-8") as fp:
+            sw_js = fp.read()
+        with open(os.path.join(ROOT, "shared_ui", "r3_notify.js"), encoding="utf-8") as fp:
+            nf_js = fp.read()
+        for needle in ('addEventListener("push"', 'addEventListener("notificationclick"', "showNotification"):
+            self.assertIn(needle, sw_js, needle)
+        for needle in ("/api/rent3/pool/push/vapid-public-key", "/api/rent3/pool/push/subscribe", "btnR3PushOn", "btnR3PushTest"):
+            self.assertIn(needle, nf_js, needle)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -324,6 +324,27 @@ def call_counterparty_session(req: SessionCallReq, request: Request):
     )
     caller_ko = "임대인" if s.initiated_by_role == "lessor" else "임차인"
     callee_ko = "임차인" if s.initiated_by_role == "lessor" else "임대인"
+    try:
+        from apps.rent_dist._rent3_core import webpush
+        tname = (s.terms or {}).get("tenant_name") or req.tenant_name or "예비임차인"
+        if s.initiated_by_role == "tenant":
+            webpush.notify_lessor(
+                s.branch,
+                title=f"🏠 {s.room_no}호 계약 요청",
+                body=f"{s.building_name} {s.room_no}호 {tname}님이 스마트 계약을 요청했습니다.",
+                url=f"/rent3_contract/?session={s.id}&role=lessor",
+                tag=f"rent3-call-{s.id}",
+            )
+        elif s.id_tenant:
+            webpush.notify_tenant(
+                s.id_tenant,
+                title=f"🏠 {s.room_no}호 스마트 계약 요청",
+                body=f"{s.building_name} {s.room_no}호 임대인이 스마트 계약을 요청했습니다.",
+                url=f"/rent3_contract/?session={s.id}&role=tenant",
+                tag=f"rent3-call-{s.id}",
+            )
+    except Exception:
+        pass
     return {
         "success": True,
         "message": (
@@ -346,6 +367,26 @@ def respond_to_call_session(session_id: str, req: SessionRespondReq, request: Re
         id_tenant=req.id_tenant,
         app_source=APP_SRC,
     )
+    try:
+        from apps.rent_dist._rent3_core import webpush
+        if req.responder_role == "lessor" and s.id_tenant:
+            webpush.notify_tenant(
+                s.id_tenant,
+                title=f"🤝 {s.room_no}호 스마트 계약 시작",
+                body=f"{s.building_name} {s.room_no}호 임대인이 입장 확인을 마쳤습니다. 지금 계약을 진행하세요.",
+                url=f"/rent3_contract/?session={s.id}&role=tenant",
+                tag=f"rent3-respond-{s.id}",
+            )
+        elif req.responder_role == "tenant":
+            webpush.notify_lessor(
+                s.branch,
+                title=f"🤝 {s.room_no}호 스마트 계약 시작",
+                body=f"{s.building_name} {s.room_no}호 임차인이 입장 확인을 마쳤습니다. 지금 계약을 진행하세요.",
+                url=f"/rent3_contract/?session={s.id}&role=lessor",
+                tag=f"rent3-respond-{s.id}",
+            )
+    except Exception:
+        pass
     return {
         "success": True,
         "message": (

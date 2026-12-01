@@ -121,6 +121,28 @@ def support_thread(user: str):
 def support_post(req: SupportMsgReq, request: Request):
     u = sup.user_by_thread(req.user)
     m = sup.post_admin_message(u, _admin_name(request), req.body)
+    try:
+        from apps.rent_dist._rent3_core import webpush
+        preview = (req.body or "").strip().replace("\n", " ")[:50] or "관리인 답변이 도착했습니다."
+        is_lsr = req.user.startswith("lessor:")
+        if is_lsr:
+            webpush.notify_lessor(
+                getattr(u, "branch", "main"),
+                title="🛡️ 관리인 원격 지원 채팅",
+                body=preview,
+                url="/rent3_lessor/",
+                tag=f"rent3-support-{getattr(u, 'id', '')}",
+            )
+        else:
+            webpush.notify_tenant(
+                getattr(u, "id", ""),
+                title="🛡️ 관리인 원격 지원 채팅",
+                body=preview,
+                url=f"/rent3_tenant/?tenant={getattr(u, 'id', '')}",
+                tag=f"rent3-support-{getattr(u, 'id', '')}",
+            )
+    except Exception:
+        pass
     return {"success": True, "message": "사용자에게 보냈습니다.", "item": sup.public_message(m)}
 
 

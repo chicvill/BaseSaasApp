@@ -320,6 +320,18 @@ def tenant_message_send(tenant_id: str, req: TenantMsgReq):
     if not t.room_no:
         raise DomainError("입주한 호실이 없어 채팅을 보낼 수 없습니다.", hint="빈 집 찾기의 1:1 방문문의를 이용해 주세요.")
     m = room_messages.post(t.branch, t.room_no, "tenant", t.name, req.body, tenant_id=t.id)
+    try:
+        from apps.rent_dist._rent3_core import webpush
+        preview = (req.body or "").strip().replace("\n", " ")[:50] or "새 채팅이 도착했습니다."
+        webpush.notify_lessor(
+            t.branch,
+            title=f"💬 {t.room_no}호 임차인 채팅",
+            body=f"{t.name}: {preview}",
+            url="/rent3_lessor/?tab=messages",
+            tag=f"rent3-chat-{t.branch}-{t.room_no}",
+        )
+    except Exception:
+        pass
     return {"success": True, "message": "임대인에게 보냈습니다.", "item": room_messages.public(m)}
 
 
@@ -448,6 +460,17 @@ def send_transfer_notice(tenant_id: str, req: TransferNoticeReq):
         n = TransferNotice(branch=t.branch, room_no=t.room_no, tenant_id=t.id, tenant_name=t.name)
     n.amount, n.memo = req.amount, memo
     n.save(action="transfer_notice_sent", app_source=APP_SRC)
+    try:
+        from apps.rent_dist._rent3_core import webpush
+        webpush.notify_lessor(
+            t.branch,
+            title=f"💸 {t.room_no}호 입금 이체 알림",
+            body=f"{t.name}님이 {req.amount:,}원 이체했다고 알렸습니다. 통장 확인 후 수납 처리해 주세요.",
+            url=f"/rent3_lessor/?room={t.room_no}",
+            tag=f"rent3-transfer-{t.branch}-{t.room_no}",
+        )
+    except Exception:
+        pass
     return {"success": True, "message": f"임대인에게 {req.amount:,}원 이체 사실을 알렸습니다. 임대인이 입금을 확인하면 납부로 기록됩니다.", "notice": n.model_dump()}
 
 

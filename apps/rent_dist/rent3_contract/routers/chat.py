@@ -57,6 +57,31 @@ def contract_message_post(session_id: str, req: ContractMsgReq, request: Request
         new_value=req.new_value,
         bundle=req.bundle,
     )
+    try:
+        from apps.rent_dist._rent3_core import webpush
+        preview = (req.body or "").strip().replace("\n", " ")[:50] or {
+            "proposal": "계약 조건 변경을 제안했습니다.",
+            "bundle": "계약 조건 일괄 제시를 보냈습니다.",
+            "change_request": "계약 내용 수정을 요청했습니다.",
+        }.get(m.kind, "새 계약 채팅이 도착했습니다.")
+        if who["role"] == "tenant":
+            webpush.notify_lessor(
+                s.branch,
+                title=f"💬 {s.room_no}호 계약 채팅",
+                body=f"{who['name']}: {preview}",
+                url=f"/rent3_contract/?session={s.id}&role=lessor",
+                tag=f"rent3-cchat-{s.id}",
+            )
+        elif who["role"] == "lessor" and s.id_tenant:
+            webpush.notify_tenant(
+                s.id_tenant,
+                title=f"💬 {s.room_no}호 계약 채팅",
+                body=f"{who['name']}: {preview}",
+                url=f"/rent3_contract/?session={s.id}&role=tenant",
+                tag=f"rent3-cchat-{s.id}",
+            )
+    except Exception:
+        pass
     msg = {
         "question": "문의를 남겼습니다.",
         "proposal": "제안을 보냈습니다. 상대방이 수락하면 조건이 바뀝니다.",

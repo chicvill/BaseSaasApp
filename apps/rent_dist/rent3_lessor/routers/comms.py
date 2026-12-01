@@ -252,6 +252,19 @@ def send_lessor_chat(req: ChatReplyReq):
         req.message,
         tenant_id=(room.id_tenant if room else "") or "",
     )
+    try:
+        from apps.rent_dist._rent3_core import webpush
+        if room and room.id_tenant:
+            preview = (req.message or "").strip().replace("\n", " ")[:50] or "새 채팅이 도착했습니다."
+            webpush.notify_tenant(
+                room.id_tenant,
+                title=f"💬 {req.room_no}호 임대인 채팅",
+                body=f"{lessor.name if lessor else '임대인'}: {preview}",
+                url=f"/rent3_tenant/?tenant={room.id_tenant}",
+                tag=f"rent3-chat-{b_id}-{req.room_no}",
+            )
+    except Exception:
+        pass
     return {"success": True, "message": "채팅을 보냈습니다.", "chat": msg.model_dump()}
 
 

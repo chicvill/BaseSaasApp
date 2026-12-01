@@ -94,3 +94,52 @@ self.addEventListener("fetch", (event) => {
     );
   }
 });
+
+// 백그라운드 Web Push 수신 → 휴대폰/PC 시스템 팝업 알림 표시
+self.addEventListener("push", (event) => {
+  let data = { title: "🔔 Rent3 알림", body: "새 알림이 도착했습니다.", url: "/rent3/", tag: "rent3-alert" };
+  try {
+    if (event.data) {
+      const parsed = event.data.json();
+      if (parsed && typeof parsed === "object") {
+        data = Object.assign(data, parsed);
+      }
+    }
+  } catch (_) {
+    try {
+      const txt = event.data && event.data.text();
+      if (txt) data.body = txt;
+    } catch (_) {}
+  }
+  event.waitUntil(
+    self.registration.showNotification(data.title || "🔔 Rent3 알림", {
+      body: data.body || "",
+      icon: "/rent3_tenant/icons/icon-192.png?v=1",
+      badge: "/rent3_tenant/icons/icon-192.png?v=1",
+      tag: data.tag || "rent3-alert",
+      renotify: true,
+      vibrate: [200, 100, 200],
+      data: { url: data.url || "/rent3/" },
+    })
+  );
+});
+
+// 팝업 알림 터치 시 해당 계약방·수납·채팅 화면으로 바로 이동
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const targetPath = (event.notification && event.notification.data && event.notification.data.url) || "/rent3/";
+  const targetUrl = new URL(targetPath, self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if (client.url === targetUrl && "focus" in client) {
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+      return undefined;
+    })
+  );
+});

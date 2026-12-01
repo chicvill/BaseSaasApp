@@ -32,7 +32,10 @@
     ".r3-nitem__go{flex:none;font-size:12.5px;color:#475569}",
     ".r3-today{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0;padding:10px 12px;border-radius:12px;background:#fff7ed;border:1px solid #fed7aa;color:#7c2d12;font-size:14px;line-height:1.5}",
     ".r3-today__t{flex:1 1 200px;min-width:0;font-weight:700}",
-    ".r3-today button{flex:none;min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid #fb923c;background:#fff;color:#9a3412;font:inherit;font-size:14px;font-weight:700;cursor:pointer}"
+    ".r3-today button{flex:none;min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid #fb923c;background:#fff;color:#9a3412;font:inherit;font-size:14px;font-weight:700;cursor:pointer}",
+    ".r3-push-box{margin-bottom:12px;padding:10px 12px;border-radius:12px;border:1px solid #bfdbfe;background:#eff6ff;color:#1e3a8a;font-size:13px;line-height:1.55}",
+    ".r3-push-box--on{border-color:#86efac;background:#f0fdf4;color:#065f46}",
+    ".r3-push-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px}"
   ].join("");
 
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -133,12 +136,14 @@
         else if (c.link && el.tagName !== "A") { location.href = c.link; }
       });
     }
+    var pushHostHtml = '<div id="r3PushBox"></div>';
     if (!d.items.length) {
-      body.innerHTML = '<div style="padding:18px 8px;text-align:center;color:#64748b;font-size:14px;">지금 처리할 알림이 없습니다. 👍</div>' + recentHtml;
+      body.innerHTML = pushHostHtml + '<div style="padding:18px 8px;text-align:center;color:#64748b;font-size:14px;">지금 처리할 알림이 없습니다. 👍</div>' + recentHtml;
       bindChats();
+      renderPushBox(body.querySelector("#r3PushBox"));
       return;
     }
-    body.innerHTML = '<div class="r3-nlist">' + d.items.map(function (it, i) {
+    body.innerHTML = pushHostHtml + '<div class="r3-nlist">' + d.items.map(function (it, i) {
       var inner = '<span class="r3-nitem__n">' + esc(badgeText(it.count)) + '</span><span class="r3-nitem__t">' + esc(it.title) +
         (it.detail ? '<span class="r3-nitem__d">' + esc(it.detail) + '</span>' : "") + '</span><span class="r3-nitem__go">확인하기 ›</span>';
       var cls = "r3-nitem r3-nitem--" + esc(it.level) + " r3-nitem--unread";      // 지금 처리할 알림은 모두 읽지 않은 것: 처리하면 목록에서 사라진다(이력 없음)
@@ -146,6 +151,7 @@
       return '<button type="button" class="' + cls + '" data-i="' + i + '">' + inner + "</button>";
     }).join("") + '</div><div style="margin-top:10px;font-size:12.5px;color:#64748b;line-height:1.6;">처리를 마치면 알림은 저절로 사라집니다(미납 같은 일회성 알림은 이력을 남기지 않습니다). 앱을 열지 않은 동안 생긴 일도 여기에 모여 있습니다.</div>' + recentHtml;
     bindChats();
+    renderPushBox(body.querySelector("#r3PushBox"));
     body.addEventListener("click", function (e) {
       var el = e.target.closest("[data-i]");
       if (!el) return;
@@ -172,12 +178,135 @@
     }).catch(function () { /* 알림을 못 불러와도 화면 사용은 막지 않는다 */ });
   }
 
+  // ── 백그라운드 휴대폰 팝업 알림(Web Push) 구독 관리 ──
+  function b64uToUint8(b64u) {
+    var pad = "=".repeat((4 - (b64u.length % 4)) % 4);
+    var raw = atob((b64u + pad).replace(/-/g, "+").replace(/_/g, "/"));
+    var out = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+    return out;
+  }
+
+  function pushSupported() {
+    var loc = global.location;
+    var okHost = loc && (loc.protocol === "https:" || loc.hostname === "localhost" || loc.hostname === "127.0.0.1");
+    return Boolean(okHost && "serviceWorker" in navigator && "PushManager" in global && "Notification" in global);
+  }
+
+  function getSwReg() {
+    return navigator.serviceWorker.register("/rent3/sw.js", { scope: "/rent3/" }).then(function (reg) {
+      return reg.active ? reg : navigator.serviceWorker.ready.catch(function () { return reg; });
+    });
+  }
+
+  function syncPushSubscription(askPermission) {
+    if (!pushSupported() || !global.Bass || !global.Bass.token()) {
+      return Promise.resolve({ ok: false, reason: "unsupported" });
+    }
+    var permPromise = askPermission ? Notification.requestPermission() : Promise.resolve(Notification.permission);
+    return permPromise.then(function (perm) {
+      if (perm !== "granted") return { ok: false, reason: perm };
+      return Promise.all([
+        getSwReg(),
+        global.Bass.request("/api/rent3/pool/push/vapid-public-key"),
+      ]).then(function (pair) {
+        var reg = pair[0], keyResp = pair[1];
+        var pubKey = keyResp && keyResp.public_key;
+        if (!reg || !reg.pushManager || !pubKey) return { ok: false, reason: "no_key" };
+        return reg.pushManager.getSubscription().then(function (sub) {
+          if (sub) return sub;
+          return reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: b64uToUint8(pubKey),
+          });
+        }).then(function (sub) {
+          var j = sub.toJSON();
+          return global.Bass.request("/api/rent3/pool/push/subscribe", {
+            method: "POST",
+            body: { endpoint: j.endpoint, keys: j.keys },
+          }).then(function () { return { ok: true, endpoint: j.endpoint }; });
+        });
+      });
+    }).catch(function (err) {
+      return { ok: false, reason: (err && err.message) || "error" };
+    });
+  }
+
+  function disablePushSubscription() {
+    if (!pushSupported() || !global.Bass || !global.Bass.token()) return Promise.resolve();
+    return getSwReg().then(function (reg) {
+      return reg && reg.pushManager ? reg.pushManager.getSubscription() : null;
+    }).then(function (sub) {
+      var ep = sub ? sub.endpoint : "";
+      var p1 = sub ? sub.unsubscribe().catch(function () {}) : Promise.resolve();
+      return p1.then(function () {
+        return global.Bass.request("/api/rent3/pool/push/unsubscribe", { method: "POST", body: { endpoint: ep } }).catch(function () {});
+      });
+    });
+  }
+
+  function renderPushBox(host) {
+    if (!host || !global.Bass || !global.Bass.token()) return;
+    var isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+    var isStandalone = Boolean((global.matchMedia && global.matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true);
+    if (!pushSupported()) {
+      if (isIOS && !isStandalone) {
+        host.innerHTML = '<div class="r3-push-box"><strong>📲 아이폰 백그라운드 팝업 알림 안내</strong><br>Safari 하단 <strong>공유(□↑) → 홈 화면에 추가</strong>로 앱을 설치해 실행하면 계약 요청·입금 알림·채팅 팝업을 받을 수 있습니다.</div>';
+      }
+      return;
+    }
+    var perm = Notification.permission;
+    if (perm === "denied") {
+      host.innerHTML = '<div class="r3-push-box"><strong>🔕 브라우저 알림이 차단되어 있습니다</strong><br>주소창 자물쇠/알림 아이콘에서 알림을 <strong>허용</strong>으로 바꿔 주세요.</div>';
+      return;
+    }
+    getSwReg().then(function (reg) {
+      return reg && reg.pushManager ? reg.pushManager.getSubscription() : null;
+    }).then(function (sub) {
+      if (!document.contains(host)) return;
+      if (perm === "granted" && sub) {
+        host.innerHTML = '<div class="r3-push-box r3-push-box--on"><strong>📲 휴대폰 백그라운드 팝업 알림 켜짐</strong><br>앱을 닫아 두어도 계약 요청·입금 이체 알림·1:1 채팅이 오면 팝업이 뜹니다.' +
+          '<div class="r3-push-row"><button type="button" id="btnR3PushTest" class="bass-btn bass-btn--sm">🧪 테스트 팝업</button>' +
+          '<button type="button" id="btnR3PushOff" class="bass-btn bass-btn--sm">🔕 알림 끄기</button></div></div>';
+        host.querySelector("#btnR3PushTest").addEventListener("click", function () {
+          global.Bass.request("/api/rent3/pool/push/test", { method: "POST", body: {} }).then(function (r) {
+            if (global.Bass.updateAppAlert) global.Bass.updateAppAlert("success", r.message || "테스트 팝업을 보냈습니다.");
+          }).catch(function (e) { if (global.Bass.showError) global.Bass.showError(e); });
+        });
+        host.querySelector("#btnR3PushOff").addEventListener("click", function () {
+          disablePushSubscription().then(function () {
+            if (global.Bass.updateAppAlert) global.Bass.updateAppAlert("info", "휴대폰 백그라운드 팝업 알림을 껐습니다.");
+            renderPushBox(host);
+          });
+        });
+      } else {
+        host.innerHTML = '<div class="r3-push-box"><strong>📲 휴대폰 백그라운드 팝업 알림</strong><br>계약 요청 · 입금 이체 알림 · 1:1 채팅이 오면 앱을 닫아 두어도 휴대폰 상단에 팝업이 뜹니다.' +
+          '<div class="r3-push-row"><button type="button" id="btnR3PushOn" class="bass-btn bass-btn--sm bass-btn--primary">🔔 팝업 알림 켜기</button></div></div>';
+        host.querySelector("#btnR3PushOn").addEventListener("click", function () {
+          var b = this;
+          b.disabled = true;
+          syncPushSubscription(true).then(function (r) {
+            if (r && r.ok) {
+              if (global.Bass.updateAppAlert) global.Bass.updateAppAlert("success", "휴대폰 백그라운드 팝업 알림이 켜졌습니다!");
+            } else if (global.Bass.updateAppAlert) {
+              global.Bass.updateAppAlert("warning", "팝업 알림을 켜지 못했습니다.", r && r.reason === "denied" ? "브라우저 알림 권한을 허용해 주세요." : "HTTPS 접속(운영 서버)과 알림 권한을 확인해 주세요.");
+            }
+            renderPushBox(host);
+          });
+        });
+      }
+    }).catch(function () {});
+  }
+
   function start(opts) {
     if (!opts || !opts.url) return;
     ensureStyle();
     state.opts = opts;
     if (state.timer) clearInterval(state.timer);
     poll();
+    if (pushSupported() && Notification.permission === "granted") {
+      syncPushSubscription(false);
+    }
     state.timer = setInterval(poll, 30000);
     if (!state.visBound) {
       state.visBound = true;
@@ -191,5 +320,5 @@
     if (host && state.bell) host.appendChild(state.bell);
   }
 
-  global.R3Notify = { start: start, refresh: poll, open: openPanel, placeBell: placeBell };
+  global.R3Notify = { start: start, refresh: poll, open: openPanel, placeBell: placeBell, syncPush: syncPushSubscription };
 })(window);
