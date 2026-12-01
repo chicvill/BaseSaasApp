@@ -8,17 +8,53 @@
 
   const blk = (html, empty) => (String(html).trim() ? html : `<div class="bass-card no-print"><div class="bass-muted" style="font-size:13.5px;">${empty}</div></div>`);
 
-  // 퇴실 후 조회 전용(다음 해 2월 말까지): 연말정산 납부확인서·퇴실 정산서만 본다
+  async function downloadTenantContractPdf(tenantId, contractId, filename) {
+    const headers = {};
+    const tk = Bass.token();
+    if (tk) headers["Authorization"] = "Bearer " + tk;
+    const resp = await fetch(
+      `${Bass.apiBase(APP_ID)}/myhome/${encodeURIComponent(tenantId)}/contracts/${encodeURIComponent(contractId)}/contract.pdf`,
+      { headers },
+    );
+    if (!resp.ok) throw new Error("계약서 PDF를 내려받지 못했습니다.");
+    const cd = resp.headers.get("Content-Disposition") || "";
+    const m = cd.match(/filename\*=UTF-8''([^;]+)/i);
+    const resolvedName = (m ? decodeURIComponent(m[1]) : "") || filename || "스마트계약서.pdf";
+    const blob = await resp.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = resolvedName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
+  // 퇴실 후 조회 전용(다음 해 2월 말까지): 연말정산 납부확인서·계약서 PDF·퇴실 정산서만 본다
   async function renderMovedArchive() {
     const ar = await Bass.api(APP_ID, `/myhome/${encodeURIComponent(S.selectedTenantId)}/archive`);
     const E = Bass.escapeHtml;
     const cert = ar.certificate || {};
     const rows = Object.entries(cert).filter(([, v]) => ["string", "number"].includes(typeof v)).map(([k, v]) => `<tr><th>${E(k)}</th><td>${E(String(v))}</td></tr>`).join("");
-    elMyhome.innerHTML = `<div class="bass-card"><h3>🧾 퇴실 후 조회 전용</h3>
-      <p class="bass-muted" style="font-size:13px;">${E(ar.name)}님은 퇴실 처리되었습니다. <strong>${E(ar.readonly_until)}</strong>까지 로그인해서 연말정산 납부확인서와 정산서를 조회·내려받을 수 있고, 그 밖의 기능은 쓸 수 없습니다.</p></div>
+    const contracts = ar.contracts || [];
+    elMyhome.innerHTML = `<div class="bass-card"><h3>🧾 퇴실 후 조회 전용 (연말정산 보관함)</h3>
+      <p class="bass-muted" style="font-size:13px;">${E(ar.name)}님은 퇴실 처리되었습니다. <strong>${E(ar.readonly_until)}</strong>까지 로그인해서 계약서 PDF, 연말정산 납부확인서와 정산서를 조회·내려받을 수 있고, 그 밖의 기능은 쓸 수 없습니다.</p></div>
+      <div class="bass-card no-print"><h3>📄 보관된 임대차 계약서 PDF (연말정산 제출용)</h3>
+        ${contracts.length ? contracts.map((c) => `
+          <div class="bass-row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--border);">
+            <div style="font-size:13px;"><strong>${E(c.room_no)}호</strong> · 체결일 ${E(c.contract_date || "-")} · 기간 ${E(c.move_in_date || "-")} ~ ${E(c.expiry_date || "-")}</div>
+            <button type="button" class="bass-btn bass-btn--sm bass-btn--primary js-archive-pdf" data-cid="${E(c.id)}" data-fn="${E(c.pdf_filename || "스마트계약서.pdf")}">📥 계약서 PDF 다운로드</button>
+          </div>`).join("") : `<p class="bass-muted">보관된 계약서가 없습니다.</p>`}
+      </div>
       <div class="bass-card cert-paper"><h3>연말정산 납부확인서</h3>${rows ? `<table>${rows}</table>` : `<p class="bass-muted">표시할 납부확인서가 없습니다.</p>`}
         <button class="bass-btn no-print" type="button" onclick="window.print()">🖨️ 인쇄 / PDF 저장</button></div>
       <div class="bass-card"><h3>퇴실 정산서</h3>${(ar.settlements || []).map((x) => `<p style="font-size:13.5px;line-height:1.7;">${E(x.room_no)}호 · 보증금 ${fmtWon(x.deposit_original)} → 반환 ${fmtWon(x.refund_amount)} · 상태 ${E(x.status)} · 계좌 ${E(x.account_masked || "")} · 완료 ${E((x.completed_at || "").slice(0, 10))}</p>`).join("") || `<p class="bass-muted">정산서가 없습니다.</p>`}</div>`;
+    elMyhome.querySelectorAll(".js-archive-pdf").forEach((btn) => {
+      btn.addEventListener("click", function () {
+        Bass.withLock(this, () => downloadTenantContractPdf(S.selectedTenantId, btn.dataset.cid, btn.dataset.fn));
+      });
+    });
   }
 
   // 잔금 전에는 도어락·공동현관이 잠긴다 — 잔금일 등기부 확인 버튼이 있어 접힌 메뉴가 아니라 맨 위에 보여 준다
@@ -198,6 +234,18 @@
   }
 
   function buildPaperHtml(ct) {
+    const pdfCard = ct && ct.id ? `
+      <div class="bass-card no-print" style="margin-bottom:14px;">
+        <div class="bass-row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div>
+            <h3 style="margin:0;">📄 서버 보관 스마트 계약서 PDF</h3>
+            <div class="bass-muted" style="font-size:12.5px;margin-top:4px;">
+              체결일 ${Bass.escapeHtml(ct.contract_date || "-")} · 전출 후 다음 해 2월 말 연말정산 기간까지 언제든 내려받을 수 있습니다.
+            </div>
+          </div>
+          <button id="btnDownloadMyContractPdf" data-cid="${Bass.escapeHtml(ct.id)}" data-room="${Bass.escapeHtml(ct.room_no || "")}" data-date="${Bass.escapeHtml(ct.contract_date || "")}" class="bass-btn bass-btn--sm bass-btn--primary" type="button">📥 계약서 PDF 다운로드</button>
+        </div>
+      </div>` : "";
     const inner = ct && ct.contract_photo_file ? `
       <div class="bass-card no-print" style="margin-bottom:14px;">
         <div class="bass-row" style="justify-content:space-between;">
@@ -215,7 +263,7 @@
           ? `<div class="bass-muted" style="margin-top:8px;font-size:13px;">PDF 스캔본 계약서가 보관되어 있습니다. 우측 상단 버튼으로 확인하세요.</div>`
           : `<img id="imgContractPhotoPreview" alt="내 호실 임대차계약서 사본" style="max-width:100%;max-height:320px;border-radius:12px;border:1px solid var(--border);margin-top:10px;background:#fff;display:none;">`}
       </div>` : "";
-    return blk(inner, "보관된 중개 계약서 사본이 없습니다. (스마트 계약은 계약 화면에서 확인합니다)");
+    return blk(pdfCard + inner, "보관된 계약서가 없습니다.");
   }
 
   function buildCertHtml(cert) {
@@ -375,6 +423,13 @@
         await loadMyhome();
       });
     });
+
+    const btnMyPdf = document.getElementById("btnDownloadMyContractPdf");
+    if (btnMyPdf) {
+      btnMyPdf.addEventListener("click", function () {
+        Bass.withLock(this, () => downloadTenantContractPdf(t.id, btnMyPdf.dataset.cid || ct.id, ""));
+      });
+    }
 
     const btnCheckCo = document.getElementById("btnCheckCo");
     if (btnCheckCo) {

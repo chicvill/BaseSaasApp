@@ -537,6 +537,83 @@ class TestRent3ChatScript(unittest.TestCase):
         finally:
             self._cleanup("937", tid)
 
+    def test_10_sealed_contract_pdf_stored_and_downloadable_by_parties(self):
+        """체결 봉인 시 계약서 PDF가 서버에 자동 저장되고, 임대인·임차인·퇴실 후 연말정산 아카이브에서 다운로드 가능하다."""
+        from urllib.parse import unquote
+        from apps.rent_dist._rent3_core import CoSignSession, Tenant, contract_pdf
+        lh = self._lh()
+        self._room(lh, "938")
+        tid, th = self._prospect("정피디", "010-9380-9380")
+        other_tid, other_th = self._prospect("타인임차", "010-9381-9381")
+        try:
+            sid = self._ok(self.client.post(f"{API}/sessions/call", headers=lh, json={
+                "caller_role": "lessor", "branch": "main", "room_no": "938", "mode": "NEW",
+                "id_tenant": tid, "tenant_name": "정피디", "tenant_phone": "010-9380-9380"}))["session"]["id"]
+            self._ok(self.client.post(f"{API}/sessions/{sid}/respond", headers=th, json={"role": "tenant"}))
+            for h in (lh, th):
+                self._answer(sid, h, "id_check", "confirm")
+            if self._script(sid, lh)["current"]["key"] == "lessor_account":
+                self._answer(sid, lh, "lessor_account", "account", {"text": "농협 123-4567-8901"})
+            self._answer(sid, th, "tenant_account", "account", {"text": "국민 987-6543-2109"})
+            self._answer(sid, th, "one_won", "skip", {"reason": "대면 확인"})
+            self._answer(sid, lh, "one_won", "skip")
+            if self._script(sid, lh)["current"]["key"] == "registry_lessor":
+                self._answer(sid, lh, "registry_lessor", "present")
+            self._answer(sid, th, "registry_tenant", "skip", {"acknowledged": True})
+            self._ok(self.client.post(f"{API}/sessions/{sid}/step2", headers=lh, json={"role": "lessor", "facility_notes": "양호"}))
+            self._ok(self.client.post(f"{API}/sessions/{sid}/step2", headers=th, json={"role": "tenant"}))
+            rev = CoSignSession.require(sid).revision
+            for h, role in ((lh, "lessor"), (th, "tenant")):
+                self._ok(self.client.post(f"{API}/sessions/{sid}/step3/agree", headers=h, json={"role": role, "expected_revision": rev}))
+            for h, role, name in ((lh, "lessor", "김임대"), (th, "tenant", "정피디")):
+                self._ok(self.client.post(f"{API}/sessions/{sid}/step4/sign", headers=h, json={"role": role, "signature": name, "expected_revision": rev}))
+            self._ok(self.client.post(f"{API}/sessions/{sid}/recheck", headers=th, json={"changed": False}))
+            sealed = self._ok(self.client.post(f"{API}/sessions/{sid}/step5/complete", headers=lh, json={
+                "payment_method": "TRANSFER", "own_account_checked": True}))
+            cid = sealed["contract"]["id"]
+
+            # 1) 서버 디스크에 자동 저장됨
+            pdf_path = contract_pdf.contract_pdf_path(cid)
+            self.assertTrue(os.path.isfile(pdf_path))
+
+            # 2) 계약 앱 · 임대인 앱 · 임차인 앱 모두 PDF 다운로드 가능 + 한글 파일명 확인
+            for url, hdr in (
+                (f"{API}/sessions/{sid}/contract.pdf", lh),
+                (f"{API}/sessions/{sid}/contract.pdf", th),
+                (f"/api/rent3_lessor/contracts/{cid}/contract.pdf", lh),
+                (f"/api/rent3_tenant/myhome/{tid}/contracts/{cid}/contract.pdf", th),
+            ):
+                r = self.client.get(url, headers=hdr)
+                self.assertEqual(r.status_code, 200, (url, r.text))
+                self.assertTrue(r.content.startswith(b"%PDF-"))
+                cd = unquote(r.headers.get("content-disposition", ""))
+                self.assertIn("스마트계약서_", cd)
+                self.assertIn("938호", cd)
+                self.assertIn(".pdf", cd)
+
+            # 3) 타 임차인 접근 차단(403)
+            r_bad = self.client.get(f"/api/rent3_tenant/myhome/{tid}/contracts/{cid}/contract.pdf", headers=other_th)
+            self.assertEqual(r_bad.status_code, 403)
+
+            # 4) 전출 후 연말정산 보관함(archive)에서도 계약서 PDF 목록 노출 및 다운로드 가능
+            t = Tenant.require(tid)
+            t.status = "MOVED_OUT"
+            t.readonly_until = "2099-02-28"
+            t.save(action="test_moveout")
+            ar = self._ok(self.client.get(f"/api/rent3_tenant/myhome/{tid}/archive", headers=th))
+            self.assertTrue(ar["contracts"])
+            self.assertEqual(ar["contracts"][0]["id"], cid)
+            self.assertIn("스마트계약서_", ar["contracts"][0]["pdf_filename"])
+            r_mo = self.client.get(ar["contracts"][0]["pdf_url"], headers=th)
+            self.assertEqual(r_mo.status_code, 200)
+            self.assertTrue(r_mo.content.startswith(b"%PDF-"))
+        finally:
+            self._cleanup("938", tid)
+            try:
+                Tenant.require(other_tid).delete()
+            except Exception:
+                pass
+
 
 if __name__ == "__main__":
     unittest.main()

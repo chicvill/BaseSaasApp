@@ -649,8 +649,9 @@ def dispute_checkout(settlement_id: str, req: CheckoutDisputeReq, request: Reque
 
 @router.get("/myhome/{tenant_id}/archive", dependencies=[Depends(tenant_scope)])
 def moved_out_archive(tenant_id: str):
-    """퇴실한 임차인의 조회 전용 자료(마지막 계약의 연말정산 납부확인서·퇴실 정산서). 퇴실 후 다음 해 2월 말까지 로그인해서 볼 수 있다."""
+    """퇴실한 임차인의 조회 전용 자료(마지막 계약의 연말정산 납부확인서·계약서 PDF·퇴실 정산서). 퇴실 후 다음 해 2월 말까지 로그인해서 볼 수 있다."""
     ensure_pool_seeded()
+    from apps.rent_dist._rent3_core import contract_pdf
     t = Tenant.get(tenant_id)
     if not t:
         raise NotFound("임차인 정보를 찾을 수 없습니다.")
@@ -659,8 +660,38 @@ def moved_out_archive(tenant_id: str):
     cert = TaxAndCertificateService.build_tenant_tax_certificate(ct.id) if ct else None
     sets = sorted((x for x in CheckOutSettlement.find(id_tenant=t.id) if x.status != "DRAFT"), key=lambda x: x.updated_at, reverse=True)
     mask = CheckOutSettlement._mask_account
+    contract_docs = [
+        {
+            "id": x.id,
+            "room_no": x.room_no,
+            "contract_date": x.contract_date,
+            "move_in_date": x.move_in_date,
+            "expiry_date": x.expiry_date,
+            "status": x.status,
+            "pdf_filename": contract_pdf.contract_pdf_filename(x),
+            "pdf_url": f"/api/rent3_tenant/myhome/{t.id}/contracts/{x.id}/contract.pdf",
+        }
+        for x in cts
+    ]
     return {"success": True, "name": t.name, "moved_out": t.status == "MOVED_OUT", "readonly_until": t.readonly_until, "certificate": cert,
+            "contracts": contract_docs,
             "settlements": [{**{k: v for k, v in x.model_dump().items() if k not in ("refund_bank_account", "tenant_signature")}, "account_masked": mask(x.refund_bank_account)} for x in sets]}
+
+
+@router.get("/myhome/{tenant_id}/contracts/{contract_id}/contract.pdf", dependencies=[Depends(tenant_scope)])
+def get_tenant_contract_pdf(tenant_id: str, contract_id: str):
+    """임차인용 서버 보관 스마트 계약서 A4 PDF 다운로드 (입주 중 및 퇴실 후 연말정산 기간까지 허용)."""
+    ensure_pool_seeded()
+    from apps.rent_dist._rent3_core import contract_pdf
+    ct = Contract.require(contract_id)
+    if ct.id_tenant != tenant_id:
+        raise Forbidden("본인의 계약서만 내려받을 수 있습니다.")
+    abs_path, filename = contract_pdf.ensure_contract_pdf(ct.id)
+    return FileResponse(
+        path=abs_path,
+        media_type="application/pdf",
+        headers={"Content-Disposition": contract_pdf.content_disposition_attachment(filename)},
+    )
 
 
 @router.get("/contracts/{contract_id}/photo", dependencies=[Depends(any_user)])

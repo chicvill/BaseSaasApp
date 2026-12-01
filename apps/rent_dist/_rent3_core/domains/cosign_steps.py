@@ -544,6 +544,11 @@ def complete_step5_and_seal(
     )
     ct.vat = ct.compute_vat()
     ct.save(action="contract_sealed_from_cosign", app_source=app_source)
+    try:
+        from .. import contract_pdf as _cpdf
+        _cpdf.save_contract_pdf(ct, session=self)
+    except Exception:
+        pass
 
     # 3) Room 호실 상태 입주 전환 (공실 광고 자동 비노출) -> rooms.json 즉시 업데이트
     if reserve_new_room or renewal_later:

@@ -408,6 +408,24 @@ def get_contract_photo(contract_id: str):
     return FileResponse(path=abs_path, media_type=mime, filename=filename)
 
 
+@router.get("/contracts/{contract_id}/contract.pdf")
+def get_lessor_contract_pdf(contract_id: str, request: Request):
+    """임대인용 서버 보관 스마트 계약서 A4 PDF 다운로드 (전출 후에도 보관본 조회 가능)."""
+    ensure_pool_seeded()
+    from apps.rent_dist._rent3_core import contract_pdf
+    from apps.rent_dist._rent3_core.authz import is_admin, need_claims
+    ct = Contract.require(contract_id)
+    c = need_claims(request)
+    if not is_admin(c) and c.get("b") and normalize_branch_id(c.get("b")) != normalize_branch_id(ct.branch):
+        raise Forbidden("다른 지점의 계약서에는 접근할 수 없습니다.")
+    abs_path, filename = contract_pdf.ensure_contract_pdf(ct.id)
+    return FileResponse(
+        path=abs_path,
+        media_type="application/pdf",
+        headers={"Content-Disposition": contract_pdf.content_disposition_attachment(filename)},
+    )
+
+
 @router.post("/expiry/request-check")
 def request_expiry_moveout_check(req: RequestMoveoutCheckReq):
     ensure_pool_seeded()

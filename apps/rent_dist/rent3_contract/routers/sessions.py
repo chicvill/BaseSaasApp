@@ -4,6 +4,7 @@ apps/rent_dist/rent3_contract/routers/sessions.py — 상태 · 후보 호실/�
 import re
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from core.errors import DomainError
@@ -15,6 +16,7 @@ from apps.rent_dist._rent3_core import (
     Room,
     Tenant,
     contract_chat,
+    contract_pdf,
     contract_script,
     ensure_pool_seeded,
     franchise as fr,
@@ -494,6 +496,22 @@ def get_session(token: str, request: Request):
         "chat": contract_chat.summary_for(s, who["role"] or None),   # 읽음 처리 없이 안 읽은 수·열린 요청 수 (2.5초 갱신에 포함)
         "script": contract_script.script_view(s, who["role"]),       # 대화형 계약 대본(지금 할 일·대화 기록) — CHAT_FLOW_PLAN.md
     }
+
+
+@router.get("/sessions/{session_id}/contract.pdf")
+def download_session_contract_pdf(session_id: str, request: Request):
+    """체결 완료된 스마트 계약서의 서버 보관 A4 PDF를 내려준다 (당사자·관리자 전용)."""
+    ensure_pool_seeded()
+    s = CoSignSession.require(session_id)
+    session_party_ok(need_claims(request), s)
+    if s.status != "COMPLETED" or not s.created_contract_id:
+        raise DomainError("아직 체결 완료되지 않은 계약입니다.", hint="체결 봉인 완료 후 PDF를 내려받을 수 있습니다.")
+    abs_path, filename = contract_pdf.ensure_contract_pdf(s.created_contract_id)
+    return FileResponse(
+        path=abs_path,
+        media_type="application/pdf",
+        headers={"Content-Disposition": contract_pdf.content_disposition_attachment(filename)},
+    )
 
 
 @router.get("/notifications")

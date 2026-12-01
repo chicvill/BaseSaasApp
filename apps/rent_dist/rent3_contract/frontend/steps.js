@@ -37,6 +37,24 @@
     window.print();
   }
 
+  async function downloadSealedPdf(s, c) {
+    if (!s || !s.id) return;
+    const headers = {};
+    const tk = Bass.token();
+    if (tk) headers["Authorization"] = "Bearer " + tk;
+    const resp = await fetch(`${Bass.apiBase(APP_ID)}/sessions/${encodeURIComponent(s.id)}/contract.pdf`, { headers });
+    if (!resp.ok) throw new Error("계약서 PDF를 내려받지 못했습니다.");
+    const blob = await resp.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${contractPdfTitle(s, c)}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
   // 서명 이후 조건 변경은 '조건 다시 열기' 하나로만 한다
   function decoratePanel(s) {
     if (adminProxy || s.status !== "IN_PROGRESS" || s.call_status === "CALLING" || s.current_step < 4) return;
@@ -872,8 +890,9 @@
       ${done ? reservedBannerHtml() : ""}
       ${done ? C.balRegCardHtml() : ""}
       ${done ? `
-        <div class="bass-row">
-          <button id="btnPrintStep5Contract" class="bass-btn bass-btn--primary" type="button">🖨️ 표준 임대차 전자계약서 A4 인쇄 / PDF 저장</button>
+        <div class="bass-row" style="gap:6px;flex-wrap:wrap;">
+          <button id="btnDownloadStep5Pdf" class="bass-btn bass-btn--primary" type="button">📥 계약서 PDF 다운로드</button>
+          <button id="btnPrintStep5Contract" class="bass-btn" type="button">🖨️ A4 인쇄</button>
           <a class="bass-btn" href="/rent3_lessor/">🏢 임대인 수납장부로 이동</a>
           <a class="bass-btn" href="/rent3_tenant/">🔑 임차인 마이홈으로 이동</a>
         </div>
@@ -900,6 +919,10 @@
     `;
     const balBtn = document.getElementById("btnBalReg");
     if (balBtn) balBtn.addEventListener("click", () => C.openBalRegModal(s));
+    const dlStep5Btn = document.getElementById("btnDownloadStep5Pdf");
+    if (dlStep5Btn) dlStep5Btn.addEventListener("click", function () {
+      Bass.withLock(this, () => downloadSealedPdf(s, S.sealedContract));
+    });
     const printStep5Btn = document.getElementById("btnPrintStep5Contract");
     if (printStep5Btn) printStep5Btn.addEventListener("click", () => printContractPdf(s, S.sealedContract));
     const btn = document.getElementById("btnCompleteSeal");
@@ -968,7 +991,8 @@
             인쇄 창에서 "PDF로 저장"을 고르면 파일로 보관됩니다. 계약서 하단 QR로 언제든 진위를 확인할 수 있습니다.<br>            <strong>잔금을 보내기 전과 입주 당일에도 인터넷등기소에서 한 번 더 열람</strong>하고, 전입신고·확정일자는 입주 당일 바로 받으세요.
           </div>
           <div class="bass-row" style="gap:8px;flex-wrap:wrap;">
-            <button id="btnPrintContract" class="bass-btn bass-btn--primary" style="flex:2;min-width:180px;" type="button">🖨️ 계약서 인쇄 / PDF 저장 (A4)</button>
+            <button id="btnDownloadContractPdf" class="bass-btn bass-btn--primary" style="flex:2;min-width:180px;" type="button">📥 계약서 PDF 다운로드 (${esc(contractPdfTitle(S.activeSession, c))}.pdf)</button>
+            <button id="btnPrintContract" class="bass-btn" style="flex:1;min-width:130px;" type="button">🖨️ A4 인쇄</button>
             <button id="btnSealedHome" class="bass-btn" style="flex:1;" type="button">← 홈으로</button>
           </div>
         </div>
@@ -1001,6 +1025,10 @@
         </table>
       </article>
     `;
+    const dlBtn = document.getElementById("btnDownloadContractPdf");
+    if (dlBtn) dlBtn.addEventListener("click", function () {
+      Bass.withLock(this, () => downloadSealedPdf(S.activeSession, S.sealedContract));
+    });
     document.getElementById("btnPrintContract").addEventListener("click", () => printContractPdf(S.activeSession, S.sealedContract));
     document.getElementById("btnSealedHome").addEventListener("click", () => { document.title = DEFAULT_DOC_TITLE; C.goHome(); });
   }

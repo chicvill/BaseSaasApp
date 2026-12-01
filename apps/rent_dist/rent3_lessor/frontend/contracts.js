@@ -96,6 +96,7 @@
       </div>` : ""}
       <div class="bass-row" style="gap:6px;flex-wrap:wrap;">
         <button id="cmSave" class="bass-btn bass-btn--sm bass-btn--primary" type="button">💾 저장</button>
+        <button id="cmDownloadPdf" class="bass-btn bass-btn--sm" type="button">📥 계약서 PDF 저장</button>
         ${hasPhoto ? `<button id="cmViewPhoto" class="bass-btn bass-btn--sm" type="button">📸 계약서 사진 보기</button>` : ""}
         <button id="cmPhoto" class="bass-btn bass-btn--sm" type="button">📸 계약서 사진 ${hasPhoto ? "다시 " : ""}등록</button>
         <button id="cmNewContract" class="bass-btn bass-btn--sm" type="button">🤝 신규 계약</button>
@@ -108,6 +109,15 @@
     $m("cmTaxInvReq").addEventListener("change", (ev) => {
       $m("cmTaxBizWrap").style.display = ev.target.checked ? "grid" : "none";
     });
+    const dlPdf = $m("cmDownloadPdf");
+    if (dlPdf) {
+      dlPdf.addEventListener("click", () => {
+        const cleanBldg = String(bldgName() || S.currentBranch || "").replace(/[\\/:*?"<>|\s]+/g, "");
+        const ymd = String(ct.contract_date || "").slice(0, 10).replace(/\D/g, "");
+        const rn = String(ct.room_no || "").endsWith("호") ? ct.room_no : `${ct.room_no}호`;
+        downloadWithAuth(`/contracts/${encodeURIComponent(ct.id)}/contract.pdf`, `스마트계약서_${cleanBldg}_${rn}${ymd}.pdf`, false);
+      });
+    }
     const vp = $m("cmViewPhoto");
     if (vp) {
       vp.addEventListener("click", () => {
