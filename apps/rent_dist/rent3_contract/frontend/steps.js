@@ -10,6 +10,33 @@
     pairDots, needsGuarantee, mortgageExposure, riskBlock,
   } = C;
 
+  const DEFAULT_DOC_TITLE = document.title;
+
+  function contractPdfTitle(s, c) {
+    const clean = (v) => String(v || "").replace(/[\\/:*?"<>|\s]+/g, "").trim();
+    const bldg = clean((s && s.building_name) || (c && c.branch) || "");
+    const rawRoom = clean((c && c.room_no) || (s && s.room_no) || "");
+    const room = rawRoom ? (rawRoom.endsWith("호") ? rawRoom : `${rawRoom}호`) : "";
+    const rawDate = String((c && c.contract_date) || (s && s.completed_at) || "").trim();
+    let ymd = rawDate.slice(0, 10).replace(/\D/g, "");
+    if (ymd.length !== 8) {
+      const d = new Date();
+      ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+    }
+    return ["스마트계약서", bldg, `${room}${ymd}`].filter(Boolean).join("_");
+  }
+
+  function printContractPdf(s, c) {
+    const prev = document.title;
+    document.title = contractPdfTitle(s, c);
+    window.addEventListener("afterprint", () => {
+      if (!S.activeSession || S.activeSession.status !== "COMPLETED") {
+        document.title = prev || DEFAULT_DOC_TITLE;
+      }
+    }, { once: true });
+    window.print();
+  }
+
   // 서명 이후 조건 변경은 '조건 다시 열기' 하나로만 한다
   function decoratePanel(s) {
     if (adminProxy || s.status !== "IN_PROGRESS" || s.call_status === "CALLING" || s.current_step < 4) return;
@@ -846,7 +873,7 @@
       ${done ? C.balRegCardHtml() : ""}
       ${done ? `
         <div class="bass-row">
-          <button onclick="window.print()" class="bass-btn bass-btn--primary" type="button">🖨️ 표준 임대차 전자계약서 A4 인쇄 / PDF 저장</button>
+          <button id="btnPrintStep5Contract" class="bass-btn bass-btn--primary" type="button">🖨️ 표준 임대차 전자계약서 A4 인쇄 / PDF 저장</button>
           <a class="bass-btn" href="/rent3_lessor/">🏢 임대인 수납장부로 이동</a>
           <a class="bass-btn" href="/rent3_tenant/">🔑 임차인 마이홈으로 이동</a>
         </div>
@@ -873,6 +900,8 @@
     `;
     const balBtn = document.getElementById("btnBalReg");
     if (balBtn) balBtn.addEventListener("click", () => C.openBalRegModal(s));
+    const printStep5Btn = document.getElementById("btnPrintStep5Contract");
+    if (printStep5Btn) printStep5Btn.addEventListener("click", () => printContractPdf(s, S.sealedContract));
     const btn = document.getElementById("btnCompleteSeal");
     if (btn) {
       btn.addEventListener("click", function () {
@@ -906,9 +935,11 @@
     if (!S.activeSession || S.activeSession.status !== "COMPLETED" || !S.sealedContract) {
       D.elSealedView.style.display = "none";
       D.elSealedView.innerHTML = "";
+      document.title = DEFAULT_DOC_TITLE;
       return;
     }
     const c = S.sealedContract;
+    document.title = contractPdfTitle(S.activeSession, c);
     const regSnap = c.registry_snapshot || {};
     const tdr = regSnap.tenant_direct_registry || {};
     const bSnap = regSnap.bank_verification || {};
@@ -970,8 +1001,8 @@
         </table>
       </article>
     `;
-    document.getElementById("btnPrintContract").addEventListener("click", () => window.print());
-    document.getElementById("btnSealedHome").addEventListener("click", C.goHome);
+    document.getElementById("btnPrintContract").addEventListener("click", () => printContractPdf(S.activeSession, S.sealedContract));
+    document.getElementById("btnSealedHome").addEventListener("click", () => { document.title = DEFAULT_DOC_TITLE; C.goHome(); });
   }
 
   Object.assign(C, {
@@ -979,5 +1010,6 @@
     shrinkPhoto, facilityPhotosHtml, bindFacilityPhotos,
     buildStandardContractSheetHtml, renderStep2, renderStep3, renderStep4,
     reservedBannerHtml, renderStep5, renderSigCell, renderSealedPaper,
+    contractPdfTitle, printContractPdf,
   });
 })();
