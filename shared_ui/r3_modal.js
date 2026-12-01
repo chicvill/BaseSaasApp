@@ -28,10 +28,13 @@
     ".cm-b.is-mine>div{background:#fff0f2;color:#881337;border:1px solid #fecdd3}",
     ".cm-meta{font-size:12.5px;opacity:.7;margin-bottom:2px}",
     ".cm-sys{margin:8px 0;text-align:center;font-size:12px;opacity:.8}",
-    // 자연어 음성 입력(마이크) 버튼
-    ".r3-mic-btn{min-width:44px;min-height:44px;padding:0 10px;font-size:18px;display:inline-flex;align-items:center;justify-content:center;flex:none;transition:background .15s,border-color .15s,transform .15s}",
+    // 자연어 음성 입력(마이크) & 빠른 선택(▾) 버튼
+    ".r3-mic-btn{min-width:40px;min-height:44px;padding:0 8px;font-size:17px;display:inline-flex;align-items:center;justify-content:center;flex:none;transition:background .15s,border-color .15s,transform .15s}",
     ".r3-mic-btn.is-listening{background:#fee2e2!important;border-color:#ef4444!important;color:#b91c1c!important;box-shadow:0 0 0 3px rgba(239,68,68,.22);animation:r3MicPulse 1.2s ease-in-out infinite}",
-    "@keyframes r3MicPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}"
+    "@keyframes r3MicPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}",
+    ".r3-quick-pick{position:relative;display:inline-flex;flex:none;width:40px;height:44px}",
+    ".r3-quick-pick__btn{width:40px;height:44px;min-width:40px;min-height:44px;padding:0!important;font-size:16px;pointer-events:none;display:inline-flex;align-items:center;justify-content:center}",
+    ".r3-quick-pick__sel{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0;padding:0!important;border:0!important}"
   ].join("");
 
   var styled = false;

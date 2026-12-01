@@ -655,35 +655,37 @@
           <label class="r3-lbl" for="lsrAiQ" style="margin:0;font-weight:800;">🤖 AI 자연어 조회 <span class="bass-muted" style="font-weight:500;">— ${E(bName)} 수납·메뉴 이동</span></label>
           <span class="bass-badge bass-badge--ok">🔒 읽기 전용</span>
         </div>
-        <div style="display:flex;gap:6px;align-items:center;flex-wrap:nowrap;">
-          <input id="lsrAiQ" class="bass-input" style="flex:1;min-width:0;min-height:44px;" placeholder="예: 안동기 수납, 매물 등록, 임차인 채팅">
+        <div style="display:flex;gap:5px;align-items:center;flex-wrap:nowrap;">
+          <input id="lsrAiQ" class="bass-input" style="flex:1;min-width:0;min-height:44px;" placeholder="예: 11월 목표액, 스마트 계약, 안동기 수납">
+          <span class="r3-quick-pick" title="빠른 조회 · 메뉴 바로 이동">
+            <span class="bass-btn r3-quick-pick__btn" aria-hidden="true">▾</span>
+            <select id="lsrAiQuickSelect" class="r3-quick-pick__sel" aria-label="빠른 조회 및 메뉴 이동">
+              <option value="">⚡ 빠른 조회 · 메뉴 바로 이동 선택...</option>
+              <optgroup label="🔎 AI 빠른 조회">
+                <option value="q:이번 달 수납 목표액은?">🎯 이번 달 수납 목표액</option>
+                <option value="q:이번 달 미납 호실 알려줘">❗ 이번 달 미납 호실</option>
+                <option value="q:현재 공실 현황 알려줘">🚪 공실 현황</option>
+                <option value="q:만기 임박 계약 알려줘">⏰ 만기 임박 계약</option>
+                <option value="q:최근 수납 10건 보여줘">🧾 최근 수납 10건</option>
+              </optgroup>
+              <optgroup label="🚀 메뉴 바로 이동">
+                <option value="nav:contract">🤝 스마트 계약 (계약 선택 창)</option>
+                <option value="nav:rooms">🏷️ 임대매물 등록</option>
+                <option value="nav:messages">💬 임차인과 채팅 (호실별)</option>
+                <option value="nav:support">🛡️ 관리자와 채팅 (원격 지원)</option>
+                <option value="nav:registry">📜 등기부 확인 (등기클린)</option>
+                <option value="nav:broker">📸 중개 계약서 사진 등록</option>
+                <option value="nav:tax">🧾 세무 · 경비 · 결산</option>
+                <option value="nav:expiry">⚖️ 만기 통보</option>
+                <option value="nav:notice">🔔 일괄 납입 통보</option>
+                <option value="nav:ops">🔧 A/S 접수</option>
+                <option value="nav:csv">📥 납부현황 엑셀(CSV)</option>
+                <option value="nav:rooms_fold">🏠 호실별 수납내역 펼치기</option>
+              </optgroup>
+            </select>
+          </span>
           <button id="btnLsrAiMic" class="bass-btn r3-mic-btn" type="button" aria-label="음성 입력" title="음성으로 말하기">🎤</button>
-          <button id="btnLsrAiGo" class="bass-btn bass-btn--primary" type="button" style="min-height:44px;padding:0 12px;flex:none;white-space:nowrap;">🔎 조회</button>
-        </div>
-        <div style="margin-top:8px;">
-          <select id="lsrAiQuickSelect" class="bass-select" aria-label="빠른 조회 및 메뉴 이동" style="width:100%;min-height:44px;font-size:13.5px;">
-            <option value="">⚡ 빠른 조회 · 메뉴 바로 이동 선택...</option>
-            <optgroup label="🔎 AI 빠른 조회">
-              <option value="q:이번 달 미납 호실 알려줘">❗ 이번 달 미납 호실</option>
-              <option value="q:현재 공실 현황 알려줘">🚪 공실 현황</option>
-              <option value="q:만기 임박 계약 알려줘">⏰ 만기 임박 계약</option>
-              <option value="q:최근 수납 10건 보여줘">🧾 최근 수납 10건</option>
-            </optgroup>
-            <optgroup label="🚀 메뉴 바로 이동">
-              <option value="nav:rooms">🏷️ 임대매물 등록</option>
-              <option value="nav:messages">💬 임차인과 채팅 (호실별)</option>
-              <option value="nav:support">🛡️ 관리자와 채팅 (원격 지원)</option>
-              <option value="nav:registry">📜 등기부 확인 (등기클린)</option>
-              <option value="nav:broker">📸 중개 계약서 사진 등록</option>
-              <option value="nav:tax">🧾 세무 · 경비 · 결산</option>
-              <option value="nav:expiry">⚖️ 만기 통보</option>
-              <option value="nav:notice">🔔 일괄 납입 통보</option>
-              <option value="nav:ops">🔧 A/S 접수</option>
-              <option value="nav:contract">🤝 스마트 계약</option>
-              <option value="nav:csv">📥 납부현황 엑셀(CSV)</option>
-              <option value="nav:rooms_fold">🏠 호실별 수납내역 펼치기</option>
-            </optgroup>
-          </select>
+          <button id="btnLsrAiGo" class="bass-btn bass-btn--primary" type="button" style="min-height:44px;padding:0 12px;flex:none;white-space:nowrap;">🔎</button>
         </div>
         <div id="lsrAiRes" style="margin-top:8px;"></div>
       </div>
@@ -898,7 +900,7 @@
       if (/만기(통보|안내|발송)/.test(compact)) return navigateLessorMenu("expiry");
       if (/(일괄)?납입통보|일괄통보|미납통보|납부독촉/.test(compact)) return navigateLessorMenu("notice");
       if (/a\/?s|에이에스|수리접수|고장신고|시설접수|하자접수/.test(compact)) return navigateLessorMenu("ops");
-      if (/스마트계약|전자계약|공동계약|서식계약/.test(compact)) return navigateLessorMenu("contract");
+      if (/스마트계약|전자계약|공동계약|서식계약|계약선택|계약창|계약하기|새계약|신규계약|계약시작|계약서작성|^임대계약(하|시|열|이|창|선택)?$/.test(compact)) return navigateLessorMenu("contract");
       if (/엑셀|csv|장부다운|납부현황다운/.test(compact)) return navigateLessorMenu("csv");
       if (/세금계산서|현금영수증/.test(compact)) return navigateLessorMenu("tax_invoice");
       if (/관리비산출|관리비근거/.test(compact)) return navigateLessorMenu("mgmt_fee");

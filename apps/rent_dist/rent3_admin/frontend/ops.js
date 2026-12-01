@@ -1187,13 +1187,14 @@
           <span class="bass-badge bass-badge--ok">🔒 읽기 전용 · 원본 수정 불가</span>
         </div>
         <div class="bass-muted" style="font-size:12.5px;line-height:1.6;margin:6px 0 10px;">날짜·이름·호실·미납·공실·만기를 말로 묻거나 메뉴 이름을 말하면 바로 이동합니다(비밀번호·도어락·계좌번호 제외).</div>
-        <div style="display:flex;gap:6px;align-items:center;flex-wrap:nowrap;">
-          <input id="admAiPoolQ" class="bass-input" style="flex:1;min-width:0;min-height:44px;" placeholder="예: 2026.11.25 안동기 수납, 백업, 채팅">
+        <div style="display:flex;gap:5px;align-items:center;flex-wrap:nowrap;">
+          <input id="admAiPoolQ" class="bass-input" style="flex:1;min-width:0;min-height:44px;" placeholder="예: 11월 목표액, 안동기 수납, 백업, 채팅">
+          <span class="r3-quick-pick" title="빠른 조회 · 관리인 메뉴 이동">
+            <span class="bass-btn r3-quick-pick__btn" aria-hidden="true">▾</span>
+            <select id="admAiQuickSelect" class="r3-quick-pick__sel" aria-label="빠른 조회 및 관리인 메뉴 이동">${ADMIN_AI_QUICK_OPTIONS_HTML}</select>
+          </span>
           <button id="btnAdmAiPoolMic" class="bass-btn r3-mic-btn" type="button" aria-label="음성 입력" title="음성으로 말하기">🎤</button>
-          <button id="btnAdmAiPoolGo" class="bass-btn bass-btn--primary" type="button" style="min-height:44px;padding:0 14px;flex:none;white-space:nowrap;">🔎 조회</button>
-        </div>
-        <div style="margin-top:8px;">
-          <select id="admAiQuickSelect" class="bass-select" aria-label="빠른 조회 및 관리인 메뉴 이동" style="width:100%;min-height:44px;font-size:13.5px;">${ADMIN_AI_QUICK_OPTIONS_HTML}</select>
+          <button id="btnAdmAiPoolGo" class="bass-btn bass-btn--primary" type="button" style="min-height:44px;padding:0 12px;flex:none;white-space:nowrap;">🔎</button>
         </div>
         <div id="admAiPoolResult" style="margin-top:10px;"></div>
       </div>
@@ -1266,13 +1267,14 @@
           <span class="bass-muted">수납·미납·공실·만기를 말로 묻거나 메뉴 이름을 말하면 바로 이동합니다.</span>
           <span class="bass-badge bass-badge--ok">🔒 읽기 전용</span>
         </div>
-        <div style="display:flex;gap:6px;align-items:center;flex-wrap:nowrap;">
-          <input id="admModalAiQ" class="bass-input" style="flex:1;min-width:0;min-height:44px;" placeholder="예: 2026.11.25 안동기 수납, 백업, 채팅">
+        <div style="display:flex;gap:5px;align-items:center;flex-wrap:nowrap;">
+          <input id="admModalAiQ" class="bass-input" style="flex:1;min-width:0;min-height:44px;" placeholder="예: 11월 목표액, 안동기 수납, 백업, 채팅">
+          <span class="r3-quick-pick" title="빠른 조회 · 관리인 메뉴 이동">
+            <span class="bass-btn r3-quick-pick__btn" aria-hidden="true">▾</span>
+            <select id="admModalAiQuickSelect" class="r3-quick-pick__sel" aria-label="빠른 조회 및 관리인 메뉴 이동">${ADMIN_AI_QUICK_OPTIONS_HTML}</select>
+          </span>
           <button id="btnAdmModalAiMic" class="bass-btn r3-mic-btn" type="button" aria-label="음성 입력" title="음성으로 말하기">🎤</button>
-          <button id="btnAdmModalAiGo" class="bass-btn bass-btn--primary" type="button" style="min-height:44px;padding:0 14px;flex:none;white-space:nowrap;">🔎 조회</button>
-        </div>
-        <div style="margin-top:8px;">
-          <select id="admModalAiQuickSelect" class="bass-select" aria-label="빠른 조회 및 관리인 메뉴 이동" style="width:100%;min-height:44px;font-size:13.5px;">${ADMIN_AI_QUICK_OPTIONS_HTML}</select>
+          <button id="btnAdmModalAiGo" class="bass-btn bass-btn--primary" type="button" style="min-height:44px;padding:0 12px;flex:none;white-space:nowrap;">🔎</button>
         </div>
         <div id="admModalAiRes" style="margin-top:10px;max-height:52vh;overflow:auto;"></div>
       </div>`);
