@@ -630,13 +630,21 @@ async def _polish_with_gemini(question: str, result: Dict[str, Any]) -> Tuple[st
     return result["answer"], False
 
 
-async def ask_readonly(question: str, *, use_ai: bool = True, forced_branch: str = "") -> Dict[str, Any]:
-    """자연어 질문을 읽기 전용으로 처리해 정확한 표·요약을 반환한다.
+async def ask_readonly(
+    question: str,
+    *,
+    use_ai: bool = True,
+    forced_branch: str = "",
+    role: str = "",
+    allow_menu: bool = True,
+) -> Dict[str, Any]:
+    """자연어 질문을 읽기 전용으로 처리해 역할별 메뉴 이동 또는 정확한 표·요약을 반환한다.
     forced_branch가 지정되면 해당 건물(지점) 데이터만 격리 조회한다."""
     q = (question or "").strip()
     if not q:
         return {
             "read_only": True,
+            "mode": "query",
             "intent": "empty",
             "answer": "궁금한 내용을 입력해 주세요. 예: '2026.11.25 안동기 수납내역 찾아줘'",
             "total": 0,
@@ -644,6 +652,13 @@ async def ask_readonly(question: str, *, use_ai: bool = True, forced_branch: str
             "rows": [],
             "ai_enhanced": False,
         }
+
+    # 1순위: 로그인 역할에 허용된 메뉴 카탈로그에서 먼저 탐색 (매칭 시 Knowledge Pool 조회 생략)
+    if allow_menu and role:
+        from . import ai_menu_router
+        menu_hit = await ai_menu_router.route_menu(role, q, use_ai=use_ai)
+        if menu_hit is not None:
+            return menu_hit
 
     today = date_today()
     dt = _extract_dates(q, today)
@@ -678,6 +693,7 @@ async def ask_readonly(question: str, *, use_ai: bool = True, forced_branch: str
 
     return {
         "read_only": True,
+        "mode": "query",
         "question": q,
         "parsed": {
             "intent": res["intent"],

@@ -909,9 +909,14 @@
       const q = (customQ != null ? String(customQ) : lsrAiInput.value).trim();
       if (!q) { lsrAiOut.innerHTML = '<div style="color:var(--warn);font-size:13px;">궁금한 내용이나 이동할 메뉴를 입력하거나 🎤 말씀해 주세요.</div>'; return; }
       lsrAiInput.value = q;
-      if (!(opts && opts.skipMenu) && tryLessorMenuCommand(q)) return;
+      const skipMenu = Boolean(opts && opts.skipMenu);
+      if (!skipMenu && tryLessorMenuCommand(q)) return;
       lsrAiOut.innerHTML = '<div class="bass-muted" style="font-size:13px;">🔎 조회 중...</div>';
-      const r = await Bass.api(APP_ID, `/ai-query?branch=${encodeURIComponent(S.currentBranch)}&q=${encodeURIComponent(q)}`);
+      const r = await Bass.api(
+        APP_ID,
+        `/ai-query?branch=${encodeURIComponent(S.currentBranch)}&q=${encodeURIComponent(q)}&allow_menu=${skipMenu ? "false" : "true"}`,
+      );
+      if (!skipMenu && r.mode === "menu" && r.menu_id && navigateLessorMenu(r.menu_id)) return;
       const cols = r.columns || [];
       const rows = r.rows || [];
       const renderCell = (c, v) => {

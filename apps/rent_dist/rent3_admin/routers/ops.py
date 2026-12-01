@@ -127,6 +127,7 @@ class PoolJsonUpdateReq(BaseModel):
 class PoolAiQueryReq(BaseModel):
     question: str
     use_ai: bool = True
+    allow_menu: bool = True
 
 
 class BackupRestoreByNameReq(BaseModel):
@@ -549,9 +550,9 @@ def pool_search_edits():
 
 @router.post("/pool-ai-query", dependencies=ADMIN_ONLY)
 async def pool_ai_query(req: PoolAiQueryReq):
-    """관리인 전용 읽기 전용 AI 자연어 조회(수납·미납·계약·공실·지출·이력). Data Pool을 절대 수정하지 않는다."""
+    """관리인 전용 읽기 전용 AI 자연어 조회(관리인 허용 메뉴 우선 → Data Pool 격리 조회)."""
     ensure_pool_seeded()
-    res = await pai.ask_readonly(req.question, use_ai=req.use_ai)
+    res = await pai.ask_readonly(req.question, use_ai=req.use_ai, role="admin", allow_menu=req.allow_menu)
     return {"success": True, **res}
 
 

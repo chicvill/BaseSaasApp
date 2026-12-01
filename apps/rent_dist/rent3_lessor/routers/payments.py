@@ -490,9 +490,9 @@ def mail_dismiss(intake_id: str, req: MailBranchReq):
 
 
 @router.get("/ai-query")
-async def lessor_ai_query(branch: str = "main", q: str = "", use_ai: bool = True):
-    """임대인 전용 읽기 전용 AI 자연어 조회(본인 건물 지점 데이터만 격리 조회)."""
+async def lessor_ai_query(branch: str = "main", q: str = "", use_ai: bool = True, allow_menu: bool = True):
+    """임대인 전용 읽기 전용 AI 자연어 조회(임대인 허용 메뉴 우선 → 본인 건물 지점 데이터 격리 조회)."""
     ensure_pool_seeded()
     b = normalize_branch_id(branch)
-    res = await pai.ask_readonly(q, use_ai=use_ai, forced_branch=b)
+    res = await pai.ask_readonly(q, use_ai=use_ai, forced_branch=b, role="lessor", allow_menu=allow_menu)
     return {"success": True, "branch": b, **res}

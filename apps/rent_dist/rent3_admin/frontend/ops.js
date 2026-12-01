@@ -1221,13 +1221,18 @@
     const qBtn = document.getElementById("btnAdmAiPoolGo");
     const qSel = document.getElementById("admAiQuickSelect");
     const qOut = document.getElementById("admAiPoolResult");
-    async function runAdmAi(customQ) {
+    async function runAdmAi(customQ, opts) {
       const q = (customQ != null ? String(customQ) : qInput.value).trim();
       if (!q) { Bass.updateAppAlert("warning", "궁금한 내용이나 이동할 메뉴를 입력해 주세요. 예: 2026.11.25 안동기 수납내역 찾아줘"); return; }
       qInput.value = q;
-      if (tryAdminMenuCommand(q, false)) return;
+      const skipMenu = Boolean(opts && opts.skipMenu);
+      if (!skipMenu && tryAdminMenuCommand(q, false)) return;
       qOut.innerHTML = '<div class="bass-muted" style="font-size:13px;">🔎 Data Pool에서 조회 중...</div>';
-      const r = await Bass.api(APP_ID, "/pool-ai-query", { method: "POST", body: { question: q } });
+      const r = await Bass.api(APP_ID, "/pool-ai-query", { method: "POST", body: { question: q, allow_menu: !skipMenu } });
+      if (!skipMenu && r.mode === "menu" && r.menu_id && navigateAdminMenu(r.menu_id, false)) {
+        qOut.innerHTML = "";
+        return;
+      }
       const cols = r.columns || [];
       const rows = r.rows || [];
       const tbl = rows.length && cols.length
@@ -1254,7 +1259,7 @@
         qSel.value = "";
         if (!v) return;
         if (v.startsWith("nav:")) navigateAdminMenu(v.slice(4), false);
-        else if (v.startsWith("q:")) Bass.withLock(qBtn, () => runAdmAi(v.slice(2)), "조회 중... ⏳");
+        else if (v.startsWith("q:")) Bass.withLock(qBtn, () => runAdmAi(v.slice(2), { skipMenu: true }), "조회 중... ⏳");
       });
     }
   }
@@ -1283,13 +1288,15 @@
     const qBtn = body.querySelector("#btnAdmModalAiGo");
     const qSel = body.querySelector("#admModalAiQuickSelect");
     const qOut = body.querySelector("#admModalAiRes");
-    async function runQ(customQ) {
+    async function runQ(customQ, opts) {
       const q = (customQ != null ? String(customQ) : qInput.value).trim();
       if (!q) { qOut.innerHTML = '<div style="color:var(--warn);font-size:13px;">궁금한 내용이나 이동할 메뉴를 입력하거나 🎤 말씀해 주세요.</div>'; return; }
       qInput.value = q;
-      if (tryAdminMenuCommand(q, true)) return;
+      const skipMenu = Boolean(opts && opts.skipMenu);
+      if (!skipMenu && tryAdminMenuCommand(q, true)) return;
       qOut.innerHTML = '<div class="bass-muted" style="font-size:13px;">🔎 조회 중...</div>';
-      const r = await Bass.api(APP_ID, "/pool-ai-query", { method: "POST", body: { question: q } });
+      const r = await Bass.api(APP_ID, "/pool-ai-query", { method: "POST", body: { question: q, allow_menu: !skipMenu } });
+      if (!skipMenu && r.mode === "menu" && r.menu_id && navigateAdminMenu(r.menu_id, true)) return;
       const cols = r.columns || [];
       const rows = r.rows || [];
       const tbl = rows.length && cols.length
@@ -1316,7 +1323,7 @@
         qSel.value = "";
         if (!v) return;
         if (v.startsWith("nav:")) navigateAdminMenu(v.slice(4), true);
-        else if (v.startsWith("q:")) Bass.withLock(qBtn, () => runQ(v.slice(2)), "조회 중... ⏳");
+        else if (v.startsWith("q:")) Bass.withLock(qBtn, () => runQ(v.slice(2), { skipMenu: true }), "조회 중... ⏳");
       });
     }
     setTimeout(() => qInput.focus(), 60);

@@ -2007,6 +2007,58 @@ class TestRent3SmartContractUpgrade(unittest.TestCase):
         for needle in ("/api/rent3/pool/push/vapid-public-key", "/api/rent3/pool/push/subscribe", "btnR3PushOn", "btnR3PushTest"):
             self.assertIn(needle, nf_js, needle)
 
+    def test_18_role_scoped_ai_menu_router_priority_and_isolation(self):
+        """AI 자연어 조회는 로그인 역할별 메뉴를 최우선 매칭하고, 타 역할 메뉴는 격리하며, 수치·호실 질의만 Knowledge Pool로 보낸다."""
+        import asyncio
+        from apps.rent_dist._rent3_core import ai_menu_router
+        from apps.rent_dist._rent3_core.authz import issue_claims_token
+
+        lh = self._lessor_headers("chic")
+        ah = {"Authorization": f"Bearer {issue_claims_token('admin', 'admin', None)}"}
+
+        # 1) 임대인 API: "만기확인" / "계약 끝나는 사람한테 연락하기" -> mode="menu", menu_id="expiry" (Knowledge Pool 조회 안 함)
+        for q, expected_menu in (
+            ("만기확인", "expiry"),
+            ("계약 끝나는 사람한테 연락하기", "expiry"),
+            ("월세 안 낸 사람 문자 보내기", "notice"),
+            ("비밀번호 바꾸기", "account"),
+        ):
+            r = self.client.get(f"/api/rent3_lessor/ai-query?branch=main&q={q}&use_ai=false", headers=lh)
+            self.assertEqual(r.status_code, 200, r.text)
+            body = r.json()
+            self.assertEqual(body["mode"], "menu", (q, body))
+            self.assertEqual(body["menu_id"], expected_menu, (q, body))
+            self.assertEqual(body["rows"], [])
+
+        # 2) 임대인 API: 구체적 데이터 질의("11월 수납 목표액은?", "403호 만기일") 및 allow_menu=false -> mode="query"
+        r_target = self.client.get("/api/rent3_lessor/ai-query?branch=main&q=11월 수납 목표액은?&use_ai=false", headers=lh)
+        self.assertEqual(r_target.status_code, 200)
+        self.assertEqual(r_target.json()["mode"], "query")
+        r_force_q = self.client.get("/api/rent3_lessor/ai-query?branch=main&q=만기확인&use_ai=false&allow_menu=false", headers=lh)
+        self.assertEqual(r_force_q.status_code, 200)
+        self.assertEqual(r_force_q.json()["mode"], "query")
+
+        # 3) 역할 격리: 임대인에게 관리인 전용 메뉴("백업 복원", "가맹 심사")는 절대 매칭되지 않음
+        self.assertIsNone(asyncio.run(ai_menu_router.route_menu("lessor", "백업 복원", use_ai=False)))
+        self.assertIsNone(asyncio.run(ai_menu_router.route_menu("lessor", "가맹 심사", use_ai=False)))
+
+        # 4) 관리인 API: 관리인 메뉴("백업 복원", "가맹 심사")는 menu로, 임대인 전용("만기확인")은 query로 처리
+        r_adm_bk = self.client.post("/api/rent3_admin/pool-ai-query", headers=ah, json={"question": "백업 복원", "use_ai": False})
+        self.assertEqual(r_adm_bk.status_code, 200)
+        self.assertEqual(r_adm_bk.json()["mode"], "menu")
+        self.assertEqual(r_adm_bk.json()["menu_id"], "ops")
+
+        r_adm_exp = self.client.post("/api/rent3_admin/pool-ai-query", headers=ah, json={"question": "만기확인", "use_ai": False})
+        self.assertEqual(r_adm_exp.status_code, 200)
+        self.assertEqual(r_adm_exp.json()["mode"], "query")
+
+        # 5) 임차인 역할 격리: 본인 메뉴("연말정산 납부확인서", "계약서 PDF")만 매칭되고 임대인/관리인 메뉴는 차단
+        t_cert = asyncio.run(ai_menu_router.route_menu("tenant", "연말정산 납부확인서", use_ai=False))
+        self.assertIsNotNone(t_cert)
+        self.assertEqual(t_cert["menu_id"], "cert")
+        self.assertIsNone(asyncio.run(ai_menu_router.route_menu("tenant", "만기통보", use_ai=False)))
+        self.assertIsNone(asyncio.run(ai_menu_router.route_menu("tenant", "백업 복원", use_ai=False)))
+
 
 if __name__ == "__main__":
     unittest.main()
