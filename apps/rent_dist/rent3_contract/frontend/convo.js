@@ -72,14 +72,24 @@
     });
 
     document.getElementById("cvJump").addEventListener("click", () => scrollToBottom(true));
-    window.addEventListener("scroll", updateJump, { passive: true });
+    const list = document.getElementById("wsChatList");
+    if (list) list.addEventListener("scroll", updateJump, { passive: true });
+    window.addEventListener("resize", updateJump, { passive: true });
   }
 
   function nearBottom() {
-    return window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 80;
+    const list = document.getElementById("wsChatList");
+    if (!list) return true;
+    return list.scrollHeight - list.scrollTop - list.clientHeight < 60;
   }
   function scrollToBottom(smooth) {
-    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+    const list = document.getElementById("wsChatList");
+    if (!list) return;
+    if (typeof list.scrollTo === "function") {
+      list.scrollTo({ top: list.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+    } else {
+      list.scrollTop = list.scrollHeight;
+    }
   }
   function updateJump() {
     const j = document.getElementById("cvJump");
