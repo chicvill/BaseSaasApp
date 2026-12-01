@@ -869,6 +869,7 @@
       };
       const item = actions[key];
       if (!item) return false;
+      if (lsrAiOut) lsrAiOut.innerHTML = "";
       Bass.updateAppAlert("info", `🚀 '${item.label}' 메뉴로 이동했습니다.`);
       item.run();
       return true;
@@ -879,14 +880,15 @@
       const compact = s.replace(/\s+/g, "").toLowerCase();
       if (!compact) return false;
       const hasDateOrRoom = /\d{4}[.\-/]\d{1,2}|\d{1,2}\s*월|\d{2,4}\s*호/.test(s);
-      const looksDataQuery = /(수납내역|입금내역|납부내역|미납호실|미납목록|공실현황|만기임박|최근수납|얼마|몇건)/.test(compact);
+      const looksSpecificDataQuery = /(얼마|몇건|몇실|합계|총액|목표액|수납내역|입금내역|납부내역|최근수납|미납호실|미납목록|공실현황)/.test(compact);
 
+      // 1순위: 관련 메뉴가 있으면 Knowledge Pool을 검색하지 않고 즉시 해당 메뉴로 이동
       if (/(관리자|관리인|운영자|본사|고객센터|원격지원).*(채팅|문의|연결|지원|대화)|원격지원|관리자채팅|관리인채팅/.test(compact)) return navigateLessorMenu("support");
       if (/(임차인|입주자|세입자).*(채팅|대화|메시지|톡)|^채팅(방|창|열어|이동|메뉴|해줘|가기)?$/.test(compact)) return navigateLessorMenu("messages");
-      if (/(임대)?매물(등록|관리|공개|메뉴|올리)/.test(compact)) return navigateLessorMenu("rooms");
+      if (/(임대)?매물(등록|관리|공개|메뉴|올리|확인)?$/.test(compact) || /(임대)?매물(등록|관리|공개|메뉴|올리)/.test(compact)) return navigateLessorMenu("rooms");
       if (/등기부|등기클린/.test(compact)) return navigateLessorMenu("registry");
       if (/중개계약|계약서사진/.test(compact)) return navigateLessorMenu("broker");
-      if (/만기(통보|안내|발송)/.test(compact)) return navigateLessorMenu("expiry");
+      if (!hasDateOrRoom && !looksSpecificDataQuery && /만기|전출계획/.test(compact)) return navigateLessorMenu("expiry");
       if (/(일괄)?납입통보|일괄통보|미납통보|납부독촉/.test(compact)) return navigateLessorMenu("notice");
       if (/a\/?s|에이에스|수리접수|고장신고|시설접수|하자접수/.test(compact)) return navigateLessorMenu("ops");
       if (/스마트계약|전자계약|공동계약|서식계약|계약선택|계약창|계약하기|새계약|신규계약|계약시작|계약서작성|^임대계약(하|시|열|이|창|선택)?$/.test(compact)) return navigateLessorMenu("contract");
@@ -897,17 +899,17 @@
       if (/(부가세|소득세|과세).*(대상|호실설정)/.test(compact)) return navigateLessorMenu("bldgtax");
       if (/내정보|비밀번호변경|암호변경/.test(compact)) return navigateLessorMenu("account");
       if (!hasDateOrRoom && /호실별수납|호실목록|호실펼|전체호실/.test(compact)) return navigateLessorMenu("rooms_fold");
-      if (!hasDateOrRoom && !looksDataQuery) {
+      if (!hasDateOrRoom && !looksSpecificDataQuery) {
         if (/세무|경비|결산|부가세|종소세|소득세/.test(compact)) return navigateLessorMenu("tax");
       }
       return false;
     }
 
-    async function runLessorAi(customQ) {
+    async function runLessorAi(customQ, opts) {
       const q = (customQ != null ? String(customQ) : lsrAiInput.value).trim();
       if (!q) { lsrAiOut.innerHTML = '<div style="color:var(--warn);font-size:13px;">궁금한 내용이나 이동할 메뉴를 입력하거나 🎤 말씀해 주세요.</div>'; return; }
       lsrAiInput.value = q;
-      if (tryLessorMenuCommand(q)) return;
+      if (!(opts && opts.skipMenu) && tryLessorMenuCommand(q)) return;
       lsrAiOut.innerHTML = '<div class="bass-muted" style="font-size:13px;">🔎 조회 중...</div>';
       const r = await Bass.api(APP_ID, `/ai-query?branch=${encodeURIComponent(S.currentBranch)}&q=${encodeURIComponent(q)}`);
       const cols = r.columns || [];
@@ -950,7 +952,7 @@
           if (v.startsWith("nav:")) {
             navigateLessorMenu(v.slice(4));
           } else if (v.startsWith("q:")) {
-            Bass.withLock(lsrAiBtn, () => runLessorAi(v.slice(2)), "조회 중... ⏳");
+            Bass.withLock(lsrAiBtn, () => runLessorAi(v.slice(2), { skipMenu: true }), "조회 중... ⏳");
           }
         });
       }
