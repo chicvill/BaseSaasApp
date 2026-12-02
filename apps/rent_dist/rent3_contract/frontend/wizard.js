@@ -237,6 +237,7 @@
     const sent = Boolean(bv[`${sendKey}_sent_at`]);
     const otherSent = Boolean(bv[`${recvKey}_sent_at`]);
     const codeIssued = Boolean(bv[`${recvKey}_code_issued`]);
+    const myBankInfo = resolveBankLink(myBank || (currentRole === "lessor" ? s.lessor_account : s.tenant_refund_account));
 
     const body = R3.openModal("🏦 계좌 등록 · 1원 확인", `
       <div class="wz-modal">
@@ -253,6 +254,7 @@
             <strong>2) 1원 송금 (상대 계좌 확인)</strong>
             <div class="wz-hint">${esc(toName)}님 계좌: <strong>${esc(toAcct)}</strong> · 받는 분 표시 숫자: <strong style="color:#c2410c;font-size:16px;">${esc(sendCode || "----")}</strong></div>
             ${!sent ? `
+              ${myBankInfo ? `<div style="margin-top:6px;"><button type="button" id="wzOpenBankSend" class="bass-btn bass-btn--sm">🏦 ${esc(myBankInfo.name)} 열기 (계좌 복사) ↗</button></div>` : ""}
               <label class="wz-chk"><input type="checkbox" id="wzHolderOk"><span>예금주가 ${esc(toName)}님임을 확인했습니다</span></label>
               <button type="button" id="wzSend1Won" class="bass-btn bass-btn--sm bass-btn--primary" style="margin-top:6px;">💸 1원 보냈어요</button>
             ` : `<div class="wz-ok" style="margin-top:4px;">✅ 1원 송금 완료</div>`}
@@ -262,6 +264,7 @@
             ${myRecvVerified ? `<div class="wz-ok" style="margin-top:4px;">✅ 4자리 코드 확인 완료</div>` : (
               (otherSent || codeIssued) ? `
                 ${!otherSent ? `<div class="wz-hint" style="color:#b45309;">상대방이 아직 [1원 보냈어요]를 누르지 않았습니다. 이미 통장으로 1원을 받으셨다면 아래에 바로 입력할 수 있습니다.</div>` : ""}
+                ${myBankInfo ? `<div style="margin-top:6px;"><a class="bass-btn bass-btn--sm" href="${esc(myBankInfo.url)}" target="_blank" rel="noopener">🏦 ${esc(myBankInfo.name)} 입금 확인 열기 ↗</a></div>` : ""}
                 <div class="wz-row" style="margin-top:6px;">
                   <input id="wzCode4" class="bass-input" maxlength="4" inputmode="numeric" placeholder="4자리 숫자" style="width:120px;text-align:center;font-size:16px;">
                   <button type="button" id="wzVerifyCode" class="bass-btn bass-btn--sm bass-btn--primary">확인</button>
@@ -276,6 +279,18 @@
         </div>
       </div>
     `);
+    const openSendBankBtn = body.querySelector("#wzOpenBankSend");
+    if (openSendBankBtn && myBankInfo) {
+      openSendBankBtn.addEventListener("click", () => {
+        if (toAcct && window.R3 && R3.copyText) {
+          R3.copyText(toAcct).then((ok) => {
+            if (ok) Bass.updateAppAlert("success", `📋 상대 계좌(${toAcct})를 복사했습니다. 받는 분 표시 숫자 ${sendCode || ""}을 적어 1원을 보내세요.`);
+          });
+        }
+        const w = window.open(myBankInfo.url, "_blank");
+        if (w) { try { w.opener = null; } catch (_) {} }
+      });
+    }
     body.querySelector("#wzSaveAcct").addEventListener("click", function () {
       Bass.withLock(this, async () => {
         await apiPost(`/sessions/${s.id}/bank-account`, {
