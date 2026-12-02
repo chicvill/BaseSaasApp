@@ -226,6 +226,12 @@
     const noSublease = spec.no_sublease !== false;
     const termMonths = Number(spec.lease_term_months || 12);
     const moveInText = formatMoveInShort(listing.available_from, listing.pre_moveout_notice);
+    const pv = listing.lessor_registry_preview || null;
+    const regRoomNoStr = String(listing.room_no || "").trim();
+    const regUnit = regRoomNoStr ? (/호$/.test(regRoomNoStr) ? regRoomNoStr : `${regRoomNoStr}호`) : "";
+    const regFullAddr = `${String(listing.address || "").trim()} ${regUnit}`.trim();
+    const regDocUrl = (pv && pv.has_file && pv.doc_url) ? pv.doc_url : "";
+    const regDocDownloadUrl = regDocUrl ? `${regDocUrl}${regDocUrl.includes("?") ? "&" : "?"}download=1` : "";
 
     const wrap = document.createElement("div");
     wrap.id = "r3ListingDetailModal";
@@ -248,6 +254,7 @@
           <button type="button" class="r3-lm-tab is-active" data-slide="0" role="tab" aria-selected="true">① 사진 · 핵심조건</button>
           <button type="button" class="r3-lm-tab" data-slide="1" role="tab" aria-selected="false">② 시설 · 옵션 · 관리비</button>
           <button type="button" class="r3-lm-tab" data-slide="2" role="tab" aria-selected="false">③ 표준 특약 · PDF</button>
+          <button type="button" class="r3-lm-tab" data-slide="3" role="tab" aria-selected="false">④ 등기부등본 확인</button>
         </div>
 
         <div class="r3-lm-stage">
@@ -362,6 +369,51 @@
                 </div>
               </div>
             </section>
+
+            <!-- 슬라이드 4: 등기부등본 확인 -->
+            <section class="r3-lm-slide" data-slide-idx="3">
+              <div style="padding:11px 13px;border-radius:12px;background:#fffbeb;border:1px solid #f59e0b;font-size:12.5px;line-height:1.65;color:#78350f;margin-bottom:12px;">
+                <div style="font-weight:800;margin-bottom:4px;">⚠️ 등기부등본 3단계 안전 확인 안내</div>
+                <div><strong>① 날짜 확인 (매물 검토 시):</strong> 임대인이 PC에서 PDF로 저장해 올린 등기부등본의 <strong>발급·확인 날짜가 최신인지</strong>와 소유자·근저당·압류 여부를 먼저 확인하세요.</div>
+                <div><strong>② 계약 전 임차인 직접 열람:</strong> 발급 이후 권리변동이 생길 수 있으므로, <strong>계약 전 임차인이 직접 법원 인터넷등기소(700원)에서 열람해 확인</strong>하세요.</div>
+                <div><strong>③ 잔금 전 임차인 직접 재열람:</strong> 계약 후 잔금일 사이 신규 대출·압류 변동이 없는지 <strong>잔금 송금 전 한 번 더 열람해 확인</strong>하세요.</div>
+                <div style="margin-top:4px;font-size:11.5px;color:#92400e;">※ 추후 하이픈(HYPHEN) API 연동 시 로그인 없이 자동 열람·확인을 지원할 예정입니다.</div>
+              </div>
+
+              ${pv
+                ? `<div class="r3-lm-sec">
+                     <h4>🛡️ 임대인 등록 등기부 요약</h4>
+                     <table class="r3-lm-table">
+                       <tr><th>발급 · 확인 날짜</th><td><strong>${esc(pv.verified_at || "-")}</strong> ${pv.clean_title ? `<span class="r3-lm-pill r3-lm-pill--ok" style="margin-left:6px;">🛡️ 등기클린</span>` : (pv.fresh ? "" : `<span class="r3-lm-pill r3-lm-pill--warn" style="margin-left:6px;">기간 경과 · 재확인 필요</span>`)}</td></tr>
+                       <tr><th>갑구 소유자</th><td><strong>${esc(pv.owner_name || "-")}</strong>${loggedIn && listing.lessor_name ? ` (매물 임대인: ${esc(listing.lessor_name)})` : " (계약 시 신분증·직접 열람 대조)"}</td></tr>
+                       <tr><th>을구 선순위 근저당</th><td>${Number(pv.mortgage_count || 0)}건 · 채권최고액 합계 <strong>${fmtWon(pv.mortgage_amount || 0)}</strong></td></tr>
+                       <tr><th>압류 · 가압류 · 신탁</th><td><strong>${esc(pv.seizure_or_trust || "없음")}</strong></td></tr>
+                     </table>
+                   </div>`
+                : ""}
+
+              <div class="r3-lm-pdf-box" style="margin-top:10px;">
+                <div style="font-size:13.5px;font-weight:800;color:#1e3a8a;margin-bottom:6px;">📜 임대인 등록 등기부등본 (PC 저장 PDF)</div>
+                ${regDocUrl
+                  ? `<div style="font-size:12.5px;color:#334155;margin-bottom:10px;">
+                       임대인이 PC에서 PDF로 저장해 올린 참고용 등기부등본입니다. 열람 시 <strong>발급 날짜</strong>를 반드시 확인하세요.
+                     </div>
+                     <div style="display:flex;flex-wrap:nowrap;gap:8px;">
+                       <a href="${esc(regDocUrl)}" target="_blank" rel="noopener" class="r3-lm-btn r3-lm-btn--primary" style="flex:1;justify-content:center;white-space:nowrap;">📄 PDF 미리보기</a>
+                       <a href="${esc(regDocDownloadUrl)}" download class="r3-lm-btn" style="flex:1;justify-content:center;white-space:nowrap;">⬇️ PDF 다운로드</a>
+                     </div>`
+                  : `<div style="font-size:12.5px;color:#475569;line-height:1.6;">
+                       임대인이 아직 PC에서 저장한 등기부등본 PDF를 등록하지 않았습니다.<br>
+                       방문 문의로 요청하거나, <strong>계약 전·잔금 전</strong>에 아래 버튼으로 법원 인터넷등기소에서 직접 열람해 확인하세요.
+                     </div>`}
+              </div>
+
+              <div style="margin-top:10px;padding:10px 12px;border-radius:12px;border:1px solid #bfdbfe;background:#f8fafc;">
+                <div style="font-size:12.5px;font-weight:800;color:#1e3a8a;margin-bottom:6px;">🏛️ 임차인 직접 열람 (계약 전 · 잔금 전 필수)</div>
+                <button type="button" id="r3LmRegIrosOpen" class="r3-lm-btn r3-lm-btn--primary" style="width:100%;justify-content:center;">🏛️ 주소 복사하고 법원등기소 열기 ↗</button>
+                <div id="r3LmRegIrosMsg" style="font-size:12px;color:#1e40af;margin-top:6px;"></div>
+              </div>
+            </section>
           </div>
 
           <div class="r3-lm-pager">
@@ -370,7 +422,8 @@
               <button type="button" class="r3-lm-dot is-active" data-slide="0" aria-label="1번 슬라이드"></button>
               <button type="button" class="r3-lm-dot" data-slide="1" aria-label="2번 슬라이드"></button>
               <button type="button" class="r3-lm-dot" data-slide="2" aria-label="3번 슬라이드"></button>
-              <span id="r3LmPageNum" style="margin-left:4px;">1 / 3</span>
+              <button type="button" class="r3-lm-dot" data-slide="3" aria-label="4번 슬라이드"></button>
+              <span id="r3LmPageNum" style="margin-left:4px;">1 / 4</span>
             </div>
             <button type="button" id="r3LmNext" class="r3-lm-btn" style="padding:5px 12px;min-height:34px;">다음 ›</button>
           </div>
@@ -402,20 +455,23 @@
     let curIdx = 0;
 
     function syncSlideUI(idx) {
-      curIdx = Math.max(0, Math.min(2, idx));
+      curIdx = Math.max(0, Math.min(3, idx));
       tabs.forEach((t, i) => {
         const active = i === curIdx;
         t.classList.toggle("is-active", active);
         t.setAttribute("aria-selected", active ? "true" : "false");
+        if (active && typeof t.scrollIntoView === "function") {
+          try { t.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" }); } catch (_) {}
+        }
       });
       dots.forEach((d, i) => d.classList.toggle("is-active", i === curIdx));
-      if (pageNum) pageNum.textContent = `${curIdx + 1} / 3`;
+      if (pageNum) pageNum.textContent = `${curIdx + 1} / 4`;
       if (btnPrev) btnPrev.disabled = curIdx === 0;
-      if (btnNext) btnNext.disabled = curIdx === 2;
+      if (btnNext) btnNext.disabled = curIdx === 3;
     }
 
     function goSlide(idx) {
-      const target = Math.max(0, Math.min(2, idx));
+      const target = Math.max(0, Math.min(3, idx));
       syncSlideUI(target);
       if (track) track.scrollTo({ left: target * track.clientWidth, behavior: "smooth" });
     }
@@ -471,7 +527,23 @@
 
     const btnReg = wrap.querySelector("#r3LmRegistry");
     if (btnReg) {
-      btnReg.addEventListener("click", () => { openRegistryPreview(listing, options); });
+      btnReg.addEventListener("click", () => { goSlide(3); });
+    }
+    const btnLmIros = wrap.querySelector("#r3LmRegIrosOpen");
+    if (btnLmIros) {
+      btnLmIros.addEventListener("click", () => {
+        const copied = copySync(regFullAddr);
+        const w = window.open(irosUrl(), "_blank");
+        if (w) { try { w.opener = null; } catch (_) {} }
+        const msgEl = wrap.querySelector("#r3LmRegIrosMsg");
+        copied.then((ok) => {
+          if (msgEl) {
+            msgEl.textContent = ok
+              ? `✅ 주소(${regFullAddr}) 복사 완료 — 열린 법원등기소 검색창에 붙여넣기 하세요.`
+              : "법원등기소를 열었습니다. 상단 주소를 직접 복사해 검색하세요.";
+          }
+        });
+      });
     }
     const btnInq = wrap.querySelector("#r3LmInquiry");
     if (btnInq && options.onInquiry) {
