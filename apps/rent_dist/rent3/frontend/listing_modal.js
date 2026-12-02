@@ -52,12 +52,19 @@
         display: inline-flex; align-items: center; justify-content: center;
       }
       .r3-lm-tabs {
-        display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+        flex: 0 0 auto;
+        display: flex; flex-wrap: nowrap; align-items: center; gap: 6px;
         padding: 8px 14px; background: #f8fafc; border-bottom: 1px solid #e2e8f0;
+        overflow-x: auto; overflow-y: hidden;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: thin;
       }
+      .r3-lm-tabs::-webkit-scrollbar { height: 4px; }
+      .r3-lm-tabs::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
       .r3-lm-tab {
+        flex: 0 0 auto;
         border: 1px solid #e2e8f0; background: #ffffff; color: #475569;
-        border-radius: 9999px; padding: 7px 6px; font-size: 12.5px; font-weight: 700;
+        border-radius: 9999px; padding: 7px 12px; font-size: 12.5px; font-weight: 700;
         cursor: pointer; white-space: nowrap; transition: all .16s ease;
       }
       .r3-lm-tab.is-active {
