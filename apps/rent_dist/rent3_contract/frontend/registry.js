@@ -31,9 +31,26 @@
       </ol>`;
   }
 
+  function summary3GuideHtml() {
+    return `
+      <div style="margin-top:8px;padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid #cbd5e1;font-size:12.5px;line-height:1.65;">
+        <div style="font-weight:800;color:#0f172a;margin-bottom:4px;">📌 비전문가용 「주요 등기사항 요약」 3줄 확인법</div>
+        <div class="bass-muted" style="font-size:12px;margin-bottom:4px;">열람 결제 시 <strong>「주요 등기사항 요약 포함」</strong>을 체크하면 맨 마지막 페이지에 딱 3칸 요약표가 나옵니다.</div>
+        <ol style="margin:0 0 6px 18px;padding:0;">
+          <li><strong>1. 소유지분현황 (갑구)</strong> → 임대인 성명이 일치하는지 확인</li>
+          <li><strong>3. (근)저당권 및 전세권 등 (을구)</strong> → <strong>"기록사항 없음"</strong>이면 대출 <strong>0원</strong>, 항목이 있으면 <strong>채권최고액</strong> 확인</li>
+          <li><strong>압류 · 가압류 · 신탁 · 경매</strong> 글자가 없으면 안전</li>
+        </ol>
+        <div style="font-size:12px;color:#334155;">📸 스마트폰에서는 PDF 저장이 차단될 수 있어, 대면 계약 시 <strong>옆 폰으로 요약 화면을 촬영</strong>해 올리면 AI 자동 판독도 가능합니다.</div>
+        <div style="margin-top:6px;padding:7px 9px;border-radius:8px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;font-size:12px;line-height:1.5;">
+          🚀 <strong>자동화 예정 (하이픈 API 연동 계획):</strong> 추후 임차인이 법원 인터넷등기소에 별도 로그인·열람하지 않아도, 계약 화면에서 버튼 한 번으로 등기부등본을 자동 발급·AI 판독할 수 있도록 <strong>하이픈(HYPHEN) 등기부 API</strong>를 연동할 예정입니다.
+        </div>
+      </div>`;
+  }
+
   function irosBoxHtml(addr) {
     return `
-      <div style="font-size:12.5px;margin-top:8px;">① 아래 버튼을 누르면 주소가 자동 복사되고 법원등기소가 열립니다. ② 붙여넣어 열람·PDF 저장 후 아래에 올려 AI 분석을 받으세요.</div>
+      <div style="font-size:12.5px;margin-top:8px;">① 아래 버튼을 누르면 주소가 자동 복사되고 법원등기소가 열립니다. ② <strong>「주요 등기사항 요약」 3줄</strong>을 확인해 아래에 입력·체크하세요.</div>
       <div style="margin-top:6px;">
         <input id="irosAddr" class="bass-input" style="width:100%;" readonly value="${esc(addr)}">
       </div>
@@ -41,8 +58,9 @@
       <div id="irosMsg" class="bass-muted" style="font-size:12px;margin-top:6px;min-height:16px;">
         새 창이 열리지 않으면 주소창에 <strong>iros.go.kr</strong> 을 직접 입력하세요.
       </div>
+      ${summary3GuideHtml()}
       <details style="margin-top:6px;font-size:12.5px;">
-        <summary style="cursor:pointer;font-weight:700;color:#1e3a8a;">📄 PDF 저장 방법 보기 (PC · 스마트폰)</summary>
+        <summary style="cursor:pointer;font-weight:700;color:#1e3a8a;">📄 PC에서 PDF 저장 방법 보기 (선택)</summary>
         ${pdfGuideStepsHtml()}
       </details>`;
   }
