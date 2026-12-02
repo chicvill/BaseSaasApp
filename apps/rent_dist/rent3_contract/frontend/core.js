@@ -140,6 +140,12 @@
 
   document.getElementById("whoBadge").textContent =
     `🛡️ ${loggedUser.name} · ${currentRole === "lessor" ? "임대인" : "임차인"}`;
+  const roleHomeBtn = document.getElementById("btnRoleHome");
+  if (roleHomeBtn) {
+    roleHomeBtn.href = currentRole === "lessor" ? "/rent3_lessor/" : "/rent3_tenant/";
+    roleHomeBtn.textContent = currentRole === "lessor" ? "🏢 수납장부" : "🔑 마이홈";
+    roleHomeBtn.hidden = false;
+  }
 
   // ───────────────────────── 데이터 로더 ─────────────────────────
   async function loadCandidateRooms() {
