@@ -33,6 +33,7 @@
   let selectedKey = "";
   let lastAutoKey = "";
   let autoRecheckedKey = "";
+  let autoLessorRegKey = "";
   let autoModalOpenedKey = "";
   let lastRenderSig = "";
   let busy = false;
@@ -395,19 +396,13 @@
 
       case "registry1": {
         const regSkipped = s.registry_check_mode === "SKIPPED_BY_TENANT";
-        const lOk = Boolean(s.step1_lessor_confirmed) || regSkipped;
         const tOk = Boolean(s.step1_tenant_locked) || regSkipped;
         const sum = tr.submitted
           ? `소유자 ${tr.owner_name || "-"} · 근저당 ${fmtWon(tr.mortgage_amount || 0)} · 압류 ${tr.seizure_or_trust || "없음"}`
-          : (regSkipped ? "임차인 본인 선택으로 열람 생략" : "인터넷등기소 직접 열람 → AI 분석 → 확인");
+          : (regSkipped ? "임차인 본인 선택으로 열람 생략" : "인터넷등기소 직접 열람 → 소유자·근저당·압류 확인");
         return tableHtml(s, [
           [
-            `<strong>임대인 등기부 제시</strong><div class="wz-sub">${esc(s.building_address || s.building_name)} ${esc(s.room_no)}호</div>`,
-            cellFor("lessor", lOk, "제시 완료", "", actBtn("📄 제시 완료", "reg_lessor", true)),
-            dash(),
-          ],
-          [
-            `<strong>임차인 등기부 직접 열람 · AI 확인</strong><div class="wz-sub">${esc(sum)}</div>`,
+            `<strong>임차인 등기부 직접 확인</strong><div class="wz-sub">${esc(sum)}</div>`,
             dash(),
             cellFor("tenant", tOk, regSkipped ? "생략" : "확인 완료", tr.submitted_at, actBtn("🏛️ 등기부 확인 열기", "open_reg1", true)),
           ],
@@ -652,8 +647,17 @@
     if (!s || busy) return;
     busy = true;
     let shouldAutoRecheck = false;
+    let shouldAutoLessorReg = false;
     try {
       renderWizard(false);
+      // 매물 확인에서 임대인이 이미 등기부를 제시한 것으로 보므로, 임대인 제시 단계는 자동 완료 처리
+      if (!adminProxy && currentRole === "lessor" && s.status === "IN_PROGRESS" && s.call_status === "CONNECTED" && !isRenewal(s) && !s.step1_lessor_confirmed) {
+        const lrKey = `${s.id}:lr`;
+        if (autoLessorRegKey !== lrKey) {
+          autoLessorRegKey = lrKey;
+          shouldAutoLessorReg = true;
+        }
+      }
       // 당일 등기부 직접 열람을 마친 경우 서명 직후 중복 재열람을 자동 통과
       const sc = S.script;
       const rc = sc && !sc.paused && sc.current;
@@ -679,6 +683,9 @@
       Bass.showError(e);
     } finally {
       busy = false;
+    }
+    if (shouldAutoLessorReg) {
+      await apiPost(`/sessions/${s.id}/step1`, { role: "lessor" });
     }
     if (shouldAutoRecheck) {
       await scriptAnswer("recheck", "recheck", { changed: false });
