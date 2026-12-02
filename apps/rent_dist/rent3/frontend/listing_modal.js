@@ -356,12 +356,10 @@
                 <div style="font-size:12.5px;color:#334155;margin-bottom:10px;">
                   주소·전용면적·보증금·옵션·케이블TV·인터넷·엘리베이터·관리비 포함내역·입주가능일·특약이 담긴 A4 PDF 문서입니다.
                 </div>
-                <div style="display:flex;flex-wrap:wrap;gap:8px;">
-                  <a href="${esc(pdfUrl)}" target="_blank" rel="noopener" class="r3-lm-btn r3-lm-btn--primary">📄 새 창에서 PDF 보기 ↗</a>
-                  <a href="${esc(downloadUrl)}" download class="r3-lm-btn">⬇️ PDF 다운로드</a>
-                  <button type="button" id="r3LmToggleInlinePdf" class="r3-lm-btn">👁️ 여기서 PDF 미리보기</button>
+                <div style="display:flex;flex-wrap:nowrap;gap:8px;">
+                  <a href="${esc(pdfUrl)}" target="_blank" rel="noopener" class="r3-lm-btn r3-lm-btn--primary" style="flex:1;justify-content:center;white-space:nowrap;">📄 PDF 미리보기</a>
+                  <a href="${esc(downloadUrl)}" download class="r3-lm-btn" style="flex:1;justify-content:center;white-space:nowrap;">⬇️ PDF 다운로드</a>
                 </div>
-                <div id="r3LmPdfHost" style="display:none;"></div>
               </div>
             </section>
           </div>
