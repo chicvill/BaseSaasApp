@@ -156,6 +156,45 @@
   const actBtn = (label, act, primary, extra) =>
     `<button type="button" class="bass-btn bass-btn--sm ${primary ? "bass-btn--primary" : ""}" data-wz="${act}" ${extra || ""}>${label}</button>`;
 
+  const BANK_LINKS = [
+    [/농협|nh/i, "NH농협", "https://banking.nonghyup.com"],
+    [/국민|kb/i, "KB국민", "https://obank.kbstar.com"],
+    [/신한/i, "신한은행", "https://bank.shinhan.com"],
+    [/우리/i, "우리은행", "https://spot.wooribank.com"],
+    [/하나|keb/i, "하나은행", "https://www.kebhana.com"],
+    [/기업|ibk/i, "IBK기업", "https://mybank.ibk.co.kr"],
+    [/카카오/i, "카카오뱅크", "https://www.kakaobank.com"],
+    [/토스/i, "토스뱅크", "https://www.tossbank.com"],
+    [/케이|k뱅크|kbank/i, "케이뱅크", "https://www.kbanknow.com"],
+    [/새마을|mg/i, "새마을금고", "https://ibs.kfcc.co.kr"],
+    [/신협/i, "신협", "https://openbank.cu.co.kr"],
+    [/우체국/i, "우체국", "https://epostbank.go.kr"],
+    [/sc|제일/i, "SC제일", "https://www.standardchartered.co.kr"],
+    [/대구|im/i, "iM뱅크", "https://www.imbank.co.kr"],
+    [/부산/i, "부산은행", "https://www.busanbank.co.kr"],
+    [/경남/i, "경남은행", "https://www.knbank.co.kr"],
+    [/광주/i, "광주은행", "https://www.kjbank.com"],
+    [/전북/i, "전북은행", "https://www.jbbank.co.kr"],
+    [/수협/i, "수협은행", "https://www.suhyup-bank.com"],
+    [/제주/i, "제주은행", "https://www.e-jejubank.com"],
+    [/산업|kdb/i, "KDB산업", "https://banking.kdb.co.kr"],
+  ];
+
+  function resolveBankLink(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return null;
+    for (const [re, name, url] of BANK_LINKS) {
+      if (re.test(s)) return { name, url };
+    }
+    return null;
+  }
+
+  function bankOpenBtnHtml(bankRaw, copyAcct) {
+    const info = resolveBankLink(bankRaw);
+    if (!info) return "";
+    return `<button type="button" class="bass-btn bass-btn--sm" data-wz="open_banking" data-url="${esc(info.url)}" data-copy="${esc(copyAcct || "")}" style="margin-bottom:4px;">🏦 ${esc(info.name)} 열기 ↗</button>`;
+  }
+
   function cellFor(role, done, doneText, doneAt, myActionHtml, waitText) {
     if (done) return badgeOk(doneText, doneAt);
     if (!adminProxy && currentRole === role && myActionHtml) return myActionHtml;
@@ -314,9 +353,12 @@
 
   function openDepositConfirmModal(s) {
     const dep = Number((s.terms && s.terms.contract_deposit) || 0);
+    const bv = s.bank_verify || {};
+    const lBankInfo = resolveBankLink(bv.lessor_bank || s.lessor_account);
     const body = R3.openModal("💰 계약금 입금 확인 · 계약 체결", `
       <div class="wz-modal">
         <div class="wz-hint" style="margin-bottom:8px;">계약금 <strong>${esc(fmtWon(dep))}</strong>이 본인 통장에 실제로 입금되었는지 은행 앱에서 확인해 주세요.</div>
+        ${lBankInfo ? `<div style="margin-bottom:8px;"><a class="bass-btn bass-btn--sm" href="${esc(lBankInfo.url)}" target="_blank" rel="noopener">🏦 ${esc(lBankInfo.name)} 인터넷뱅킹 열기 ↗</a></div>` : ""}
         <label class="wz-chk"><input type="checkbox" id="wzOwnAcctOk"><span>내 은행 앱 <strong>입금 내역</strong>에서 계약금이 들어온 것을 직접 확인했습니다</span></label>
         <div class="wz-row" style="margin-top:12px;justify-content:flex-end;">
           <button type="button" id="wzDepCancel" class="bass-btn bass-btn--sm">취소</button>
@@ -465,15 +507,18 @@
       case "deposit": {
         const dep = Number(t.contract_deposit || 0);
         const sent = Boolean(s.deposit_sent_at) || completed(s);
+        const lAcct = `${bv.lessor_bank || ""} ${bv.lessor_account_no || ""}`.trim() || s.lessor_account || "";
+        const tBankBtn = bankOpenBtnHtml(bv.tenant_bank || s.tenant_refund_account, lAcct);
+        const lBankBtn = bankOpenBtnHtml(bv.lessor_bank || s.lessor_account, "");
         return tableHtml(s, [
           [
-            `<strong>계약금 송금 (${fmtWon(dep)})</strong><div class="wz-sub">수납 계좌: ${esc(s.lessor_account || "-")} (${esc(lessorName(s))})</div>`,
+            `<strong>계약금 송금 (${fmtWon(dep)})</strong><div class="wz-sub">수납 계좌: ${esc(lAcct || "-")} (${esc(lessorName(s))})</div>`,
             dash(),
-            cellFor("tenant", sent, "송금 완료", s.deposit_sent_at, actBtn("💸 송금했어요", "deposit_sent", true)),
+            cellFor("tenant", sent, "송금 완료", s.deposit_sent_at, `<div style="display:flex;flex-direction:column;align-items:center;gap:4px;">${tBankBtn}${actBtn("💸 송금했어요", "deposit_sent", true)}</div>`),
           ],
           [
-            `<strong>내 통장 입금 확인 · 최종 체결</strong><div class="wz-sub">은행 앱에서 실제 입금을 확인한 뒤 체결합니다.</div>`,
-            cellFor("lessor", completed(s), "체결 완료", s.completed_at, actBtn("💰 입금 확인 · 체결", "open_deposit_ok", true)),
+            `<strong>내 통장 입금 확인 · 최종 체결</strong><div class="wz-sub">은행에서 실제 입금을 확인한 뒤 체결합니다.</div>`,
+            cellFor("lessor", completed(s), "체결 완료", s.completed_at, `<div style="display:flex;flex-direction:column;align-items:center;gap:4px;">${lBankBtn}${actBtn("💰 입금 확인 · 체결", "open_deposit_ok", true)}</div>`),
             dash(),
           ],
         ]);
@@ -558,6 +603,20 @@
           case "open_terms": C.openStepModal(3, { forceDoc: true }); return;
           case "open_sign": C.openStepModal(4, { forceDoc: true }); return;
           case "deposit_sent": Bass.withLock(this, () => scriptAnswer("deposit_pay", "sent", {})); return;
+          case "open_banking": {
+            const url = this.dataset.url || "";
+            const cp = this.dataset.copy || "";
+            if (cp && window.R3 && R3.copyText) {
+              R3.copyText(cp).then((ok) => {
+                if (ok) Bass.updateAppAlert("success", `📋 수납 계좌(${cp})를 복사했습니다. 열린 은행 화면에 붙여넣기 하세요.`);
+              });
+            }
+            if (url) {
+              const w = window.open(url, "_blank");
+              if (w) { try { w.opener = null; } catch (_) {} }
+            }
+            return;
+          }
           case "open_deposit_ok": openDepositConfirmModal(s); return;
           case "reopen_step2":
             if (!window.confirm("옵션·시설 점검 단계를 다시 열까요?\n양측 확인과 계약 조건 동의가 초기화됩니다.")) return;
