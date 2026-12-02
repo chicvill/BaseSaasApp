@@ -313,6 +313,46 @@
     .wz-opt-table { display: flex; flex-direction: column; gap: 6px; max-height: 46vh; overflow-y: auto; }
     .wz-opt-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; border: 1px solid #e2e8f0; background: #f8fafc; cursor: pointer; }
     .wz-opt-name { flex: 1; min-width: 0; font-size: 13.5px; }
+
+    /* ── 스마트 계약 홈 블루-화이트 카드 디자인 (Image 2 스타일) ── */
+    #homeView { background: linear-gradient(180deg, #dfeeff 0%, #eef5ff 42%, #f8fafc 100%); border-radius: 20px; padding: 12px; }
+    .sc-hero-card { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px; border-radius: 18px; background: #fff; box-shadow: 0 6px 20px rgba(30, 64, 175, .08); border: 1px solid rgba(191, 219, 254, .8); margin-bottom: 10px; }
+    .sc-hero-card__left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .sc-hero-ico { width: 46px; height: 46px; border-radius: 14px; background: linear-gradient(135deg, #dbeafe, #eff6ff); display: grid; place-items: center; font-size: 24px; flex: none; box-shadow: inset 0 1px 0 #fff; }
+    .sc-hero-title { margin: 0; font-size: 18px; font-weight: 900; color: #0f172a; letter-spacing: -.02em; }
+    .sc-hero-sub { font-size: 12.5px; color: #475569; margin-top: 2px; font-weight: 600; }
+    .sc-hero-pill { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 8px 12px; border-radius: 999px; background: #eff6ff; color: #1d4ed8; font-size: 13px; font-weight: 800; text-decoration: none; border: 1px solid #bfdbfe; white-space: nowrap; }
+    .sc-flow-bar { background: rgba(255, 255, 255, .92); border: 1px solid rgba(191, 219, 254, .9); border-radius: 14px; padding: 10px 14px; margin-bottom: 10px; box-shadow: 0 3px 12px rgba(30, 64, 175, .05); }
+    .sc-flow-bar__sum { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 6px; font-size: 13px; color: #1e3a8a; }
+    .sc-flow-bar__sum::-webkit-details-marker { display: none; }
+    .sc-flow-bar__play { color: #2563eb; font-size: 12px; }
+    .sc-flow-bar__title { font-weight: 800; color: #1d4ed8; }
+    .sc-flow-bar__div { color: #cbd5e1; }
+    .sc-flow-bar__sub { color: #334155; font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sc-flow-bar__chev { color: #64748b; font-size: 16px; font-weight: 700; }
+    .sc-room-shell { background: rgba(255, 255, 255, .94); border-radius: 20px; padding: 10px; border: 1px solid rgba(191, 219, 254, .75); box-shadow: 0 10px 28px rgba(30, 64, 175, .08); }
+    .sc-room-scroll { max-height: 465px; overflow-y: scroll; padding-right: 6px; display: flex; flex-direction: column; gap: 10px; scrollbar-gutter: stable; }
+    .sc-room-scroll::-webkit-scrollbar { width: 7px; }
+    .sc-room-scroll::-webkit-scrollbar-track { background: #e2e8f0; border-radius: 999px; }
+    .sc-room-scroll::-webkit-scrollbar-thumb { background: #1d4ed8; border-radius: 999px; }
+    .sc-room-card { display: flex; align-items: center; gap: 10px; padding: 11px 12px; border-radius: 16px; background: #fff; border: 1px solid #e2e8f0; box-shadow: 0 3px 10px rgba(15, 23, 42, .05); }
+    .sc-room-badge { flex: none; width: 64px; padding: 8px 4px; border-radius: 12px; background: linear-gradient(180deg, #eff6ff 0%, #e0edff 100%); border: 1px solid #dbeafe; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #1e3a8a; }
+    .sc-room-badge__no { font-size: 15px; font-weight: 900; color: #0f172a; line-height: 1.1; }
+    .sc-home-ico { color: #1d4ed8; }
+    .sc-room-info { flex: 1; min-width: 0; }
+    .sc-room-status { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-bottom: 2px; }
+    .sc-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .sc-dot.is-ok { background: #16a34a; } .sc-dot.is-info { background: #2563eb; } .sc-dot.is-warn { background: #f59e0b; }
+    .sc-st-txt { font-size: 13px; font-weight: 800; }
+    .sc-st-txt.is-ok { color: #15803d; } .sc-st-txt.is-info { color: #1d4ed8; } .sc-st-txt.is-warn { color: #b45309; }
+    .sc-unpaid { font-size: 12px; font-weight: 800; color: #dc2626; background: #fef2f2; padding: 1px 6px; border-radius: 999px; }
+    .sc-room-tenant { font-size: 12px; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sc-room-price { font-size: 13.5px; color: #0f172a; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sc-room-price span { font-size: 12.5px; color: #475569; font-weight: 600; }
+    .sc-cta-btn { flex: none; display: inline-flex; align-items: center; gap: 5px; border: 0; border-radius: 999px; padding: 10px 13px; background: linear-gradient(135deg, #f43f5e 0%, #db2777 100%); color: #fff; font-size: 12.5px; font-weight: 800; cursor: pointer; box-shadow: 0 5px 14px rgba(219, 39, 119, .32); white-space: nowrap; }
+    .sc-cta-btn:active { transform: scale(.98); }
+    .sc-cta-chev { font-size: 15px; opacity: .9; }
+    @media (max-width: 400px) { .sc-room-badge { width: 54px; } .sc-cta-btn { padding: 9px 10px; font-size: 12px; } }
   </style>
 </head>
 <body>

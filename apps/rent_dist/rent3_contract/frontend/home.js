@@ -24,8 +24,14 @@
 
   function smartFlowGuideHtml() {
     return `
-      <details class="cg-flow-guide">
-        <summary style="cursor:pointer;font-weight:800;font-size:13.5px;color:#1e3a8a;">🗺️ 스마트 계약 진입 경로 · 진행 흐름 한눈에 보기</summary>
+      <details class="sc-flow-bar">
+        <summary class="sc-flow-bar__sum">
+          <span class="sc-flow-bar__play">▶</span>
+          <strong class="sc-flow-bar__title">스마트 계약 진행 경로</strong>
+          <span class="sc-flow-bar__div">|</span>
+          <span class="sc-flow-bar__sub">진행 흐름 한눈에 보기</span>
+          <span class="sc-flow-bar__chev">›</span>
+        </summary>
         <div class="cg-flow-steps">
           <div class="cg-flow-chip"><strong>① 연장 계약</strong><br>임대인이 입주 중 호실 선택 → 5% 상한 조건·서명으로 즉시 연장</div>
           <div class="cg-flow-chip"><strong>② 신규 대면 계약</strong><br>신분증 대조 → 수납·환불 계좌 등록 → 1원(4자리) 확인 → 등기부 → 계약서 → 서명</div>
@@ -33,7 +39,7 @@
           <div class="cg-flow-chip"><strong>④ 보류 ↔ 재개</strong><br>진행 중 언제든 [⏸️ 보류](최대 7일 보관) 후 [▶️ 재개]로 이어서 진행</div>
         </div>
         <div class="bass-muted" style="font-size:12px;margin-top:8px;">
-          🤖 <strong>AI 도우미:</strong> 등기부 캡처 OCR 검토(임차인 선택 체크) · AI 쉬운 계약서 요약 · 자연어 표준 특약 다듬기 · 메모 사진 OCR을 채팅창 안에서 바로 쓸 수 있습니다.
+          🤖 <strong>스마트 계약 위저드:</strong> 13단계 가로 탭 + 3컬럼 합의 테이블로 대면 계약을 간편하게 진행하고, 체결 즉시 서버에 A4 PDF로 영구 보관합니다.
         </div>
       </details>`;
   }
@@ -125,6 +131,9 @@
     });
   }
 
+  const HOME_ICON_SVG = `<svg class="sc-home-ico" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12 3.2 3 10.5h2.5V20h5v-5.5h3V20h5v-9.5H21L12 3.2z"/></svg>`;
+  const DOC_ICON_SVG = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>`;
+
   function homeLessorHtml() {
     const rooms = S.candidateRooms.filter((r) => !myBranch || r.branch === myBranch);
     const unpaidByRoom = {};
@@ -133,24 +142,41 @@
     }
     const bname = rooms[0] ? rooms[0].building_name : "내 건물";
     const occupied = rooms.filter((r) => r.is_occupied).length;
-    return `<div class="bass-card">
-      <h2 style="margin:0 0 4px;font-size:19px;">🏢 ${esc(bname)} 호실 현황</h2>
-      <div class="bass-muted" style="font-size:12.5px;margin-bottom:12px;">전체 ${rooms.length}실 · 입주 ${occupied}실 · 공실 ${rooms.length - occupied}실</div>
-      ${rooms.map((r) => {
-        const unpaid = unpaidByRoom[r.room_no] || 0;
-        const stateBadge = r.is_occupied
-          ? `<span class="bass-badge bass-badge--ok">입주중</span>`
-          : `<span class="bass-badge ${r.is_published ? "bass-badge--info" : "bass-badge--warn"}">${r.is_published ? "매물 공개중" : "공실"}</span>`;
-        const unpaidBadge = r.is_occupied && unpaid > 0 ? ` <span class="bass-badge bass-badge--err">미납 ${fmtWon(unpaid)}</span>` : "";
-        return `<div class="room-row">
-          <div class="room-row__main">
-            <div class="room-row__title">${esc(r.room_no)}호 ${stateBadge}${unpaidBadge}</div>
-            <div class="room-row__meta bass-muted">${r.is_occupied ? `임차인 ${esc(r.active_tenant_name || "-")} · ` : ""}보증금 ${fmtWon(r.deposit)} · 월 ${fmtWon(r.monthly_rent)}</div>
+    return `
+      <div class="sc-hero-card">
+        <div class="sc-hero-card__left">
+          <div class="sc-hero-ico" aria-hidden="true">🏢</div>
+          <div>
+            <h2 class="sc-hero-title">${esc(bname)} 호실 현황</h2>
+            <div class="sc-hero-sub">전체 ${rooms.length}실 · 입주 ${occupied}실 · 공실 ${rooms.length - occupied}실</div>
           </div>
-          <button class="bass-btn bass-btn--primary bass-btn--sm js-lessor-call" data-room="${esc(r.branch)}|${esc(r.room_no)}" type="button">${r.is_occupied ? "연장 스마트 계약" : "신규 스마트 계약"}</button>
-        </div>`;
-      }).join("") || `<div class="bass-muted">등록된 호실이 없습니다.</div>`}
-    </div>`;
+        </div>
+        <a class="sc-hero-pill" href="/rent3_lessor/">📊 수납장부 ›</a>
+      </div>
+      <div class="sc-room-shell">
+        <div class="sc-room-scroll">
+          ${rooms.map((r) => {
+            const unpaid = unpaidByRoom[r.room_no] || 0;
+            const stCls = r.is_occupied ? "is-ok" : (r.is_published ? "is-info" : "is-warn");
+            const stTxt = r.is_occupied ? "입주중" : (r.is_published ? "매물 공개중" : "공실");
+            const unpaidBadge = r.is_occupied && unpaid > 0 ? `<span class="sc-unpaid">미납 ${fmtWon(unpaid)}</span>` : "";
+            return `<div class="sc-room-card">
+              <div class="sc-room-badge">
+                <span class="sc-room-badge__no">${esc(r.room_no)}호</span>
+                ${HOME_ICON_SVG}
+              </div>
+              <div class="sc-room-info">
+                <div class="sc-room-status"><span class="sc-dot ${stCls}"></span><strong class="sc-st-txt ${stCls}">${stTxt}</strong>${unpaidBadge}</div>
+                <div class="sc-room-tenant">${r.is_occupied ? `임차인 ${esc(r.active_tenant_name || "-")} · 보증금` : "보증금"}</div>
+                <div class="sc-room-price"><strong>${fmtWon(r.deposit)}</strong> <span>· 월 ${fmtWon(r.monthly_rent)}</span></div>
+              </div>
+              <button class="sc-cta-btn js-lessor-call" data-room="${esc(r.branch)}|${esc(r.room_no)}" type="button">
+                ${DOC_ICON_SVG}<span>${r.is_occupied ? "연장 스마트 계약" : "신규 스마트 계약"}</span><span class="sc-cta-chev">›</span>
+              </button>
+            </div>`;
+          }).join("") || `<div class="bass-muted" style="padding:16px;text-align:center;">등록된 호실이 없습니다.</div>`}
+        </div>
+      </div>`;
   }
 
   function homeTenantHtml() {
