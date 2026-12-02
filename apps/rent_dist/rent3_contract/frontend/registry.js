@@ -314,10 +314,10 @@
     const ownerTarget = lr.owner_name || s.lessor_name || "";
 
     D.elStepPanel.innerHTML = `
-      <h3 style="margin:0 0 8px;">① 신분증 확인 · 법원등기소 등기부등본 직접 확인</h3>
-      ${s.step1_tenant_locked && s.tenant_checked_lessor_id ? `<div class="bass-card" style="padding:10px 12px;margin-bottom:10px;border-color:var(--ok);background:#f0fdf4;font-size:13px;">✅ 임차인 신분 확인 및 등기부등본 열람 확인을 완료했습니다.</div>` : ""}
+      <h3 style="margin:0 0 8px;">${C.wizardMode ? "🏛️ 법원등기소 등기부등본 직접 확인" : "① 신분증 확인 · 법원등기소 등기부등본 직접 확인"}</h3>
+      ${s.step1_tenant_locked && s.tenant_checked_lessor_id ? `<div class="bass-card" style="padding:10px 12px;margin-bottom:10px;border-color:var(--ok);background:#f0fdf4;font-size:13px;">✅ 등기부등본 열람 확인을 완료했습니다.</div>` : ""}
 
-      ${buildRegistryComparisonSheetHtml(s)}
+      ${C.wizardMode ? "" : buildRegistryComparisonSheetHtml(s)}
 
       <div class="call-banner" style="margin-bottom:12px;">
         <div style="font-weight:800;margin-bottom:4px;">⚠️ 임대인이 보여준 사진·PDF만 믿지 마세요</div>
@@ -328,6 +328,9 @@
         ${irosBoxHtml(searchAddress(s))}
       </div>
 
+      ${C.wizardMode
+        ? `<input type="checkbox" id="chkTenantVerifiedLessorId" ${s.tenant_checked_lessor_id ? "checked" : ""} hidden>`
+        : `
       <div class="id-card-box ${s.tenant_checked_lessor_id ? "is-verified" : ""}" style="margin-bottom:12px;">
         <strong>🪪 임대인 신분증 확인</strong>
         <div style="font-size:13px;margin:4px 0 8px;">성명: <strong>${esc(s.lessor_name)}</strong> · 연락처: ${esc(s.lessor_phone || "-")}</div>
@@ -344,7 +347,7 @@
           갑구 소유자: ${esc(lr.owner_name || "-")}<br>
           을구 채권최고액: ${fmtWon(lr.mortgage_amount)}
         </div>
-      </div>
+      </div>`}
 
       <div style="font-weight:800;margin-bottom:6px;">🔎 내가 직접 열람한 결과 (1~3 체크)</div>
       <div class="field-grid" style="margin:8px 0;">
