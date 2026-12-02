@@ -33,10 +33,9 @@
 
   function irosBoxHtml(addr) {
     return `
-      <div style="font-size:12.5px;margin-top:8px;">① 검색할 주소를 복사하고, ② 법원등기소에서 붙여넣어 열람·PDF 저장 후 아래에 올려 AI 분석을 받으세요.</div>
-      <div class="bass-row" style="gap:6px;margin-top:6px;">
-        <input id="irosAddr" class="bass-input" style="flex:1;min-width:0;" readonly value="${esc(addr)}">
-        <button id="btnCopyAddr" class="bass-btn bass-btn--sm" type="button">📋 복사</button>
+      <div style="font-size:12.5px;margin-top:8px;">① 아래 버튼을 누르면 주소가 자동 복사되고 법원등기소가 열립니다. ② 붙여넣어 열람·PDF 저장 후 아래에 올려 AI 분석을 받으세요.</div>
+      <div style="margin-top:6px;">
+        <input id="irosAddr" class="bass-input" style="width:100%;" readonly value="${esc(addr)}">
       </div>
       <button id="btnOpenIros" class="bass-btn bass-btn--primary" style="margin-top:8px;width:100%;" type="button">🏛️ 주소 복사하고 법원등기소 열기 ↗</button>
       <div id="irosMsg" class="bass-muted" style="font-size:12px;margin-top:6px;min-height:16px;">
@@ -107,9 +106,8 @@
         </div>
         <div style="padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:#f8fafc;margin-bottom:10px;">
           <div style="font-weight:800;margin-bottom:4px;">① 주소 복사 & 대법원 인터넷등기소 열기</div>
-          <div class="bass-row" style="gap:6px;margin-top:6px;">
-            <input id="irosAddr" class="bass-input" style="flex:1;min-width:0;" readonly value="${esc(addr)}">
-            <button id="btnCopyAddr" class="bass-btn bass-btn--sm" type="button">📋 복사</button>
+          <div style="margin-top:6px;">
+            <input id="irosAddr" class="bass-input" style="width:100%;" readonly value="${esc(addr)}">
           </div>
           <button id="btnOpenIros" class="bass-btn bass-btn--primary" style="margin-top:8px;width:100%;min-height:44px;" type="button">🏛️ 주소 복사하고 법원등기소 열기 ↗</button>
           <div id="irosMsg" class="bass-muted" style="font-size:12px;margin-top:6px;min-height:16px;">열린 등기소 검색창에 복사된 주소를 붙여넣기 하세요.</div>
@@ -872,9 +870,8 @@
         <div style="font-size:13px;line-height:1.7;">
           <div style="padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:#f8fafc;">
             <strong>① 인터넷등기소에서 오늘 다시 열람</strong>해 PDF로 저장하세요.
-            <div class="bass-row" style="gap:6px;margin-top:6px;">
-              <input id="irosAddr" class="bass-input" style="flex:1;min-width:0;" readonly value="${E(addr)}">
-              <button id="btnCopyAddr" class="bass-btn bass-btn--sm" type="button">📋 복사</button>
+            <div style="margin-top:6px;">
+              <input id="irosAddr" class="bass-input" style="width:100%;" readonly value="${E(addr)}">
             </div>
             <button id="btnOpenIros" class="bass-btn bass-btn--primary" type="button" style="margin-top:6px;width:100%;min-height:44px;">🏛️ 주소 복사하고 법원등기소 열기 ↗</button>
             <div id="irosMsg" class="bass-muted" style="font-size:12px;margin-top:4px;">열리지 않으면 <a href="https://www.iros.go.kr" target="_blank" rel="noopener">iros.go.kr</a> 로 직접 접속하세요.</div>

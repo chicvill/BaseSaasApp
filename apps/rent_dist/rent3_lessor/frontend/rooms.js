@@ -115,9 +115,8 @@
               <button type="button" id="rgModeBldg" class="bass-btn bass-btn--sm ${defaultMode === "building" ? "bass-btn--primary" : ""}">🏢 건물 전체 주소 (다가구·원룸 1회 열람)</button>
             </div>` : ""}
           ${cleanBldg ? `
-            <div class="bass-row" style="gap:6px;margin-bottom:6px;">
-              <input id="rgAddrInp" class="bass-input" style="flex:1;min-width:0;" readonly value="${E(defaultMode === "room" ? roomAddr : cleanBldg)}">
-              <button type="button" id="rgCopyBtn" class="bass-btn bass-btn--sm" style="min-height:40px;">📋 복사</button>
+            <div style="margin-bottom:6px;">
+              <input id="rgAddrInp" class="bass-input" style="width:100%;" readonly value="${E(defaultMode === "room" ? roomAddr : cleanBldg)}">
             </div>
             <button type="button" id="rgIrosBtn" class="bass-btn bass-btn--primary" style="width:100%;min-height:44px;">🏛️ 주소 복사하고 법원등기소 열기 ↗</button>
           ` : `
