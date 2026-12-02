@@ -184,7 +184,7 @@
   // ── 단계별 모달 ──
   function openBankModal(s) {
     const bv = s.bank_verify || {};
-    const myDone = currentRole === "lessor" ? Boolean(bv.to_lessor_verified) : Boolean(bv.to_tenant_verified);
+    const myRecvVerified = currentRole === "lessor" ? Boolean(bv.to_lessor_verified) : Boolean(bv.to_tenant_verified);
     const myBank = currentRole === "lessor" ? (bv.lessor_bank || "") : (bv.tenant_bank || "");
     const myAcct = currentRole === "lessor" ? (bv.lessor_account_no || "") : (bv.tenant_account_no || "");
     const sendKey = currentRole === "lessor" ? "to_tenant" : "to_lessor";
@@ -196,6 +196,7 @@
     const sendCode = currentRole === "lessor" ? bv.to_tenant_code : bv.to_lessor_code;
     const sent = Boolean(bv[`${sendKey}_sent_at`]);
     const otherSent = Boolean(bv[`${recvKey}_sent_at`]);
+    const codeIssued = Boolean(bv[`${recvKey}_code_issued`]);
 
     const body = R3.openModal("🏦 계좌 등록 · 1원 확인", `
       <div class="wz-modal">
@@ -207,7 +208,7 @@
             <button type="button" id="wzSaveAcct" class="bass-btn bass-btn--sm bass-btn--primary">저장</button>
           </div>
         </div>
-        ${myAcct && toAcct && !myDone ? `
+        ${myAcct && toAcct ? `
           <div class="wz-sec">
             <strong>2) 1원 송금 (상대 계좌 확인)</strong>
             <div class="wz-hint">${esc(toName)}님 계좌: <strong>${esc(toAcct)}</strong> · 받는 분 표시 숫자: <strong style="color:#c2410c;font-size:16px;">${esc(sendCode || "----")}</strong></div>
@@ -218,14 +219,17 @@
           </div>
           <div class="wz-sec">
             <strong>3) 받은 1원 숫자 4자리 입력</strong>
-            ${otherSent ? `
-              <div class="wz-row" style="margin-top:6px;">
-                <input id="wzCode4" class="bass-input" maxlength="4" inputmode="numeric" placeholder="4자리 숫자" style="width:120px;text-align:center;font-size:16px;">
-                <button type="button" id="wzVerifyCode" class="bass-btn bass-btn--sm bass-btn--primary">확인</button>
-              </div>
-            ` : `<div class="wz-hint">상대방이 1원을 보낼 때까지 기다려 주세요.</div>`}
+            ${myRecvVerified ? `<div class="wz-ok" style="margin-top:4px;">✅ 4자리 코드 확인 완료</div>` : (
+              (otherSent || codeIssued) ? `
+                ${!otherSent ? `<div class="wz-hint" style="color:#b45309;">상대방이 아직 [1원 보냈어요]를 누르지 않았습니다. 이미 통장으로 1원을 받으셨다면 아래에 바로 입력할 수 있습니다.</div>` : ""}
+                <div class="wz-row" style="margin-top:6px;">
+                  <input id="wzCode4" class="bass-input" maxlength="4" inputmode="numeric" placeholder="4자리 숫자" style="width:120px;text-align:center;font-size:16px;">
+                  <button type="button" id="wzVerifyCode" class="bass-btn bass-btn--sm bass-btn--primary">확인</button>
+                </div>
+              ` : `<div class="wz-hint">상대방이 계좌를 등록하고 1원을 보낼 때까지 기다려 주세요.</div>`
+            )}
           </div>
-        ` : ""}
+        ` : `<div class="wz-hint">임대인과 임차인 모두 계좌를 등록하면 1원 확인 단계가 열립니다.</div>`}
         <div class="wz-sec" style="border-top:1px dashed #cbd5e1;padding-top:10px;">
           <div class="wz-hint">대면으로 실물 신분증과 통장을 직접 확인하셨다면 양측 합의로 1원 확인을 생략할 수 있습니다.</div>
           <button type="button" id="wzSkip1Won" class="bass-btn bass-btn--sm" style="margin-top:6px;">양측 합의로 1원 확인 생략</button>
@@ -370,16 +374,23 @@
       }
 
       case "bank_1won": {
-        const lOk = bankDone(s) || Boolean(bv.to_lessor_verified);
-        const tOk = bankDone(s) || Boolean(bv.to_tenant_verified);
         const skipped = s.bank_verify_mode === "SKIPPED_MUTUAL";
+        const lSent = bankDone(s) || Boolean(bv.to_tenant_sent_at);
+        const tSent = bankDone(s) || Boolean(bv.to_lessor_sent_at);
+        const lVer = bankDone(s) || Boolean(bv.to_lessor_verified);
+        const tVer = bankDone(s) || Boolean(bv.to_tenant_verified);
         return tableHtml(s, [
           [
-            `<strong>계좌 등록 · 1원 실명 확인</strong><div class="wz-sub">${skipped ? "양측 합의로 생략됨" : "수납/환불 계좌 등록 후 1원 4자리 확인 (또는 합의 생략)"}</div>`,
-            cellFor("lessor", lOk, skipped ? "합의 생략" : "확인 완료", bv.to_lessor_verified_at, actBtn("🏦 계좌·1원 열기", "open_bank", true)),
-            cellFor("tenant", tOk, skipped ? "합의 생략" : "확인 완료", bv.to_tenant_verified_at, actBtn("🏦 계좌·1원 열기", "open_bank", true)),
+            `<strong>계좌 등록 · 상대 계좌로 1원 송금</strong><div class="wz-sub">${skipped ? "양측 합의로 생략됨" : "내 계좌 저장 후 상대 계좌로 4자리 숫자를 적어 1원 송금"}</div>`,
+            cellFor("lessor", lSent, skipped ? "합의 생략" : "송금 완료", bv.to_tenant_sent_at, actBtn("💸 1원 보내기", "open_bank", true)),
+            cellFor("tenant", tSent, skipped ? "합의 생략" : "송금 완료", bv.to_lessor_sent_at, actBtn("💸 1원 보내기", "open_bank", true)),
           ],
-        ]);
+          [
+            `<strong>받은 1원 숫자 4자리 확인</strong><div class="wz-sub">내 통장에 입금된 1원의 받는 분 표시 4자리 입력</div>`,
+            cellFor("lessor", lVer, skipped ? "합의 생략" : "확인 완료", bv.to_lessor_verified_at, actBtn("🔢 4자리 입력", "open_bank", true)),
+            cellFor("tenant", tVer, skipped ? "합의 생략" : "확인 완료", bv.to_tenant_verified_at, actBtn("🔢 4자리 입력", "open_bank", true)),
+          ],
+        ], !bankDone(s) && !adminProxy ? actBtn("🏦 계좌·1원 창 열기", "open_bank", false) : "");
       }
 
       case "registry1": {
@@ -600,7 +611,10 @@
     const sig = JSON.stringify([
       s.id, s.status, s.call_status, s.current_step, s.revision, selectedKey,
       s.lessor_checked_tenant_id, s.tenant_checked_lessor_id, s.bank_verify_mode,
+      s.bank_verify && s.bank_verify.lessor_account_no, s.bank_verify && s.bank_verify.tenant_account_no,
+      s.bank_verify && s.bank_verify.to_lessor_sent_at, s.bank_verify && s.bank_verify.to_tenant_sent_at,
       s.bank_verify && s.bank_verify.to_lessor_verified, s.bank_verify && s.bank_verify.to_tenant_verified,
+      s.bank_verify && s.bank_verify.skip_lessor_agreed, s.bank_verify && s.bank_verify.skip_tenant_agreed,
       s.step1_lessor_confirmed, s.step1_tenant_locked, s.step2_lessor_confirmed, s.step2_tenant_locked,
       s.step3_lessor_agreed, s.step3_tenant_agreed, Boolean(s.lessor_signature), Boolean(s.tenant_signature),
       s.deposit_sent_at, s.tenant_recheck_at, s.completed_at, (s.option_checks || []).length, (s.facility_photos || []).length,
