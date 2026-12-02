@@ -59,10 +59,10 @@
         새 창이 열리지 않으면 주소창에 <strong>iros.go.kr</strong> 을 직접 입력하세요.
       </div>
       ${summary3GuideHtml()}
-      <details style="margin-top:6px;font-size:12.5px;">
+      ${C.wizardMode ? "" : `<details style="margin-top:6px;font-size:12.5px;">
         <summary style="cursor:pointer;font-weight:700;color:#1e3a8a;">📄 PC에서 PDF 저장 방법 보기 (선택)</summary>
         ${pdfGuideStepsHtml()}
-      </details>`;
+      </details>`}`;
   }
 
   // 복사는 사용자의 터치 동작 안에서 '동기'로 시작해야 한다 (일부 휴대폰 브라우저는 await 뒤에 새 창·복사를 막는다).
@@ -367,6 +367,37 @@
         </div>
       </div>`}
 
+      ${C.wizardMode ? `
+      <input id="trAt" type="hidden" value="${esc(done.viewed_at || (aiEx && aiEx.viewed_at) || nowLocalInput())}">
+      <input id="trOwner" type="hidden" value="${esc(done.owner_name || (aiEx ? aiEx.owner_name : "") || ownerTarget || "")}">
+      <input id="trMort" type="hidden" value="${done.submitted ? Number(done.mortgage_amount || 0) : (aiEx ? aiEx.mortgage_total : Number(lr.mortgage_amount || 0))}">
+      <input id="trSeize" type="hidden" value="${esc(done.seizure_or_trust || (aiEx ? aiEx.seizure_or_trust : "") || "없음")}">
+      <input id="trIssue" type="hidden" value="${esc(done.issue_number || (aiEx ? aiEx.issue_number : ""))}">
+      <input type="checkbox" id="trIssueOk" ${done.issue_number_verified ? "checked" : ""} hidden>
+
+      <div id="trMismatchBox"></div>
+
+      <details style="margin:10px 0;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:#f8fafc;">
+        <summary style="cursor:pointer;font-weight:700;font-size:13px;color:#1e3a8a;">📄 PC에서 PDF 저장 방법 · 🤖 AI 등기부 분석 (선택)</summary>
+        ${pdfGuideStepsHtml()}
+        <div style="margin:10px 0;">
+          <label class="bass-label">열람 결과 첨부 — PDF 또는 캡처 (선택, 10MB 이하)${s.registry_attachment_file ? " · 이미 첨부됨" : ""}</label>
+          <input id="trFile" type="file" accept="image/*,application/pdf" class="bass-input">
+        </div>
+        <div class="bass-card" style="padding:10px;margin:8px 0 0;background:#fff;">
+          <div style="font-weight:800;">🤖 AI로 등기부 읽기 <span class="bass-muted" style="font-weight:400;">(선택 · 참고용)</span></div>
+          <div class="bass-muted" style="font-size:12.5px;margin:4px 0 8px;line-height:1.55;">
+            직접 받은 PDF나 요약 화면 촬영 사진을 위에서 고른 뒤 누르면, AI(Google Gemini)가 소유자·근저당·압류 여부를 판독해 위험 신호를 알려 줍니다.
+          </div>
+          <label class="check-row">
+            <span style="font-size:12.5px;">등기부 내용이 Google Gemini로 전송되는 것에 동의합니다. (분석에만 쓰고 서버에 저장하지 않음)</span>
+            <input type="checkbox" id="aiConsent">
+          </label>
+          <button id="btnAiRead" class="bass-btn" style="width:100%;" type="button">🤖 위에서 고른 파일을 AI로 읽기</button>
+          <div id="aiResult">${aiResultHtml(aiRes)}</div>
+        </div>
+      </details>
+      ` : `
       <div style="font-weight:800;margin-bottom:6px;">🔎 내가 직접 열람한 결과 (1~3 체크)</div>
       <div class="field-grid" style="margin:8px 0;">
         <div><label class="bass-label">열람 일시 <span class="bass-muted" style="font-weight:400;">(3일 이내 열람본만 인정${aiEx && aiEx.viewed_at ? " · 올린 파일: " + esc(aiEx.viewed_at.replace("T", " ")) : ""})</span></label><input id="trAt" type="datetime-local" class="bass-input" value="${esc(done.viewed_at || (aiEx && aiEx.viewed_at) || nowLocalInput())}"></div>
@@ -406,7 +437,7 @@
         </label>
         <button id="btnAiRead" class="bass-btn" style="width:100%;" type="button">🤖 위에서 고른 파일을 AI로 읽기</button>
         <div id="aiResult">${aiResultHtml(aiRes)}</div>
-      </div>
+      </div>`}
 
       ${jeonse ? `
         <div class="bass-card" style="padding:12px;margin-bottom:10px;border-color:var(--warn);">
@@ -440,7 +471,7 @@
       </div>
 
       <button id="btnStep1Confirm" class="bass-btn bass-btn--primary" style="width:100%;" type="button">
-        ✅ 임차인이 위 사실을 확인했음 · 승인 및 채팅으로 돌아가기
+        ${C.wizardMode ? "✅ 등기부 확인 완료 · 테이블로 돌아가기" : "✅ 임차인이 위 사실을 확인했음 · 승인 및 채팅으로 돌아가기"}
       </button>
     `;
 
