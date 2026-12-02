@@ -733,54 +733,34 @@
       const imgUrl = r.image || "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=800&q=80";
       const availRaw = String(r.available_from || "").trim();
       const availM = availRaw.match(/(\d{4})[-./](\d{1,2})[-./](\d{1,2})/);
-      const moveInLabel = availM
-        ? `입주예정일 : ${availM[1]}. ${String(Number(availM[2])).padStart(2, "0")}. ${String(Number(availM[3])).padStart(2, "0")}`
-        : (r.is_pre_moveout_listing ? `입주예정일 : ${availRaw || "협의"}` : `⚡ ${availRaw || "즉시입주"}`);
-      const spec = r.listing_spec || {};
-      const hlTags = Array.isArray(spec.highlights) && spec.highlights.length
-        ? spec.highlights.slice(0, 4)
-        : [
-            ...(((r.options || []).length > 0 || !("options" in spec)) ? ["풀 옵션"] : []),
-            ...(spec.elevator !== "없음" ? ["엘리베이터 설치"] : []),
-            "초역세권",
-          ];
+      const shortMoveIn = availM ? `${Number(availM[2])}/${Number(availM[3])} 입주` : (r.is_pre_moveout_listing ? "입주예정" : "즉시입주");
+      const regBtn = r.clean_title
+        ? `<button type="button" class="tn-reg-chip js-tn-registry" data-room-id="${Bass.escapeHtml(r.id)}">🛡️ 등기클린</button>`
+        : (r.lessor_registry_preview && r.lessor_registry_preview.has_file
+          ? `<button type="button" class="tn-reg-chip js-tn-registry" data-room-id="${Bass.escapeHtml(r.id)}" style="background:#eff6ff;border-color:#93c5fd;color:#1d4ed8;">📜 등기부</button>`
+          : "");
+      const actionLink = r.active_cosign_session
+        ? `<a class="bass-btn bass-btn--sm bass-btn--primary" style="min-height:30px;padding:3px 10px;font-size:12px;" href="/rent3_contract/?session=${encodeURIComponent(r.active_cosign_session.id)}&role=tenant">💬 계약방 입장</a>`
+        : (r.contract_in_progress
+          ? `<span class="bass-muted" style="font-size:12px;">🔒 계약 진행 중</span>`
+          : `<a class="bass-btn bass-btn--sm bass-btn--primary" style="min-height:30px;padding:3px 10px;font-size:12px;" href="/rent3_contract/?role=tenant&call_branch=${encodeURIComponent(r.branch)}&call_room=${encodeURIComponent(r.room_no)}">🤝 스마트 계약</a>`);
       return `
-      <div class="listing-card">
-        <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;margin-bottom:8px;">
-          <div class="js-tn-detail" data-room-id="${Bass.escapeHtml(r.id)}" role="button" tabindex="0" style="position:relative;flex:0 0 180px;width:180px;aspect-ratio:4/3;border-radius:12px;overflow:hidden;cursor:pointer;background:#f1f5f9;">
-            <img src="${Bass.escapeHtml(imgUrl)}" alt="${Bass.escapeHtml(r.building_name)} ${Bass.escapeHtml(r.room_no)}호" style="width:100%;height:100%;object-fit:cover;display:block;">
-            <a href="${Bass.escapeHtml(pdfUrl)}" class="js-tn-detail" data-room-id="${Bass.escapeHtml(r.id)}" style="position:absolute;left:6px;right:6px;bottom:6px;background:rgba(15,23,42,.88);color:#fff;font-size:12px;font-weight:700;padding:5px 8px;border-radius:9999px;text-align:center;text-decoration:none;">📄 임대조건 PDF · 상세</a>
-          </div>
-          <div style="flex:1;min-width:200px;">
-            <div class="bass-row" style="justify-content:space-between;flex-wrap:wrap;gap:6px;">
-              <strong style="font-size:17px;">[${Bass.escapeHtml(r.building_name)}] ${Bass.escapeHtml(r.name || `${r.room_no}호`)}</strong>
-              <div class="bass-row" style="gap:6px;flex-wrap:wrap;">
-                <span class="bass-badge ${r.is_pre_moveout_listing || availM ? "bass-badge--warn" : "bass-badge--info"}">${Bass.escapeHtml(moveInLabel)}</span>
-                ${r.clean_title
-                  ? `<button type="button" class="bass-badge bass-badge--ok js-tn-registry" data-room-id="${Bass.escapeHtml(r.id)}" style="cursor:pointer;border:1px solid #86efac;" title="터치하면 등기부등본을 확인합니다">🛡️ 등기클린</button>`
-                  : (r.lessor_registry_preview && r.lessor_registry_preview.has_file
-                    ? `<button type="button" class="bass-badge bass-badge--info js-tn-registry" data-room-id="${Bass.escapeHtml(r.id)}" style="cursor:pointer;">📜 등기부 확인</button>`
-                    : "")}
-              </div>
-            </div>
-            <div class="bass-muted" style="font-size:13px;margin-top:3px;">${Bass.escapeHtml(r.address)} · ${r.floor}${r.total_floors ? `/${r.total_floors}` : ""}층 · 전용 ${r.area_sqm}㎡${r.direction ? ` · ${Bass.escapeHtml(r.direction)}` : ""}</div>
-            <div style="font-size:16px;font-weight:800;margin:8px 0;color:var(--primary-2);">
-              보증금 ${fmtWon(r.deposit)} / 월세 ${fmtWon(r.monthly_rent)} (관리비 ${fmtWon(r.maintenance_fee)}, ${Bass.escapeHtml(r.pay_timing)})
-            </div>
-            <div style="display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px;">
-              ${hlTags.map((tg) => `<span class="bass-badge" style="font-size:12px;">${Bass.escapeHtml(tg)}</span>`).join("")}
-            </div>
-            <div class="bass-muted" style="font-size:13px;">${Bass.escapeHtml(r.status_description)}</div>
-          </div>
+      <div class="tn-room-card">
+        <div class="tn-thumb js-tn-detail" data-room-id="${Bass.escapeHtml(r.id)}" role="button" tabindex="0">
+          <img src="${Bass.escapeHtml(imgUrl)}" alt="${Bass.escapeHtml(r.building_name)} ${Bass.escapeHtml(r.room_no)}호">
+          <a href="${Bass.escapeHtml(pdfUrl)}" class="tn-thumb__tag js-tn-detail" data-room-id="${Bass.escapeHtml(r.id)}">📄 임대조건 PDF · 상세</a>
         </div>
-        <div class="bass-row" style="flex-wrap:wrap;gap:6px;">
-          ${r.active_cosign_session
-            ? `<a class="bass-btn bass-btn--sm bass-btn--primary" href="/rent3_contract/?session=${encodeURIComponent(r.active_cosign_session.id)}&role=tenant">💬 진행 중인 스마트 계약 입장(코드 ${Bass.escapeHtml(r.active_cosign_session.session_code)})</a>`
-            : (r.contract_in_progress
-              ? `<button class="bass-btn bass-btn--sm" type="button" disabled style="opacity:.55;cursor:not-allowed;">🔒 다른 분과 계약 진행 중</button>`
-              : `<a class="bass-btn bass-btn--sm bass-btn--primary" href="/rent3_contract/?role=tenant&call_branch=${encodeURIComponent(r.branch)}&call_room=${encodeURIComponent(r.room_no)}">🤝 스마트 계약 시작</a>`)
-          }
+        <div class="tn-room-mid">
+          <div class="tn-room-top">
+            <span class="tn-room-chip">${Bass.escapeHtml(r.room_no)}호</span>
+            <span class="tn-st ${r.is_pre_moveout_listing || availM ? "is-warn" : ""}">● ${Bass.escapeHtml(shortMoveIn)}</span>
+            ${regBtn}
+          </div>
+          <div class="tn-room-addr">${Bass.escapeHtml(r.building_name)} · ${Bass.escapeHtml(extractRegion(r.address))} · 보증금</div>
+          <div class="tn-room-price"><strong>${fmtWon(r.deposit)}</strong> <span>· 월 ${fmtWon(r.monthly_rent)}</span></div>
+          <div class="tn-room-acts">${actionLink}</div>
         </div>
+        <button type="button" class="tn-go-btn js-tn-detail" data-room-id="${Bass.escapeHtml(r.id)}" aria-label="매물 상세 보기">›</button>
       </div>`;
     };
 
@@ -794,7 +774,7 @@
         return true;
       });
       const countEl = document.getElementById("tnListCount");
-      if (countEl) countEl.textContent = filtered.length === allList.length ? `${allList.length}실` : `${filtered.length} / ${allList.length}실`;
+      if (countEl) countEl.textContent = filtered.length === allList.length ? `${allList.length}실` : `${filtered.length}/${allList.length}실`;
       const host = document.getElementById("tnListHost");
       if (!host) return;
       host.innerHTML = filtered.length
@@ -804,51 +784,68 @@
     };
 
     elListings.innerHTML = `
-      <div class="bass-row no-print" style="gap:8px;margin:0 0 12px;"><button id="btnBackHome" class="bass-btn bass-btn--sm" type="button">← 내 집</button><strong style="font-size:15px;">빈 집 찾기</strong></div>
-      <div class="bass-card" style="margin-bottom:12px;">
-        <div class="bass-row" style="justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
-          <h3 style="margin:0;">📢 지금 계약 가능한 빈 집 (<span id="tnListCount">${allList.length}실</span>)</h3>
-          <button id="tnFltReset" type="button" class="bass-btn bass-btn--sm">↺ 필터 초기화</button>
+      <div class="tn-find-shell">
+        <div class="tn-find-top no-print">
+          <button id="btnBackHome" class="tn-back-pill" type="button">← 내 집</button>
+          <span class="tn-top-div">|</span>
+          <strong class="tn-top-title">빈집 찾기</strong>
         </div>
-        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:8px;">
-          <select id="tnFltRegion" class="bass-select" aria-label="지역 선택">
-            <option value="">📍 지역 전체</option>
-            ${regions.map((rg) => `<option value="${Bass.escapeHtml(rg)}" ${flt.region === rg ? "selected" : ""}>${Bass.escapeHtml(rg)}</option>`).join("")}
-          </select>
-          <select id="tnFltBldg" class="bass-select" aria-label="등록 건물 선택">
-            <option value="">🏢 등록 건물 전체</option>
-            ${buildings.map((bn) => `<option value="${Bass.escapeHtml(bn)}" ${flt.bldg === bn ? "selected" : ""}>${Bass.escapeHtml(bn)}</option>`).join("")}
-          </select>
-          <select id="tnFltDep" class="bass-select" aria-label="보증금 범위">
-            <option value="0" ${!flt.depMax ? "selected" : ""}>💰 보증금 전체</option>
-            <option value="3000000" ${flt.depMax === 3000000 ? "selected" : ""}>보증금 300만 이하</option>
-            <option value="5000000" ${flt.depMax === 5000000 ? "selected" : ""}>보증금 500만 이하</option>
-            <option value="10000000" ${flt.depMax === 10000000 ? "selected" : ""}>보증금 1,000만 이하</option>
-            <option value="20000000" ${flt.depMax === 20000000 ? "selected" : ""}>보증금 2,000만 이하</option>
-          </select>
-          <select id="tnFltRent" class="bass-select" aria-label="월세 범위">
-            <option value="0" ${!flt.rentMax ? "selected" : ""}>🏠 월세 전체</option>
-            <option value="300000" ${flt.rentMax === 300000 ? "selected" : ""}>월세 30만 이하</option>
-            <option value="400000" ${flt.rentMax === 400000 ? "selected" : ""}>월세 40만 이하</option>
-            <option value="500000" ${flt.rentMax === 500000 ? "selected" : ""}>월세 50만 이하</option>
-            <option value="700000" ${flt.rentMax === 700000 ? "selected" : ""}>월세 70만 이하</option>
-          </select>
-        </div>
-        <details style="padding:8px 10px;border-radius:10px;background:#f8fafc;border:1px solid var(--border);" ${flt.budgetWon > 0 ? "open" : ""}>
-          <summary style="cursor:pointer;font-weight:800;font-size:13px;color:#1e3a8a;">🧮 내 수입 대비 알맞은 월세 찾기 ${flt.budgetWon > 0 ? `(적용 중: 월 ${fmtWon(flt.budgetWon)} 이하)` : ""}</summary>
-          <div style="margin-top:8px;font-size:12.5px;color:#475569;">월 세후 소득(만원)을 입력하면 권장 주거비(소득의 30% 이내, 월세+관리비 기준)로 알맞은 빈 집을 찾아드립니다.</div>
-          <div class="bass-row" style="gap:6px;margin-top:6px;flex-wrap:wrap;">
-            <input id="tnIncomeMan" type="number" min="50" max="5000" step="10" class="bass-input" style="flex:1;min-width:120px;" placeholder="월 소득 (만원, 예: 250)" value="${Bass.escapeHtml(flt.incomeMan || "")}">
-            <button id="tnBudgetApply" type="button" class="bass-btn bass-btn--sm bass-btn--primary">🎯 예산 이내 보기</button>
-            ${flt.budgetWon > 0 ? `<button id="tnBudgetClear" type="button" class="bass-btn bass-btn--sm">예산 해제</button>` : ""}
+        <div class="tn-flt-card">
+          <div class="tn-flt-head">
+            <div class="tn-flt-head__left">
+              <span class="tn-flt-ico" aria-hidden="true">🏠</span>
+              <h3 class="tn-flt-title">지금 계약 가능한 빈 집 <span class="tn-flt-cnt">(<span id="tnListCount">${allList.length}실</span>)</span></h3>
+            </div>
+            <button id="tnFltReset" type="button" class="tn-flt-reset">↺ 초기화</button>
           </div>
-          <div id="tnBudgetMsg" class="bass-muted" style="font-size:12.5px;margin-top:6px;font-weight:700;color:#1d4ed8;">${flt.budgetWon > 0 ? `✅ 월 소득 ${Bass.escapeHtml(flt.incomeMan)}만원 기준 권장 주거비: 월 ${fmtWon(flt.budgetWon)} 이하` : ""}</div>
-        </details>
+          <div class="tn-flt-grid">
+            <select id="tnFltRegion" class="bass-select tn-pill-sel" aria-label="지역 선택">
+              <option value="">📍 지역 전체</option>
+              ${regions.map((rg) => `<option value="${Bass.escapeHtml(rg)}" ${flt.region === rg ? "selected" : ""}>${Bass.escapeHtml(rg)}</option>`).join("")}
+            </select>
+            <select id="tnFltBldg" class="bass-select tn-pill-sel" aria-label="등록 건물 선택">
+              <option value="">🏢 등록 건물 전체</option>
+              ${buildings.map((bn) => `<option value="${Bass.escapeHtml(bn)}" ${flt.bldg === bn ? "selected" : ""}>${Bass.escapeHtml(bn)}</option>`).join("")}
+            </select>
+            <select id="tnFltDep" class="bass-select tn-pill-sel" aria-label="보증금 범위">
+              <option value="0" ${!flt.depMax ? "selected" : ""}>💰 보증금 전체</option>
+              <option value="3000000" ${flt.depMax === 3000000 ? "selected" : ""}>보증금 300만 이하</option>
+              <option value="5000000" ${flt.depMax === 5000000 ? "selected" : ""}>보증금 500만 이하</option>
+              <option value="10000000" ${flt.depMax === 10000000 ? "selected" : ""}>보증금 1,000만 이하</option>
+              <option value="20000000" ${flt.depMax === 20000000 ? "selected" : ""}>보증금 2,000만 이하</option>
+            </select>
+            <select id="tnFltRent" class="bass-select tn-pill-sel" aria-label="월세 범위">
+              <option value="0" ${!flt.rentMax ? "selected" : ""}>🏠 월세 전체</option>
+              <option value="300000" ${flt.rentMax === 300000 ? "selected" : ""}>월세 30만 이하</option>
+              <option value="400000" ${flt.rentMax === 400000 ? "selected" : ""}>월세 40만 이하</option>
+              <option value="500000" ${flt.rentMax === 500000 ? "selected" : ""}>월세 50만 이하</option>
+              <option value="700000" ${flt.rentMax === 700000 ? "selected" : ""}>월세 70만 이하</option>
+            </select>
+          </div>
+          <button id="tnBudgetToggle" type="button" class="tn-budget-cta">
+            <span aria-hidden="true">🔍</span>
+            <span class="tn-budget-cta__txt">내 수입 대비 알맞은 월세 찾기${flt.budgetWon > 0 ? ` (${fmtWon(flt.budgetWon)} 이하)` : ""}</span>
+            <span aria-hidden="true">›</span>
+          </button>
+          <div id="tnBudgetPanel" class="tn-budget-panel" ${flt.budgetWon > 0 ? "" : "hidden"}>
+            <div style="font-size:12.5px;color:#475569;">월 세후 소득(만원)을 입력하면 권장 주거비(소득의 30% 이내, 월세+관리비 기준)로 알맞은 빈 집을 찾아드립니다.</div>
+            <div class="bass-row" style="gap:6px;margin-top:6px;flex-wrap:wrap;">
+              <input id="tnIncomeMan" type="number" min="50" max="5000" step="10" class="bass-input" style="flex:1;min-width:120px;" placeholder="월 소득 (만원, 예: 250)" value="${Bass.escapeHtml(flt.incomeMan || "")}">
+              <button id="tnBudgetApply" type="button" class="bass-btn bass-btn--sm bass-btn--primary">🎯 예산 이내 보기</button>
+              ${flt.budgetWon > 0 ? `<button id="tnBudgetClear" type="button" class="bass-btn bass-btn--sm">해제</button>` : ""}
+            </div>
+            <div id="tnBudgetMsg" class="bass-muted" style="font-size:12.5px;margin-top:6px;font-weight:700;color:#1d4ed8;">${flt.budgetWon > 0 ? `✅ 월 소득 ${Bass.escapeHtml(flt.incomeMan)}만원 기준 권장 주거비: 월 ${fmtWon(flt.budgetWon)} 이하` : ""}</div>
+          </div>
+        </div>
+        <div id="tnListHost" class="tn-list-scroll"></div>
       </div>
-      <div id="tnListHost"></div>
     `;
 
     document.getElementById("btnBackHome").addEventListener("click", () => T.go("home"));
+    document.getElementById("tnBudgetToggle").addEventListener("click", () => {
+      const p = document.getElementById("tnBudgetPanel");
+      if (p) { p.hidden = !p.hidden; if (!p.hidden) { const inp = document.getElementById("tnIncomeMan"); if (inp) inp.focus(); } }
+    });
     document.getElementById("tnFltRegion").addEventListener("change", (e) => { flt.region = e.target.value; drawFiltered(); });
     document.getElementById("tnFltBldg").addEventListener("change", (e) => { flt.bldg = e.target.value; drawFiltered(); });
     document.getElementById("tnFltDep").addEventListener("change", (e) => { flt.depMax = Number(e.target.value || 0); drawFiltered(); });

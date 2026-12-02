@@ -31,6 +31,45 @@
   </style>
   <link rel="stylesheet" href="/shared/ui/r3_readable.css">
   <link rel="stylesheet" href="/shared/ui/airbnb_theme.css">
+  <style>
+    /* ── 임차인 빈 집 찾기 리디자인 (블루-화이트 카드 + 그라데이션 CTA) ── */
+    .tn-find-shell { background: linear-gradient(180deg, #dfeeff 0%, #eff6ff 40%, #f8fafc 100%); border-radius: 20px; padding: 12px; }
+    .tn-find-top { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .tn-back-pill { border: 0; border-radius: 999px; padding: 6px 12px; background: #e0edff; color: #1e3a8a; font-size: 13px; font-weight: 800; cursor: pointer; }
+    .tn-top-div { color: #cbd5e1; }
+    .tn-top-title { font-size: 14px; font-weight: 800; color: #1e293b; }
+    .tn-flt-card { background: #fff; border-radius: 20px; padding: 14px; border: 1px solid rgba(191, 219, 254, .85); box-shadow: 0 8px 24px rgba(30, 64, 175, .08); margin-bottom: 12px; }
+    .tn-flt-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid #f1f5f9; margin-bottom: 10px; }
+    .tn-flt-head__left { display: flex; align-items: center; gap: 8px; }
+    .tn-flt-ico { width: 32px; height: 32px; border-radius: 10px; background: linear-gradient(135deg, #fce7f3, #fbcfe8); color: #db2777; display: grid; place-items: center; font-size: 18px; }
+    .tn-flt-title { margin: 0; font-size: 16px; font-weight: 900; color: #0f172a; }
+    .tn-flt-cnt { color: #e11d48; font-weight: 900; }
+    .tn-flt-reset { border: 1px solid #e2e8f0; background: #f8fafc; color: #475569; border-radius: 999px; padding: 5px 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .tn-flt-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+    .tn-pill-sel { width: 100%; min-height: 40px; padding: 0 12px; border-radius: 999px !important; border: 1px solid #e2e8f0 !important; background-color: #f8fafc !important; font-size: 13px !important; font-weight: 700; color: #1e293b; }
+    .tn-budget-cta { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 16px; border: 0; border-radius: 999px; background: linear-gradient(90deg, #ff5f6d 0%, #e11d74 52%, #7c3aed 100%); color: #fff; font-size: 14px; font-weight: 800; cursor: pointer; box-shadow: 0 6px 16px rgba(225, 29, 116, .28); }
+    .tn-budget-cta__txt { flex: 1; text-align: center; }
+    .tn-budget-panel { margin-top: 10px; padding: 10px 12px; border-radius: 14px; background: #f8fafc; border: 1px solid #e2e8f0; }
+    .tn-list-scroll { max-height: 480px; overflow-y: scroll; padding-right: 6px; display: flex; flex-direction: column; gap: 10px; scrollbar-gutter: stable; }
+    .tn-list-scroll::-webkit-scrollbar { width: 7px; }
+    .tn-list-scroll::-webkit-scrollbar-track { background: #e2e8f0; border-radius: 999px; }
+    .tn-list-scroll::-webkit-scrollbar-thumb { background: #1d4ed8; border-radius: 999px; }
+    .tn-room-card { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 18px; background: #fff; border: 1px solid rgba(191, 219, 254, .75); box-shadow: 0 4px 14px rgba(15, 23, 42, .06); }
+    .tn-thumb { position: relative; flex: 0 0 112px; width: 112px; height: 82px; border-radius: 12px; overflow: hidden; cursor: pointer; background: #f1f5f9; }
+    .tn-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .tn-thumb__tag { position: absolute; left: 4px; right: 4px; bottom: 4px; background: rgba(15, 23, 42, .85); color: #fff; font-size: 10.5px; font-weight: 700; padding: 3px 5px; border-radius: 999px; text-align: center; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tn-room-mid { flex: 1; min-width: 0; }
+    .tn-room-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 3px; }
+    .tn-room-chip { display: inline-block; padding: 2px 9px; border-radius: 999px; background: #e0edff; color: #1e3a8a; font-size: 13px; font-weight: 900; }
+    .tn-st { font-size: 12px; font-weight: 800; color: #15803d; }
+    .tn-st.is-warn { color: #b45309; }
+    .tn-reg-chip { border: 1px solid #86efac; background: #f0fdf4; color: #15803d; border-radius: 999px; padding: 1px 7px; font-size: 11px; font-weight: 800; cursor: pointer; }
+    .tn-room-addr { font-size: 12px; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tn-room-price { font-size: 13.5px; color: #0f172a; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tn-room-price span { font-size: 12px; color: #475569; font-weight: 600; }
+    .tn-room-acts { margin-top: 5px; display: flex; gap: 6px; flex-wrap: wrap; }
+    .tn-go-btn { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 0; background: #eff6ff; color: #1d4ed8; font-size: 20px; font-weight: 700; display: grid; place-items: center; cursor: pointer; }
+  </style>
 </head>
 <body>
   <main class="app-shell">
