@@ -497,7 +497,6 @@ def complete_step5_and_seal(
     promoted_draft = Contract.get(self.draft_contract_id) if self.draft_contract_id else None
     reuse_id = promoted_draft.id if (promoted_draft is not None and promoted_draft.status == "LISTING_DRAFT") else None
     ct = Contract(
-        **({"id": reuse_id} if reuse_id else {}),
         branch=self.branch,
         id_building=self.id_building,
         id_room=room.id,
@@ -560,6 +559,8 @@ def complete_step5_and_seal(
         status="SCHEDULED" if (reserve_new_room or renewal_later) else "ACTIVE",
         renews_contract_id=self.prev_contract_id if (self.mode == "RENEWAL" and self.prev_contract_id) else "",
     )
+    if reuse_id:
+        ct.id = reuse_id
     ct.vat = ct.compute_vat()
     ct.save(action="contract_sealed_from_cosign", app_source=app_source)
     try:

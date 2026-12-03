@@ -1,6 +1,7 @@
 """
 apps/rent_dist/rent3_lessor/routers/rooms.py — 대시보드 · 호실 등록/공개/다음조건/예약취소 · 등기부 · 출입교부/도어락 · 건물 수정.
 """
+import re
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote
 from fastapi import APIRouter, Request
