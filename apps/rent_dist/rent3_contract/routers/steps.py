@@ -67,6 +67,14 @@ class TermsUpdateReq(BaseModel):
     expected_revision: Optional[int] = None      # 화면이 근거로 삼은 리비전. 그 사이 상대가 조건을 바꿨으면 덮어쓰지 않고 거절한다
 
 
+class LessorDirectTermsReq(BaseModel):
+    role: str = "lessor"
+    updates: Dict[str, Any] = Field(default_factory=dict)
+    option_checks: Optional[List[Dict[str, Any]]] = None
+    facility_notes: Optional[str] = None
+    expected_revision: Optional[int] = None
+
+
 class Step3AgreeReq(BaseModel):
     role: str = "tenant"
     expected_revision: Optional[int] = None
@@ -203,6 +211,71 @@ def update_terms(session_id: str, req: TermsUpdateReq, request: Request):
             else "변경된 조건이 없습니다."
         ),
         "session": _session_view(s, request, req.role),
+    }
+
+
+@router.post("/sessions/{session_id}/lessor-terms")
+def lessor_direct_update_terms(session_id: str, req: LessorDirectTermsReq, request: Request):
+    """임대인이 표준계약서 화면에서 임대조건과 옵션·설비 상태를 직접 조율·저장한다 (임차인은 읽기 전용 확인 후 동의)."""
+    s = CoSignSession.by_code_or_id(session_id)
+    if req.role != "lessor":
+        raise DomainError("임대인만 계약 조건과 옵션 상태를 직접 수정할 수 있습니다.")
+    if s.status != "IN_PROGRESS":
+        raise Conflict("진행 중인 스마트 계약에서만 조건을 수정할 수 있습니다.")
+    if s.current_step >= 4:
+        raise Conflict(
+            "서명 단계 이후에는 조건을 바로 고칠 수 없습니다.",
+            hint="'조건 다시 열기'를 쓰세요. 양측 서명과 3단계 동의가 초기화되고 3단계로 돌아갑니다.",
+        )
+    if req.expected_revision is not None and req.expected_revision != s.revision and s.terms_changes(req.updates):
+        raise Conflict("최신 계약 조건으로 화면을 새로 불러왔습니다. 확인 후 다시 저장해 주세요.")
+
+    merged = {**(s.terms or {}), **(req.updates or {})}
+    dep = int(merged.get("deposit") or 0)
+    cdep = int(merged.get("contract_deposit") or 0)
+    clean = int(merged.get("cleaning_fee") or 0)
+    months = int(merged.get("lease_term_months") or 12)
+    if dep < 0 or cdep < 0 or int(merged.get("monthly_rent") or 0) < 0 or int(merged.get("maintenance_fee") or 0) < 0:
+        raise DomainError("금액은 0원 이상으로 입력해 주세요.")
+    if cdep > dep:
+        raise DomainError("계약금은 보증금을 넘을 수 없습니다.")
+    if clean > dep:
+        raise DomainError("퇴실 청소비는 보증금을 넘을 수 없습니다.")
+    if months < 1 or months > 60:
+        raise DomainError("계약기간은 1~60개월 사이로 입력해 주세요.")
+
+    # 기존 미응답 제안/일괄제시가 남아 있으면 자동 정리하여 동의 차단을 방지한다
+    from apps.rent_dist._rent3_core.pool import now_iso
+    for prev_msg in contract_chat.open_items(s.id):
+        prev_msg.status = "withdrawn"
+        prev_msg.resolved_by = "system"
+        prev_msg.resolved_at = now_iso()
+        prev_msg.save(action="contract_proposal_cleared_by_lessor_direct", app_source=APP_SRC)
+
+    opt_changed = False
+    if req.option_checks is not None:
+        s.option_checks = list(req.option_checks)
+        opt_changed = True
+    if req.facility_notes is not None and req.facility_notes != (s.facility_notes or ""):
+        s.facility_notes = req.facility_notes
+        opt_changed = True
+    if opt_changed:
+        s.save(action="lessor_direct_options_updated", app_source=APP_SRC)
+
+    prev_rev = s.revision
+    if req.updates:
+        s.update_terms(role="lessor", updates=req.updates, app_source=APP_SRC)
+    changed = (s.revision != prev_rev) or opt_changed
+    return {
+        "success": True,
+        "changed": changed,
+        "level": "diff" if changed else "success",
+        "message": (
+            f"임대조건·옵션이 저장되었습니다 (v{s.revision}). 임차인이 내용을 확인하고 동의하면 전자서명으로 진행됩니다."
+            if changed
+            else "변경된 내용이 없습니다."
+        ),
+        "session": _session_view(s, request, "lessor"),
     }
 
 

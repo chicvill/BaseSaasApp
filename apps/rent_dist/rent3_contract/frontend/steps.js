@@ -526,6 +526,11 @@
     const t = s.terms || {};
     const rc = s.mode === "RENEWAL" ? S.renewalContext : null;
     const agreedMine = currentRole === "lessor" ? s.step3_lessor_agreed : s.step3_tenant_agreed;
+    const isLessorEdit = currentRole === "lessor" && !adminProxy && s.current_step <= 3;
+    const roAttr = isLessorEdit ? "" : "readonly disabled";
+    const opts = Array.isArray(s.option_checks) && s.option_checks.length
+      ? s.option_checks
+      : ((S.roomInfo && Array.isArray(S.roomInfo.option_list)) ? S.roomInfo.option_list.map((o) => ({ item: o.item || o, quantity: o.quantity || 1, condition: o.condition || "정상", checked: true })) : []);
     D.elStepPanel.innerHTML = `
       <h3 style="margin:0 0 6px;">${s.mode === "RENEWAL" ? `③ 비대면 재계약 표준계약서 내용 확인 및 동의 (Revision v${s.revision})` : `③ 표준계약서 내용 확인 및 조건·특약 동의 (Revision v${s.revision})`}</h3>
       ${agreedMine ? `<div class="bass-card" style="padding:10px 12px;margin-bottom:8px;border-color:var(--ok);background:#f0fdf4;font-size:13px;">✅ 나는 표준계약서 내용에 동의했습니다. 상대방이 동의하면 전자서명이 열립니다.</div>` : ""}
@@ -534,26 +539,42 @@
         <strong>🔄 비대면 재계약</strong> — 기존 계약 당사자이므로 본인 확인(신분증·등기부) 없이 바로 <strong>재계약 승인 → 전자서명</strong>으로 체결됩니다.
         ${rc ? `<div style="font-size:12.5px;margin-top:4px;">기존 계약: 보증금 ${fmtWon(rc.prev_deposit)} · 월세 ${fmtWon(rc.prev_monthly_rent)} · 관리비 ${fmtWon(rc.prev_maintenance_fee)} (5% 상한: 보증금 ${fmtWon(rc.max_deposit)} · 월세 ${fmtWon(rc.max_monthly_rent)})${rc.notice_sent ? `<br>문자·예고 조건: 보증금 ${fmtWon(rc.notice_deposit)} · 월세 ${fmtWon(rc.notice_monthly_rent)} · 관리비 ${fmtWon(rc.notice_maintenance_fee)} (${Number(rc.notice_term_months || 12)}개월)` : ""}</div>` : ""}
       </div>` : ""}
-      ${!adminProxy && currentRole === "lessor" && s.current_step <= 3 ? `<div style="margin:0 0 10px;"><button type="button" id="btnStep3Bundle" class="bass-btn bass-btn--sm" style="width:100%;">📋 조건 일괄 수정 (통화·협의 후 채팅방 제시)</button></div>` : ""}
-      <p class="bass-muted" style="font-size:13px;">보증금·계약금·월세·관리비·<strong>퇴실 청소비(약정하면 퇴실 때 보증금에서 공제)</strong>·입주일·계약기간은 상대에게 <strong>제안</strong>하고 <strong>수락</strong>을 받아야 바뀝니다. 인적사항·납부 시점·세금계산서 정보·특약은 직접 고칠 수 있습니다.</p>
-      <div class="term-grid">
-        ${[["deposit", "보증금", fmtWon(t.deposit)], ["contract_deposit", "계약금", fmtWon(t.contract_deposit)], ["monthly_rent", "월세", fmtWon(t.monthly_rent)],
-           ["maintenance_fee", "관리비", fmtWon(t.maintenance_fee)], ["cleaning_fee", "퇴실 청소비 (퇴실 때 보증금에서 공제)", Number(t.cleaning_fee || 0) > 0 ? fmtWon(t.cleaning_fee) : "약정 없음"], ["move_in_date", "입주일", esc(t.move_in_date || "-")],
-           ["lease_term_months", "계약기간", `${Number(t.lease_term_months || 0)}개월`]].map(([f, label, val]) => `
-          <div class="term-row"><span class="bass-muted">${label}</span><b>${val}</b>
-            <button type="button" class="bass-btn bass-btn--sm btn-propose" data-field="${f}"${currentRole && !adminProxy ? "" : " disabled"}>제안</button></div>`).join("")}
-      </div>
-      <div class="field-grid" style="margin:12px 0;">
-        <div><label class="bass-label">임차인 성명 *</label><input id="tName" class="bass-input term-input" value="${esc(t.tenant_name || "")}"></div>
-        <div><label class="bass-label">임차인 연락처 *</label><input id="tPhone" class="bass-input term-input" value="${esc(t.tenant_phone || "")}"></div>
-        <div><label class="bass-label">차량 번호 (주차 등록용)</label><input id="tCar" class="bass-input term-input" value="${esc(t.tenant_car_number || "")}" placeholder="예: 12가 3456"></div>
+      <p class="bass-muted" style="font-size:12.5px;margin:0 0 8px;">${isLessorEdit
+        ? "임시 표준계약서(PDF)와 동일한 항목을 여기서 바로 조율·저장할 수 있습니다. 저장하면 임차인 화면에 즉시 반영됩니다."
+        : "임대조건은 매물 표준임대조건서(PDF)를 기준으로 임대인이 조율·반영합니다(읽기 전용). 내용을 확인한 뒤 아래 [동의]를 눌러 주세요."}</p>
+      <div class="field-grid" style="margin:8px 0 10px;">
+        <div><label class="bass-label">보증금 (원)</label><input id="tDeposit" type="number" class="bass-input term-input" value="${Number(t.deposit || 0)}" ${roAttr}></div>
+        <div><label class="bass-label">${s.mode === "RENEWAL" ? "계약금 (재계약 0원)" : "계약금 (보증금 10%)"}</label><input id="tContractDeposit" type="number" class="bass-input term-input" value="${Number(t.contract_deposit || 0)}" ${roAttr}></div>
+        <div><label class="bass-label">월세 (원)</label><input id="tMonthlyRent" type="number" class="bass-input term-input" value="${Number(t.monthly_rent || 0)}" ${roAttr}></div>
+        <div><label class="bass-label">관리비 (원)</label><input id="tMaintenance" type="number" class="bass-input term-input" value="${Number(t.maintenance_fee || 0)}" ${roAttr}></div>
+        <div><label class="bass-label">퇴실 청소비 (원)</label><input id="tCleaning" type="number" class="bass-input term-input" value="${Number(t.cleaning_fee || 0)}" ${roAttr}></div>
+        <div><label class="bass-label">입주일</label><input id="tMoveIn" type="date" class="bass-input term-input" value="${esc(t.move_in_date || "")}" ${roAttr}></div>
+        <div><label class="bass-label">계약기간 (개월)</label><input id="tTermMonths" type="number" min="1" max="60" class="bass-input term-input" value="${Number(t.lease_term_months || 12)}" ${roAttr}></div>
         <div>
           <label class="bass-label">임대 구분 / 납부 시점</label>
-          <select id="tPayTiming" class="bass-select term-input">
+          <select id="tPayTiming" class="bass-select term-input" ${isLessorEdit ? "" : "disabled"}>
             <option value="후불" ${t.pay_timing === "후불" ? "selected" : ""}>월세 후불 (입주월 비과세 · 익월 청구)</option>
             <option value="선불" ${t.pay_timing === "선불" ? "selected" : ""}>월세 선불 (입주월부터 당월 청구)</option>
           </select>
         </div>
+      </div>
+      ${opts.length ? `<details class="bass-card" style="padding:10px 12px;margin:10px 0;">
+        <summary style="cursor:pointer;font-weight:800;font-size:13px;">🛋️ 옵션 · 시설설비 상태 (${opts.length}개)${isLessorEdit ? " — 직접 편집" : " — 읽기 전용"}</summary>
+        <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
+          ${opts.map((o, i) => `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;font-size:12.5px;">
+              <label style="display:flex;align-items:center;gap:6px;margin:0;">
+                <input type="checkbox" class="t-opt-cb term-input" data-oi="${i}" ${o.checked !== false ? "checked" : ""} ${isLessorEdit ? "" : "disabled"}>
+                <strong>${esc(o.item || "")}</strong>
+              </label>
+              <input type="text" class="bass-input t-opt-cond term-input" data-oi="${i}" value="${esc(o.condition || "정상")}" style="width:104px;min-height:32px;font-size:12px;" ${roAttr}>
+            </div>`).join("")}
+        </div>
+      </details>` : ""}
+      <div class="field-grid" style="margin:12px 0;">
+        <div><label class="bass-label">임차인 성명 *</label><input id="tName" class="bass-input term-input" value="${esc(t.tenant_name || "")}"></div>
+        <div><label class="bass-label">임차인 연락처 *</label><input id="tPhone" class="bass-input term-input" value="${esc(t.tenant_phone || "")}"></div>
+        <div><label class="bass-label">차량 번호 (주차 등록용)</label><input id="tCar" class="bass-input term-input" value="${esc(t.tenant_car_number || "")}" placeholder="예: 12가 3456"></div>
       </div>
       <div class="bass-card" style="padding:10px 12px;margin:10px 0;">
         <label class="check-row" style="margin-bottom:0;cursor:pointer;">
@@ -584,19 +605,27 @@
         </div>`;
       })()}
       <div>
-        <label class="bass-label">상호 합의 특약사항</label>
-        <textarea id="tSpecial" rows="4" class="bass-input term-input">${esc(t.special_terms || "")}</textarea>
+        <label class="bass-label">상호 합의 특약사항${isLessorEdit ? "" : " (읽기 전용)"}</label>
+        <textarea id="tSpecial" rows="4" class="bass-input term-input" ${roAttr}>${esc(t.special_terms || "")}</textarea>
       </div>
-      <div class="bass-row" style="margin:6px 0 0;"><button id="btnReqSpecial" type="button" class="bass-btn bass-btn--sm"${adminProxy ? " disabled" : ""}>✏️ 상대에게 특약 수정 요청</button></div>
+      <div style="display:none;"><button type="button" class="btn-propose" data-field="deposit"></button><button id="btnReqSpecial" type="button"></button></div>
       <div class="bass-row" style="margin:12px 0;justify-content:space-between;align-items:center;">
         <div class="dotline" style="margin:0;"><span class="dotline__item"><span class="dot ${s.step3_lessor_agreed ? "dot--ok" : "dot--wait"}"></span>임대인${currentRole === "lessor" ? " (나)" : ""}</span><span class="dotline__item"><span class="dot ${s.step3_tenant_agreed ? "dot--ok" : "dot--wait"}"></span>임차인${currentRole === "tenant" ? " (나)" : ""}</span></div>
-        <button id="btnSaveTerms" class="bass-btn bass-btn--sm" type="button">✏️ 인적사항·특약 등 저장</button>
+        <button id="btnSaveTerms" class="bass-btn bass-btn--sm" type="button">${isLessorEdit ? "💾 임대조건 · 옵션 저장" : "💾 인적사항 · 차량 저장"}</button>
       </div>
       ${S.chatSummary.open_count > 0 ? `<div class="call-banner" style="margin:8px 0;"><div style="font-weight:800;margin-bottom:4px;">답하지 않은 제안·수정 요청이 ${S.chatSummary.open_count}건 있습니다</div>${Array.isArray(S.chatSummary.open_items) && S.chatSummary.open_items.length ? `<ul style="margin:4px 0 8px 18px;padding:0;font-size:12.5px;line-height:1.6;">${S.chatSummary.open_items.map((x) => `<li><strong>${esc(x)}</strong></li>`).join("")}</ul>` : ""}<div style="font-size:12.5px;margin-bottom:8px;">채팅에서 위 항목을 처리(수락·거절·철회)해야 최종 동의할 수 있습니다.</div><button id="btnOpenChat3" type="button" class="bass-btn bass-btn--sm bass-btn--primary">💬 채팅 열기</button></div>` : ""}
       <button id="btnAgreeStep3" class="bass-btn bass-btn--primary" style="width:100%;" type="button"${S.chatSummary.open_count > 0 ? " disabled" : ""}>
         ${currentRole === "lessor" ? "✅ 임대인은 표준계약서 내용에 동의" : "✅ 임차인은 표준계약서 내용에 동의"} · ${s.mode === "RENEWAL" ? "재계약 승인" : "계약 조건 전체 동의"} (v${s.revision})
       </button>
     `;
+
+    const depInp = document.getElementById("tDeposit");
+    const cdepInp = document.getElementById("tContractDeposit");
+    if (isLessorEdit && depInp && cdepInp && s.mode !== "RENEWAL") {
+      depInp.addEventListener("input", () => {
+        cdepInp.value = String(Math.floor(Math.max(0, Number(depInp.value || 0)) / 10));
+      });
+    }
 
     D.elStepPanel.querySelectorAll(".term-input").forEach((inp) => {
       inp.addEventListener("focus", () => { S.isEditingForm = true; });
@@ -613,7 +642,7 @@
 
     const collectUpdates = () => {
       const reqInv = Boolean(document.getElementById("tTaxInvReq") && document.getElementById("tTaxInvReq").checked);
-      return {
+      const base = {
         tenant_name: document.getElementById("tName").value.trim(),
         tenant_phone: document.getElementById("tPhone").value.trim(),
         tenant_car_number: document.getElementById("tCar").value.trim(),
@@ -623,10 +652,31 @@
         tenant_company_name: reqInv ? ((document.getElementById("tCompName") && document.getElementById("tCompName").value.trim()) || "") : "",
         tenant_ceo_name: reqInv ? ((document.getElementById("tCeoName") && document.getElementById("tCeoName").value.trim()) || "") : "",
         tenant_email: reqInv ? ((document.getElementById("tBizEmail") && document.getElementById("tBizEmail").value.trim()) || "") : "",
-        pay_timing: document.getElementById("tPayTiming").value,
-        special_terms: document.getElementById("tSpecial").value,
-        ...(document.getElementById("tCleanup") && !document.getElementById("tCleanup").disabled ? { mortgage_cleanup_clause: document.getElementById("tCleanup").checked } : {}),
       };
+      if (isLessorEdit) {
+        Object.assign(base, {
+          deposit: Number(document.getElementById("tDeposit").value || 0),
+          contract_deposit: Number(document.getElementById("tContractDeposit").value || 0),
+          monthly_rent: Number(document.getElementById("tMonthlyRent").value || 0),
+          maintenance_fee: Number(document.getElementById("tMaintenance").value || 0),
+          cleaning_fee: Number(document.getElementById("tCleaning").value || 0),
+          move_in_date: document.getElementById("tMoveIn").value.trim(),
+          lease_term_months: Number(document.getElementById("tTermMonths").value || 12),
+          pay_timing: document.getElementById("tPayTiming").value,
+          special_terms: document.getElementById("tSpecial").value,
+          ...(document.getElementById("tCleanup") && !document.getElementById("tCleanup").disabled ? { mortgage_cleanup_clause: document.getElementById("tCleanup").checked } : {}),
+        });
+      }
+      return base;
+    };
+
+    const collectOptionChecks = () => {
+      if (!isLessorEdit || !opts.length) return null;
+      return opts.map((o, i) => {
+        const cb = D.elStepPanel.querySelector(`.t-opt-cb[data-oi="${i}"]`);
+        const cond = D.elStepPanel.querySelector(`.t-opt-cond[data-oi="${i}"]`);
+        return { ...o, checked: cb ? cb.checked : true, condition: cond ? (cond.value.trim() || "정상") : (o.condition || "정상") };
+      });
     };
 
     D.elStepPanel.querySelectorAll(".btn-propose").forEach((b) => b.addEventListener("click", () => C.openProposeDialog(s, b.dataset.field)));
@@ -653,11 +703,19 @@
     };
     const postTerms = async () => {
       const updates = changedUpdates();
-      if (!Object.keys(updates).length) return { session: S.activeSession, unchanged: true };
+      const optChecks = collectOptionChecks();
+      const optChanged = Boolean(optChecks && JSON.stringify(optChecks) !== JSON.stringify(opts));
+      if (!Object.keys(updates).length && !optChanged) return { session: S.activeSession, unchanged: true };
       try {
+        if (isLessorEdit) {
+          return await Bass.api(APP_ID, `/sessions/${s.id}/lessor-terms`, {
+            method: "POST",
+            body: { role: "lessor", updates, ...(optChanged ? { option_checks: optChecks } : {}), expected_revision: s.revision },
+          });
+        }
         return await Bass.api(APP_ID, `/sessions/${s.id}/terms`, { method: "POST", body: { role: currentRole, updates, expected_revision: s.revision } });
       } catch (err) {
-        if (err && err.status === 409 && /상대방이 계약 조건을 바꿨/.test(err.message || "")) { S.isEditingForm = false; await C.fetchActiveSession(true); }
+        if (err && err.status === 409 && /상대방이 계약 조건을 바꿨|최신 계약 조건/.test(err.message || "")) { S.isEditingForm = false; await C.fetchActiveSession(true); }
         throw err;
       }
     };
