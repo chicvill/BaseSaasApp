@@ -746,44 +746,10 @@
             </div>
             <input id="nrOptExtra" class="bass-input" placeholder="추가 옵션 직접 입력 (쉼표 구분, 예: TV, 식탁, 블라인드)" style="margin-bottom:10px;">
 
-            <div class="bass-label" style="margin-bottom:6px;">🏢 건물 · 호실 설비 설치 여부</div>
-            <div class="field-grid" style="margin-bottom:10px;">
-              <div>
-                <label class="bass-label">📺 케이블 TV</label>
-                <select id="nrCableTv" class="bass-select">
-                  <option value="설치됨">설치됨</option>
-                  <option value="미설치">미설치</option>
-                  <option value="별도신청">별도신청</option>
-                  <option value="미확인">미확인</option>
-                </select>
-              </div>
-              <div>
-                <label class="bass-label">🌐 인터넷 / Wi-Fi</label>
-                <select id="nrInternet" class="bass-select">
-                  <option value="설치됨">설치됨</option>
-                  <option value="미설치">미설치</option>
-                  <option value="별도신청">별도신청</option>
-                  <option value="미확인">미확인</option>
-                </select>
-              </div>
-              <div>
-                <label class="bass-label">🛗 엘리베이터</label>
-                <select id="nrElevator" class="bass-select">
-                  <option value="설치됨">설치됨</option>
-                  <option value="없음">없음</option>
-                  <option value="미확인">미확인</option>
-                </select>
-              </div>
-              <div>
-                <label class="bass-label">🚗 주차 가능 여부</label>
-                <select id="nrParking" class="bass-select">
-                  <option value="가능">가능</option>
-                  <option value="불가">불가</option>
-                  <option value="협의">협의</option>
-                  <option value="미확인">미확인</option>
-                </select>
-              </div>
-            </div>
+            <div class="bass-label" style="margin-bottom:6px;">🏢 건물 · 호실 설비 설치 여부 (기본값: 설치됨 / 가능)</div>
+            ${window.R3TermsForm
+              ? window.R3TermsForm.renderFacilitySelectsHtml({ ids: { cable_tv: "nrCableTv", internet: "nrInternet", elevator: "nrElevator", parking: "nrParking" } })
+              : ""}
 
             <div class="bass-label" style="margin-bottom:6px;">🧾 관리비 포함 내역</div>
             <div style="display:flex;flex-wrap:wrap;gap:6px 12px;margin-bottom:8px;">

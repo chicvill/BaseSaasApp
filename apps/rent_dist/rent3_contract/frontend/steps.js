@@ -542,22 +542,18 @@
       <p class="bass-muted" style="font-size:12.5px;margin:0 0 8px;">${isLessorEdit
         ? "임시 표준계약서(PDF)와 동일한 항목을 여기서 바로 조율·저장할 수 있습니다. 저장하면 임차인 화면에 즉시 반영됩니다."
         : "임대조건은 매물 표준임대조건서(PDF)를 기준으로 임대인이 조율·반영합니다(읽기 전용). 내용을 확인한 뒤 아래 [동의]를 눌러 주세요."}</p>
-      <div class="field-grid" style="margin:8px 0 10px;">
-        <div><label class="bass-label">보증금 (원)</label><input id="tDeposit" type="number" class="bass-input term-input" value="${Number(t.deposit || 0)}" ${roAttr}></div>
-        <div><label class="bass-label">${s.mode === "RENEWAL" ? "계약금 (재계약 0원)" : "계약금 (보증금 10%)"}</label><input id="tContractDeposit" type="number" class="bass-input term-input" value="${Number(t.contract_deposit || 0)}" ${roAttr}></div>
-        <div><label class="bass-label">월세 (원)</label><input id="tMonthlyRent" type="number" class="bass-input term-input" value="${Number(t.monthly_rent || 0)}" ${roAttr}></div>
-        <div><label class="bass-label">관리비 (원)</label><input id="tMaintenance" type="number" class="bass-input term-input" value="${Number(t.maintenance_fee || 0)}" ${roAttr}></div>
-        <div><label class="bass-label">퇴실 청소비 (원)</label><input id="tCleaning" type="number" class="bass-input term-input" value="${Number(t.cleaning_fee || 0)}" ${roAttr}></div>
-        <div><label class="bass-label">입주일</label><input id="tMoveIn" type="date" class="bass-input term-input" value="${esc(t.move_in_date || "")}" ${roAttr}></div>
-        <div><label class="bass-label">계약기간 (개월)</label><input id="tTermMonths" type="number" min="1" max="60" class="bass-input term-input" value="${Number(t.lease_term_months || 12)}" ${roAttr}></div>
-        <div>
-          <label class="bass-label">임대 구분 / 납부 시점</label>
-          <select id="tPayTiming" class="bass-select term-input" ${isLessorEdit ? "" : "disabled"}>
-            <option value="후불" ${t.pay_timing === "후불" ? "selected" : ""}>월세 후불 (입주월 비과세 · 익월 청구)</option>
-            <option value="선불" ${t.pay_timing === "선불" ? "selected" : ""}>월세 선불 (입주월부터 당월 청구)</option>
-          </select>
-        </div>
-      </div>
+      ${window.R3TermsForm
+        ? window.R3TermsForm.renderCoreTermsGridHtml({ values: t, readOnly: !isLessorEdit, isRenewal: s.mode === "RENEWAL" })
+        : `<div class="field-grid" style="margin:8px 0 10px;">
+             <div><label class="bass-label">보증금 (원)</label><input id="tDeposit" type="number" class="bass-input term-input" value="${Number(t.deposit || 0)}" ${roAttr}></div>
+             <div><label class="bass-label">${s.mode === "RENEWAL" ? "계약금 (재계약 0원)" : "계약금 (보증금 10%)"}</label><input id="tContractDeposit" type="number" class="bass-input term-input" value="${Number(t.contract_deposit || 0)}" ${roAttr}></div>
+             <div><label class="bass-label">월세 (원)</label><input id="tMonthlyRent" type="number" class="bass-input term-input" value="${Number(t.monthly_rent || 0)}" ${roAttr}></div>
+             <div><label class="bass-label">관리비 (원)</label><input id="tMaintenance" type="number" class="bass-input term-input" value="${Number(t.maintenance_fee || 0)}" ${roAttr}></div>
+             <div><label class="bass-label">퇴실 청소비 (원)</label><input id="tCleaning" type="number" class="bass-input term-input" value="${Number(t.cleaning_fee || 0)}" ${roAttr}></div>
+             <div><label class="bass-label">입주일</label><input id="tMoveIn" type="date" class="bass-input term-input" value="${esc(t.move_in_date || "")}" ${roAttr}></div>
+             <div><label class="bass-label">계약기간 (개월)</label><input id="tTermMonths" type="number" min="1" max="60" class="bass-input term-input" value="${Number(t.lease_term_months || 12)}" ${roAttr}></div>
+             <div><label class="bass-label">임대 구분 / 납부 시점</label><select id="tPayTiming" class="bass-select term-input" ${isLessorEdit ? "" : "disabled"}><option value="후불" ${t.pay_timing === "후불" ? "selected" : ""}>월세 후불 (입주월 비과세 · 익월 청구)</option><option value="선불" ${t.pay_timing === "선불" ? "selected" : ""}>월세 선불 (입주월부터 당월 청구)</option></select></div>
+           </div>`}
       ${opts.length ? `<details class="bass-card" style="padding:10px 12px;margin:10px 0;">
         <summary style="cursor:pointer;font-weight:800;font-size:13px;">🛋️ 옵션 · 시설설비 상태 (${opts.length}개)${isLessorEdit ? " — 직접 편집" : " — 읽기 전용"}</summary>
         <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
@@ -621,7 +617,9 @@
 
     const depInp = document.getElementById("tDeposit");
     const cdepInp = document.getElementById("tContractDeposit");
-    if (isLessorEdit && depInp && cdepInp && s.mode !== "RENEWAL") {
+    if (window.R3TermsForm) {
+      window.R3TermsForm.bindDepositAuto10Pct(depInp, cdepInp, isLessorEdit && s.mode !== "RENEWAL");
+    } else if (isLessorEdit && depInp && cdepInp && s.mode !== "RENEWAL") {
       depInp.addEventListener("input", () => {
         cdepInp.value = String(Math.floor(Math.max(0, Number(depInp.value || 0)) / 10));
       });
