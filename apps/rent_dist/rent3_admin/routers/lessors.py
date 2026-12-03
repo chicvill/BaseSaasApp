@@ -405,7 +405,8 @@ async def import_rooms_excel(
         if not rno:
             skipped += 1
             continue
-        floor_guess = _parse_int(re.match(r"^(\d+)", rno).group(1)[:-2] if re.match(r"^\d{3,}$", rno) else "2", 2)
+        m_fl = re.match(r"^(\d+)\d{2}$", rno)
+        floor_guess = _parse_int(m_fl.group(1), 2) if m_fl else 2
         fl = _parse_int(_pick(row, "층", "floor"), floor_guess)
         area = _parse_float(_pick(row, "전용면적(㎡)", "전용면적", "면적", "area_sqm"), 23.0)
         direction = _pick(row, "방향", "향", "direction")
