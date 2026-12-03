@@ -113,9 +113,9 @@ def _clean_str_list(val: Any, max_items: int = 30) -> List[str]:
     return out
 
 
-def _norm_choice(val: Any, allowed: Tuple[str, ...], default: str = "미확인") -> str:
+def _norm_choice(val: Any, allowed: Tuple[str, ...], default: str = "설치됨") -> str:
     s = str(val or "").strip()
-    if s in allowed:
+    if s and s != "미확인" and s in allowed:
         return s
     return default
 
@@ -144,10 +144,10 @@ def normalize_listing_spec(
     return {
         "configured": bool(d),
         "options": opts,
-        "cable_tv": _norm_choice(d.get("cable_tv"), ("설치됨", "미설치", "별도신청", "미확인"), "미확인"),
-        "internet": _norm_choice(d.get("internet"), ("설치됨", "미설치", "별도신청", "미확인"), "미확인"),
-        "elevator": _norm_choice(d.get("elevator"), ("설치됨", "없음", "미확인"), "미확인"),
-        "parking": _norm_choice(d.get("parking"), ("가능", "불가", "협의", "미확인"), "미확인"),
+        "cable_tv": _norm_choice(d.get("cable_tv"), ("설치됨", "미설치", "별도신청"), "설치됨"),
+        "internet": _norm_choice(d.get("internet"), ("설치됨", "미설치", "별도신청"), "설치됨"),
+        "elevator": _norm_choice(d.get("elevator"), ("설치됨", "없음"), "설치됨"),
+        "parking": _norm_choice(d.get("parking"), ("가능", "불가", "협의"), "가능"),
         "maintenance_includes": maint_inc,
         "maintenance_extra": str(d.get("maintenance_extra") or "").strip()[:200],
         "lease_term_months": term_m,

@@ -313,10 +313,10 @@
             <section class="r3-lm-slide" data-slide-idx="1">
               <h4 class="r3-lm-sec">🏢 건물 · 호실 설비 설치 여부</h4>
               <div class="r3-lm-fac-grid">
-                <div class="r3-lm-fac"><strong>📺 케이블 TV</strong><span class="${facBadgeClass(spec.cable_tv || "미확인")}">${esc(spec.cable_tv || "미확인")}</span></div>
-                <div class="r3-lm-fac"><strong>🌐 인터넷 / Wi-Fi</strong><span class="${facBadgeClass(spec.internet || "미확인")}">${esc(spec.internet || "미확인")}</span></div>
-                <div class="r3-lm-fac"><strong>🛗 엘리베이터</strong><span class="${facBadgeClass(spec.elevator || "미확인")}">${esc(spec.elevator || "미확인")}</span></div>
-                <div class="r3-lm-fac"><strong>🚗 주차 가능</strong><span class="${facBadgeClass(spec.parking || "미확인")}">${esc(spec.parking || "미확인")}</span></div>
+                <div class="r3-lm-fac"><strong>📺 케이블 TV</strong><span class="${facBadgeClass(!spec.cable_tv || spec.cable_tv === "미확인" ? "설치됨" : spec.cable_tv)}">${esc(!spec.cable_tv || spec.cable_tv === "미확인" ? "설치됨" : spec.cable_tv)}</span></div>
+                <div class="r3-lm-fac"><strong>🌐 인터넷 / Wi-Fi</strong><span class="${facBadgeClass(!spec.internet || spec.internet === "미확인" ? "설치됨" : spec.internet)}">${esc(!spec.internet || spec.internet === "미확인" ? "설치됨" : spec.internet)}</span></div>
+                <div class="r3-lm-fac"><strong>🛗 엘리베이터</strong><span class="${facBadgeClass(!spec.elevator || spec.elevator === "미확인" ? "설치됨" : spec.elevator)}">${esc(!spec.elevator || spec.elevator === "미확인" ? "설치됨" : spec.elevator)}</span></div>
+                <div class="r3-lm-fac"><strong>🚗 주차 가능</strong><span class="${facBadgeClass(!spec.parking || spec.parking === "미확인" ? "가능" : spec.parking)}">${esc(!spec.parking || spec.parking === "미확인" ? "가능" : spec.parking)}</span></div>
               </div>
 
               <h4 class="r3-lm-sec">🛋️ 내부 옵션 리스트</h4>

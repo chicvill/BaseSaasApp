@@ -321,13 +321,47 @@
     });
   }
 
+  const FACILITY_DEFS = [
+    { key: "cable_tv", tag: "[설비] 케이블 TV", icon: "📺", label: "케이블 TV", choices: ["설치됨", "미설치", "별도신청"], def: "설치됨" },
+    { key: "internet", tag: "[설비] 인터넷/Wi-Fi", icon: "🌐", label: "인터넷 / Wi-Fi", choices: ["설치됨", "미설치", "별도신청"], def: "설치됨" },
+    { key: "elevator", tag: "[설비] 엘리베이터", icon: "🛗", label: "엘리베이터", choices: ["설치됨", "없음"], def: "설치됨" },
+    { key: "parking", tag: "[설비] 주차 가능", icon: "🚗", label: "주차 가능", choices: ["가능", "불가", "협의"], def: "가능" },
+  ];
+
+  function facilityEquipItems(s) {
+    const saved = Array.isArray(s.option_checks) ? s.option_checks : [];
+    const spec = (S.roomInfo && S.roomInfo.listing_spec) || {};
+    return FACILITY_DEFS.map((fd) => {
+      const hit = saved.find((x) => x && x.item === fd.tag);
+      const rawSpec = spec[fd.key];
+      const specVal = rawSpec && rawSpec !== "미확인" ? rawSpec : fd.def;
+      const cond = (hit && hit.condition && hit.condition !== "미확인") ? hit.condition : specVal;
+      return { ...fd, condition: cond, checked: hit ? Boolean(hit.checked) : true };
+    });
+  }
+
   function openOptionsModal(s) {
-    const items = optionItems(s);
+    const allItems = optionItems(s);
+    const items = allItems.filter((o) => !String(o.item || "").startsWith("[설비]"));
+    const facItems = facilityEquipItems(s);
     const canEdit = currentRole === "lessor" && s.current_step <= 2 && !s.step2_lessor_confirmed && !adminProxy;
     const canConfirm = !adminProxy && s.current_step <= 2 && ((currentRole === "lessor" && !s.step2_lessor_confirmed) || (currentRole === "tenant" && s.step2_lessor_confirmed && !s.step2_tenant_locked));
-    const body = R3.openModal("🛋️ 옵션 리스트 확인", `
+    const body = R3.openModal("🛋️ 옵션 · 시설설비 확인", `
       <div class="wz-modal">
-        <div class="wz-hint" style="margin-bottom:8px;">호실에 포함된 옵션을 함께 확인하고 각 항목을 체크한 뒤 아래 <strong>확인</strong>을 눌러 주세요.</div>
+        <div class="wz-hint" style="margin-bottom:8px;">건물·호실 <strong>시설설비(기본값: 설치됨)</strong>와 <strong>내부 옵션</strong>을 함께 확인한 뒤 아래 <strong>확인 완료</strong>를 눌러 주세요.</div>
+        <div style="font-size:13px;font-weight:800;color:#0f172a;margin:4px 0 6px;">🏢 건물 · 호실 시설설비 확인</div>
+        <div class="wz-opt-table" style="margin-bottom:12px;">
+          ${facItems.map((f, i) => `
+            <label class="wz-opt-row">
+              <input type="checkbox" class="wz-fac-cb" data-fi="${i}" ${f.checked ? "checked" : ""}>
+              <span class="wz-opt-name"><strong>${f.icon} ${esc(f.label)}</strong></span>
+              ${canEdit
+                ? `<select class="bass-select wz-fac-cond" data-fi="${i}" style="width:104px;min-height:34px;font-size:12.5px;">${f.choices.map((c) => `<option value="${esc(c)}" ${f.condition === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>`
+                : `<span class="bass-badge ${f.condition === "설치됨" || f.condition === "가능" ? "bass-badge--ok" : ""}">${esc(f.condition)}</span>`}
+            </label>
+          `).join("")}
+        </div>
+        <div style="font-size:13px;font-weight:800;color:#0f172a;margin:4px 0 6px;">🛋️ 내부 옵션 리스트</div>
         <div class="wz-opt-table">
           ${items.length ? items.map((o, i) => `
             <label class="wz-opt-row">
@@ -341,7 +375,7 @@
         </div>
         <div class="wz-row" style="margin-top:12px;justify-content:flex-end;">
           <button type="button" id="wzOptClose" class="bass-btn bass-btn--sm">닫기</button>
-          ${canConfirm ? `<button type="button" id="wzOptOk" class="bass-btn bass-btn--sm bass-btn--primary">✅ 옵션 확인 완료</button>` : ""}
+          ${canConfirm ? `<button type="button" id="wzOptOk" class="bass-btn bass-btn--sm bass-btn--primary">✅ 옵션 · 시설설비 확인 완료</button>` : ""}
         </div>
       </div>
     `);
@@ -351,12 +385,17 @@
       okBtn.addEventListener("click", function () {
         Bass.withLock(this, async () => {
           if (currentRole === "lessor") {
-            const updated = items.map((o, i) => {
+            const facUpdated = facItems.map((f, i) => {
+              const cb = body.querySelector(`.wz-fac-cb[data-fi="${i}"]`);
+              const sel = body.querySelector(`.wz-fac-cond[data-fi="${i}"]`);
+              return { item: f.tag, quantity: 1, checked: cb ? cb.checked : true, condition: sel ? sel.value : f.condition };
+            });
+            const optUpdated = items.map((o, i) => {
               const cb = body.querySelector(`.wz-opt-cb[data-i="${i}"]`);
               const cond = body.querySelector(`.wz-opt-cond[data-i="${i}"]`);
               return { ...o, checked: cb ? cb.checked : true, condition: cond ? cond.value.trim() || "정상" : o.condition };
             });
-            await apiPost(`/sessions/${s.id}/step2`, { role: "lessor", option_checks: updated, facility_notes: s.facility_notes || "" });
+            await apiPost(`/sessions/${s.id}/step2`, { role: "lessor", option_checks: [...facUpdated, ...optUpdated], facility_notes: s.facility_notes || "" });
           } else {
             await apiPost(`/sessions/${s.id}/step2`, { role: "tenant" });
           }
@@ -467,16 +506,18 @@
       }
 
       case "options": {
-        const opts = optionItems(s);
+        const opts = optionItems(s).filter((o) => !String(o.item || "").startsWith("[설비]"));
+        const facItems = facilityEquipItems(s);
+        const facLine = facItems.map((f) => `${f.label}(${f.condition})`).join(" · ");
         const preview = opts.slice(0, 6).map((o) => o.item).join(", ") + (opts.length > 6 ? ` 외 ${opts.length - 6}개` : "");
         return tableHtml(s, [
           [
-            `<strong>옵션 리스트 확인 (${opts.length}개)</strong><div class="wz-sub">${esc(preview || "등록된 옵션 없음")}</div>`,
-            cellFor("lessor", Boolean(s.step2_lessor_confirmed), "확인 완료", "", actBtn("🛋️ 옵션 체크 열기", "open_options", true)),
-            cellFor("tenant", Boolean(s.step2_tenant_locked), "확인 완료", "", s.step2_lessor_confirmed ? actBtn("🛋️ 옵션 체크 열기", "open_options", true) : "", "임대인 확인 대기"),
+            `<strong>옵션 · 시설설비 확인 (설비 4종 · 옵션 ${opts.length}개)</strong><div class="wz-sub">🏢 설비: ${esc(facLine)}</div><div class="wz-sub">🛋️ 옵션: ${esc(preview || "등록된 옵션 없음")}</div>`,
+            cellFor("lessor", Boolean(s.step2_lessor_confirmed), "확인 완료", "", actBtn("🛋️ 옵션·설비 체크 열기", "open_options", true)),
+            cellFor("tenant", Boolean(s.step2_tenant_locked), "확인 완료", "", s.step2_lessor_confirmed ? actBtn("🛋️ 옵션·설비 체크 열기", "open_options", true) : "", "임대인 확인 대기"),
           ],
         ], [
-          actBtn("🛋️ 옵션 목록 보기", "open_options", false),
+          actBtn("🛋️ 옵션·설비 목록 보기", "open_options", false),
           canReopenStep2 ? actBtn("✏️ 수정 다시 열기", "reopen_step2", false) : "",
         ].filter(Boolean).join(" "));
       }
