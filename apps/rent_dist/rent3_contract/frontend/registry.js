@@ -26,8 +26,7 @@
       <ol style="margin:6px 0 0 18px;padding:0;font-size:12.5px;line-height:1.65;">
         <li>등기소 로그인(비회원 가능) → <strong>부동산 열람 (700원)</strong> → 복사한 주소 <strong>붙여넣기</strong></li>
         <li><strong>현재 유효사항 + 주요 등기사항 요약 포함</strong> 선택 후 결제 (최초 열람 후 1시간 무료 재열람)</li>
-        <li><strong>💻 PC (권장):</strong> 열람창 <strong>[인쇄] → PDF로 저장</strong>(또는 Microsoft Print to PDF)</li>
-        <li><strong>📱 스마트폰:</strong> 공식 <strong>'인터넷등기소' 앱은 보안상 캡처·PDF 저장이 차단</strong>됩니다. 모바일 웹(<code>m.iros.go.kr</code>) 인쇄→PDF 저장 또는 <strong>PC PDF 저장</strong>(현장에서는 타 기기로 화면 촬영)을 이용해 주세요.</li>
+        <li><strong>💻 PC 전용:</strong> 열람창 <strong>[인쇄] → PDF로 저장</strong>(또는 Microsoft Print to PDF)으로 저장해 올려 주세요. <em>(스마트폰은 인쇄·PDF 저장 기능이 지원되지 않습니다.)</em></li>
       </ol>`;
   }
 

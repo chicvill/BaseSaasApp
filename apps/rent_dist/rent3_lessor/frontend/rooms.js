@@ -134,8 +134,7 @@
           <ol style="margin:0 0 6px 18px;padding:0;font-size:12.5px;line-height:1.65;">
             <li>등기소 로그인(비회원 가능) → <strong>부동산 열람 (700원)</strong> 선택 → 복사한 주소 <strong>붙여넣기</strong></li>
             <li>등기유형은 <strong>현재 유효사항</strong> + <strong>주요 등기사항 요약 포함</strong> 체크 후 결제 (최초 열람 후 1시간 무료 재열람)</li>
-            <li><strong>💻 PC (권장):</strong> 열람 화면 상단 <strong>[인쇄]</strong> → 프린터를 <strong>PDF로 저장</strong>(또는 Microsoft Print to PDF)으로 선택해 저장</li>
-            <li><strong>📱 스마트폰:</strong> 대법원 <strong>'인터넷등기소' 공식 앱은 보안 정책으로 화면 캡처·PDF 저장이 차단</strong>됩니다. 모바일 웹(<code>m.iros.go.kr</code>)의 <strong>인쇄 → PDF로 저장</strong>을 쓰거나, <strong>PC에서 PDF 저장</strong>(또는 다른 폰으로 화면 촬영)을 이용해 주세요.</li>
+            <li><strong>💻 PC 전용:</strong> 열람 화면 상단 <strong>[인쇄]</strong> → 프린터를 <strong>PDF로 저장</strong>(또는 Microsoft Print to PDF)으로 선택해 저장하세요. <em>(스마트폰은 인쇄·PDF 저장 기능이 없어 PC에서 저장해 올려 주세요.)</em></li>
           </ol>
           <div class="bass-muted" style="font-size:12px;">💡 다가구·원룸(단독 건물)은 1번만 열람해 올린 뒤 <strong>[같은 건물의 모든 호실에 적용]</strong>을 체크하면 전 호실에 일괄 반영됩니다.</div>
         </div>

@@ -708,11 +708,11 @@
           </div>
 
           <details style="margin-top:14px;border:1px solid #bfdbfe;border-radius:12px;background:#eff6ff;padding:10px 12px;">
-            <summary style="cursor:pointer;font-weight:800;font-size:13px;color:#1e3a8a;">🏛️ 임차인이 직접 법원등기소에서 확인하는 방법 (700원 · PC/모바일)</summary>
+            <summary style="cursor:pointer;font-weight:800;font-size:13px;color:#1e3a8a;">🏛️ 임차인이 직접 법원등기소에서 확인하는 방법 (700원 · PC 권장)</summary>
             <div style="font-size:12.5px;line-height:1.65;color:#1e293b;margin-top:8px;">
               <div><strong>1)</strong> 아래 버튼으로 주소를 복사해 법원등기소를 열고 <strong>부동산 열람(700원)</strong>에서 붙여넣기 하세요.</div>
               <div><strong>2)</strong> 등기유형에서 <strong>현재 유효사항 + 주요 등기사항 요약 포함</strong>을 선택하세요.</div>
-              <div><strong>3)</strong> <strong>💻 PC</strong>: 열람창 <strong>[인쇄] → PDF로 저장</strong> / <strong>📱 휴대폰</strong>: 모바일 웹(<code>m.iros.go.kr</code>) 인쇄→PDF 저장 <em>(공식 앱은 보안상 화면 캡처가 차단되므로 PC PDF 저장 또는 타 기기 촬영 권장)</em></div>
+              <div><strong>3)</strong> <strong>💻 PC 전용:</strong> 열람창 <strong>[인쇄] → PDF로 저장</strong>으로 보관하세요. <em>(스마트폰은 인쇄·PDF 저장 기능이 지원되지 않으므로 열람 확인만 가능)</em></div>
               <div><strong>4)</strong> 스마트 계약 진행 시 <strong>계약 전 AI 분석</strong>과 <strong>잔금 전 임대인 확인본 비교·서버 보관</strong>을 바로 이용할 수 있습니다.</div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
                 <button type="button" id="r3RegIrosOpen" class="r3-lm-btn r3-lm-btn--primary" style="min-height:36px;padding:6px 12px;font-size:12.5px;">🏛️ 주소 복사하고 법원등기소 열기 ↗</button>
