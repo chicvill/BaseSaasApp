@@ -200,8 +200,23 @@ def messages_of(session_id: str) -> List[DirectChat]:
     return sorted((m for m in DirectChat.find(session_id=session_id) if m.kind in CONTRACT_KINDS), key=lambda m: (m.created_at, m.id))
 
 
+def _is_unchanged_bundle(m: DirectChat) -> bool:
+    """일괄 조건 제시(bundle) 중 기존 조건과 달라진 항목이 하나도 없는 경우."""
+    if m.kind != "bundle":
+        return False
+    items = (m.proposal or {}).get("items") or []
+    if not items:
+        return True
+    return all(str(it.get("old")) == str(it.get("new")) for it in items)
+
+
 def open_items(session_id: str) -> List[DirectChat]:
-    return [m for m in messages_of(session_id) if m.kind in ("proposal", "bundle", "change_request") and m.status == "open"]
+    return [
+        m for m in messages_of(session_id)
+        if m.kind in ("proposal", "bundle", "change_request")
+        and m.status == "open"
+        and not _is_unchanged_bundle(m)
+    ]
 
 
 def _describe_open_item(m: DirectChat) -> str:
@@ -216,8 +231,10 @@ def _describe_open_item(m: DirectChat) -> str:
         return f"[{who} 제안] {label}"
     if m.kind == "bundle":
         items = (m.proposal or {}).get("items") or []
+        changed = [it for it in items if str(it.get("old")) != str(it.get("new"))]
+        show_items = changed or items
         labels = []
-        for it in items[:4]:
+        for it in show_items[:4]:
             f = str(it.get("field") or "")
             lbl = it.get("label") or PROPOSAL_FIELDS.get(f, (f or "조건", ""))[0]
             if it.get("new_text"):
@@ -226,7 +243,7 @@ def _describe_open_item(m: DirectChat) -> str:
                 labels.append(f"{lbl} {_show(f, it.get('new', it.get('to')))}")
             else:
                 labels.append(lbl)
-        more = f" 외 {len(items) - 4}건" if len(items) > 4 else ""
+        more = f" 외 {len(show_items) - 4}건" if len(show_items) > 4 else ""
         detail = ", ".join(labels) + more if labels else "조건 변경"
         return f"[{who} 일괄 조건 제시] {detail}"
     label = REQUEST_FIELDS.get(m.field, m.field or "기타 조건")
@@ -349,6 +366,8 @@ def post(session: Any, role: str, sender_name: str, kind: str, body: str = "", f
             })
         if not items:
             raise DomainError("제시할 계약 조건이 없습니다.")
+        if not any(str(it["old"]) != str(it["new"]) for it in items):
+            raise DomainError("현재 계약 조건과 달라진 항목이 없습니다.", hint="변경할 항목을 수정한 뒤 다시 제시해 주세요.")
         _check_consistent(session, str(items[0]["field"]), items[0]["new"], parsed)       # 함께 바뀌는 값 기준으로 한 번에 검사
         _check_renewal_bundle_cap(session, parsed)
         for prev in open_items(session.id):

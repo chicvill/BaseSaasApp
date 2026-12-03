@@ -497,7 +497,17 @@
 
       case "terms": {
         const summary = `보증금 ${fmtWon(t.deposit)} · 월세 ${fmtWon(t.monthly_rent)} · 관리비 ${fmtWon(t.maintenance_fee)} · ${t.move_in_date || "-"} (${t.lease_term_months || 12}개월)`;
-        return tableHtml(s, [
+        const openCnt = Number((S.chatSummary && S.chatSummary.open_count) || 0);
+        const openItems = Array.isArray(S.chatSummary && S.chatSummary.open_items) ? S.chatSummary.open_items : [];
+        const openBanner = openCnt > 0
+          ? `<div style="margin-bottom:10px;padding:10px 12px;border-radius:12px;background:#fffbeb;border:1px solid #f59e0b;font-size:12.5px;line-height:1.6;color:#78350f;">
+               <div style="font-weight:800;margin-bottom:4px;">💬 답하지 않은 제안·수정 요청이 ${openCnt}건 있습니다</div>
+               ${openItems.length ? `<ul style="margin:4px 0 8px 18px;padding:0;">${openItems.map((x) => `<li><strong>${esc(x)}</strong></li>`).join("")}</ul>` : ""}
+               <div style="margin-bottom:8px;">아래 버튼을 눌러 상대방 제안의 <strong>수락·거절</strong>(또는 내 제안 <strong>철회</strong>)을 처리해 주세요.</div>
+               ${actBtn("💬 제안 확인 · 수락/거절 열기", "open_chat", true)}
+             </div>`
+          : "";
+        return openBanner + tableHtml(s, [
           [
             `<strong>표준임대차계약서 · 특약 동의 (v${s.revision})</strong><div class="wz-sub">${esc(summary)}</div>`,
             cellFor("lessor", Boolean(s.step3_lessor_agreed), `동의 (v${s.revision})`, "", actBtn("📄 계약서 확인·동의", "open_terms", true)),
@@ -505,6 +515,7 @@
           ],
         ], [
           actBtn("📄 표준계약서 보기", "open_terms", false),
+          openCnt > 0 ? actBtn(`💬 제안 수락·거절 (${openCnt})`, "open_chat", true) : actBtn("💬 계약방 채팅", "open_chat", false),
           canReopenTerms ? actBtn("↩️ 조건 다시 열기", "reopen_terms", false) : "",
         ].filter(Boolean).join(" "));
       }
@@ -653,6 +664,7 @@
             else window.print();
             return;
           case "open_reg2": C.openBalRegModal(s); return;
+          case "open_chat": if (C.openChatDrawer) C.openChatDrawer(); return;
           default:
         }
       });
@@ -689,6 +701,8 @@
       s.deposit_sent_at, s.tenant_recheck_at, s.completed_at, (s.option_checks || []).length, (s.facility_photos || []).length,
       S.sealedContract && S.sealedContract.keys_released,
       S.sealedContract && S.sealedContract.balance_registry_check && S.sealedContract.balance_registry_check.checked_at,
+      S.chatSummary && S.chatSummary.open_count,
+      Array.isArray(S.chatSummary && S.chatSummary.open_items) ? S.chatSummary.open_items.join("|") : "",
     ]);
     if (!force && sig === lastRenderSig) return;
     lastRenderSig = sig;

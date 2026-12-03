@@ -155,7 +155,7 @@
   // 체결·종료 후 지난 채팅 열람용 모달(진행 중에는 메인 채팅방 #chatWorkspace 로 바로 포커스)
   async function openChatDrawer() {
     if (!S.activeSession) return;
-    if (D.elChatWs && !D.elChatWs.hidden) {
+    if (D.elChatWs && !D.elChatWs.hidden && !document.body.classList.contains("wz-mode")) {
       S.stepModalOpen = false;
       D.elModal.hidden = true;
       await refreshInlineChat(true);
