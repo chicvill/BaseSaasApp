@@ -129,6 +129,7 @@ class Room(PoolObj):
     # 입주 중인 호실을 사전 매물로 등록할 때 '다음 세입자용 조건'을 여기에 따로 둔다(현재 계약과 방 값은 건드리지 않는다).
     # 퇴실이 확정돼 호실이 비면(vacate) 방 값에 반영하고 곧바로 비운다. 새 계약이 체결되면 계약 값으로 덮이고 이 값도 비워진다.
     next_listing: Dict[str, Any] = Field(default_factory=dict)
+    draft_contract_id: str = ""              # 매물 등록 시 기존 계약/호실을 복사해 만든 임시 계약 객체(status=LISTING_DRAFT). 스마트 계약 체결 시 그대로 정식 계약(ACTIVE/SCHEDULED)으로 승격된다
     reserved_contract_id: str = ""           # 입주 중인 전출 예정 호실에 미리 체결한 '예약 계약'(status=SCHEDULED). 퇴실 확정(vacate) 때 새 입주자로 바뀐다
     next_terms: Dict[str, Any] = Field(default_factory=dict)   # 임대인이 저장해 둔 '다음 계약 조건'(보증금·월세·관리비·청소비·납부시기). 지금 계약은 만기까지 그대로이고, 신규 입주·연장 적용 시 현재 계약 조건을 대체한다
     TERMS_FIELDS: ClassVar[tuple] = ("deposit", "monthly_rent", "maintenance_fee", "cleaning_fee", "pay_timing")
@@ -176,6 +177,104 @@ class Room(PoolObj):
         """이 호실에 미리 체결해 둔 예약 계약(SCHEDULED). 없으면 None."""
         ct = Contract.get(self.reserved_contract_id) if self.reserved_contract_id else None
         return ct if (ct is not None and ct.status == "SCHEDULED") else None
+
+    def listing_draft_contract(self) -> Optional["Contract"]:
+        """매물 등록 시 복제·보관된 임시 계약 객체(status=LISTING_DRAFT). 없으면 None."""
+        ct = Contract.get(self.draft_contract_id) if self.draft_contract_id else None
+        if ct is not None and ct.status == "LISTING_DRAFT":
+            return ct
+        ct2 = Contract.first(id_room=self.id, status="LISTING_DRAFT")
+        return ct2
+
+    def upsert_listing_draft_contract(
+        self,
+        *,
+        deposit: int,
+        monthly_rent: int,
+        maintenance_fee: int,
+        cleaning_fee: int = 0,
+        pay_timing: str = "후불",
+        move_in_date: str = "",
+        vat_target: bool = False,
+        option_snapshot: Optional[List[Dict[str, Any]]] = None,
+        special_terms: str = "",
+        app_source: str = "rent3_lessor",
+    ) -> "Contract":
+        """기존 계약/호실 객체를 복사해 새 임시 계약 객체(LISTING_DRAFT)를 생성하거나 갱신한다. 현재 입주자 계약은 건드리지 않는다."""
+        draft = self.listing_draft_contract()
+        src_ct = Contract.get(self.active_contract_id) if self.active_contract_id else None
+        if draft is None:
+            draft = Contract(
+                branch=self.branch,
+                id_building=self.id_building,
+                id_room=self.id,
+                room_no=self.room_no,
+                id_tenant="",
+                tenant_name="",
+                tenant_phone="",
+                lease_type=(src_ct.lease_type if src_ct else self.lease_type) or "월세",
+                pay_timing=pay_timing or (src_ct.pay_timing if src_ct else self.pay_timing) or "후불",
+                vat_target=bool(vat_target),
+                deposit=int(deposit),
+                contract_deposit=max(0, int(deposit) // 10),
+                monthly_rent=int(monthly_rent),
+                maintenance_fee=int(maintenance_fee),
+                cleaning_fee=int(cleaning_fee or 0),
+                move_in_date=move_in_date or "",
+                option_snapshot=list(option_snapshot if option_snapshot is not None else (src_ct.option_snapshot if src_ct else self.option_list)),
+                special_terms=special_terms or (src_ct.special_terms if src_ct else ""),
+                status="LISTING_DRAFT",
+            )
+            action = "listing_draft_contract_cloned"
+        else:
+            draft.pay_timing = pay_timing or draft.pay_timing or "후불"
+            draft.vat_target = bool(vat_target)
+            draft.deposit = int(deposit)
+            draft.contract_deposit = max(0, int(deposit) // 10)
+            draft.monthly_rent = int(monthly_rent)
+            draft.maintenance_fee = int(maintenance_fee)
+            draft.cleaning_fee = int(cleaning_fee or 0)
+            if move_in_date:
+                draft.move_in_date = move_in_date
+            if option_snapshot is not None:
+                draft.option_snapshot = list(option_snapshot)
+            if special_terms:
+                draft.special_terms = special_terms
+            action = "listing_draft_contract_updated"
+        draft.vat = draft.compute_vat()
+        draft.save(action=action, app_source=app_source)
+        self.draft_contract_id = draft.id
+        return draft
+
+    def room_contract_history(self) -> List[Dict[str, Any]]:
+        """한 호실에 기간별로 이어진 계약 객체(ENDED → ACTIVE → SCHEDULED)와 각 기간별 수납 합계를 시간순으로 반환한다."""
+        from ..models import Pay
+        cts = [c for c in Contract.find(id_room=self.id) if c.status != "LISTING_DRAFT"]
+        cts.sort(key=lambda c: (c.move_in_date or c.contract_date or c.created_at or "", c.id))
+        pays_by_ct: Dict[str, List[Any]] = {}
+        for p in Pay.find(id_room=self.id):
+            if p.status != "ACTIVE" or p.payment_kind == "CONTRACT_DEPOSIT":
+                continue
+            pays_by_ct.setdefault(p.id_contract, []).append(p)
+        out: List[Dict[str, Any]] = []
+        for c in cts:
+            ps = sorted(pays_by_ct.get(c.id, []), key=lambda x: (x.billing_month or x.paid_date or "", x.id))
+            out.append({
+                "contract_id": c.id,
+                "status": c.status,
+                "tenant_name": c.tenant_name or "(미정)",
+                "move_in_date": c.move_in_date or "-",
+                "expiry_date": c.expiry_date or "-",
+                "ended_at": (c.ended_at or "")[:10],
+                "deposit": int(c.deposit or 0),
+                "monthly_rent": int(c.monthly_rent or 0),
+                "maintenance_fee": int(c.maintenance_fee or 0),
+                "pay_count": len(ps),
+                "total_paid": sum(int(x.total_amount or 0) for x in ps),
+                "first_ym": ps[0].billing_month if ps else "",
+                "last_ym": ps[-1].billing_month if ps else "",
+            })
+        return out
 
     def expected_vacate_date(self) -> str:
         """입주 중인 호실의 예상 퇴실일(YYYY-MM-DD): 임차인이 회신한 전출 예정일 → 입주가능일에 적은 날짜 → 현재 계약 만기일. 모르면 ''."""

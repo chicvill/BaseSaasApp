@@ -348,7 +348,36 @@
         만기일 ${Bass.escapeHtml(dotDate(ct.expiry_date))}${lg.days_to_expiry != null ? ` (D-${lg.days_to_expiry})` : ""}${bs ? ` · 납부일 매월 ${bs.payment_day}일` : ""}${ec ? ` · ${Bass.escapeHtml(expiryStatusLabel(ec))}` : ""}
       </div></div>
       ${reservationCardHtml(r)}
-      <div id="payInline" class="room-card r3-zone r3-zone--pay" style="margin-top:10px;"></div>`;
+      <div id="payInline" class="room-card r3-zone r3-zone--pay" style="margin-top:10px;"></div>
+      <details id="roomHistBox" class="room-card" style="margin-top:10px;">
+        <summary style="cursor:pointer;font-weight:800;font-size:13px;">📜 이 호실 기간별 계약 · 수납 이력 (연속 타임라인)</summary>
+        <div id="roomHistBody" class="bass-muted" style="font-size:12.5px;margin-top:8px;">불러오는 중...</div>
+      </details>`;
+    const histBox = box.querySelector("#roomHistBox");
+    if (histBox) {
+      histBox.addEventListener("toggle", () => {
+        if (!histBox.open || histBox.dataset.loaded) return;
+        histBox.dataset.loaded = "1";
+        Bass.api(APP_ID, `/rooms/${encodeURIComponent(r.id)}/history`).then((res) => {
+          const list = res.history || [];
+          const stLabel = { ACTIVE: "입주중", SCHEDULED: "입주예약", ENDED: "전출종료" };
+          const bodyEl = box.querySelector("#roomHistBody");
+          if (!bodyEl) return;
+          bodyEl.innerHTML = list.length
+            ? list.map((h, i) => `
+              <div style="padding:7px 0;border-bottom:1px solid var(--border);line-height:1.55;color:var(--text);">
+                <strong>${i + 1}기 · ${Bass.escapeHtml(h.tenant_name)}</strong>
+                <span class="bass-badge ${h.status === "ACTIVE" ? "bass-badge--ok" : (h.status === "SCHEDULED" ? "bass-badge--info" : "")}" style="margin-left:4px;font-size:11.5px;">${stLabel[h.status] || Bass.escapeHtml(h.status)}</span><br>
+                기간 ${Bass.escapeHtml(h.move_in_date)} ~ ${Bass.escapeHtml(h.ended_at || h.expiry_date)} · 보증금 ${fmtWon(h.deposit)} · 월세 ${fmtWon(h.monthly_rent)}<br>
+                수납 <strong>${h.pay_count}건 · 총 ${fmtWon(h.total_paid)}</strong>${h.first_ym ? ` (${Bass.escapeHtml(h.first_ym)} ~ ${Bass.escapeHtml(h.last_ym)})` : ""}
+              </div>`).join("")
+            : "기록된 계약·수납 이력이 없습니다.";
+        }).catch(() => {
+          const bodyEl = box.querySelector("#roomHistBody");
+          if (bodyEl) bodyEl.textContent = "이력을 불러오지 못했습니다.";
+        });
+      });
+    }
     const cancelBtn = box.querySelector("#btnCancelReserve");
     if (cancelBtn) cancelBtn.addEventListener("click", function () {
       const isRen = Boolean(r.reservation && r.reservation.kind === "RENEWAL");

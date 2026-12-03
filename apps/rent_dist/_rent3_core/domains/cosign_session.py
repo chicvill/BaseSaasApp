@@ -61,8 +61,9 @@ def open_session(
         if len(digits) >= 8:
             matched_t = next((t for t in Tenant.all() if re.sub(r"\D", "", t.phone) == digits), None)
 
-    # 입주 중인 전출 예정 호실(사전 계약): 현재 계약 값이 아니라 사전 매물로 올린 조건(as_listing)을 쓰고, 입주일은 예상 퇴실일 이후로 시작한다.
+    # 입주 중인 전출 예정 호실(사전 계약): 현재 계약 값이 아니라 사전 매물로 올린 조건(as_listing) 및 복제된 임시 계약 객체(LISTING_DRAFT)를 승계한다.
     pre_contract = (mode != "RENEWAL") and room.is_occupied
+    draft_ct = room.listing_draft_contract() if mode != "RENEWAL" else None
     listing = room.as_listing() if pre_contract else room
     reserve_after = room.expected_vacate_date() if pre_contract else ""
     move_in_default = (
@@ -163,6 +164,7 @@ def open_session(
         moving_from_room_id=moving_from_room_id,
         moving_from_room_no=moving_from_room_no,
         prev_contract_id=prev_ct.id if prev_ct else "",
+        draft_contract_id=draft_ct.id if draft_ct else "",
         reserve_after=reserve_after,
         branch=b_id,
         id_building=bldg.id if bldg else "",

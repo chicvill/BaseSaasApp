@@ -494,7 +494,10 @@ def complete_step5_and_seal(
     from .. import contract_chat
     contract_chat.system_note(self, "계약이 체결되었습니다. 이 대화는 이제 읽기 전용으로 보관됩니다.", step=5)
     chat_digest, chat_digest_count = contract_chat.compute_digest(self.id)   # 안내 글까지 포함해 체결 시점의 협상 기록을 봉인
+    promoted_draft = Contract.get(self.draft_contract_id) if self.draft_contract_id else None
+    reuse_id = promoted_draft.id if (promoted_draft is not None and promoted_draft.status == "LISTING_DRAFT") else None
     ct = Contract(
+        **({"id": reuse_id} if reuse_id else {}),
         branch=self.branch,
         id_building=self.id_building,
         id_room=room.id,
@@ -566,6 +569,8 @@ def complete_step5_and_seal(
         pass
 
     # 3) Room 호실 상태 입주 전환 (공실 광고 자동 비노출) -> rooms.json 즉시 업데이트
+    if reuse_id and room.draft_contract_id == reuse_id:
+        room.draft_contract_id = ""
     if reserve_new_room or renewal_later:
         room.reserved_contract_id = ct.id   # 현재 입주자·계약은 그대로 두고 예약만 건다(새 입주자 예약은 광고를 내린다, 연장 예약은 호실 값 그대로)
         if reserve_new_room:

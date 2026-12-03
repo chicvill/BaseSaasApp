@@ -62,6 +62,7 @@ class CoSignSession(PoolObj):
     moving_from_room_id: str = ""            # 기존 입주 임차인이 다른 호실로 이사하는 경우 기존 호실 ID
     moving_from_room_no: str = ""            # 기존 입주 임차인이 다른 호실로 이사하는 경우 기존 호실 번호
     prev_contract_id: str = ""
+    draft_contract_id: str = ""              # 매물 등록 시 복제 생성된 임시 계약 객체(LISTING_DRAFT) — 체결 시 그대로 정식 계약으로 승격
     reserve_after: str = ""                  # 사전 계약(입주 중인 전출 예정 호실): 새 입주일의 가장 빠른 날 = 현재 입주자의 예상 퇴실일
     branch: str = "main"
     id_building: str = ""
