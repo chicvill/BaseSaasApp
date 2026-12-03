@@ -210,17 +210,20 @@ def _describe_open_item(m: DirectChat) -> str:
     if m.kind == "proposal":
         label = PROPOSAL_FIELDS.get(m.field, (m.field or "조건", ""))[0]
         p = m.proposal or {}
-        if "to" in p and m.field in PROPOSAL_FIELDS:
-            return f"[{who} 제안] {label} → {_show(m.field, p['to'])}"
+        val = p.get("new", p.get("to"))
+        if val is not None and m.field in PROPOSAL_FIELDS:
+            return f"[{who} 제안] {label} → {_show(m.field, val)}"
         return f"[{who} 제안] {label}"
     if m.kind == "bundle":
         items = (m.proposal or {}).get("items") or []
         labels = []
         for it in items[:4]:
-            f = it.get("field", "")
+            f = str(it.get("field") or "")
             lbl = it.get("label") or PROPOSAL_FIELDS.get(f, (f or "조건", ""))[0]
-            if f in PROPOSAL_FIELDS and "to" in it:
-                labels.append(f"{lbl} {_show(f, it['to'])}")
+            if it.get("new_text"):
+                labels.append(f"{lbl} {it['new_text']}")
+            elif f in PROPOSAL_FIELDS and ("new" in it or "to" in it):
+                labels.append(f"{lbl} {_show(f, it.get('new', it.get('to')))}")
             else:
                 labels.append(lbl)
         more = f" 외 {len(items) - 4}건" if len(items) > 4 else ""
@@ -346,7 +349,7 @@ def post(session: Any, role: str, sender_name: str, kind: str, body: str = "", f
             })
         if not items:
             raise DomainError("제시할 계약 조건이 없습니다.")
-        _check_consistent(session, items[0]["field"], items[0]["new"], parsed)       # 함께 바뀌는 값 기준으로 한 번에 검사
+        _check_consistent(session, str(items[0]["field"]), items[0]["new"], parsed)       # 함께 바뀌는 값 기준으로 한 번에 검사
         _check_renewal_bundle_cap(session, parsed)
         for prev in open_items(session.id):
             if prev.kind == "bundle" and prev.sender_role == role:
