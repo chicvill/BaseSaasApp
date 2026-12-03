@@ -679,8 +679,8 @@ def moved_out_archive(tenant_id: str):
 
 
 @router.get("/myhome/{tenant_id}/contracts/{contract_id}/contract.pdf", dependencies=[Depends(tenant_scope)])
-def get_tenant_contract_pdf(tenant_id: str, contract_id: str):
-    """임차인용 서버 보관 스마트 계약서 A4 PDF 다운로드 (입주 중 및 퇴실 후 연말정산 기간까지 허용)."""
+def get_tenant_contract_pdf(tenant_id: str, contract_id: str, inline: int = 0):
+    """임차인용 서버 보관 스마트 계약서 A4 PDF 조회·다운로드 (입주 중 및 퇴실 후 연말정산 기간까지 허용)."""
     ensure_pool_seeded()
     from apps.rent_dist._rent3_core import contract_pdf
     ct = Contract.require(contract_id)
@@ -690,7 +690,7 @@ def get_tenant_contract_pdf(tenant_id: str, contract_id: str):
     return FileResponse(
         path=abs_path,
         media_type="application/pdf",
-        headers={"Content-Disposition": contract_pdf.content_disposition_attachment(filename)},
+        headers={"Content-Disposition": contract_pdf.content_disposition_attachment(filename, inline=bool(inline))},
     )
 
 

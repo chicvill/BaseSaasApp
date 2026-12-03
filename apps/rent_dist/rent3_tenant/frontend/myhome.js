@@ -31,6 +31,33 @@
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
 
+  async function openTenantContractPdf(tenantId, contractId, filename) {
+    const headers = {};
+    const tk = Bass.token();
+    if (tk) headers["Authorization"] = "Bearer " + tk;
+    const resp = await fetch(
+      `${Bass.apiBase(APP_ID)}/myhome/${encodeURIComponent(tenantId)}/contracts/${encodeURIComponent(contractId)}/contract.pdf?inline=1`,
+      { headers },
+    );
+    if (!resp.ok) throw new Error("저장된 계약서 PDF를 열지 못했습니다.");
+    const cd = resp.headers.get("Content-Disposition") || "";
+    const m = cd.match(/filename\*=UTF-8''([^;]+)/i);
+    const resolvedName = (m ? decodeURIComponent(m[1]) : "") || filename || "스마트계약서.pdf";
+    const blob = await resp.blob();
+    const pdfBlob = blob.type === "application/pdf" ? blob : new Blob([blob], { type: "application/pdf" });
+    const url = URL.createObjectURL(pdfBlob);
+    const win = window.open(url, "_blank");
+    if (!win) {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = resolvedName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 120000);
+  }
+
   // 퇴실 후 조회 전용(다음 해 2월 말까지): 연말정산 납부확인서·계약서 PDF·퇴실 정산서만 본다
   async function renderMovedArchive() {
     const ar = await Bass.api(APP_ID, `/myhome/${encodeURIComponent(S.selectedTenantId)}/archive`);
@@ -75,20 +102,23 @@
       </div></div></div>`;
   }
 
-  // 납부 현황: 미납이 남은 달과 최근 12개월은 펼치고, 오래된 완납 달은 접어 둔다
+  // 계약월부터 현재까지 전체 납부 내역을 5칸 상하 스크롤 영역에 표시
   function buildMonthsHtml(lg) {
-    const monthRow = (m) => `
-      <div style="display:flex;justify-content:space-between;padding:7px 10px;border-bottom:1px solid var(--border);font-size:13px;">
-        <span><strong>${m.ym}</strong> · 청구 ${fmtWon(m.due)}</span>
-        <span style="color:${m.unpaid > 0 ? (m.phase === "DUE_SOON" ? "var(--warn)" : "var(--err)") : "var(--ok)"};font-weight:700;">${m.phase === "DUE_SOON" ? "🕒 " : ""}${Bass.escapeHtml(m.note)}</span>
-      </div>`;
     const allMonths = lg.months || [];
-    const recentMonths = allMonths.slice(-12);
-    const olderMonths = allMonths.slice(0, Math.max(allMonths.length - 12, 0));
-    const olderUnpaid = olderMonths.filter((m) => m.unpaid > 0);
-    const olderOk = olderMonths.filter((m) => !(m.unpaid > 0));
-    return olderUnpaid.map(monthRow).join("") + recentMonths.map(monthRow).join("") +
-      (olderOk.length ? `<details style="margin-top:4px;"><summary class="bass-muted no-print" style="cursor:pointer;font-size:12.5px;min-height:32px;padding:6px 4px;">이전 완납 ${olderOk.length}개월 보기</summary>${olderOk.map(monthRow).join("")}</details>` : "");
+    if (!allMonths.length) {
+      return `<div class="bass-muted" style="font-size:13px;padding:10px 4px;">표시할 월별 납부 내역이 없습니다.</div>`;
+    }
+    const ordered = [...allMonths].reverse();
+    const firstYm = allMonths[0].ym || "";
+    const lastYm = allMonths[allMonths.length - 1].ym || "";
+    const rows = ordered.map((m) => `
+      <div class="tn-month-row">
+        <span><strong>${Bass.escapeHtml(m.ym)}</strong> · 청구 ${fmtWon(m.due)}</span>
+        <span style="color:${m.unpaid > 0 ? (m.phase === "DUE_SOON" ? "var(--warn)" : "var(--err)") : "var(--ok)"};font-weight:700;white-space:nowrap;">${m.phase === "DUE_SOON" ? "🕒 " : ""}${Bass.escapeHtml(m.note)}</span>
+      </div>`).join("");
+    return `
+      <div class="bass-muted" style="font-size:12px;margin-bottom:6px;">계약월(${Bass.escapeHtml(firstYm)}) ~ 현재(${Bass.escapeHtml(lastYm)}) · 총 ${allMonths.length}개월 (상하 스크롤)</div>
+      <div class="tn-months-scroll">${rows}</div>`;
   }
 
   // 할 일 배너: 미납 > 퇴실 정산 > 만기 확인 (해당할 때만, 최대 2줄)
@@ -397,16 +427,19 @@
       });
     }
 
-    document.getElementById("btnPayNow").addEventListener("click", function () {
-      Bass.withLock(this, async () => {
-        const res = await Bass.api(APP_ID, `/myhome/${t.id}/transfer-notice`, {
-          method: "POST",
-          body: { amount: Number(document.getElementById("payAmtInput").value || 0) },
+    const btnPayNow = document.getElementById("btnPayNow");
+    if (btnPayNow) {
+      btnPayNow.addEventListener("click", function () {
+        Bass.withLock(this, async () => {
+          const res = await Bass.api(APP_ID, `/myhome/${t.id}/transfer-notice`, {
+            method: "POST",
+            body: { amount: Number((document.getElementById("payAmtInput") || {}).value || 0) },
+          });
+          Bass.updateAppAlert(res.level || "success", res.message);
+          await loadMyhome();
         });
-        Bass.updateAppAlert(res.level || "success", res.message);
-        await loadMyhome();
       });
-    });
+    }
 
     document.getElementById("btnSubmitAs").addEventListener("click", function () {
       Bass.withLock(this, async () => {
@@ -593,6 +626,7 @@
     const b = data.building || {};
     const r = data.room || {};
     const ct = data.contract || {};
+    S.activeContract = ct && ct.id ? ct : null;
     const lg = data.ledger || { months: [], total_unpaid: 0 };
     const cert = data.certificate;
     const co = data.pending_checkout;
@@ -605,16 +639,6 @@
     const keysLockHtml = buildKeysLockHtml(data);
     const monthsHtml = buildMonthsHtml(lg);
     const todoHtml = buildTodoHtml(data, lg, co, ew, ec, activeBns);
-    const contractLine = `<div class="bass-card no-print" style="margin-bottom:14px;font-size:13.5px;line-height:1.7;">
-      <strong>내 계약</strong><br>보증금 ${fmtWon(ct.deposit)} · 월세 ${fmtWon(ct.monthly_rent)} · 관리비 ${fmtWon(ct.maintenance_fee)}<br>
-      입주 ${Bass.escapeHtml(ct.move_in_date || "-")} · 만기 ${Bass.escapeHtml(ct.expiry_date || "-")}${lg.days_to_expiry != null ? ` (D-${lg.days_to_expiry})` : ""}</div>`;
-    const transferNoticeHtml = (() => {
-      const n = data.transfer_notice;
-      if (!n) return "";
-      if (n.status === "PENDING") return `<div class="bass-badge bass-badge--warn" style="margin-bottom:8px;">⏳ ${fmtWon(n.amount)} 이체 확인 대기 중</div>`;
-      if (n.status === "REJECTED") return `<div class="bass-badge bass-badge--err" style="margin-bottom:8px;">입금 확인이 안 되어 반려되었습니다${n.reject_reason ? ` — ${Bass.escapeHtml(n.reject_reason)}` : ""}. 임대인에게 문의해 주세요.</div>`;
-      return "";
-    })();
 
     R3Shell.proxyBanner(`${b.building_name || ""} ${r.room_no || ""}호 ${t.name} (임차인 입장)`);   // 관리인 대리 접속 때만 보인다
     elMyhome.innerHTML = `
@@ -635,18 +659,10 @@
 
       ${todoHtml}
       <div class="bass-card no-print" style="margin-bottom:14px;">
-        <h3 style="margin:0 0 8px;">💳 월세 납부 · 이체 알리기</h3>
-        <div class="bass-muted" style="font-size:12.5px;line-height:1.6;margin-bottom:8px;">임대인 계좌로 이체한 뒤 아래 [이체했어요]를 누르세요. <strong>임대인이 입금을 확인하면 납부로 기록됩니다.</strong></div>
-        ${transferNoticeHtml}
-        <div class="bass-row">
-          <input id="payAmtInput" type="number" class="bass-input" style="width:170px;" value="${lg.total_unpaid > 0 ? lg.total_unpaid : (Number(ct.monthly_rent || 0) + Number(ct.maintenance_fee || 0))}">
-          <button id="btnPayNow" class="bass-btn bass-btn--primary" type="button" style="min-height:44px;">💸 이체했어요</button>
-        </div>
-        <div class="bass-muted" style="font-size:12.5px;margin:12px 0 2px;">월별 납부 현황</div>
-        <div style="margin:10px 0;">${monthsHtml}</div>
+        <h3 style="margin:0 0 6px;">💳 월별 납부 내역</h3>
+        <div class="bass-muted" style="font-size:12.5px;line-height:1.55;margin-bottom:10px;">임대인 계좌로 이체하면 <strong>은행 입금 문자 확인 후 자동으로 수납 처리</strong>됩니다.</div>
+        <div>${monthsHtml}</div>
       </div>
-
-      ${contractLine}
       </section>
       <section class="svc" data-svc="notice">${buildNoticesHtml(activeBns)}</section>
       <section class="svc" data-svc="expiry">${buildExpiryHtml(showExpiryCard, ct, ew, ec)}</section>
@@ -919,5 +935,5 @@
     });
   }
 
-  Object.assign(T, { loadMyhome, loadListings });
+  Object.assign(T, { loadMyhome, loadListings, openTenantContractPdf, downloadTenantContractPdf });
 })();

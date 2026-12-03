@@ -94,6 +94,12 @@
     .tn-room-price { font-size: 14px; color: #0f172a; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .tn-room-price span { font-size: 13px; color: #1e293b; font-weight: 700; }
     .tn-go-btn { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 0; background: #eff6ff; color: #2563eb; font-size: 20px; font-weight: 700; display: grid; place-items: center; cursor: pointer; }
+    .tn-months-scroll { max-height: 220px; overflow-y: scroll; border: 1px solid var(--border, #e2e8f0); border-radius: 12px; background: #fff; scrollbar-gutter: stable; }
+    .tn-months-scroll::-webkit-scrollbar { width: 6px; }
+    .tn-months-scroll::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 999px; }
+    .tn-months-scroll::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 999px; }
+    .tn-month-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 43px; padding: 8px 11px; border-bottom: 1px solid var(--border, #e2e8f0); font-size: 13px; box-sizing: border-box; }
+    .tn-month-row:last-child { border-bottom: 0; }
   </style>
 </head>
 <body>
@@ -117,7 +123,7 @@
 
   <nav id="tenantBottomNav" class="r3-bottom-nav no-print" aria-label="임차인 빠른 이동">
     <button type="button" class="r3-bottom-nav__btn is-active" data-tview="home"><span>🏠</span><span>내 집</span></button>
-    <button type="button" class="r3-bottom-nav__btn" data-tview="messages"><span>💬</span><span>채팅</span></button>
+    <button type="button" class="r3-bottom-nav__btn" data-tview="contract-pdf"><span>📄</span><span>내 계약</span></button>
     <button type="button" class="r3-bottom-nav__btn" data-tview="as"><span>🔧</span><span>A/S</span></button>
     <button type="button" class="r3-bottom-nav__btn" data-tview="listings"><span>🔍</span><span>빈집 찾기</span></button>
   </nav>

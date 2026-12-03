@@ -50,6 +50,24 @@
       if (v === "listings") {
         setMode("listings");
         document.querySelectorAll("#tenantBottomNav [data-tview]").forEach((b) => b.classList.toggle("is-active", b.dataset.tview === "listings"));
+      } else if (v === "contract-pdf") {
+        Bass.withLock(btn, async () => {
+          if (!S.selectedTenantId) {
+            Bass.updateAppAlert("warning", "로그인된 임차인 계약 정보가 없습니다.");
+            return;
+          }
+          let cid = S.activeContract && S.activeContract.id;
+          if (!cid) {
+            const data = await Bass.api(T.APP_ID, `/myhome/${encodeURIComponent(S.selectedTenantId)}`);
+            S.activeContract = data.contract && data.contract.id ? data.contract : null;
+            cid = S.activeContract && S.activeContract.id;
+          }
+          if (!cid) {
+            Bass.updateAppAlert("warning", "등록된 계약서 PDF가 없습니다.");
+            return;
+          }
+          await T.openTenantContractPdf(S.selectedTenantId, cid);
+        });
       } else {
         go(v);
       }

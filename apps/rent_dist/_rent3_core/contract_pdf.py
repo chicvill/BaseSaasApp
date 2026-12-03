@@ -46,12 +46,13 @@ def contract_pdf_path(contract_id: str) -> str:
     return os.path.join(out_dir, f"{safe}.pdf")
 
 
-def content_disposition_attachment(filename: str) -> str:
+def content_disposition_attachment(filename: str, inline: bool = False) -> str:
     """RFC 5987 UTF-8 파일명 헤더(한글 파일명 깨짐 방지)."""
     ascii_fallback = re.sub(r"[^a-zA-Z0-9._-]", "_", filename) or "contract.pdf"
     if not ascii_fallback.lower().endswith(".pdf"):
         ascii_fallback += ".pdf"
-    return f'attachment; filename="{ascii_fallback}"; filename*=UTF-8\'\'{quote(filename)}'
+    disp = "inline" if inline else "attachment"
+    return f'{disp}; filename="{ascii_fallback}"; filename*=UTF-8\'\'{quote(filename)}'
 
 
 def _won(n: Any) -> str:
@@ -125,7 +126,8 @@ def build_contract_pdf(
     reg = ct.registry_snapshot or {}
     tdr = reg.get("tenant_direct_registry") or {}
     bsnap = reg.get("bank_verification") or {}
-    lessor_acct = str(reg.get("lessor_account") or (b.bank_account if b else "") or "-").strip()
+    b_acct = (getattr(b, "rent_bank_account", "") or getattr(b, "bank_account", "") or "") if b else ""
+    lessor_acct = str(reg.get("lessor_account") or b_acct or "-").strip()
     refund_acct = str(ct.tenant_refund_account or reg.get("tenant_refund_account") or "").strip()
 
     opts = ct.option_snapshot or []
