@@ -455,6 +455,7 @@
         items.push({ key: "contract", label: "📄 계약내용" });
         items.push({ key: "expiry", label: "⚖️ 만기통보", badge: needExpiry ? "통보 필요" : "" });
         items.push({ key: "moveout", label: "📦 전출정산" });
+        items.push({ key: "listing", label: "🏷️ 매물등록 · PDF", badge: r.is_published ? "공개중" : "", badgeCls: "bass-badge--ok" });
         items.push({ key: "smartcontract", label: "🤝 스마트 계약", badge: liveSess ? "진행 중" : "" });
       }
       items.push({ key: "chat", label: "💬 임차인과 채팅" });
@@ -465,18 +466,17 @@
         items.push({ key: "invite", label: "📲 입주안내 카드" });
         if (nUnpaid > 0) items.push({ key: "unpaidmsg", label: "📨 미납 안내 문자", badge: `미납 ${nUnpaid}` });
         if (r.pre_moveout_notice) items.push({ key: "promo", label: "📢 홍보글 복사" });
-        items.push({ key: "listing", label: "🏷️ 임대매물 · PDF 등록" });
         items.push({ key: "broker", label: "📸 중개계약서 사진 등록" });
       }
     } else {
       items.push({ key: "ledger", label: "🏠 호실 상세 · 매물 상태" });
       if (!VIA_PIN) {
+        items.push({ key: "listing", label: "🏷️ 매물등록 · PDF", badge: r.is_published ? "공개중" : "", badgeCls: "bass-badge--ok" });
+        items.push({ key: "smartcontract", label: "🤝 스마트 계약", badge: liveSess ? "진행 중" : "신규" });
         items.push({ key: "registry", label: "📜 등기부등본 등재", pink: !regRegistered, badge: regBadge, badgeCls: !regRegistered ? "rl-ctx-badge--pink" : "bass-badge--ok" });
         items.push({ key: "doorlock", label: "🔑 도어락 · 주차" });
-        items.push({ key: "listing", label: "🏷️ 임대매물 · PDF 등록" });
         items.push({ key: "pubtoggle", label: r.is_published ? "🙈 매물 비공개 전환" : "👁️ 직거래 매물 공개" });
         items.push({ key: "promo", label: "📢 홍보글 복사" });
-        items.push({ key: "smartcontract", label: "🤝 스마트 계약", badge: liveSess ? "진행 중" : "신규" });
         items.push({ key: "broker", label: "📸 중개계약 사진등록" });
       }
     }
