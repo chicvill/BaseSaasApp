@@ -1,9 +1,11 @@
 """
 apps/rent_dist/rent3_admin/routers/lessors.py — 상태 · 통합 개요 · 임대인 가맹 등재/심사/등기부·홈택스 대조/한도 관리.
 """
+import csv
+import io
 import re
 from typing import Any, Dict, List
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, Query, Response, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
@@ -21,6 +23,7 @@ from apps.rent_dist._rent3_core import (
     ensure_pool_seeded,
     franchise as fr,
     normalize_branch_id,
+    passwords as pwd,
     pool,
     support as sup,
 )
@@ -61,6 +64,7 @@ class AiLimitReq(BaseModel):
 
 class LessorRegisterReq(BaseModel):
     username: str
+    password: str = ""
     name: str
     phone: str
     account_number: str = ""
@@ -70,6 +74,22 @@ class LessorRegisterReq(BaseModel):
     building_name: str
     address: str = ""
     app_fee: int = 33000
+
+
+class AutoGenRoomsReq(BaseModel):
+    floor_start: int = 2
+    floor_end: int = 5
+    rooms_per_floor: int = 4
+    total_floors: int = 0
+    area_sqm: float = 23.0
+    direction: str = "남향"
+    room_category: str = "주거용 원룸"
+    deposit: int = 5000000
+    monthly_rent: int = 450000
+    maintenance_fee: int = 60000
+    cleaning_fee: int = 70000
+    options_csv: str = "시스템 에어컨,드럼 세탁기,빌트인 냉장고,인덕션 쿡탑,디지털 도어락"
+    is_published: bool = False
 
 
 @router.get("/status")
@@ -156,8 +176,13 @@ def get_admin_overview():
 def register_lessor_and_building(req: LessorRegisterReq):
     ensure_pool_seeded()
     b_id = normalize_branch_id(req.branch)
+    uname = req.username.strip() or b_id
+    if Lessor.first(username=uname):
+        raise DomainError(f"이미 사용 중인 임대인 로그인 아이디('{uname}')입니다.")
+    raw_pw = req.password.strip() or pwd.temp_password()
     lessor = Lessor(
-        username=req.username.strip(),
+        username=uname,
+        password=pwd.hash_password(raw_pw),
         name=req.name.strip(),
         phone=req.phone.strip(),
         account_number=req.account_number.strip(),
@@ -181,9 +206,275 @@ def register_lessor_and_building(req: LessorRegisterReq):
 
     return {
         "success": True,
-        "message": f"임대인 '{lessor.name}' 및 건물 '{bldg.building_name}'이 공동 JSON Data Pool(users.json, buildings.json)에 등재되었습니다.",
+        "message": f"임대인 '{lessor.name}'(ID: {lessor.username}) 및 건물 '{bldg.building_name}'이 등재되었습니다. 로그인 후 호실을 수정·보완할 수 있습니다.",
+        "login_id": lessor.username,
+        "initial_password": raw_pw,
         "lessor": lessor.safe_dump(),
         "building": bldg.model_dump(),
+    }
+
+
+def _parse_int(val: Any, default: int = 0) -> int:
+    s = re.sub(r"[^\d-]", "", str(val or "").strip())
+    if not s or s == "-":
+        return default
+    try:
+        return int(s)
+    except ValueError:
+        return default
+
+
+def _parse_float(val: Any, default: float = 23.0) -> float:
+    s = re.sub(r"[^\d.]", "", str(val or "").strip())
+    if not s:
+        return default
+    try:
+        return float(s)
+    except ValueError:
+        return default
+
+
+def _options_from_csv(raw: str) -> List[Dict[str, Any]]:
+    items = [x.strip() for x in re.split(r"[,/|;]+", str(raw or "")) if x.strip()]
+    return [{"item": x, "quantity": 1, "condition": "정상"} for x in items]
+
+
+def _ensure_lessor_room_limit(b_id: str, target_total: int) -> None:
+    lessor = Lessor.first(branch=b_id)
+    if lessor and target_total > int(lessor.room_limit or 0):
+        lessor.room_limit = target_total
+        lessor.save(action="room_limit_auto_expanded", app_source=APP_SRC)
+
+
+@router.post("/branches/{branch}/rooms/auto-generate", dependencies=ADMIN_ONLY)
+def auto_generate_rooms(branch: str, req: AutoGenRoomsReq):
+    """신축·공실 건물용 층×호실 자동 일괄 생성. 기존 호실은 건너뛰고 새 호실만 생성한다."""
+    ensure_pool_seeded()
+    b_id = normalize_branch_id(branch)
+    bldg = Building.first(branch=b_id)
+    if not bldg:
+        raise DomainError(f"건물(지점 '{b_id}')을 먼저 등록해 주세요.")
+    if req.floor_start < 1 or req.floor_end < req.floor_start or req.floor_end > 50:
+        raise DomainError("층수 범위가 올바르지 않습니다 (1~50층, 시작층 ≤ 종료층).")
+    if req.rooms_per_floor < 1 or req.rooms_per_floor > 50:
+        raise DomainError("층당 호실 수는 1~50 사이로 입력해 주세요.")
+    total_to_try = (req.floor_end - req.floor_start + 1) * req.rooms_per_floor
+    if total_to_try > 200:
+        raise DomainError("한 번에 최대 200호실까지 자동 생성할 수 있습니다.")
+
+    existing_nos = {str(r.room_no).strip() for r in Room.find(branch=b_id)}
+    opts = _options_from_csv(req.options_csv)
+    t_floors = req.total_floors if req.total_floors >= req.floor_end else req.floor_end
+    created: List[str] = []
+    skipped: List[str] = []
+
+    for fl in range(req.floor_start, req.floor_end + 1):
+        for idx in range(1, req.rooms_per_floor + 1):
+            rno = f"{fl}{idx:02d}"
+            if rno in existing_nos:
+                skipped.append(rno)
+                continue
+            Room(
+                branch=b_id,
+                id_building=bldg.id,
+                building_name=bldg.building_name,
+                room_no=rno,
+                name=f"{rno}호",
+                floor=fl,
+                total_floors=t_floors,
+                area_sqm=float(req.area_sqm or 23.0),
+                direction=req.direction.strip(),
+                room_category=req.room_category.strip() or "주거용 원룸",
+                vat_applicable=(req.room_category.strip() == "상가/사무실"),
+                deposit=max(0, int(req.deposit)),
+                monthly_rent=max(0, int(req.monthly_rent)),
+                maintenance_fee=max(0, int(req.maintenance_fee)),
+                cleaning_fee=max(0, int(req.cleaning_fee)),
+                option_list=list(opts),
+                available_from="즉시입주",
+                is_published=bool(req.is_published),
+            ).save(action="room_auto_generated", app_source=APP_SRC)
+            existing_nos.add(rno)
+            created.append(rno)
+
+    _ensure_lessor_room_limit(b_id, len(existing_nos))
+    return {
+        "success": True,
+        "created_count": len(created),
+        "skipped_count": len(skipped),
+        "created_rooms": created,
+        "message": (
+            f"'{bldg.building_name}'에 {len(created)}개 호실을 자동 생성했습니다"
+            + (f" (기존 중복 {len(skipped)}실 건너뜀)" if skipped else "")
+            + ". 임대인이 로그인 후 호실별 상세 조건·사진을 수정·보완할 수 있습니다."
+        ),
+    }
+
+
+@router.get("/rooms/template.csv", dependencies=ADMIN_ONLY)
+def download_rooms_template_csv():
+    """엑셀에서 바로 열어 편집할 수 있는 호실 일괄 등록 표준 양식(UTF-8 BOM CSV)."""
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["호실", "층", "전용면적(㎡)", "방향", "보증금", "월세", "관리비", "청소비", "옵션(쉼표구분)", "유형", "비고"])
+    w.writerow(["201", "2", "23.0", "남향", "5000000", "450000", "60000", "70000", "시스템 에어컨,드럼 세탁기,빌트인 냉장고,인덕션 쿡탑,디지털 도어락", "주거용 원룸", "채광 우수"])
+    w.writerow(["202", "2", "23.0", "동향", "5000000", "430000", "60000", "70000", "시스템 에어컨,드럼 세탁기,빌트인 냉장고,인덕션 쿡탑,디지털 도어락", "주거용 원룸", ""])
+    w.writerow(["301", "3", "26.5", "남향", "10000000", "500000", "70000", "70000", "시스템 에어컨,드럼 세탁기,빌트인 냉장고,인덕션 쿡탑,디지털 도어락,전자레인지", "주거용 원룸", "코너 넓은 방"])
+    body = ("\ufeff" + buf.getvalue()).encode("utf-8")
+    return Response(
+        content=body,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="rent3_rooms_template.csv"'},
+    )
+
+
+def _read_tabular_rows(filename: str, raw_bytes: bytes) -> List[Dict[str, str]]:
+    low = (filename or "").lower()
+    if low.endswith(".xlsx"):
+        try:
+            import openpyxl  # type: ignore[import-untyped]
+        except ImportError:
+            raise DomainError("서버에 openpyxl이 설치되어 있지 않습니다. 엑셀에서 'CSV UTF-8(.csv)'로 저장해 올려 주세요.")
+        wb = openpyxl.load_workbook(io.BytesIO(raw_bytes), data_only=True)
+        ws = wb.active
+        if ws is None:
+            return []
+        rows_iter = list(ws.iter_rows(values_only=True))
+        if not rows_iter:
+            return []
+        headers = [str(c or "").strip() for c in rows_iter[0]]
+        out: List[Dict[str, str]] = []
+        for row in rows_iter[1:]:
+            if not any(c is not None and str(c).strip() for c in row):
+                continue
+            out.append({headers[i]: ("" if i >= len(row) or row[i] is None else str(row[i]).strip()) for i in range(len(headers)) if headers[i]})
+        return out
+
+    # CSV (UTF-8-SIG / UTF-8 / CP949)
+    text = ""
+    for enc in ("utf-8-sig", "utf-8", "cp949", "euc-kr"):
+        try:
+            text = raw_bytes.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    if not text:
+        raise DomainError("CSV 파일 인코딩을 읽을 수 없습니다. UTF-8 또는 엑셀 CSV로 저장해 주세요.")
+    reader = csv.DictReader(io.StringIO(text))
+    return [{str(k or "").strip(): str(v or "").strip() for k, v in r.items() if k} for r in reader if any(str(v or "").strip() for v in r.values())]
+
+
+@router.post("/branches/{branch}/rooms/import-excel", dependencies=ADMIN_ONLY)
+async def import_rooms_excel(
+    branch: str,
+    file: UploadFile = File(...),
+    overwrite: int = Query(0, description="1이면 기존 공실 호실 정보를 엑셀 내용으로 덮어씀"),
+    is_published: int = Query(0, description="1이면 즉시 공개, 0이면 임대인 보완 후 공개"),
+):
+    """엑셀(.xlsx) 또는 CSV 파일로 호실 정보를 일괄 생성한다."""
+    ensure_pool_seeded()
+    b_id = normalize_branch_id(branch)
+    bldg = Building.first(branch=b_id)
+    if not bldg:
+        raise DomainError(f"건물(지점 '{b_id}')을 먼저 등록해 주세요.")
+    raw = await file.read()
+    if not raw:
+        raise DomainError("업로드된 파일이 비어 있습니다.")
+    if len(raw) > 5 * 1024 * 1024:
+        raise DomainError("파일 크기는 5MB 이하만 업로드할 수 있습니다.")
+
+    rows = _read_tabular_rows(file.filename or "", raw)
+    if not rows:
+        raise DomainError("파일에서 호실 데이터를 찾지 못했습니다. 표준 양식 헤더(호실, 층, 보증금, 월세 등)를 확인해 주세요.")
+
+    existing_map = {str(r.room_no).strip(): r for r in Room.find(branch=b_id)}
+    created = 0
+    updated = 0
+    skipped = 0
+    errors: List[str] = []
+
+    def _pick(row: Dict[str, str], *keys: str) -> str:
+        for k in keys:
+            if k in row and row[k] != "":
+                return row[k]
+        return ""
+
+    for idx, row in enumerate(rows, start=2):
+        raw_rno = _pick(row, "호실", "호수", "room_no", "호실번호")
+        rno = re.sub(r"호$", "", raw_rno).strip()
+        if not rno:
+            skipped += 1
+            continue
+        floor_guess = _parse_int(re.match(r"^(\d+)", rno).group(1)[:-2] if re.match(r"^\d{3,}$", rno) else "2", 2)
+        fl = _parse_int(_pick(row, "층", "floor"), floor_guess)
+        area = _parse_float(_pick(row, "전용면적(㎡)", "전용면적", "면적", "area_sqm"), 23.0)
+        direction = _pick(row, "방향", "향", "direction")
+        deposit = max(0, _parse_int(_pick(row, "보증금", "deposit"), 5000000))
+        rent = max(0, _parse_int(_pick(row, "월세", "monthly_rent"), 450000))
+        maint = max(0, _parse_int(_pick(row, "관리비", "maintenance_fee"), 60000))
+        clean = max(0, _parse_int(_pick(row, "청소비", "퇴실청소비", "cleaning_fee"), 70000))
+        opts = _options_from_csv(_pick(row, "옵션(쉼표구분)", "옵션", "options"))
+        cat = _pick(row, "유형", "매물유형", "room_category") or "주거용 원룸"
+        desc = _pick(row, "비고", "설명", "메모", "status_description")
+
+        ex = existing_map.get(rno)
+        if ex:
+            if not overwrite or ex.is_occupied:
+                skipped += 1
+                continue
+            ex.floor = fl
+            ex.area_sqm = area
+            if direction:
+                ex.direction = direction
+            ex.deposit = deposit
+            ex.monthly_rent = rent
+            ex.maintenance_fee = maint
+            ex.cleaning_fee = clean
+            ex.room_category = cat
+            ex.vat_applicable = (cat == "상가/사무실")
+            if opts:
+                ex.option_list = opts
+            if desc:
+                ex.status_description = desc
+            ex.save(action="room_excel_updated", app_source=APP_SRC)
+            updated += 1
+        else:
+            nr = Room(
+                branch=b_id,
+                id_building=bldg.id,
+                building_name=bldg.building_name,
+                room_no=rno,
+                name=f"{rno}호",
+                floor=fl,
+                area_sqm=area,
+                direction=direction,
+                room_category=cat,
+                vat_applicable=(cat == "상가/사무실"),
+                deposit=deposit,
+                monthly_rent=rent,
+                maintenance_fee=maint,
+                cleaning_fee=clean,
+                option_list=opts,
+                status_description=desc,
+                available_from="즉시입주",
+                is_published=bool(is_published),
+            ).save(action="room_excel_imported", app_source=APP_SRC)
+            existing_map[rno] = nr
+            created += 1
+
+    _ensure_lessor_room_limit(b_id, len(existing_map))
+    return {
+        "success": True,
+        "created_count": created,
+        "updated_count": updated,
+        "skipped_count": skipped,
+        "errors": errors,
+        "message": (
+            f"'{bldg.building_name}' 엑셀 일괄 반영 완료 — 신규 {created}실"
+            + (f", 수정 {updated}실" if updated else "")
+            + (f", 건너뜀 {skipped}실" if skipped else "")
+            + ". 임대인이 로그인 후 호실 정보를 추가 보완할 수 있습니다."
+        ),
     }
 
 

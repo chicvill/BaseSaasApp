@@ -228,16 +228,79 @@
         <div id="feeBox" class="bass-muted">불러오는 중...</div>
       </div>
       <div class="bass-card" style="margin-bottom:14px;">
-        <h3>➕ 신규 임대인(건물주) 및 건물 가맹 등록 (users.json · buildings.json 즉시 반영)</h3>
+        <h3>➕ 1단계: 신규 임대인(로그인 계정) 및 건물 등록</h3>
+        <div class="bass-muted" style="font-size:12.5px;margin-bottom:8px;">관리인이 임대인 로그인 계정과 건물을 먼저 생성하고, 아래 2단계에서 호실을 일괄 생성하면 <strong>임대인이 로그인 후 사진·방향·임대조건을 수정·보완</strong>할 수 있습니다.</div>
         <div class="field-grid" style="margin:10px 0;">
-          <div><label class="bass-label">지점 코드</label><input id="nlBranch" class="bass-input" placeholder="예: gangnam"></div>
-          <div><label class="bass-label">건물명</label><input id="nlBldg" class="bass-input" placeholder="예: 강남스타빌"></div>
-          <div><label class="bass-label">임대인 성명</label><input id="nlName" class="bass-input" placeholder="예: 오건물"></div>
+          <div><label class="bass-label">지점 코드 *</label><input id="nlBranch" class="bass-input" placeholder="예: gangnam"></div>
+          <div><label class="bass-label">건물명 *</label><input id="nlBldg" class="bass-input" placeholder="예: 강남스타빌"></div>
+          <div><label class="bass-label">임대인 성명 *</label><input id="nlName" class="bass-input" placeholder="예: 오건물"></div>
+          <div><label class="bass-label">로그인 아이디 (미입력 시 지점코드)</label><input id="nlUser" class="bass-input" placeholder="예: gangnam_owner"></div>
+          <div><label class="bass-label">초기 비밀번호 (미입력 시 자동발급)</label><input id="nlPass" class="bass-input" placeholder="비워두면 안전한 임시비번 발급"></div>
           <div><label class="bass-label">연락처</label><input id="nlPhone" class="bass-input" placeholder="010-5555-7777"></div>
           <div><label class="bass-label">소재지 주소</label><input id="nlAddr" class="bass-input" placeholder="서울 강남구 역삼동 ..."></div>
           <div><label class="bass-label">월 SaaS 이용료(원)</label><input id="nlFee" type="number" class="bass-input" value="33000"></div>
         </div>
-        <button id="btnAddLessor" class="bass-btn bass-btn--primary" type="button">🏢 가맹 임대인 및 건물 등재</button>
+        <button id="btnAddLessor" class="bass-btn bass-btn--primary" type="button">🏢 임대인(로그인 가능) 및 건물 생성</button>
+        <div id="nlCreatedCreds" style="display:none;margin-top:10px;padding:10px 12px;border-radius:12px;background:#f0fdf4;border:1px solid #86efac;font-size:13px;line-height:1.6;"></div>
+      </div>
+
+      <div class="bass-card" style="margin-bottom:14px;">
+        <h3>🏢 2단계: 호실 일괄 생성 (자동 생성 / 엑셀 업로드 선택)</h3>
+        <div class="bass-muted" style="font-size:12.5px;margin-bottom:10px;">신축·공실 건물은 <strong>자동 생성</strong>, 호실별 조건이 제각각인 건물은 <strong>엑셀(CSV/XLSX) 업로드</strong> 중 편한 방법을 선택해 생성하세요.</div>
+        <div class="bass-row" style="gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+          <label class="bass-label" style="margin:0;">대상 건물</label>
+          <select id="rgBranch" class="bass-select" style="min-width:200px;">
+            ${((S.ov && S.ov.branches) || []).map((b) => `<option value="${Bass.escapeHtml(b.branch)}">${Bass.escapeHtml(b.building_name)} (${Bass.escapeHtml(b.branch)})</option>`).join("")}
+          </select>
+          <button id="rgTabAuto" type="button" class="bass-btn bass-btn--sm bass-btn--primary">⚡ 층·호실 자동 생성</button>
+          <button id="rgTabExcel" type="button" class="bass-btn bass-btn--sm">📊 엑셀(CSV/XLSX) 업로드</button>
+        </div>
+
+        <div id="rgPanelAuto">
+          <div class="field-grid" style="margin:8px 0;">
+            <div><label class="bass-label">시작 층</label><input id="rgFloorStart" type="number" class="bass-input" value="2" min="1" max="50"></div>
+            <div><label class="bass-label">종료 층</label><input id="rgFloorEnd" type="number" class="bass-input" value="5" min="1" max="50"></div>
+            <div><label class="bass-label">층당 호실 수</label><input id="rgPerFloor" type="number" class="bass-input" value="4" min="1" max="50"></div>
+            <div><label class="bass-label">기본 전용면적(㎡)</label><input id="rgArea" type="number" step="0.5" class="bass-input" value="23.0"></div>
+            <div><label class="bass-label">기본 방향</label><input id="rgDir" class="bass-input" value="남향" placeholder="예: 남향"></div>
+            <div><label class="bass-label">기본 보증금(원)</label><input id="rgDep" type="number" class="bass-input" value="5000000"></div>
+            <div><label class="bass-label">기본 월세(원)</label><input id="rgRent" type="number" class="bass-input" value="450000"></div>
+            <div><label class="bass-label">기본 관리비(원)</label><input id="rgMaint" type="number" class="bass-input" value="60000"></div>
+            <div><label class="bass-label">기본 청소비(원)</label><input id="rgClean" type="number" class="bass-input" value="70000"></div>
+            <div><label class="bass-label">유형</label>
+              <select id="rgCat" class="bass-select">
+                <option value="주거용 원룸">주거용 원룸</option>
+                <option value="오피스텔">오피스텔</option>
+                <option value="상가/사무실">상가/사무실</option>
+              </select>
+            </div>
+          </div>
+          <div style="margin:6px 0 10px;">
+            <label class="bass-label">기본 옵션 (쉼표 구분)</label>
+            <input id="rgOpts" class="bass-input" style="width:100%;" value="시스템 에어컨,드럼 세탁기,빌트인 냉장고,인덕션 쿡탑,디지털 도어락">
+          </div>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;margin-bottom:10px;cursor:pointer;">
+            <input id="rgPubAuto" type="checkbox"> 생성 즉시 공개 매물로 게시 (체크 해제 시 비공개 생성 → 임대인 보완 후 공개)
+          </label>
+          <button id="btnAutoGenRooms" type="button" class="bass-btn bass-btn--primary">⚡ 호실 일괄 자동 생성</button>
+        </div>
+
+        <div id="rgPanelExcel" style="display:none;">
+          <div class="bass-row" style="gap:8px;flex-wrap:wrap;margin:8px 0;">
+            <button id="btnDlRoomTpl" type="button" class="bass-btn bass-btn--sm">📥 표준 엑셀 양식 다운로드 (.csv)</button>
+            <span class="bass-muted" style="font-size:12px;">열: 호실 · 층 · 전용면적(㎡) · 방향 · 보증금 · 월세 · 관리비 · 청소비 · 옵션 · 유형 · 비고</span>
+          </div>
+          <div class="bass-row" style="gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0;">
+            <input id="rgExcelFile" type="file" accept=".xlsx,.csv" class="bass-input" style="max-width:320px;">
+            <label style="display:flex;align-items:center;gap:5px;font-size:12.5px;cursor:pointer;">
+              <input id="rgOverwrite" type="checkbox"> 기존 공실 호실 덮어쓰기
+            </label>
+            <label style="display:flex;align-items:center;gap:5px;font-size:12.5px;cursor:pointer;">
+              <input id="rgPubExcel" type="checkbox"> 생성 즉시 공개
+            </label>
+          </div>
+          <button id="btnUploadRoomExcel" type="button" class="bass-btn bass-btn--primary">📤 엑셀 파일로 호실 일괄 생성</button>
+        </div>
       </div>
 
       <div class="bass-card">
@@ -280,7 +343,8 @@
         const res = await Bass.api(APP_ID, "/lessors", {
           method: "POST",
           body: {
-            username: branch,
+            username: (document.getElementById("nlUser").value || "").trim() || branch,
+            password: (document.getElementById("nlPass").value || "").trim(),
             branch,
             building_name: bldg,
             name,
@@ -289,10 +353,110 @@
             app_fee: Number(document.getElementById("nlFee").value || 33000),
           },
         });
-        Bass.updateAppAlert("success", res.message);
+        Bass.updateAppAlert("success", `${res.message} (초기 비밀번호: ${res.initial_password})`);
+        S.lastCreatedCreds = { login_id: res.login_id, initial_password: res.initial_password, branch: res.building && res.building.branch, building_name: bldg, name };
         await A.refresh();
       });
     });
+
+    if (S.lastCreatedCreds) {
+      const box = document.getElementById("nlCreatedCreds");
+      if (box) {
+        const c = S.lastCreatedCreds;
+        box.style.display = "block";
+        box.innerHTML = `✅ <strong>${Bass.escapeHtml(c.name)}</strong> (${Bass.escapeHtml(c.building_name)}) 임대인 로그인 계정 생성 완료<br>
+          · 로그인 아이디: <code>${Bass.escapeHtml(c.login_id)}</code> · 초기 비밀번호: <code>${Bass.escapeHtml(c.initial_password)}</code><br>
+          <span class="bass-muted">임대인에게 위 아이디·초기 비밀번호를 전달하면 로그인 후 호실 정보를 수정·보완할 수 있습니다.</span>`;
+      }
+      const sel = document.getElementById("rgBranch");
+      if (sel && S.lastCreatedCreds.branch) sel.value = S.lastCreatedCreds.branch;
+    }
+
+    const tabAuto = document.getElementById("rgTabAuto");
+    const tabExcel = document.getElementById("rgTabExcel");
+    const panelAuto = document.getElementById("rgPanelAuto");
+    const panelExcel = document.getElementById("rgPanelExcel");
+    if (tabAuto && tabExcel && panelAuto && panelExcel) {
+      tabAuto.addEventListener("click", () => {
+        panelAuto.style.display = "block";
+        panelExcel.style.display = "none";
+        tabAuto.classList.add("bass-btn--primary");
+        tabExcel.classList.remove("bass-btn--primary");
+      });
+      tabExcel.addEventListener("click", () => {
+        panelAuto.style.display = "none";
+        panelExcel.style.display = "block";
+        tabExcel.classList.add("bass-btn--primary");
+        tabAuto.classList.remove("bass-btn--primary");
+      });
+    }
+
+    const btnAutoGen = document.getElementById("btnAutoGenRooms");
+    if (btnAutoGen) {
+      btnAutoGen.addEventListener("click", function () {
+        const branch = (document.getElementById("rgBranch") || {}).value;
+        if (!branch) { Bass.updateAppAlert("warning", "대상 건물을 먼저 선택해 주세요."); return; }
+        Bass.withLock(this, async () => {
+          const res = await Bass.api(APP_ID, `/branches/${encodeURIComponent(branch)}/rooms/auto-generate`, {
+            method: "POST",
+            body: {
+              floor_start: Number(document.getElementById("rgFloorStart").value || 2),
+              floor_end: Number(document.getElementById("rgFloorEnd").value || 5),
+              rooms_per_floor: Number(document.getElementById("rgPerFloor").value || 4),
+              area_sqm: Number(document.getElementById("rgArea").value || 23.0),
+              direction: document.getElementById("rgDir").value.trim(),
+              deposit: Number(document.getElementById("rgDep").value || 0),
+              monthly_rent: Number(document.getElementById("rgRent").value || 0),
+              maintenance_fee: Number(document.getElementById("rgMaint").value || 0),
+              cleaning_fee: Number(document.getElementById("rgClean").value || 0),
+              room_category: document.getElementById("rgCat").value,
+              options_csv: document.getElementById("rgOpts").value,
+              is_published: Boolean(document.getElementById("rgPubAuto").checked),
+            },
+          });
+          Bass.updateAppAlert("success", res.message);
+          await A.refresh();
+        });
+      });
+    }
+
+    const btnDlTpl = document.getElementById("btnDlRoomTpl");
+    if (btnDlTpl) {
+      btnDlTpl.addEventListener("click", async () => {
+        const resp = await fetch(`${Bass.apiBase(APP_ID)}/rooms/template.csv`, { headers: { Authorization: "Bearer " + Bass.token() } });
+        if (!resp.ok) { Bass.updateAppAlert("error", "표준 양식을 내려받지 못했습니다."); return; }
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(await resp.blob());
+        a.download = "rent3_rooms_template.csv";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      });
+    }
+
+    const btnUpExcel = document.getElementById("btnUploadRoomExcel");
+    if (btnUpExcel) {
+      btnUpExcel.addEventListener("click", function () {
+        const branch = (document.getElementById("rgBranch") || {}).value;
+        const inp = document.getElementById("rgExcelFile");
+        const file = inp && inp.files && inp.files[0];
+        if (!branch) { Bass.updateAppAlert("warning", "대상 건물을 먼저 선택해 주세요."); return; }
+        if (!file) { Bass.updateAppAlert("warning", "엑셀(.xlsx) 또는 CSV 파일을 선택해 주세요."); return; }
+        Bass.withLock(this, async () => {
+          const fd = new FormData();
+          fd.append("file", file);
+          const ow = document.getElementById("rgOverwrite").checked ? 1 : 0;
+          const pub = document.getElementById("rgPubExcel").checked ? 1 : 0;
+          const resp = await fetch(
+            `${Bass.apiBase(APP_ID)}/branches/${encodeURIComponent(branch)}/rooms/import-excel?overwrite=${ow}&is_published=${pub}`,
+            { method: "POST", headers: { Authorization: "Bearer " + Bass.token() }, body: fd },
+          );
+          const res = await resp.json().catch(() => ({}));
+          if (!resp.ok) throw new Error(res.detail || res.message || `업로드 실패 (${resp.status})`);
+          Bass.updateAppAlert("success", res.message);
+          await A.refresh();
+        });
+      });
+    }
 
     elTabContent.querySelectorAll(".btn-decide").forEach((btn) => {
       btn.addEventListener("click", function () {
