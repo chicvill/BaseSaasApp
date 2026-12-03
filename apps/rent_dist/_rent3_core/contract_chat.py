@@ -204,6 +204,39 @@ def open_items(session_id: str) -> List[DirectChat]:
     return [m for m in messages_of(session_id) if m.kind in ("proposal", "bundle", "change_request") and m.status == "open"]
 
 
+def _describe_open_item(m: DirectChat) -> str:
+    """답하지 않은 제안·수정 요청 1건을 사람이 바로 알아보는 요약 문자열로 만든다."""
+    who = "임대인" if m.sender_role == "lessor" else ("임차인" if m.sender_role == "tenant" else "상대")
+    if m.kind == "proposal":
+        label = PROPOSAL_FIELDS.get(m.field, (m.field or "조건", ""))[0]
+        p = m.proposal or {}
+        if "to" in p and m.field in PROPOSAL_FIELDS:
+            return f"[{who} 제안] {label} → {_show(m.field, p['to'])}"
+        return f"[{who} 제안] {label}"
+    if m.kind == "bundle":
+        items = (m.proposal or {}).get("items") or []
+        labels = []
+        for it in items[:4]:
+            f = it.get("field", "")
+            lbl = it.get("label") or PROPOSAL_FIELDS.get(f, (f or "조건", ""))[0]
+            if f in PROPOSAL_FIELDS and "to" in it:
+                labels.append(f"{lbl} {_show(f, it['to'])}")
+            else:
+                labels.append(lbl)
+        more = f" 외 {len(items) - 4}건" if len(items) > 4 else ""
+        detail = ", ".join(labels) + more if labels else "조건 변경"
+        return f"[{who} 일괄 조건 제시] {detail}"
+    label = REQUEST_FIELDS.get(m.field, m.field or "기타 조건")
+    body = (m.message or "").strip().replace("\n", " ")
+    if len(body) > 30:
+        body = body[:30] + "…"
+    return f"[{who} 수정 요청] {label}" + (f" ({body})" if body else "")
+
+
+def open_item_summaries(session_id: str) -> List[str]:
+    return [_describe_open_item(m) for m in open_items(session_id)]
+
+
 # 해시 입력에는 불변 내용 필드만 쓴다. 읽음 표시(read_by_*)·updated_at 같은 열람 상태는 넣지 않아, 체결 뒤 당사자가 읽어도 값이 바뀌지 않는다.
 DIGEST_FIELDS = ("id", "kind", "sender_role", "message", "step", "field", "proposal", "status", "resolved_by", "resolved_at", "created_at")
 
@@ -226,11 +259,16 @@ def public_item(m: DirectChat) -> Dict[str, Any]:
 
 
 def summary_for(session: Any, role: Optional[str]) -> Dict[str, Any]:
-    """읽음 처리 없이 세는 요약(화면이 주기적으로 확인하는 값): 안 읽은 글 수, 답하지 않은 제안·수정 요청 수."""
+    """읽음 처리 없이 세는 요약(화면이 주기적으로 확인하는 값): 안 읽은 글 수, 답하지 않은 제안·수정 요청 수 및 항목 요약."""
     unread = 0
     if role in ("lessor", "tenant"):
         unread = sum(1 for m in messages_of(session.id) if m.sender_role != role and not getattr(m, f"read_by_{role}"))
-    return {"unread": unread, "open_count": len(open_items(session.id))}
+    opens = open_items(session.id)
+    return {
+        "unread": unread,
+        "open_count": len(opens),
+        "open_items": [_describe_open_item(m) for m in opens],
+    }
 
 
 def list_for(session: Any, role: Optional[str], mark_read: bool = True) -> Dict[str, Any]:
@@ -247,9 +285,11 @@ def list_for(session: Any, role: Optional[str], mark_read: bool = True) -> Dict[
                 if mark_read:
                     setattr(m, attr, True)
                     m.save(action="contract_chat_read", app_source="rent3_contract")
+    opens = open_items(session.id)
     return {
         "messages": [public_item(m) for m in items],
-        "open_count": len(open_items(session.id)),
+        "open_count": len(opens),
+        "open_items": [_describe_open_item(m) for m in opens],
         "can_negotiate": session.status == "IN_PROGRESS" and session.current_step <= LAST_NEGOTIATION_STEP,
         "read_only": session.status not in ("IN_PROGRESS", "PAUSED"),
         "purged": bool(getattr(session, "chat_purged_at", "")),
@@ -409,10 +449,11 @@ def respond(session: Any, msg_id: str, role: str, action: str) -> Dict[str, Any]
 
 
 def ensure_no_open_requests(session_id: str) -> None:
-    """agree_step3 에서 호출: 답하지 않은 제안·수정 요청이 있으면 최종 동의를 막는다."""
-    n = len(open_items(session_id))
-    if n:
+    """agree_step3 에서 호출: 답하지 않은 제안·수정 요청이 있으면 구체적 항목을 담아 최종 동의를 막는다."""
+    opens = open_items(session_id)
+    if opens:
+        details = " / ".join(_describe_open_item(m) for m in opens)
         raise Conflict(
-            f"아직 답하지 않은 제안·수정 요청이 {n}건 있습니다.",
-            hint="계약방 채팅에서 수락·거절·철회(또는 확인·반영)를 먼저 처리한 뒤 동의해 주세요.",
+            f"아직 답하지 않은 제안·수정 요청이 {len(opens)}건 있습니다: {details}",
+            hint="계약방 채팅에서 위 항목을 수락·거절·철회(또는 확인·반영)한 뒤 동의해 주세요.",
         )

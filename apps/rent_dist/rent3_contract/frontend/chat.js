@@ -196,7 +196,7 @@
         : adminProxy ? "관리인은 읽기만 할 수 있습니다."
         : d.can_negotiate ? "조건 제안·수정 요청은 ③ 계약 조건 화면에서 보냅니다. 서명(④) 이후에는 문의만 가능합니다."
         : "서명(④) 이후에는 문의만 남길 수 있습니다. 조건을 바꾸려면 ‘조건 다시 열기’를 쓰세요.";
-      S.chatSummary = { unread: 0, open_count: d.open_count };
+      S.chatSummary = { unread: 0, open_count: d.open_count, open_items: d.open_items || [] };
       updateChatFab();
     };
     const send = async (text) => {
@@ -1236,7 +1236,10 @@
             return;
           }
           if (S.chatSummary.open_count > 0) {
-            Bass.updateAppAlert("warning", "답하지 않은 계약 조건 제안이 있습니다. 채팅에서 먼저 수락·거절해 주세요.");
+            const openList = Array.isArray(S.chatSummary.open_items) && S.chatSummary.open_items.length
+              ? ` (${S.chatSummary.open_items.join(" / ")})`
+              : "";
+            Bass.updateAppAlert("warning", `답하지 않은 계약 조건 제안·수정 요청이 ${S.chatSummary.open_count}건 있습니다${openList}. 채팅에서 먼저 수락·거절·철회해 주세요.`);
             return;
           }
           if (S.reviewedStdContractRev !== curS.revision) {
@@ -1457,7 +1460,7 @@
           });
         }));
       }
-      S.chatSummary = { unread: d.unread || 0, open_count: d.open_count || 0 };
+      S.chatSummary = { unread: d.unread || 0, open_count: d.open_count || 0, open_items: d.open_items || [] };
       updateChatFab();
       updateTurnLine();
     } catch (_) { /* 다음 폴링에서 재시도 */ }

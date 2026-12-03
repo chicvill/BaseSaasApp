@@ -85,7 +85,7 @@
     lastRevision: null,
     lastCallStatus: null,
     isEditingForm: false,
-    chatSummary: { unread: 0, open_count: 0 },
+    chatSummary: { unread: 0, open_count: 0, open_items: [] },
     myhome: null,
     lessorDash: null,
     homeSig: "",
