@@ -464,7 +464,10 @@
     menu.innerHTML = `
       <div class="rl-ctx-head">
         <span>🏠 ${E(r.room_no)}호 ${E(who)}</span>
-        <span class="bass-badge ${isOcc ? (nUnpaid > 0 ? "bass-badge--err" : "bass-badge--ok") : "bass-badge--warn"}" style="font-size:12px;">${isOcc ? (nUnpaid > 0 ? `미납 ${nUnpaid}` : (dueSoonOf(r) > 0 ? "대기" : "완납")) : "공실"}</span>
+        <span style="display:inline-flex;align-items:center;gap:6px;">
+          <span class="bass-badge ${isOcc ? (nUnpaid > 0 ? "bass-badge--err" : "bass-badge--ok") : "bass-badge--warn"}" style="font-size:12px;">${isOcc ? (nUnpaid > 0 ? `미납 ${nUnpaid}` : (dueSoonOf(r) > 0 ? "대기" : "완납")) : "공실"}</span>
+          <button type="button" class="rl-ctx-close" aria-label="닫기" style="border:1px solid #cbd5e1;background:#fff;color:#334155;border-radius:999px;padding:2px 8px;font-size:12px;font-weight:800;cursor:pointer;">✕ 닫기</button>
+        </span>
       </div>
       ${items.map((it) => it.sep
         ? '<div class="rl-ctx-sep" role="separator"></div>'
@@ -472,6 +475,8 @@
             <span>${E(it.label)}</span>
             ${it.badge ? `<span class="bass-badge ${it.badgeCls || "bass-badge--warn"}" style="font-size:12px;">${E(it.badge)}</span>` : ""}
           </button>`).join("")}
+      <div class="rl-ctx-sep" role="separator"></div>
+      <button type="button" class="rl-ctx-item rl-ctx-close" style="justify-content:center;font-weight:800;color:#475569;">✕ 닫기</button>
       ${VIA_PIN ? '<div class="bass-muted" style="font-size:12px;padding:6px 10px 4px;">※ 계약·만기·설정은 아이디 로그인 후 이용할 수 있습니다.</div>' : ""}`;
 
     document.body.appendChild(backdrop);
@@ -507,6 +512,7 @@
     const onKey = (ev) => { if (ev.key === "Escape") closeRoomContextMenu(); };
     const onResize = () => closeRoomContextMenu();
     backdrop.addEventListener("click", closeRoomContextMenu);
+    menu.querySelectorAll(".rl-ctx-close").forEach((b) => b.addEventListener("click", (ev) => { ev.stopPropagation(); closeRoomContextMenu(); }));
     window.addEventListener("keydown", onKey);
     window.addEventListener("resize", onResize);
     _ctxCleanup = () => {

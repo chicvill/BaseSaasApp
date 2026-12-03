@@ -130,13 +130,14 @@
         </div>
 
         <div style="padding:10px 12px;border-radius:10px;border:1px solid var(--border);margin-bottom:10px;">
-          <div style="font-weight:800;margin-bottom:6px;">② 인터넷등기소에서 PDF 저장 방법 (700원 열람 권장)</div>
-          <ol style="margin:0 0 6px 18px;padding:0;font-size:12.5px;line-height:1.65;">
-            <li>등기소 로그인(비회원 가능) → <strong>부동산 열람 (700원)</strong> 선택 → 복사한 주소 <strong>붙여넣기</strong></li>
-            <li>등기유형은 <strong>현재 유효사항</strong> + <strong>주요 등기사항 요약 포함</strong> 체크 후 결제 (최초 열람 후 1시간 무료 재열람)</li>
-            <li><strong>💻 PC 전용:</strong> 열람 화면 상단 <strong>[인쇄]</strong> → 프린터를 <strong>PDF로 저장</strong>(또는 Microsoft Print to PDF)으로 선택해 저장하세요. <em>(스마트폰은 인쇄·PDF 저장 기능이 없어 PC에서 저장해 올려 주세요.)</em></li>
-          </ol>
-          <div class="bass-muted" style="font-size:12px;">💡 다가구·원룸(단독 건물)은 1번만 열람해 올린 뒤 <strong>[같은 건물의 모든 호실에 적용]</strong>을 체크하면 전 호실에 일괄 반영됩니다.</div>
+          <div style="font-weight:800;margin-bottom:6px;">② 인터넷등기소에서 PDF 저장 방법 (700원 열람 · PC 전용)</div>
+          ${window.R3RegistryGuide
+            ? window.R3RegistryGuide.pcPdfStepsHtml({ lessorMode: true }) + window.R3RegistryGuide.summary3GuideHtml()
+            : `<ol style="margin:0 0 6px 18px;padding:0;font-size:12.5px;line-height:1.65;">
+                 <li>등기소 로그인(비회원 가능) → <strong>부동산 열람 (700원)</strong> 선택 → 복사한 주소 <strong>붙여넣기</strong></li>
+                 <li>등기유형은 <strong>현재 유효사항</strong> + <strong>주요 등기사항 요약 포함</strong> 체크 후 결제 (최초 열람 후 1시간 무료 재열람)</li>
+                 <li><strong>💻 PC 전용:</strong> 열람 화면 상단 <strong>[인쇄]</strong> → 프린터를 <strong>PDF로 저장</strong>으로 선택해 저장하세요.</li>
+               </ol>`}
         </div>
 
         ${allowUpload && (roomId || sorted.length) ? `
@@ -813,77 +814,10 @@
         <div class="bass-row" style="gap:8px;flex-wrap:wrap;">
           <button id="btnCreateRoom" class="bass-btn bass-btn--primary" type="button">📢 임대매물 등록 (PDF 자동 생성)</button>
           <button id="btnPreviewListingPdf" class="bass-btn" type="button" style="display:none;">📄 표준 임대조건서 PDF 보기</button>
-          <button id="btnListingRegCheck" class="bass-btn" type="button" style="display:none;">📜 등기부 확인</button>
           <button id="btnUnpublishRoom" class="bass-btn" type="button" style="display:none;">매물 내리기</button>
         </div>
+        <div class="bass-muted" style="font-size:12px;margin-top:8px;">💡 호실별 <strong>등기부등본 등재·확인</strong>과 <strong>도어락·등록차량 관리</strong>는 수납 화면 각 호실의 <strong>⋮ 메뉴</strong>에서 바로 이용할 수 있습니다.</div>
       </div>
-
-      <details class="bass-card" id="regCard" ${S.regOpen ? "open" : ""}>
-        <summary style="cursor:pointer;font-weight:800;">📜 호실별 등기부 확인 (등기클린 · 매물 제시본)</summary>
-        <div class="bass-muted" style="font-size:12.5px;line-height:1.7;margin:8px 0;">인터넷등기소에서 받은 <strong>등기사항증명서(PDF 또는 사진)</strong>를 올리면 AI 가 소유자·근저당·압류 여부를 읽습니다. <strong>원본과 대조해 [확인 완료]를 눌러야</strong> 기록되고, 매물 하단의 <strong>[📜 등기부 확인]</strong>으로 예비 임차인에게 검토용 제시본이 공개됩니다(소유자 일치·근저당/압류 없음 시 ${REG_FRESH_DAYS}일간 '등기클린'). 계약·잔금 전에는 임차인이 직접 법원등기소에서 재확인합니다.</div>
-        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;margin:8px 0 4px;border-radius:10px;background:var(--surface-2,#f8fafc);border:1px solid var(--border);font-size:13px;">
-          <div style="flex:1 1 220px;min-width:0;line-height:1.55;">
-            <div>🏛️ <strong>대법원 인터넷등기소 · PDF 발급 & AI 분석</strong></div>
-            <div class="bass-muted" style="font-size:12.5px;margin-top:2px;">
-              ${bldgAddr
-                ? `건물 주소: <strong>${E(bldgAddr)}</strong> · 버튼 하나로 주소 복사·PDF 저장법·AI 분석까지 안내합니다.`
-                : `건물 주소가 비어 있습니다. 버튼을 눌러 건물 주소를 입력하고 등기부를 발급받으세요.`}
-            </div>
-          </div>
-          <button type="button" class="bass-btn bass-btn--sm bass-btn--primary btn-reg-guide" data-room-id="" data-room-no="" style="min-height:42px;">📄 등기부등본 발급 받기</button>
-        </div>
-        ${rooms.map((r) => {
-          const ri = r.registry_info || {}, st = ri.status || (r.registry_checked ? "confirmed" : "");
-          const roomAddr = roomAddressForIros(bldgAddr, r.room_no);
-          const hasDoc = Boolean(ri.file);
-          const badge = st === "confirmed" && r.registry_checked ? `<span class="bass-badge bass-badge--ok">✅ 확인됨 ${Bass.escapeHtml(ri.verified_at || "")}</span>` : st === "pending" ? `<span class="bass-badge bass-badge--warn">⏳ 확인 대기</span>` : `<span class="bass-badge">미확인</span>`;
-          const risks = (ri.risks || []).map((x) => `<li style="color:${x.level === "high" ? "var(--err)" : x.level === "caution" ? "var(--warn, #b45309)" : "inherit"};">${Bass.escapeHtml(x.text)}</li>`).join("");
-          const pend = st === "pending" ? `
-            <div style="border:1px solid var(--primary);border-radius:10px;padding:10px;margin-top:8px;font-size:13px;line-height:1.7;">
-              <div>소유자 <strong>${Bass.escapeHtml(ri.owner_name || "읽지 못함")}</strong> ${ri.owner_matches ? "✅ 임대인과 같음" : "<span style='color:var(--err);font-weight:700;'>⚠️ 임대인과 다름 — 확정할 수 없습니다</span>"}</div>
-              <div>유효 근저당 ${ri.mortgage_count || 0}건 · 채권최고액 합계 ${Number(ri.mortgage_amount || 0).toLocaleString()}원 · 압류·신탁 ${Bass.escapeHtml(ri.seizure_or_trust || "없음")} · 발급번호 ${Bass.escapeHtml(ri.issue_number || "읽지 못함")}</div>
-              ${risks ? `<ul style="margin:6px 0 6px 18px;padding:0;">${risks}</ul>` : ""}
-              <label style="display:flex;gap:6px;align-items:center;min-height:36px;"><input type="checkbox" class="reg-orig" data-id="${r.id}"> 인터넷등기소 원본과 대조했습니다</label>
-              <label style="display:flex;gap:6px;align-items:center;min-height:36px;"><input type="checkbox" class="reg-all" data-id="${r.id}"> 같은 건물의 모든 호실에 적용</label>
-              <button class="bass-btn bass-btn--primary btn-reg-confirm" data-id="${r.id}" type="button" style="min-height:44px;" ${ri.owner_matches ? "" : "disabled"}>✅ 확인 완료</button>
-            </div>` : "";
-          return `<div class="room-card" style="margin-top:10px;">
-            <div class="bass-row" style="justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;">
-              <div class="bass-row" style="gap:8px;align-items:center;flex-wrap:wrap;"><strong>${E(r.room_no)}호</strong>${badge}</div>
-              <div class="bass-row" style="gap:6px;align-items:center;flex-wrap:wrap;">
-                ${hasDoc ? `<button class="bass-btn bass-btn--sm btn-reg-view" data-id="${E(r.id)}" type="button" style="min-height:38px;">👁️ 제시본 보기</button>` : ""}
-                <button class="bass-btn bass-btn--sm btn-reg-guide" data-room-id="${E(r.id)}" data-room-no="${E(r.room_no)}" type="button" style="min-height:38px;" title="${E(roomAddr || "등기부등본 발급·AI 분석 안내")}">📄 등기부등본 발급 받기</button>
-              </div>
-            </div>
-            ${roomAddr ? `<div class="bass-muted" style="font-size:12px;margin-top:4px;">📍 ${E(roomAddr)}</div>` : ""}
-            <div class="bass-row" style="gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center;">
-              <input type="file" class="reg-file" data-id="${r.id}" accept="application/pdf,image/*" style="max-width:100%;">
-              <label style="display:flex;gap:5px;align-items:center;font-size:12.5px;"><input type="checkbox" class="reg-consent" data-id="${r.id}"> AI 읽기에 동의(파일이 AI 서비스로 전송됩니다)</label>
-              <button class="bass-btn bass-btn--sm btn-reg-read" data-id="${r.id}" type="button" style="min-height:44px;">📤 올려서 읽기</button>
-            </div>${pend}
-          </div>`;
-        }).join("")}
-      </details>
-
-      <details class="bass-card">
-        <summary style="cursor:pointer;font-weight:800;">🔑 호실별 도어락 · 등록 차량 관리</summary>
-        <div style="margin-top:10px;">
-        ${rooms.map((r) => `
-          <div class="room-card" style="margin-top:10px;">
-            <div class="bass-row" style="justify-content:space-between;">
-              <div>
-                <strong>${r.room_no}호</strong> · 현재 도어락: <code>${Bass.escapeHtml(r.doorlock_pwd)}</code>
-                · 등록차량: <strong>${Bass.escapeHtml((r.tenant && r.tenant.car_number) || "없음")}</strong>
-              </div>
-              <div class="bass-row">
-                <input class="bass-input dl-inp" data-id="${r.id}" style="width:110px;" value="${Bass.escapeHtml(r.doorlock_pwd)}">
-                <button class="bass-btn bass-btn--sm btn-dl-save" data-id="${r.id}" type="button">비번 변경</button>
-              </div>
-            </div>
-          </div>
-        `).join("")}
-        </div>
-      </details>
     `;
 
     const $nr = (id) => document.getElementById(id);
@@ -952,13 +886,6 @@
       $nr("nrPreMoveout").checked = Boolean(r && r.pre_moveout_notice);
       $nr("btnUnpublishRoom").style.display = isLive ? "inline-flex" : "none";
       $nr("btnPreviewListingPdf").style.display = r ? "inline-flex" : "none";
-      $nr("btnListingRegCheck").style.display = r ? "inline-flex" : "none";
-      if (r) {
-        const hasDoc = Boolean(r.registry_info && r.registry_info.file);
-        $nr("btnListingRegCheck").textContent = hasDoc
-          ? `📜 등기부 확인 (${r.registry_checked ? "제시본 있음" : "확정 대기"})`
-          : "📜 등기부 확인 · 발급 안내";
-      }
       $nr("btnCreateRoom").textContent = isLive ? "📢 변경 내용으로 다시 등록 (PDF 갱신)" : (isOcc ? "📢 전출예정 사전 매물 등록 (PDF 생성)" : "📢 임대매물 등록 (PDF 자동 생성)");
       if (!r) {
         $nr("nrAvailNow").disabled = false;
@@ -1036,38 +963,6 @@
       const r = roomById($nr("nrRoom").value);
       if (!r) return;
       Bass.withLock(this, () => openLessorTermsPdf(r.id), "PDF 생성 중...");
-    });
-
-    $nr("btnListingRegCheck").addEventListener("click", () => {
-      const r = roomById($nr("nrRoom").value);
-      if (!r) return;
-      const ri = r.registry_info || {};
-      if (ri.file) {
-        const body = openModal(`📜 ${r.room_no}호 등기부 확인 (임대인 제시본)`, `
-          <div style="font-size:13px;line-height:1.65;">
-            <div style="padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid var(--border);margin-bottom:10px;">
-              <div>상태: <strong>${r.registry_checked ? `✅ 확인 완료 (${E(ri.verified_at || "-")})` : "⏳ 확인 대기 (아래 호실별 등기부 확인에서 확정 필요)"}</strong></div>
-              <div>갑구 소유자: <strong>${E(ri.owner_name || "-")}</strong> · 유효 근저당: <strong>${Number(ri.mortgage_count || 0)}건 / ${Number(ri.mortgage_amount || 0).toLocaleString()}원</strong></div>
-              <div>압류·신탁: <strong>${E(ri.seizure_or_trust || "없음")}</strong></div>
-            </div>
-            <div class="bass-muted" style="font-size:12.5px;margin-bottom:10px;">
-              예비 임차인이 매물 하단 <strong>[📜 등기부 확인]</strong>을 누르면 이 제시본이 참고용으로 열립니다. 계약·잔금 전에는 임차인이 직접 법원등기소에서 재확인합니다.
-            </div>
-            <div class="bass-row" style="gap:8px;flex-wrap:wrap;">
-              <button type="button" id="lrViewOrig" class="bass-btn bass-btn--primary" style="min-height:42px;">🔍 제시본 원본 보기 ↗</button>
-              <button type="button" id="lrReissue" class="bass-btn" style="min-height:42px;">📄 새로 발급 받아 올리기</button>
-            </div>
-          </div>
-        `);
-        body.querySelector("#lrViewOrig").addEventListener("click", function () {
-          Bass.withLock(this, () => openLessorRegistryDoc(r.id), "불러오는 중...");
-        });
-        body.querySelector("#lrReissue").addEventListener("click", () => {
-          openRegistryGuideModal({ bldgAddr, roomId: r.id, roomNo: r.room_no, rooms });
-        });
-      } else {
-        openRegistryGuideModal({ bldgAddr, roomId: r.id, roomNo: r.room_no, rooms });
-      }
     });
 
     $nr("btnUnpublishRoom").addEventListener("click", function () {

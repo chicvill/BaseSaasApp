@@ -22,6 +22,7 @@
   }
 
   function pdfGuideStepsHtml() {
+    if (window.R3RegistryGuide) return window.R3RegistryGuide.pcPdfStepsHtml();
     return `
       <ol style="margin:6px 0 0 18px;padding:0;font-size:12.5px;line-height:1.65;">
         <li>등기소 로그인(비회원 가능) → <strong>부동산 열람 (700원)</strong> → 복사한 주소 <strong>붙여넣기</strong></li>
@@ -31,6 +32,7 @@
   }
 
   function summary3GuideHtml() {
+    if (window.R3RegistryGuide) return window.R3RegistryGuide.summary3GuideHtml();
     return `
       <div style="margin-top:8px;padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid #cbd5e1;font-size:12.5px;line-height:1.65;">
         <div style="font-weight:800;color:#0f172a;margin-bottom:4px;">📌 비전문가용 「주요 등기사항 요약」 3줄 확인법</div>
