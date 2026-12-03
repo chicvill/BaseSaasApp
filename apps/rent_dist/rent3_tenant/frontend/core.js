@@ -43,7 +43,7 @@
     { title: "내 설정", items: [
       { label: "🔐 내 정보 · 비밀번호 변경", id: "btnMyAccount", userOnly: true },
       { label: "🏢 사업자 정보 · 세금계산서 요청", id: "btnBizInfo", userOnly: true },
-      { label: "📲 바로가기 · 간편 비밀번호", id: "btnShortcut", userOnly: true },
+      { label: "📲 바로가기 · 간편 비밀번호", id: "btnShortcut", userOnly: true, hidden: true },
       { label: "🛡️ 원격 지원 허용 설정", id: "btnSupportSetting", userOnly: true },
     ] },
     { title: "도움말 · 문의", items: [
@@ -65,7 +65,7 @@
   const adminLinkOk = (i) => R3Shell.isAdminProxy() && /^\/(rent3_admin\/|rent3\/pool)/.test(i.href || "");
   const MY_MENU = TENANT_MENU.map((g) => ({
     ...g,
-    items: g.items.filter((i) => (ME_ADMIN ? (!i.userOnly && (!i.adminOnly || adminLinkOk(i))) : !i.adminOnly)),
+    items: g.items.filter((i) => !i.hidden && (ME_ADMIN ? (!i.userOnly && (!i.adminOnly || adminLinkOk(i))) : !i.adminOnly)),
   })).filter((g) => g.items.length);
   R3Shell.renderMenu(document.querySelector("[data-r3-drawer]"), MY_MENU);
 

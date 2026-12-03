@@ -434,7 +434,6 @@
         items.push({ key: "registry", label: "📜 등기부등본 등재", pink: !regRegistered, badge: regBadge, badgeCls: !regRegistered ? "rl-ctx-badge--pink" : "bass-badge--ok" });
         items.push({ key: "doorlock", label: "🔑 도어락 · 주차", badge: carNo, badgeCls: "bass-badge--info" });
         items.push({ key: "invite", label: "📲 입주안내 카드" });
-        items.push({ key: "lostphone", label: "📵 분실폰 해제", danger: true });
         if (nUnpaid > 0) items.push({ key: "unpaidmsg", label: "📨 미납 안내 문자", badge: `미납 ${nUnpaid}` });
         if (r.pre_moveout_notice) items.push({ key: "promo", label: "📢 홍보글 복사" });
         items.push({ key: "listing", label: "🏷️ 임대매물 · PDF 등록" });

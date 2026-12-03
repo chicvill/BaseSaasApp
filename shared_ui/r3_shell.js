@@ -278,8 +278,8 @@
       '<div id="r3InvForm" hidden>' +
       '<label style="font-size:13px;font-weight:700;">비밀번호 (8자 이상, 영문+숫자)</label><input id="r3InvPw" type="password" autocomplete="new-password" style="' + inp + '">' +
       '<label style="font-size:13px;font-weight:700;">비밀번호 다시 입력</label><input id="r3InvPw2" type="password" autocomplete="new-password" style="' + inp + '">' +
-      '<label style="font-size:13px;font-weight:700;">간편 비밀번호 숫자 4자리 <span style="font-weight:400;color:#666;">(선택 · 홈 화면 아이콘으로 바로 들어갈 때 씁니다)</span></label>' +
-      '<input id="r3InvPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="비워 두면 나중에 정해도 됩니다" style="' + inp + '">' +
+      '<label hidden style="font-size:13px;font-weight:700;">간편 비밀번호 숫자 4자리 <span style="font-weight:400;color:#666;">(선택 · 홈 화면 아이콘으로 바로 들어갈 때 씁니다)</span></label>' +
+      '<input id="r3InvPin" hidden type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="비워 두면 나중에 정해도 됩니다" style="' + inp + '">' +
       '<label style="display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.5;margin:6px 0 12px;min-height:44px;"><input id="r3InvAgree" type="checkbox" style="width:22px;height:22px;flex:none;margin-top:2px;"><span>개인정보 수집·이용에 동의합니다. <a href="/rent3/privacy.html" target="_blank" rel="noopener" style="color:#2563eb;display:inline-block;padding:12px 4px;margin:-12px 0;">처리방침 보기</a></span></label>' +
       '<div id="r3InvMsg" style="min-height:20px;font-size:13px;color:#dc2626;margin-bottom:8px;"></div>' +
       '<button id="r3InvGo" type="button" style="width:100%;height:50px;font-size:17px;font-weight:700;border:0;border-radius:10px;background:#2563eb;color:#fff;">시작하기</button>' +
