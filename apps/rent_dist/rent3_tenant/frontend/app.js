@@ -24,7 +24,8 @@
 
   function setMode(m) {
     S.mode = m;
-    document.getElementById("hdrTitle").textContent = m === "listings" ? "🔍 빈 집 찾기" : "🔑 내 집 · 월세 납부 확인";
+    document.body.classList.toggle("tn-listings-mode", m === "listings");
+    document.getElementById("hdrTitle").textContent = m === "listings" ? "🔍 빈집 찾기" : "🔑 내 집 · 월세 납부 확인";
     elMyhome.style.display = m === "myhome" ? "block" : "none";
     elListings.style.display = m === "listings" ? "block" : "none";
     if (m === "myhome") T.loadMyhome().catch(Bass.showError);

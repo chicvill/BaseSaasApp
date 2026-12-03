@@ -734,31 +734,21 @@
       const availRaw = String(r.available_from || "").trim();
       const availM = availRaw.match(/(\d{4})[-./](\d{1,2})[-./](\d{1,2})/);
       const shortMoveIn = availM ? `${Number(availM[2])}/${Number(availM[3])} 입주` : (r.is_pre_moveout_listing ? "입주예정" : "즉시입주");
-      const regBtn = r.clean_title
-        ? `<button type="button" class="tn-reg-chip js-tn-registry" data-room-id="${Bass.escapeHtml(r.id)}">🛡️ 등기클린</button>`
-        : (r.lessor_registry_preview && r.lessor_registry_preview.has_file
-          ? `<button type="button" class="tn-reg-chip js-tn-registry" data-room-id="${Bass.escapeHtml(r.id)}" style="background:#eff6ff;border-color:#93c5fd;color:#1d4ed8;">📜 등기부</button>`
-          : "");
-      const actionLink = r.active_cosign_session
-        ? `<a class="bass-btn bass-btn--sm bass-btn--primary" style="min-height:30px;padding:3px 10px;font-size:12px;" href="/rent3_contract/?session=${encodeURIComponent(r.active_cosign_session.id)}&role=tenant">💬 계약방 입장</a>`
-        : (r.contract_in_progress
-          ? `<span class="bass-muted" style="font-size:12px;">🔒 계약 진행 중</span>`
-          : `<a class="bass-btn bass-btn--sm bass-btn--primary" style="min-height:30px;padding:3px 10px;font-size:12px;" href="/rent3_contract/?role=tenant&call_branch=${encodeURIComponent(r.branch)}&call_room=${encodeURIComponent(r.room_no)}">🤝 스마트 계약</a>`);
+      const statusText = r.active_cosign_session ? "계약 진행중" : shortMoveIn;
+      const addrLine = [extractRegion(r.address) || r.building_name, "보증금"].filter(Boolean).join(" · ");
       return `
-      <div class="tn-room-card">
-        <div class="tn-thumb js-tn-detail" data-room-id="${Bass.escapeHtml(r.id)}" role="button" tabindex="0">
+      <div class="tn-room-card js-tn-detail" data-room-id="${Bass.escapeHtml(r.id)}" role="button" tabindex="0">
+        <div class="tn-thumb">
           <img src="${Bass.escapeHtml(imgUrl)}" alt="${Bass.escapeHtml(r.building_name)} ${Bass.escapeHtml(r.room_no)}호">
           <a href="${Bass.escapeHtml(pdfUrl)}" class="tn-thumb__tag js-tn-detail" data-room-id="${Bass.escapeHtml(r.id)}">📄 임대조건 PDF · 상세</a>
         </div>
         <div class="tn-room-mid">
           <div class="tn-room-top">
             <span class="tn-room-chip">${Bass.escapeHtml(r.room_no)}호</span>
-            <span class="tn-st ${r.is_pre_moveout_listing || availM ? "is-warn" : ""}">● ${Bass.escapeHtml(shortMoveIn)}</span>
-            ${regBtn}
+            <span class="tn-st ${r.is_pre_moveout_listing || availM ? "is-warn" : ""}">● ${Bass.escapeHtml(statusText)}</span>
           </div>
-          <div class="tn-room-addr">${Bass.escapeHtml(r.building_name)} · ${Bass.escapeHtml(extractRegion(r.address))} · 보증금</div>
-          <div class="tn-room-price"><strong>${fmtWon(r.deposit)}</strong> <span>· 월 ${fmtWon(r.monthly_rent)}</span></div>
-          <div class="tn-room-acts">${actionLink}</div>
+          <div class="tn-room-addr">${Bass.escapeHtml(addrLine)}</div>
+          <div class="tn-room-price">${fmtWon(r.deposit)} <span>· 월 ${fmtWon(r.monthly_rent)}</span></div>
         </div>
         <button type="button" class="tn-go-btn js-tn-detail" data-room-id="${Bass.escapeHtml(r.id)}" aria-label="매물 상세 보기">›</button>
       </div>`;
@@ -773,6 +763,9 @@
         if (flt.budgetWon > 0 && (Number(r.monthly_rent || 0) + Number(r.maintenance_fee || 0)) > flt.budgetWon) return false;
         return true;
       });
+      const hasFilter = Boolean(flt.region || flt.bldg || flt.depMax > 0 || flt.rentMax > 0 || flt.budgetWon > 0);
+      const resetBtn = document.getElementById("tnFltReset");
+      if (resetBtn) resetBtn.hidden = !hasFilter;
       const countEl = document.getElementById("tnListCount");
       if (countEl) countEl.textContent = filtered.length === allList.length ? `${allList.length}실` : `${filtered.length}/${allList.length}실`;
       const host = document.getElementById("tnListHost");
@@ -796,7 +789,7 @@
               <span class="tn-flt-ico" aria-hidden="true">🏠</span>
               <h3 class="tn-flt-title">지금 계약 가능한 빈 집 <span class="tn-flt-cnt">(<span id="tnListCount">${allList.length}실</span>)</span></h3>
             </div>
-            <button id="tnFltReset" type="button" class="tn-flt-reset">↺ 초기화</button>
+            <button id="tnFltReset" type="button" class="tn-flt-reset" hidden>↺ 초기화</button>
           </div>
           <div class="tn-flt-grid">
             <select id="tnFltRegion" class="bass-select tn-pill-sel" aria-label="지역 선택">
