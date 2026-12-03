@@ -292,7 +292,24 @@
     const who = r && r.is_occupied && r.contract ? ` ${r.contract.tenant_name || ""}` : " 공실";
     const body = openModal(`🏠 ${Bass.escapeHtml(S.selRoomNo)}호${Bass.escapeHtml(who)}`, '<div id="roomPanel"></div><button type="button" id="roomModalClose" class="bass-btn" style="width:100%;min-height:48px;margin-top:12px;font-weight:800;">닫기</button>');
     const box = body.closest(".r3-modal__box");
-    if (box) { box.classList.add("r3-modal__box--wide"); const xb = box.querySelector(".r3-modal__x"); if (xb) xb.textContent = "✕ 닫기"; }
+    if (box) {
+      box.classList.add("r3-modal__box--wide");
+      const xb = box.querySelector(".r3-modal__x");
+      if (xb) {
+        xb.textContent = "✕ 닫기";
+        const menuBtn = document.createElement("button");
+        menuBtn.type = "button";
+        menuBtn.id = "roomModalMenuBtn";
+        menuBtn.className = "bass-btn bass-btn--sm";
+        menuBtn.style.cssText = "margin-left:auto;margin-right:6px;min-height:38px;padding:4px 12px;font-weight:800;";
+        menuBtn.textContent = "⋮ 메뉴";
+        menuBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openRoomContextMenu(S.selRoomNo, menuBtn);
+        });
+        xb.parentNode.insertBefore(menuBtn, xb);
+      }
+    }
     body.querySelector("#roomModalClose").addEventListener("click", closeModal);
     renderRoomPanel();
     return body;
@@ -309,24 +326,10 @@
       box.innerHTML = `<div class="room-card">
         <div class="bass-row" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
           <div><strong style="font-size:17px;">${Bass.escapeHtml(r.room_no)}호</strong> <span class="bass-badge ${r.is_published ? "bass-badge--info" : "bass-badge--warn"}">${r.is_published ? "공실 · 매물 공개중" : "공실 · 비공개"}</span></div>
-          <div class="bass-row" style="gap:6px;flex-wrap:wrap;">
-            <button class="bass-btn bass-btn--sm btn-pub-toggle" data-id="${r.id}" data-pub="${!r.is_published}" type="button">${r.is_published ? "비공개 전환" : "직거래 매물 공개"}</button>
-            <button class="bass-btn bass-btn--sm btn-open-promo" data-id="${r.id}" data-room="${r.room_no}" type="button" style="border-color:hsla(28,95%,50%,.4);background:hsla(28,95%,55%,.1);font-weight:600;">📢 홍보글 복사</button>
-            <button class="bass-btn bass-btn--sm btn-go-broker" data-room="${r.room_no}" type="button">📸 중개계약 사진등록</button>
-            <a class="bass-btn bass-btn--sm" href="/rent3_contract/?role=lessor">🤝 서식 계약</a>
-          </div>
         </div>
         <div class="bass-muted" style="font-size:13px;margin-top:6px;">보증금 ${fmtWon(r.deposit)} · 월세 ${fmtWon(r.monthly_rent)} · 관리비 ${fmtWon(r.maintenance_fee)}</div>
+        <div class="bass-muted" style="font-size:12px;margin-top:6px;">매물 공개·홍보글·등기부·계약 등록은 상단 <strong>⋮ 메뉴</strong>에서 이용할 수 있습니다.</div>
       </div>`;
-      box.querySelectorAll(".btn-pub-toggle").forEach((btn) => btn.addEventListener("click", function () {
-        Bass.withLock(this, async () => {
-          const res = await Bass.api(APP_ID, `/rooms/${btn.dataset.id}/publish`, { method: "POST", body: { is_published: btn.dataset.pub === "true" } });
-          Bass.updateAppAlert("success", res.message);
-          await L.refresh();
-        });
-      }));
-      box.querySelectorAll(".btn-open-promo").forEach((btn) => btn.addEventListener("click", () => L.showPromoModal(btn.dataset.id, btn.dataset.room)));
-      box.querySelectorAll(".btn-go-broker").forEach((btn) => btn.addEventListener("click", () => { S.brokerTargetRoomNo = btn.dataset.room || ""; L.switchTab("broker"); }));
       return;
     }
     const ew = r.expiry_window;
@@ -336,17 +339,11 @@
     const n = unpaidCount(r);
     const bs = r.billing_schedule;
     box.innerHTML = `<div class="room-card r3-zone r3-zone--room" style="${need ? "border-color:var(--warn);" : ""}">
-      <div class="rc-btns">
-        <button class="bass-btn bass-btn--sm" data-act="contract" type="button">계약내용</button>
-        <button class="bass-btn bass-btn--sm ${need ? "rc-warn" : ""}" data-act="expiry" type="button">만기통보</button>
-        <button class="bass-btn bass-btn--sm" data-act="moveout" type="button">전출 정산</button>
-      </div>
-      <div class="rc-subbtns"><button class="bass-btn bass-btn--sm" data-act="invite" type="button" style="min-height:44px;border-color:hsla(199,80%,60%,.4);">📲 입주 안내 카드 (QR)</button>
-        <button class="bass-btn bass-btn--sm" data-act="lostphone" type="button" style="min-height:44px;border-color:hsla(356,75%,62%,.4);">📵 분실 폰 해제</button>
-        ${r.pre_moveout_notice ? `<button class="bass-btn bass-btn--sm btn-open-promo" data-id="${r.id}" data-room="${r.room_no}" type="button" style="min-height:44px;border-color:hsla(28,95%,50%,.4);">📢 홍보글 복사</button>` : ""}
-        ${n > 0 ? '<button class="bass-btn bass-btn--sm" data-act="unpaidmsg" type="button" style="min-height:44px;border-color:hsla(356,75%,62%,.4);">📨 미납 안내 문자</button>' : ""}</div>
       <div class="rc-info">
-        <span class="rc-unpaid ${n > 0 ? "is-late" : ""}">${n > 0 ? `미납:${n}` : (dueSoonOf(r) > 0 ? `<span class="bass-badge bass-badge--warn" style="font-size:12px;">🕒 납부 예정 ${fmtWon(dueSoonOf(r))}</span>` : "완납")}</span><br>
+        <div class="bass-row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+          <span class="rc-unpaid ${n > 0 ? "is-late" : ""}">${n > 0 ? `미납:${n}` : (dueSoonOf(r) > 0 ? `<span class="bass-badge bass-badge--warn" style="font-size:12px;">🕒 납부 예정 ${fmtWon(dueSoonOf(r))}</span>` : "완납")}</span>
+          ${n > 0 ? '<button class="bass-btn bass-btn--sm" data-act="unpaidmsg" type="button" style="min-height:36px;border-color:hsla(356,75%,62%,.4);">📨 미납 안내 문자</button>' : ""}
+        </div>
         보증금 ${fmtWon(ct.deposit)} · 월세 ${fmtWon(ct.monthly_rent)} · 관리비 ${fmtWon(ct.maintenance_fee)}<br>
         만기일 ${Bass.escapeHtml(dotDate(ct.expiry_date))}${lg.days_to_expiry != null ? ` (D-${lg.days_to_expiry})` : ""}${bs ? ` · 납부일 매월 ${bs.payment_day}일` : ""}${ec ? ` · ${Bass.escapeHtml(expiryStatusLabel(ec))}` : ""}
       </div></div>
@@ -365,16 +362,14 @@
         await L.refresh();
       });
     });
-    const acts = {
-      contract: (rn) => L.showContractModal(rn),
-      expiry: (rn) => L.showExpiryModal(rn),
-      moveout: (rn) => L.showMoveOutModal(rn),
-      invite: (rn) => L.showInviteModal(rn),
-      lostphone: (rn) => L.revokeShortcuts(rn),
-      unpaidmsg: (rn) => { const rm = roomOf(rn); if (!rm || !rm.ledger) return; copyAndSms(unpaidText(rm), (rm.contract && rm.contract.tenant_phone) || (rm.tenant && rm.tenant.phone) || ""); },
-    };
-    box.querySelectorAll("[data-act]").forEach((b) => b.addEventListener("click", () => acts[b.dataset.act](r.room_no)));
-    box.querySelectorAll(".btn-open-promo").forEach((btn) => btn.addEventListener("click", () => L.showPromoModal(btn.dataset.id, btn.dataset.room)));
+    const unpaidBtn = box.querySelector('[data-act="unpaidmsg"]');
+    if (unpaidBtn) {
+      unpaidBtn.addEventListener("click", () => {
+        const rm = roomOf(r.room_no);
+        if (!rm || !rm.ledger) return;
+        copyAndSms(unpaidText(rm), (rm.contract && rm.contract.tenant_phone) || (rm.tenant && rm.tenant.phone) || "");
+      });
+    }
     renderPayInline(r.room_no);
   }
 
@@ -460,8 +455,10 @@
 
     const backdrop = document.createElement("div");
     backdrop.className = "rl-ctx-backdrop";
+    backdrop.style.zIndex = "1050";
     const menu = document.createElement("div");
     menu.className = "rl-ctx-menu";
+    menu.style.zIndex = "1060";
     menu.setAttribute("role", "menu");
     menu.setAttribute("aria-label", `${r.room_no}호 빠른 메뉴`);
     menu.innerHTML = `
