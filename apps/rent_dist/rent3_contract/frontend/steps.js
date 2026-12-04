@@ -678,14 +678,6 @@
     };
 
     D.elStepPanel.querySelectorAll(".btn-propose").forEach((b) => b.addEventListener("click", () => C.openProposeDialog(s, b.dataset.field)));
-    const btnStep3Bundle = document.getElementById("btnStep3Bundle");
-    if (btnStep3Bundle) {
-      btnStep3Bundle.addEventListener("click", () => {
-        S.stepModalOpen = false;
-        D.elModal.hidden = true;
-        C.openBundleDialog(s);
-      });
-    }
     const btnReqSp = document.getElementById("btnReqSpecial");
     if (btnReqSp) btnReqSp.addEventListener("click", () => C.openRequestDialog(s));
     const btnChat3 = document.getElementById("btnOpenChat3");

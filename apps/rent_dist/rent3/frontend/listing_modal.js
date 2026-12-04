@@ -499,24 +499,6 @@
       }, { passive: true });
     }
 
-    const btnInlinePdf = wrap.querySelector("#r3LmToggleInlinePdf");
-    const pdfHost = wrap.querySelector("#r3LmPdfHost");
-    if (btnInlinePdf && pdfHost) {
-      btnInlinePdf.addEventListener("click", () => {
-        const shown = pdfHost.style.display !== "none";
-        if (shown) {
-          pdfHost.style.display = "none";
-          btnInlinePdf.textContent = "👁️ 여기서 PDF 미리보기";
-          return;
-        }
-        if (!pdfHost.firstChild) {
-          pdfHost.innerHTML = `<iframe class="r3-lm-pdf-frame" src="${esc(pdfUrl)}#view=FitH" title="표준 임대조건 안내서 PDF"></iframe>`;
-        }
-        pdfHost.style.display = "block";
-        btnInlinePdf.textContent = "🙈 미리보기 접기";
-      });
-    }
-
     const onKey = (e) => {
       if (!document.getElementById("r3ListingDetailModal")) {
         document.removeEventListener("keydown", onKey);
@@ -589,31 +571,17 @@
   }
 
   function irosUrl() {
+    if (window.R3RegistryGuide) return window.R3RegistryGuide.irosUrl();
     return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "")
       ? "https://m.iros.go.kr"
       : "https://www.iros.go.kr";
   }
 
   function copySync(text) {
+    if (window.R3RegistryGuide) return window.R3RegistryGuide.copySync(text);
     const t = String(text || "").trim();
-    if (!t) return Promise.resolve(false);
-    try {
-      const ta = document.createElement("textarea");
-      ta.value = t;
-      ta.setAttribute("readonly", "");
-      ta.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;padding:0;border:0;opacity:0;pointer-events:none;";
-      document.body.appendChild(ta);
-      try { ta.focus({ preventScroll: true }); } catch (_) { ta.focus(); }
-      ta.select();
-      ta.setSelectionRange(0, t.length);
-      const ok = document.execCommand("copy");
-      ta.remove();
-      if (ok) return Promise.resolve(true);
-    } catch (_) {}
-    if (navigator.clipboard && window.isSecureContext) {
-      return navigator.clipboard.writeText(t).then(() => true, () => false);
-    }
-    return Promise.resolve(false);
+    if (!t || !navigator.clipboard || !window.isSecureContext) return Promise.resolve(false);
+    return navigator.clipboard.writeText(t).then(() => true, () => false);
   }
 
   function closeRegistryPreview() {

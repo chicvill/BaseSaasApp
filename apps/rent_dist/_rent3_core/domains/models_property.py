@@ -246,6 +246,36 @@ class Room(PoolObj):
         self.draft_contract_id = draft.id
         return draft
 
+    @staticmethod
+    def sync_listing_draft_from_cosign(
+        draft_contract_id: str,
+        terms: Optional[Dict[str, Any]] = None,
+        option_checks: Optional[List[Dict[str, Any]]] = None,
+        app_source: str = "rent3_contract",
+    ) -> Optional["Contract"]:
+        """스마트 계약 3단계 조율 내용을 매물 등록 임시 계약 객체(LISTING_DRAFT)에 동기화한다."""
+        if not draft_contract_id:
+            return None
+        draft_ct = Contract.get(draft_contract_id)
+        if draft_ct is None or draft_ct.status != "LISTING_DRAFT":
+            return None
+        tm = terms or {}
+        draft_ct.deposit = int(tm.get("deposit", draft_ct.deposit) or 0)
+        draft_ct.contract_deposit = int(tm.get("contract_deposit", draft_ct.contract_deposit) or 0)
+        draft_ct.monthly_rent = int(tm.get("monthly_rent", draft_ct.monthly_rent) or 0)
+        draft_ct.maintenance_fee = int(tm.get("maintenance_fee", draft_ct.maintenance_fee) or 0)
+        draft_ct.cleaning_fee = int(tm.get("cleaning_fee", draft_ct.cleaning_fee) or 0)
+        draft_ct.pay_timing = str(tm.get("pay_timing") or draft_ct.pay_timing or "후불")
+        if tm.get("move_in_date"):
+            draft_ct.move_in_date = str(tm["move_in_date"])
+        if tm.get("special_terms") is not None:
+            draft_ct.special_terms = str(tm["special_terms"])
+        if option_checks is not None:
+            draft_ct.option_snapshot = list(option_checks)
+        draft_ct.vat = draft_ct.compute_vat()
+        draft_ct.save(action="listing_draft_synced_from_cosign", app_source=app_source)
+        return draft_ct
+
     def room_contract_history(self) -> List[Dict[str, Any]]:
         """한 호실에 기간별로 이어진 계약 객체(ENDED → ACTIVE → SCHEDULED)와 각 기간별 수납 합계를 시간순으로 반환한다."""
         from ..models import Pay

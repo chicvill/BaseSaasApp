@@ -255,6 +255,31 @@ def get_dashboard(request: Request, branch: str = "main", up_to_ym: Optional[str
     }
 
 
+def _sync_room_listing_draft(
+    room: Room,
+    req: RoomCreateReq,
+    clean_fee: int,
+    spec_norm: Optional[Dict[str, Any]],
+    opts_norm: Optional[List[Dict[str, Any]]],
+) -> None:
+    """매물 공개 시 기존 계약/호실을 복제한 임시 계약 객체(LISTING_DRAFT)를 생성·갱신한다."""
+    if not req.is_published:
+        return
+    spec_terms_str = "\n".join(listing_pdf.build_special_terms_from_spec(spec_norm, cleaning_fee=clean_fee)) if spec_norm else ""
+    room.upsert_listing_draft_contract(
+        deposit=req.deposit,
+        monthly_rent=req.monthly_rent,
+        maintenance_fee=req.maintenance_fee,
+        cleaning_fee=clean_fee,
+        pay_timing=req.pay_timing,
+        move_in_date=req.available_from if re.match(r"^\d{4}-\d{2}-\d{2}$", str(req.available_from or "")) else "",
+        vat_target=req.vat_applicable,
+        option_snapshot=opts_norm,
+        special_terms=spec_terms_str,
+        app_source=APP_SRC,
+    )
+
+
 @router.post("/rooms")
 def create_or_update_room(req: RoomCreateReq):
     ensure_pool_seeded()
@@ -342,20 +367,7 @@ def create_or_update_room(req: RoomCreateReq):
                     existing.next_terms = nt_sync
             else:
                 existing.next_listing = {}
-            if req.is_published:
-                spec_terms_str = "\n".join(listing_pdf.build_special_terms_from_spec(spec_norm, cleaning_fee=clean_fee)) if spec_norm else ""
-                existing.upsert_listing_draft_contract(
-                    deposit=req.deposit,
-                    monthly_rent=req.monthly_rent,
-                    maintenance_fee=req.maintenance_fee,
-                    cleaning_fee=clean_fee,
-                    pay_timing=req.pay_timing,
-                    move_in_date=req.available_from if re.match(r"^\d{4}-\d{2}-\d{2}$", str(req.available_from or "")) else "",
-                    vat_target=req.vat_applicable,
-                    option_snapshot=opts_norm,
-                    special_terms=spec_terms_str,
-                    app_source=APP_SRC,
-                )
+            _sync_room_listing_draft(existing, req, clean_fee, spec_norm, opts_norm)
             existing.is_published = req.is_published
             existing.save(action="room_prelisting_saved", app_source=APP_SRC)
             if req.is_published:
@@ -393,20 +405,7 @@ def create_or_update_room(req: RoomCreateReq):
         elif opts_norm is not None:
             existing.option_list = opts_norm
         existing.is_published = req.is_published
-        if req.is_published:
-            spec_terms_str = "\n".join(listing_pdf.build_special_terms_from_spec(spec_norm, cleaning_fee=clean_fee)) if spec_norm else ""
-            existing.upsert_listing_draft_contract(
-                deposit=req.deposit,
-                monthly_rent=req.monthly_rent,
-                maintenance_fee=req.maintenance_fee,
-                cleaning_fee=clean_fee,
-                pay_timing=req.pay_timing,
-                move_in_date=req.available_from if re.match(r"^\d{4}-\d{2}-\d{2}$", str(req.available_from or "")) else "",
-                vat_target=req.vat_applicable,
-                option_snapshot=opts_norm,
-                special_terms=spec_terms_str,
-                app_source=APP_SRC,
-            )
+        _sync_room_listing_draft(existing, req, clean_fee, spec_norm, opts_norm)
         existing.save(action="room_updated", app_source=APP_SRC)
         listing_pdf.save_listing_pdf(existing, building=bldg, lessor=lsr)
         msg = (

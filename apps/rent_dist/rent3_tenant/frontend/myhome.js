@@ -427,20 +427,6 @@
       });
     }
 
-    const btnPayNow = document.getElementById("btnPayNow");
-    if (btnPayNow) {
-      btnPayNow.addEventListener("click", function () {
-        Bass.withLock(this, async () => {
-          const res = await Bass.api(APP_ID, `/myhome/${t.id}/transfer-notice`, {
-            method: "POST",
-            body: { amount: Number((document.getElementById("payAmtInput") || {}).value || 0) },
-          });
-          Bass.updateAppAlert(res.level || "success", res.message);
-          await loadMyhome();
-        });
-      });
-    }
-
     document.getElementById("btnSubmitAs").addEventListener("click", function () {
       Bass.withLock(this, async () => {
         const title = document.getElementById("asTitle").value.trim();
@@ -878,6 +864,15 @@
   }
 
   function bindListingCards(root, list) {
+    const goSmartContract = (r) => {
+      if (r.contract_in_progress && !r.active_cosign_session) {
+        Bass.updateAppAlert("warning", "현재 다른 임차인과 계약이 진행 중인 호실입니다.");
+        return;
+      }
+      window.location.href = r.active_cosign_session
+        ? `/rent3_contract/?session=${encodeURIComponent(r.active_cosign_session.id)}&role=tenant`
+        : `/rent3_contract/?role=tenant&call_branch=${encodeURIComponent(r.branch)}&call_room=${encodeURIComponent(r.room_no)}`;
+    };
     root.querySelectorAll(".js-tn-detail").forEach((el) => {
       el.addEventListener("click", (e) => {
         if (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) return;
@@ -887,15 +882,7 @@
         if (item && window.R3ListingModal) {
           window.R3ListingModal.open(item, {
             rentNowLabel: item.active_cosign_session ? "🤝 열린 스마트 계약방 입장" : "🤝 스마트 계약 시작",
-            onRentNow: (r) => {
-              if (r.contract_in_progress && !r.active_cosign_session) {
-                Bass.updateAppAlert("warning", "현재 다른 임차인과 계약이 진행 중인 호실입니다.");
-                return;
-              }
-              window.location.href = r.active_cosign_session
-                ? `/rent3_contract/?session=${encodeURIComponent(r.active_cosign_session.id)}&role=tenant`
-                : `/rent3_contract/?role=tenant&call_branch=${encodeURIComponent(r.branch)}&call_room=${encodeURIComponent(r.room_no)}`;
-            },
+            onRentNow: goSmartContract,
           });
         }
       });
@@ -906,15 +893,7 @@
         if (item && window.R3ListingModal && window.R3ListingModal.openRegistryPreview) {
           window.R3ListingModal.openRegistryPreview(item, {
             rentNowLabel: item.active_cosign_session ? "🤝 열린 스마트 계약방 입장" : "🤝 검토 완료 · 스마트 계약 시작",
-            onRentNow: (r) => {
-              if (r.contract_in_progress && !r.active_cosign_session) {
-                Bass.updateAppAlert("warning", "현재 다른 임차인과 계약이 진행 중인 호실입니다.");
-                return;
-              }
-              window.location.href = r.active_cosign_session
-                ? `/rent3_contract/?session=${encodeURIComponent(r.active_cosign_session.id)}&role=tenant`
-                : `/rent3_contract/?role=tenant&call_branch=${encodeURIComponent(r.branch)}&call_room=${encodeURIComponent(r.room_no)}`;
-            },
+            onRentNow: goSmartContract,
           });
         }
       });

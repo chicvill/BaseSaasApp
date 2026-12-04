@@ -321,7 +321,7 @@
     });
   }
 
-  const FACILITY_DEFS = [
+  const FACILITY_DEFS = (window.R3TermsForm && window.R3TermsForm.FACILITY_DEFS) || [
     { key: "cable_tv", tag: "[설비] 케이블 TV", icon: "📺", label: "케이블 TV", choices: ["설치됨", "미설치", "별도신청"], def: "설치됨" },
     { key: "internet", tag: "[설비] 인터넷/Wi-Fi", icon: "🌐", label: "인터넷 / Wi-Fi", choices: ["설치됨", "미설치", "별도신청"], def: "설치됨" },
     { key: "elevator", tag: "[설비] 엘리베이터", icon: "🛗", label: "엘리베이터", choices: ["설치됨", "없음"], def: "설치됨" },

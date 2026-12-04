@@ -9,8 +9,9 @@
     $m, copyText, openModal, closeModal,
   } = L;
 
-  // 대법원 인터넷등기소 열기: 보안상 URL 파라미터 전달은 불가하므로 클릭 제스처 안에서 주소를 동기 복사한 뒤 새 창을 연다.
+  // 대법원 인터넷등기소 열기 및 주소 복사: 공용 모듈 R3RegistryGuide 위임
   function irosUrl() {
+    if (window.R3RegistryGuide) return window.R3RegistryGuide.irosUrl();
     return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "")
       ? "https://m.iros.go.kr"
       : "https://www.iros.go.kr";
@@ -26,25 +27,10 @@
   }
 
   function copyAddressSync(text) {
+    if (window.R3RegistryGuide) return window.R3RegistryGuide.copySync(text);
     const t = String(text || "").trim();
-    if (!t) return Promise.resolve(false);
-    try {
-      const ta = document.createElement("textarea");
-      ta.value = t;
-      ta.setAttribute("readonly", "");
-      ta.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;padding:0;border:0;opacity:0;pointer-events:none;";
-      document.body.appendChild(ta);
-      try { ta.focus({ preventScroll: true }); } catch (_) { ta.focus(); }
-      ta.select();
-      ta.setSelectionRange(0, t.length);
-      const ok = document.execCommand("copy");
-      ta.remove();
-      if (ok) return Promise.resolve(true);
-    } catch (_) { /* 아래 폴백으로 */ }
-    if (navigator.clipboard && window.isSecureContext) {
-      return navigator.clipboard.writeText(t).then(() => true, () => false);
-    }
-    return Promise.resolve(false);
+    if (!t || !navigator.clipboard || !window.isSecureContext) return Promise.resolve(false);
+    return navigator.clipboard.writeText(t).then(() => true, () => false);
   }
 
   function openIrosWithAddress(addr, label) {

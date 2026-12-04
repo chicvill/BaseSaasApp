@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from core.errors import Conflict, DomainError
-from apps.rent_dist._rent3_core import Building, CoSignSession, Contract, contract_chat, ensure_pool_seeded
+from apps.rent_dist._rent3_core import Building, CoSignSession, Contract, Room, contract_chat, ensure_pool_seeded
 from ._deps import APP_SRC, _session_view
 
 router = APIRouter()
@@ -265,25 +265,7 @@ def lessor_direct_update_terms(session_id: str, req: LessorDirectTermsReq, reque
     prev_rev = s.revision
     if req.updates:
         s.update_terms(role="lessor", updates=req.updates, app_source=APP_SRC)
-    # 매물 등록에서 승계한 임시 계약 객체(LISTING_DRAFT)가 있으면 계약 조율 내용도 실시간 동기화한다
-    if s.draft_contract_id:
-        draft_ct = Contract.get(s.draft_contract_id)
-        if draft_ct is not None and draft_ct.status == "LISTING_DRAFT":
-            tm = s.terms or {}
-            draft_ct.deposit = int(tm.get("deposit", draft_ct.deposit) or 0)
-            draft_ct.contract_deposit = int(tm.get("contract_deposit", draft_ct.contract_deposit) or 0)
-            draft_ct.monthly_rent = int(tm.get("monthly_rent", draft_ct.monthly_rent) or 0)
-            draft_ct.maintenance_fee = int(tm.get("maintenance_fee", draft_ct.maintenance_fee) or 0)
-            draft_ct.cleaning_fee = int(tm.get("cleaning_fee", draft_ct.cleaning_fee) or 0)
-            draft_ct.pay_timing = str(tm.get("pay_timing") or draft_ct.pay_timing or "후불")
-            if tm.get("move_in_date"):
-                draft_ct.move_in_date = str(tm["move_in_date"])
-            if tm.get("special_terms") is not None:
-                draft_ct.special_terms = str(tm["special_terms"])
-            if req.option_checks is not None:
-                draft_ct.option_snapshot = list(req.option_checks)
-            draft_ct.vat = draft_ct.compute_vat()
-            draft_ct.save(action="listing_draft_synced_from_cosign", app_source=APP_SRC)
+    Room.sync_listing_draft_from_cosign(s.draft_contract_id, s.terms, req.option_checks, app_source=APP_SRC)
     changed = (s.revision != prev_rev) or opt_changed
     return {
         "success": True,
