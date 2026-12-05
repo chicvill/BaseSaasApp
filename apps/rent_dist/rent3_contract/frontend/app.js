@@ -333,6 +333,8 @@
         D.elChatWs.hidden = false;
         if (D.elSealedView) D.elSealedView.hidden = true;
         C.renderWsActionBar(s);
+        if (C.wizardRefresh) C.wizardRefresh();
+        else C.refreshInlineChat(true);
         return;
       }
       if (D.elChatWs) D.elChatWs.hidden = true;
