@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from apps.rent_dist._rent3_core.pool import now_iso
 from apps.rent_dist._rent3_core.ops import TransferNotice
 
-from core.errors import DomainError, NotFound
+from core.errors import DomainError, Forbidden, NotFound
 from apps.rent_dist._rent3_core.authz import any_user, api_headers, claims_from, is_admin, public_room, session_party_ok, staff_only, tenant_scope
 from apps.rent_dist._rent3_core import room_messages, contract_chat, chatsessions as chat_sessions, listing_pdf, roomregistry as room_registry
 from apps.rent_dist._rent3_core import (
