@@ -119,6 +119,15 @@
             url: `/rent3_tenant/?tenant=${tid}&view=listings`,
           },
           {
+            icon: "🔑",
+            title: "입주 마무리 체험 (등기부2 · 잔금 · 비밀번호·전기·가스)",
+            desc: "계약이 이미 체결된 상태로 가정해 임차인 마이홈의 [💰 잔금 처리] 버튼 → ⑪ 등기부2 재확인 → ⑫ 잔금 송금 → ⑬ 비밀번호·전기·가스 안내까지 체험해 보세요.",
+            how: "체험 팁: 마이홈 상단 [💰 잔금 처리] 버튼을 눌러 ⑪ 등기부2 → ⑫ 잔금 송금 → ⑬ 입주 안내 카드까지 진행하세요.",
+            isMoveinDemo: true,
+            hasPeerReplyBtn: true,
+            url: `/rent3_tenant/?tenant=${tid}`,
+          },
+          {
             icon: "🔧",
             title: "A/S 수리 요청 & 임대인 1:1 채팅",
             desc: "시설 수리 요청을 직접 접수하고, 상단 ☰ 메뉴에서 도어락·차량 등록·연말정산 납부확인서를 확인해 보세요.",
@@ -421,7 +430,10 @@
         Bass.updateAppAlert("warning", "입주 마무리 체험 세션을 열지 못했습니다. 서버를 재시작한 뒤 다시 시도해 주세요.");
         return;
       }
-      const targetUrl = `/rent3_contract/?role=lessor&session=${encodeURIComponent(res.session.id)}`;
+      // 임차인은 마이홈의 [💰 잔금 처리] 버튼에서 11~13단계로 진입하는 실제 흐름을 체험하고, 임대인은 바로 11단계 계약방으로 입장한다.
+      const targetUrl = r === "tenant"
+        ? `/rent3_tenant/?tenant=${encodeURIComponent(tenantId)}`
+        : `/rent3_contract/?role=lessor&session=${encodeURIComponent(res.session.id)}`;
       renderFeature({ ...item, url: targetUrl });
     };
 

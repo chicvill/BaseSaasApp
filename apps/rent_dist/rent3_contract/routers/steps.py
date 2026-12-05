@@ -660,12 +660,13 @@ def prepare_demo_movein_session(req: DemoMoveinReadyReq, request: Request):
         raise DomainError("입주 마무리 체험 세션은 무료 체험 공간(demo)에서만 생성할 수 있습니다.")
 
     lessor, tenant = ensure_demo_sandbox(reset=False, demo_branch=br)
+    view_role = "tenant" if c.get("r") == "tenant" else "lessor"
     # 이미 체결 완료 + 출입정보 교부 대기 중인 301호 세션이 있으면 재사용
     for existing in CoSignSession.all():
         if existing.branch == br and existing.room_no == "301" and existing.status == "COMPLETED" and existing.created_contract_id:
             ct0 = Contract.get(existing.created_contract_id)
             if ct0 is not None and ct0.keys_released is False:
-                return {"success": True, "session": _session_view(existing, request, "lessor")}
+                return {"success": True, "session": _session_view(existing, request, view_role)}
 
     # 기존 진행 중 301호 세션이 있으면 정리 후 체결 완료 샘플 세션 생성
     for live in list(CoSignSession.all()):
