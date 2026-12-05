@@ -1056,7 +1056,8 @@
           </div>
         </div>
 
-        <table>
+        <table style="table-layout:fixed;width:100%;">
+          <colgroup><col style="width:18%;"><col style="width:32%;"><col style="width:18%;"><col style="width:32%;"></colgroup>
           <tr><th>목적물 소재지</th><td colspan="3">${esc(S.activeSession.building_address)} (${esc(S.activeSession.building_name)} ${esc(c.room_no)}호)</td></tr>
           <tr><th>보증금</th><td>${fmtWon(c.deposit)}</td><th>계약금(보증금 내)</th><td>${fmtWon(c.contract_deposit)} (영수함)</td></tr>
           <tr><th>월 임차료</th><td>${fmtWon(c.monthly_rent)} (${esc(c.pay_timing)})</td><th>월 관리비 / 부가세</th><td>${fmtWon(c.maintenance_fee)} / ${fmtWon(c.vat)}</td></tr>
