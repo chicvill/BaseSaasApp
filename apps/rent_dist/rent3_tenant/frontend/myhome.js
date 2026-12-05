@@ -84,22 +84,51 @@
     });
   }
 
-  // 잔금 전에는 도어락·공동현관이 잠긴다 — 잔금일 등기부 확인 버튼이 있어 접힌 메뉴가 아니라 맨 위에 보여 준다
+  // 잔금 전에는 도어락·공동현관이 잠긴다 — 계약 완료 후 잔금 미완료 계약이 있으면 '잔금 처리' 버튼으로 11~13단계를 바로 연다
   function buildKeysLockHtml(data) {
-    if (!(data.keys && data.keys.locked)) return "";
-    return `<div class="bass-card no-print" style="margin-bottom:14px;border:2px solid var(--warn);"><div style="margin:6px 0;padding:8px 10px;border-left:4px solid var(--warn);font-size:12.5px;line-height:1.6;">🔒 <strong>도어락·공동현관은 입주 당일 잔금 완납 후 공개됩니다.</strong><br>잔금 ${fmtWon(data.keys.balance_due)} · 입주일 ${Bass.escapeHtml(data.keys.move_in_date || "-")}<br>임대인이 잔금 입금을 확인하면 이 화면에 바로 열립니다.
-      <div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--border);">
-        <strong>잔금을 보내기 전에 등기부를 직접 열람하세요.</strong> 계약 이후 근저당·압류가 새로 생겼는지 확인하는 마지막 기회입니다.<br>
-        ${data.keys.registry_check && data.keys.registry_check.checked_at
-          ? (data.keys.registry_check.changed ? "⚠️ 변동을 신고했습니다. 해소되기 전에는 잔금을 보내지 마세요." : "✅ 잔금일 등기부 확인 완료 (" + Bass.escapeHtml(String(data.keys.registry_check.checked_at).slice(0, 16).replace("T", " ")) + ")")
-          : "아직 확인하지 않았습니다."}
-        ${data.keys.insurance_proof_required ? `<div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--border);"><strong>보증보험 가입 증빙</strong> (가입 예정으로 계약하셨습니다)<br>${data.keys.insurance_proof && data.keys.insurance_proof.policy_no ? "✅ 제출 완료: " + Bass.escapeHtml(data.keys.insurance_proof.issuer) + " " + Bass.escapeHtml(data.keys.insurance_proof.policy_no) : "아직 제출하지 않았습니다. 가입이 거절되면 계약은 무효이고 계약금은 전액 반환됩니다."}<div class="bass-row" style="margin-top:6px;gap:6px;"><button class="bass-btn bass-btn--sm bass-btn--primary btn-ins-proof" type="button">증빙 제출</button></div></div>` : ""}
-        <div style="margin-top:6px;font-size:12.5px;line-height:1.7;">계약 뒤에 대출(근저당)이 새로 생긴 사례가 있어, <strong>잔금을 보내기 직전에</strong> 인터넷등기소에서 다시 열람해 확인해야 합니다. 확인은 <strong>계약 화면</strong>에서 합니다(등기부 올리기 → AI 비교 → '확인했음' 체크).</div>
-        <div class="bass-row" style="margin-top:6px;gap:6px;flex-wrap:wrap;">
-          <a class="bass-btn bass-btn--sm bass-btn--primary" href="/rent3_contract/?role=tenant" style="min-height:44px;display:inline-flex;align-items:center;">📑 계약 화면에서 등기부 재확인 ↗</a>
-          <a class="bass-btn bass-btn--sm" href="https://www.iros.go.kr" target="_blank" rel="noopener" style="min-height:44px;display:inline-flex;align-items:center;">🏛 인터넷등기소 ↗</a>
-        </div>
-      </div></div></div>`;
+    const pendList = Array.isArray(data.pending_balance_contracts) ? data.pending_balance_contracts : [];
+    const curLocked = Boolean(data.keys && data.keys.locked);
+    if (!curLocked && !pendList.length) return "";
+    let html = "";
+    if (curLocked) {
+      const sid = (data.keys && data.keys.cosign_session_id) || "";
+      const contractHref = sid
+        ? `/rent3_contract/?role=tenant&session=${encodeURIComponent(sid)}`
+        : "/rent3_contract/?role=tenant";
+      html += `<div class="bass-card no-print" style="margin-bottom:14px;border:2px solid var(--warn);"><div style="margin:6px 0;padding:8px 10px;border-left:4px solid var(--warn);font-size:12.5px;line-height:1.6;">🔒 <strong>도어락·공동현관은 입주 당일 잔금 완납 후 공개됩니다.</strong><br>잔금 ${fmtWon(data.keys.balance_due)} · 입주일 ${Bass.escapeHtml(data.keys.move_in_date || "-")}<br>임대인이 잔금 입금을 확인하면 출입문 비밀번호와 전기·도시가스 등록 안내가 바로 열립니다.
+        <div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--border);">
+          <strong>잔금 처리 절차 (⑪ 등기부 재확인 → ⑫ 잔금 송금 → ⑬ 비밀번호·전기·가스 안내)</strong><br>
+          ${data.keys.registry_check && data.keys.registry_check.checked_at
+            ? (data.keys.registry_check.changed ? "⚠️ 등기부 변동을 신고했습니다. 해소되기 전에는 잔금을 보내지 마세요." : "✅ 잔금 전 등기부 확인 완료 (" + Bass.escapeHtml(String(data.keys.registry_check.checked_at).slice(0, 16).replace("T", " ")) + ")")
+            : "아직 잔금 전 등기부 재확인을 마치지 않았습니다."}
+          ${data.keys.insurance_proof_required ? `<div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--border);"><strong>보증보험 가입 증빙</strong> (가입 예정으로 계약하셨습니다)<br>${data.keys.insurance_proof && data.keys.insurance_proof.policy_no ? "✅ 제출 완료: " + Bass.escapeHtml(data.keys.insurance_proof.issuer) + " " + Bass.escapeHtml(data.keys.insurance_proof.policy_no) : "아직 제출하지 않았습니다. 가입이 거절되면 계약은 무효이고 계약금은 전액 반환됩니다."}<div class="bass-row" style="margin-top:6px;gap:6px;"><button class="bass-btn bass-btn--sm bass-btn--primary btn-ins-proof" type="button">증빙 제출</button></div></div>` : ""}
+          <div class="bass-row" style="margin-top:8px;gap:6px;flex-wrap:wrap;">
+            <a class="bass-btn bass-btn--sm bass-btn--primary" href="${contractHref}" style="min-height:44px;display:inline-flex;align-items:center;">💰 잔금 처리 (⑪~⑬ 단계 진행) →</a>
+            <a class="bass-btn bass-btn--sm" href="https://www.iros.go.kr" target="_blank" rel="noopener" style="min-height:44px;display:inline-flex;align-items:center;">🏛 인터넷등기소 ↗</a>
+          </div>
+        </div></div></div>`;
+    }
+    const curCtId = (data.contract && data.contract.id) || "";
+    const extraPend = pendList.filter((p) => !curLocked || p.contract_id !== curCtId);
+    if (extraPend.length) {
+      html += extraPend.map((p) => {
+        const href = p.cosign_session_id
+          ? `/rent3_contract/?role=tenant&session=${encodeURIComponent(p.cosign_session_id)}`
+          : "/rent3_contract/?role=tenant";
+        const st = p.balance_sent
+          ? "⏳ 임대인 잔금 입금 확인 대기"
+          : (p.registry_checked ? "✅ 등기부 재확인 완료 · ⑫ 잔금 송금 차례" : "🏛️ ⑪ 잔금 전 등기부 재확인 필요");
+        return `<div class="bass-card no-print" style="margin-bottom:14px;border:2px solid #2563eb;background:#eff6ff;">
+          <div style="font-size:14px;font-weight:900;color:#1e3a8a;margin-bottom:4px;">💰 잔금 처리 대기 계약 — ${Bass.escapeHtml(p.building_name)} ${Bass.escapeHtml(p.room_no)}호</div>
+          <div style="font-size:12.5px;color:#334155;line-height:1.6;margin-bottom:8px;">
+            잔금 <strong>${fmtWon(p.balance_due)}</strong> · 입주일 ${Bass.escapeHtml(p.move_in_date || "-")}<br>
+            현재 상태: <strong>${st}</strong>
+          </div>
+          <a class="bass-btn bass-btn--sm bass-btn--primary" href="${href}" style="min-height:44px;display:inline-flex;align-items:center;">💰 잔금 처리 (⑪ 등기부2 → ⑫ 잔금 → ⑬ 입주 안내) →</a>
+        </div>`;
+      }).join("");
+    }
+    return html;
   }
 
   // 계약월부터 현재까지 전체 납부 내역을 5칸 상하 스크롤 영역에 표시

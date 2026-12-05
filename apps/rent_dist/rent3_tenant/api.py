@@ -243,15 +243,33 @@ def get_myhome(tenant_id: str):
         if bldg_d is not None:
             bldg_d["common_entrance_pwd"] = LOCKED_TEXT
     balance = max(int(ct.deposit) - int(ct.contract_deposit), 0) if ct else 0
+    # 체결 완료되었으나 잔금 미완료(keys_released=False)인 계약 목록 (현재 호실 + 미래 입주/이사 예약 계약 모두 포함)
+    pending_balance_contracts = []
+    for p_ct in Contract.find(id_tenant=t.id):
+        if p_ct.status in ("ACTIVE", "RESERVED") and p_ct.keys_released is False:
+            p_bldg = Building.get(p_ct.id_building)
+            p_br = p_ct.balance_registry or {}
+            pending_balance_contracts.append({
+                "contract_id": p_ct.id,
+                "cosign_session_id": p_ct.cosign_session_id or "",
+                "room_no": p_ct.room_no,
+                "building_name": p_bldg.building_name if p_bldg else p_ct.branch,
+                "balance_due": max(int(p_ct.deposit) - int(p_ct.contract_deposit), 0),
+                "move_in_date": p_ct.move_in_date or "",
+                "registry_checked": bool(p_br.get("checked_at") and not p_br.get("changed")),
+                "balance_sent": bool(p_ct.balance_sent_at),
+            })
 
     return {
         "success": True,
         "pool_revision": pool().overview()["total_revision"],
         "tenant": tenant_d,
         "keys": {"registry_check": (ct.balance_registry if ct else {}), "locked": keys_locked,
+                 "cosign_session_id": (ct.cosign_session_id if ct else ""),
                  "insurance_proof_required": bool(ct and ct.insurance_proof_required), "insurance_proof": (ct.insurance_proof if ct else {}), "message": LOCKED_TEXT if keys_locked else "",
                  "balance_due": balance if keys_locked else 0,
                  "move_in_date": ct.move_in_date if ct else "", "released_at": ct.keys_released_at if ct else ""},
+        "pending_balance_contracts": pending_balance_contracts,
         "building": bldg_d,
         "room": room_d,
         "contract": ct.model_dump() if ct else None,

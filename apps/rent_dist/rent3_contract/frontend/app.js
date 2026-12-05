@@ -362,8 +362,8 @@
       }
       try { window.localStorage.removeItem("rent3_pending_join"); } catch (_) {}
       const found = sid ? S.allSessions.find((x) => x.id === sid || x.session_code === sid) : null;
-      if (found) {
-        await openSession(found.id);
+      if (sid) {
+        await openSession(found ? found.id : sid);
         if (params.get("chat") === "1") C.openChatDrawer();
       } else if (params.get("call_branch") && params.get("call_room")) {
         const val = `${params.get("call_branch")}|${params.get("call_room")}`;

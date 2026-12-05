@@ -413,16 +413,15 @@
     };
 
     const launchMoveinDemo = async (item) => {
-      let targetUrl = item.url;
-      try {
-        const res = await Bass.api("rent3_contract", "/sessions/demo-movein-ready", {
-          method: "POST",
-          body: { branch: demoBranch },
-        });
-        if (res && res.session && res.session.id) {
-          targetUrl = `/rent3_contract/?role=lessor&session=${encodeURIComponent(res.session.id)}`;
-        }
-      } catch (_) {}
+      const res = await Bass.api("rent3_contract", "/sessions/demo-movein-ready", {
+        method: "POST",
+        body: { branch: demoBranch },
+      });
+      if (!res || !res.session || !res.session.id) {
+        Bass.updateAppAlert("warning", "입주 마무리 체험 세션을 열지 못했습니다. 서버를 재시작한 뒤 다시 시도해 주세요.");
+        return;
+      }
+      const targetUrl = `/rent3_contract/?role=lessor&session=${encodeURIComponent(res.session.id)}`;
       renderFeature({ ...item, url: targetUrl });
     };
 
