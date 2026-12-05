@@ -311,7 +311,7 @@ def demo_peer_auto_respond(session_id: str, req: DemoPeerStepReq, request: Reque
     peer_name = (s.terms or {}).get("tenant_name") or "이체험" if peer == "tenant" else (s.lessor_name or "김체험")
 
     if s.call_status == "CALLING":
-        s.respond_call(role=peer, app_source=APP_SRC)
+        s.respond_to_call(role=peer, app_source=APP_SRC)
         msg = f"{peer_ko}({peer_name})이 계약방에 입장했습니다."
     elif (peer == "tenant" and not s.tenant_checked_lessor_id) or (peer == "lessor" and not s.lessor_checked_tenant_id):
         if peer == "tenant":
@@ -367,7 +367,7 @@ def demo_peer_auto_respond(session_id: str, req: DemoPeerStepReq, request: Reque
         elif peer == "lessor":
             if not s.deposit_sent_at:
                 s.deposit_sent_at = now_iso()
-            s.complete_step5_and_seal(payment_method="TRANSFER", own_account_checked=True, app_source=APP_SRC)
+            s.complete_step5_and_seal(payment_method="TRANSFER", app_source=APP_SRC)
             msg = f"{peer_ko}({peer_name})이 계약금 입금을 확인하고 계약을 최종 체결했습니다!"
         else:
             msg = f"{peer_ko}({peer_name})은 현재 단계 응답을 이미 마쳤습니다. 이제 내 차례를 진행해 주세요."
