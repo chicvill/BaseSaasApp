@@ -671,11 +671,15 @@
     if (lateCnt) statParts.push(`미납 ${lateCnt}`);
     if (waitCnt) statParts.push(`대기 ${waitCnt}`);
     if (vacCnt) statParts.push(`공실 ${vacCnt}`);
+    const isDemo = S.currentBranch === "demo" || String(S.currentBranch || "").startsWith("demo_");
     const isRoomsOpen = Boolean(S.roomsExpanded);
 
     elTabContent.innerHTML = `
       <div class="bass-card r3-zone r3-zone--sms" style="padding:8px 10px;margin-bottom:8px;">
-        <label class="r3-lbl" for="bankSms" style="margin:0 0 6px;font-weight:800;">🏦 은행 입금 문자 붙여넣기 <span class="bass-muted" style="font-weight:500;">— 호실·입금자 이름으로 호실을 자동으로 찾습니다</span></label>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+          <label class="r3-lbl" for="bankSms" style="margin:0;font-weight:800;">🏦 은행 입금 문자 붙여넣기 <span class="bass-muted" style="font-weight:500;">— 호실·입금자 이름으로 호실을 자동으로 찾습니다</span></label>
+          ${isDemo ? `<button id="bankSmsDemoFill" class="bass-btn bass-btn--sm" type="button" style="background:#eff6ff;border:1.5px solid #93c5fd;color:#1d4ed8;font-weight:800;">📋 테스트 문자 넣기</button>` : ""}
+        </div>
         <textarea id="bankSms" class="bass-input" rows="3" placeholder="[은행] 11/13 201호 홍길동 440,000원 입금"></textarea>
         <button id="bankSmsGo" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:44px;margin-top:6px;">⚡ 문자 읽고 수납 처리</button>
         <div id="smsWarn"></div>
@@ -771,6 +775,18 @@
     });
 
     const smsWarn = document.getElementById("smsWarn");
+    const demoFillBtn = document.getElementById("bankSmsDemoFill");
+    if (demoFillBtn) {
+      demoFillBtn.addEventListener("click", () => {
+        const now = new Date();
+        const sample = `농협 123****** 이임차 510000원 ${now.getFullYear()}.${now.getMonth() + 1}.1`;
+        const box = document.getElementById("bankSms");
+        if (box) {
+          box.value = sample;
+          box.focus();
+        }
+      });
+    }
     async function runSms(force, targetMonths) {
       const t = document.getElementById("bankSms").value.trim();
       if (!t) { Bass.updateAppAlert("warning", "붙여넣은 입금 문자가 없습니다."); return; }
