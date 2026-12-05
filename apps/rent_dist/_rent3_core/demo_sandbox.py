@@ -136,6 +136,7 @@ def ensure_demo_sandbox(reset: bool = False, demo_branch: str = "") -> Tuple[Les
     lessor_id = f"lessor_{br}"
     bldg_id = f"bldg_{br}"
     t201_id = f"tenant_{br}_201"
+    tpro_id = f"tenant_{br}_prospect"
     r201_id = f"room_{br}_201"
     r301_id = f"room_{br}_301"
     ct201_id = f"ct_{br}_201"
@@ -213,6 +214,24 @@ def ensure_demo_sandbox(reset: bool = False, demo_branch: str = "") -> Tuple[Les
     elif not (t201.identity and t201.identity.get("verified")):
         t201.identity = _demo_identity(t201.name, t201.phone, "920315")
         t201.save(action="demo_tenant_identity_seeded", app_source="rent3_portal")
+
+    # 예비 임차인 1명 (홍길동 — 임대인 신규 스마트 계약 '계약할 임차인 선택' 드롭다운용)
+    tpro = Tenant.get(tpro_id)
+    if tpro is None:
+        tpro = Tenant(
+            id=tpro_id,
+            name="홍길동",
+            phone="010-0000-3010",
+            email=f"{br}_prospect@example.com",
+            password=pwd.hash_password("demo1234!"),
+            branch=br,
+            id_building=bldg.id,
+            status="PROSPECT",
+            identity=_demo_identity("홍길동", "010-0000-3010", "900505"),
+        ).save(action="demo_prospect_seeded", app_source="rent3_portal")
+    elif not (tpro.identity and tpro.identity.get("verified")):
+        tpro.identity = _demo_identity(tpro.name, tpro.phone, "900505")
+        tpro.save(action="demo_prospect_identity_seeded", app_source="rent3_portal")
 
     # 201호 (입주 중 — 최근 2개월 완납 + 당월 미납 + 만기 D-45 통보 구간 체험용)
     r201 = Room.get(r201_id)

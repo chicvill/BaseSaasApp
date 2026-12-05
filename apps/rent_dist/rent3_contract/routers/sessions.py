@@ -185,13 +185,18 @@ def list_participants(request: Request):
     c = claims_from(request) or {}
     if not (is_admin(c) or c.get("r") in ("lessor", "branch_admin")):
         return {"success": True, "lessors": [], "tenants": []}
+    from apps.rent_dist._rent3_core.demo_sandbox import is_demo_branch
+    caller_b = normalize_branch_id(c.get("b")) if c.get("b") else ""
+    demo_mode = is_demo_branch(caller_b)
     lessors = [
         {"id": lsr.id, "username": lsr.username, "name": lsr.name, "phone": lsr.phone, "branch": lsr.branch}
         for lsr in Lessor.all()
+        if (lsr.branch == caller_b if demo_mode else (is_admin(c) or not is_demo_branch(lsr.branch)))
     ]
     tenants = [
         {"id": t.id, "name": t.name, "phone": t.phone, "status": t.status, "branch": t.branch, "room_no": t.room_no}
         for t in sorted(Tenant.all(), key=lambda x: (0 if x.status == "PROSPECT" else 1, x.name))
+        if (t.branch == caller_b if demo_mode else (is_admin(c) or not is_demo_branch(t.branch)))
     ]
     return {"success": True, "lessors": lessors, "tenants": tenants}
 
