@@ -332,11 +332,15 @@
       }, "본인인증 가입 및 이동 중... ⏳");
     });
 
-    // 회원가입 없는 무료 체험(샘플빌 예제 데이터)
+    // 회원가입 없는 무료 체험(샘플빌 예제 데이터) — 기능별 안내 모달 오픈
     const startGuestDemo = (btn, role) => {
       if (!btn) return;
       btn.addEventListener("click", () => {
         Bass.withLock(btn, async () => {
+          if (window.R3DemoTour && window.R3DemoTour.open) {
+            await window.R3DemoTour.open(role);
+            return;
+          }
           const res = await Bass.api(APP_ID, "/auth/demo-login", {
             method: "POST",
             body: { role, reset: false },
@@ -344,7 +348,7 @@
           saveSession(res.user, res.token, "");
           Bass.updateAppAlert("success", res.message);
           window.location.href = res.redirect_url;
-        }, "체험 데이터 준비 중... ⏳");
+        }, "체험관 여는 중... ⏳");
       });
     };
     startGuestDemo($("btnDemoLessor"), "lessor");

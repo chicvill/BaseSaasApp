@@ -121,15 +121,21 @@
         <button type="button" class="or-chip" data-filter="instant">⚡ 즉시입주 가능</button>
       </div>
 
-      <!-- 회원가입 없이 예제 데이터 무료 체험 -->
-      <div id="guestDemoStrip" style="margin-top:14px;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,0.92);border:1px solid rgba(191,219,254,0.9);box-shadow:0 6px 20px rgba(15,23,42,0.08);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
-        <div style="font-size:13px;line-height:1.5;color:#1e293b;">
-          <strong style="color:#1d4ed8;">🧪 회원가입 없이 예제 데이터로 무료 체험</strong>
-          <span style="color:#64748b;"> · 실제 데이터와 분리된 샘플빌(3실)에서 바로 테스트해 보세요</span>
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" id="btnDemoLessor" class="or-btn or-btn--blue or-btn--sm">🏢 임대인으로 체험하기</button>
-          <button type="button" id="btnDemoTenant" class="or-btn or-btn--green or-btn--sm">🔑 임차인으로 체험하기</button>
+      <!-- 회원가입 없이 예제 데이터 무료 체험 대형 배너 -->
+      <div id="guestDemoStrip" style="margin-top:16px;padding:18px 20px;border-radius:20px;background:linear-gradient(135deg,#1d4ed8 0%,#4f46e5 52%,#9333ea 100%);color:#ffffff;box-shadow:0 14px 34px rgba(37,99,235,0.28);border:1px solid rgba(255,255,255,0.22);">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;">
+          <div style="flex:1 1 320px;min-width:0;">
+            <div style="display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,0.2);font-size:12px;font-weight:800;margin-bottom:6px;">✨ 회원가입 0초 · 예제 데이터 무료 체험관</div>
+            <div style="font-size:19px;font-weight:900;line-height:1.3;letter-spacing:-0.02em;">가입 전에 임대인·임차인 핵심 기능을 직접 눌러보세요!</div>
+            <div style="font-size:13px;opacity:0.92;margin-top:5px;line-height:1.55;">
+              수납장부 · 매물 PDF 등록 · 만기통보 · 13단계 스마트 전자계약 · 빈집찾기 · 세무/A/S까지<br>
+              실제 데이터와 완전히 분리된 <strong>샘플빌(3실)</strong>에서 기능별 안내 모달로 바로 체험할 수 있습니다.
+            </div>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+            <button type="button" id="btnDemoLessor" style="border:0;border-radius:14px;padding:13px 18px;background:#ffffff;color:#1e3a8a;font-size:14.5px;font-weight:900;cursor:pointer;box-shadow:0 6px 18px rgba(15,23,42,0.18);white-space:nowrap;">🏢 임대인 체험 시작 →</button>
+            <button type="button" id="btnDemoTenant" style="border:2px solid rgba(255,255,255,0.75);border-radius:14px;padding:11px 18px;background:rgba(255,255,255,0.14);color:#ffffff;font-size:14.5px;font-weight:900;cursor:pointer;white-space:nowrap;">🔑 임차인 체험 시작 →</button>
+          </div>
         </div>
       </div>
     </div>
@@ -551,6 +557,7 @@
   <script src="state.js"></script>
   <script src="registry_guide.js"></script>
   <script src="listing_modal.js"></script>
+  <script src="demo_tour.js"></script>
   <script src="listings.js"></script>
   <script src="auth.js"></script>
   <script src="connect.js"></script>
