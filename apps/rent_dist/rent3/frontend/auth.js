@@ -341,7 +341,7 @@
             await window.R3DemoTour.open(role);
             return;
           }
-          const res = await Bass.api(APP_ID, "/auth/demo-login", {
+          const res = await Bass.api(APP_ID, "/pool/auth/demo-login", {
             method: "POST",
             body: { role, reset: false },
           });

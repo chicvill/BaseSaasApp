@@ -100,7 +100,7 @@
         resetBtn.disabled = true;
         try {
           const role = user.role === "lessor" ? "lessor" : "tenant";
-          const resp = await window.fetch("/api/rent3/auth/demo-login", {
+          const resp = await window.fetch("/api/rent3/pool/auth/demo-login", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ role, reset: true }),
