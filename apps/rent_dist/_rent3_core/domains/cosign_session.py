@@ -342,12 +342,15 @@ def call_counterparty(
             hint="이 건물은 가맹 심사 중이거나 이용이 정지되었습니다.",
         )
 
-    if role_norm == "tenant":
+    norm_branch = normalize_branch_id(branch)
+    from ..demo_sandbox import is_demo_branch
+    if role_norm == "tenant" and not is_demo_branch(norm_branch):
         mine = [
             x for x in cls.all()
             if x.status in ("IN_PROGRESS", "PAUSED")
+            and not is_demo_branch(x.branch)
             and x.is_tenant_party(id_tenant, tenant_phone)
-            and not (x.branch == normalize_branch_id(branch) and x.room_no == room_no)
+            and not (x.branch == norm_branch and x.room_no == room_no)
         ]
         if len(mine) >= MAX_LIVE_PER_TENANT:
             raise DomainError(
