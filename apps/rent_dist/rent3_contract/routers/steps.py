@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from core.errors import Conflict, DomainError
 from apps.rent_dist._rent3_core import Building, CoSignSession, Contract, Room, contract_chat, ensure_pool_seeded
+from apps.rent_dist._rent3_core.authz import claims_from
 from ._deps import APP_SRC, _session_view
 
 router = APIRouter()
