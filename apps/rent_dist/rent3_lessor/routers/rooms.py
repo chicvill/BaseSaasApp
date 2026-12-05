@@ -678,6 +678,11 @@ def release_keys(room_id: str, req: ReleaseKeysReq, request: Request):
             ev["room_registry_updated_at"] = now_iso()
             ct.balance_registry = {**br, "evidence": ev}
     ct.save(action="keys_released", app_source=APP_SRC)
+    try:
+        from apps.rent_dist._rent3_core import contract_pdf
+        contract_pdf.save_contract_pdf(ct)
+    except Exception:
+        pass
     return {
         "success": True,
         "message": f"{room.room_no}호 도어락·공동현관 정보를 임차인에게 교부했습니다 (임차인 화면에 즉시 열립니다).",

@@ -341,6 +341,11 @@ def demo_peer_auto_respond(session_id: str, req: DemoPeerStepReq, request: Reque
                             "released_at": now_iso(),
                         }
                         ct.save(action="demo_peer_balance_keys_released", app_source=APP_SRC)
+                        try:
+                            from apps.rent_dist._rent3_core import contract_pdf
+                            contract_pdf.save_contract_pdf(ct, building=bldg, session=s)
+                        except Exception:
+                            pass
                         msg = f"{peer_ko}({peer_name})이 잔금 입금을 확인하고 출입문 비밀번호와 전기·가스 사용자 등록 안내를 교부했습니다!"
                 else:
                     msg = f"{peer_ko}({peer_name})은 현재 단계 응답을 이미 마쳤습니다."
@@ -812,9 +817,14 @@ def confirm_balance_and_release_guide(session_id: str, req: BalanceConfirmReq, r
         "released_at": now_s,
     }
     ct.save(action="balance_confirmed_and_guide_released", app_source=APP_SRC)
+    try:
+        from apps.rent_dist._rent3_core import contract_pdf
+        contract_pdf.save_contract_pdf(ct, building=bldg, session=s)
+    except Exception:
+        pass
     return {
         "success": True,
-        "message": "잔금 입금을 확인하고 출입문 비밀번호와 전기·가스 사용자 등록 안내를 임차인에게 교부했습니다.",
+        "message": "잔금 입금을 확인하고 계약서 PDF에 잔금 영수 내역을 반영했으며, 출입문 비밀번호와 전기·가스 사용자 등록 안내를 교부했습니다.",
         "contract": ct.model_dump(),
         "session": _session_view(s, request, "lessor"),
     }

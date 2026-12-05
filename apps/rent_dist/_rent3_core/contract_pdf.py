@@ -184,9 +184,20 @@ def build_contract_pdf(
         else "약정 없음 (임차인 부담 없음)"
     )
 
+    bal_amt = max(int(ct.deposit or 0) - int(ct.contract_deposit or 0), 0)
+    if ct.keys_released is True:
+        rel_dt = str(ct.keys_released_at or "")[:10].replace("-", ".")
+        who_txt = f" · 확인: {ct.keys_released_by}" if ct.keys_released_by else ""
+        bal_text = f"{_won(bal_amt)} ({rel_dt + ' ' if rel_dt else ''}영수함{who_txt})"
+    elif ct.keys_released is False:
+        bal_text = f"{_won(bal_amt)} (입주일 {ct.move_in_date or '-'} 지급 예정)"
+    else:
+        bal_text = f"{_won(bal_amt)} (영수함)" if bal_amt > 0 else "0원"
+
     rows: List[List[Any]] = [
         [th("목적물 소재지"), p(addr_line), "", ""],
         [th("보증금"), p(_won(ct.deposit)), th("계약금 (보증금 내)"), p(f"{_won(ct.contract_deposit)} (영수함)")],
+        [th("잔금 (보증금 내)"), p(bal_text), "", ""],
         [th("월 임차료"), p(f"{_won(ct.monthly_rent)} ({ct.pay_timing or '후불'})"), th("월 관리비 / 부가세"), p(f"{_won(ct.maintenance_fee)} / {_won(ct.vat)}")],
         [th("임대차 기간"), p(f"{ct.move_in_date or '-'} ~ {ct.expiry_date or '-'} ({ct.lease_term_months or 12}개월)"), th("퇴실 청소비"), p(clean_text)],
         [th("임차료 수납 계좌"), p(lessor_acct), th("보증금 환불 계좌"), p(refund_acct or "-")],
@@ -206,13 +217,15 @@ def build_contract_pdf(
     body_tbl.setStyle(TableStyle([
         ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#94a3b8")),
         ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#f1f5f9")),
-        ("BACKGROUND", (2, 1), (2, 4), colors.HexColor("#f1f5f9")),
-        ("BACKGROUND", (2, 8), (2, 8), colors.HexColor("#f1f5f9")),
+        ("BACKGROUND", (2, 1), (2, 1), colors.HexColor("#f1f5f9")),
+        ("BACKGROUND", (2, 3), (2, 5), colors.HexColor("#f1f5f9")),
+        ("BACKGROUND", (2, 9), (2, 9), colors.HexColor("#f1f5f9")),
         ("SPAN", (1, 0), (3, 0)),
-        ("SPAN", (1, 5), (3, 5)),
+        ("SPAN", (1, 2), (3, 2)),
         ("SPAN", (1, 6), (3, 6)),
         ("SPAN", (1, 7), (3, 7)),
-        ("SPAN", (1, 9), (3, 9)),
+        ("SPAN", (1, 8), (3, 8)),
+        ("SPAN", (1, 10), (3, 10)),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("LEFTPADDING", (0, 0), (-1, -1), 6),
         ("RIGHTPADDING", (0, 0), (-1, -1), 6),
