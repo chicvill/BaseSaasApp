@@ -201,9 +201,40 @@
     return badgeWait(waitText || "대기");
   }
 
+  function openDemoPeerModal(s) {
+    const peerKo = currentRole === "lessor" ? "임차인" : "임대인";
+    const peerName = currentRole === "lessor" ? tenantName(s) : lessorName(s);
+    const body = R3.openModal(`🙋 ${peerKo}(${esc(peerName)}) 대답(반응) 확인`, `
+      <div class="wz-modal">
+        <div class="wz-hint" style="margin-bottom:10px;">
+          체험 모드(샘플빌)에서는 상대방(<strong>${peerKo} · ${esc(peerName)}</strong>)이 실제로 접속하지 않아도, 아래 버튼을 눌러 <strong>현재 단계의 ${peerKo} 대답(입장·신분증·계좌·등기부·옵션·동의·서명·송금)</strong>을 바로 진행할 수 있습니다.
+        </div>
+        <div class="wz-row" style="justify-content:flex-end;gap:8px;margin-top:12px;">
+          <button type="button" id="wzDemoPeerClose" class="bass-btn bass-btn--sm">닫기</button>
+          <button type="button" id="wzDemoPeerRun" class="bass-btn bass-btn--sm bass-btn--primary">✅ ${peerKo}이 대답(반응)했음 확인</button>
+        </div>
+      </div>
+    `);
+    body.querySelector("#wzDemoPeerClose").addEventListener("click", () => R3.closeModal());
+    body.querySelector("#wzDemoPeerRun").addEventListener("click", function () {
+      Bass.withLock(this, async () => {
+        await apiPost(`/sessions/${s.id}/demo-peer-step`, { my_role: currentRole });
+        R3.closeModal();
+      }, `${peerKo} 대답 처리 중... ⏳`);
+    });
+  }
+
   function tableHtml(s, rows, footerHtml) {
     const ln = lessorName(s);
     const tn = tenantName(s);
+    const isDemo = s.branch === "demo" && s.status === "IN_PROGRESS" && !adminProxy;
+    const peerKo = currentRole === "lessor" ? "임차인" : "임대인";
+    const demoBar = isDemo
+      ? `<div style="margin-top:10px;padding:9px 12px;border-radius:12px;background:#eff6ff;border:1.5px solid #93c5fd;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+           <span style="font-size:12.5px;color:#1e3a8a;">🧪 <strong>체험 안내:</strong> ${peerKo}의 응답(⏳ 대기)이 필요하면 우측 버튼을 누르세요.</span>
+           <button type="button" class="bass-btn bass-btn--sm bass-btn--primary" data-wz="demo_peer">🙋 ${peerKo} 대답(반응) 확인</button>
+         </div>`
+      : "";
     return `
       <table class="wz-table">
         <thead>
@@ -217,6 +248,7 @@
           ${rows.map((r) => `<tr><td class="wz-item">${r[0]}</td><td class="wz-cell">${r[1]}</td><td class="wz-cell">${r[2]}</td></tr>`).join("")}
         </tbody>
       </table>
+      ${demoBar}
       ${footerHtml ? `<div class="wz-foot">${footerHtml}</div>` : ""}
     `;
   }
@@ -685,6 +717,7 @@
             return;
           }
           case "open_deposit_ok": openDepositConfirmModal(s); return;
+          case "demo_peer": openDemoPeerModal(s); return;
           case "reopen_step2":
             if (!window.confirm("옵션·시설 점검 단계를 다시 열까요?\n양측 확인과 계약 조건 동의가 초기화됩니다.")) return;
             Bass.withLock(this, () => apiPost(`/sessions/${s.id}/reopen-facility`, { role: currentRole, confirm: true }));
