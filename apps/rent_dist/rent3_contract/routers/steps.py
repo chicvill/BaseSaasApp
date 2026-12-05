@@ -360,13 +360,20 @@ def demo_peer_auto_respond(session_id: str, req: DemoPeerStepReq, request: Reque
         s.sign_step4(role=peer, signature=f"{peer_name} (체험 서명)", expected_revision=s.revision, app_source=APP_SRC)
         msg = f"{peer_ko}({peer_name})이 자필 전자서명을 완료했습니다."
     elif int(s.current_step or 1) == 5:
-        if peer == "tenant" and not s.deposit_sent_at:
-            s.deposit_sent_at = now_iso()
-            s.save(action="demo_peer_deposit_sent", app_source=APP_SRC)
-            msg = f"{peer_ko}({peer_name})이 계약금 송금을 완료했습니다."
-        elif peer == "lessor":
+        if peer == "tenant" and (not s.deposit_sent_at or not s.tenant_recheck_at):
+            now_s = now_iso()
             if not s.deposit_sent_at:
-                s.deposit_sent_at = now_iso()
+                s.deposit_sent_at = now_s
+            if not s.tenant_recheck_at:
+                s.tenant_recheck_at = now_s
+            s.save(action="demo_peer_deposit_and_recheck", app_source=APP_SRC)
+            msg = f"{peer_ko}({peer_name})이 체결 직전 등기부 재열람 확인 및 계약금 송금을 완료했습니다."
+        elif peer == "lessor":
+            now_s = now_iso()
+            if not s.deposit_sent_at:
+                s.deposit_sent_at = now_s
+            if not s.tenant_recheck_at:
+                s.tenant_recheck_at = now_s
             s.complete_step5_and_seal(payment_method="TRANSFER", app_source=APP_SRC)
             msg = f"{peer_ko}({peer_name})이 계약금 입금을 확인하고 계약을 최종 체결했습니다!"
         else:
@@ -420,6 +427,10 @@ def complete_step5(session_id: str, req: Step5CompleteReq, request: Request):
             "본인 계좌의 실제 거래내역에서 입금을 직접 확인해야 체결할 수 있습니다.",
             hint="임차인이 보여 주는 이체 완료 화면·캡처는 위조될 수 있습니다. 은행 앱의 입금 내역을 확인해 주세요.",
         )
+    if s.branch == "demo" and not s.tenant_recheck_at:
+        from apps.rent_dist._rent3_core.pool import now_iso
+        s.tenant_recheck_at = now_iso()
+        s.save(action="demo_auto_tenant_recheck", app_source=APP_SRC)
     result = s.complete_step5_and_seal(payment_method=req.payment_method, app_source=APP_SRC)
     result["session"] = _session_view(s, request)
     return {
