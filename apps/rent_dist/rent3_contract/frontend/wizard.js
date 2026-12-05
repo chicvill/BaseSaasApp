@@ -201,17 +201,59 @@
     return badgeWait(waitText || "대기");
   }
 
+  function demoPeerNextPreview(s, peerKo, peerName) {
+    const peer = currentRole === "lessor" ? "tenant" : "lessor";
+    const bv = s.bank_verify || {};
+    if (s.call_status === "CALLING") {
+      return `“안녕하세요! ${peerName} ${peerKo}입니다. ${s.building_name || "샘플빌"} ${s.room_no}호 스마트 계약방에 입장하겠습니다.”`;
+    }
+    if ((peer === "tenant" && !s.tenant_checked_lessor_id) || (peer === "lessor" && !s.lessor_checked_tenant_id)) {
+      return `“상대방 실물 신분증을 대면 확인했습니다. 다음 단계로 진행해 주세요.”`;
+    }
+    if (s.bank_verify_mode === "REQUIRED" && !((peer === "tenant" && bv.skip_tenant_agreed) || (peer === "lessor" && bv.skip_lessor_agreed))) {
+      return `“계좌 정보를 등록했고, 대면 확인 1원 생략에 합의합니다.”`;
+    }
+    if (peer === "tenant" && !s.step1_tenant_locked && s.registry_check_mode !== "SKIPPED_BY_TENANT") {
+      return `“등기부등본 권리관계 확인을 마쳤습니다.”`;
+    }
+    if (peer === "lessor" && !s.step1_lessor_confirmed) {
+      return `“등기부등본 제시 확인을 마쳤습니다.”`;
+    }
+    if (Number(s.current_step || 1) <= 2 && ((peer === "lessor" && !s.step2_lessor_confirmed) || (peer === "tenant" && !s.step2_tenant_locked))) {
+      return `“호실 옵션·시설설비 상태 점검 확인을 완료했습니다.”`;
+    }
+    if (Number(s.current_step || 1) === 3 && ((peer === "lessor" && !s.step3_lessor_agreed) || (peer === "tenant" && !s.step3_tenant_agreed))) {
+      return `“표준임대차계약서(v${s.revision || 1}) 조건과 특약에 동의합니다.”`;
+    }
+    if (Number(s.current_step || 1) === 4 && ((peer === "lessor" && !s.lessor_signature) || (peer === "tenant" && !s.tenant_signature))) {
+      return `“계약 내용을 최종 확인하고 자필 전자서명을 완료했습니다.”`;
+    }
+    if (Number(s.current_step || 1) === 5) {
+      return peer === "lessor"
+        ? `“계약금 입금을 통장에서 확인했습니다. 계약을 최종 체결합니다!”`
+        : `“체결 직전 등기부 재확인 및 계약금 송금을 완료했습니다.”`;
+    }
+    return `“현재 단계 응답을 마쳤습니다. 이제 내 차례를 진행해 주세요.”`;
+  }
+
   function openDemoPeerModal(s) {
     const peerKo = currentRole === "lessor" ? "임차인" : "임대인";
     const peerName = currentRole === "lessor" ? tenantName(s) : lessorName(s);
-    const body = R3.openModal(`🙋 ${peerKo}(${esc(peerName)}) 대답(반응) 확인`, `
+    const preview = demoPeerNextPreview(s, peerKo, peerName);
+    const body = R3.openModal(`💬 ${peerKo}(${esc(peerName)}) 응답 메시지 창`, `
       <div class="wz-modal">
         <div class="wz-hint" style="margin-bottom:10px;">
-          체험 모드(샘플빌)에서는 상대방(<strong>${peerKo} · ${esc(peerName)}</strong>)이 실제로 접속하지 않아도, 아래 버튼을 눌러 <strong>현재 단계의 ${peerKo} 대답(입장·신분증·계좌·등기부·옵션·동의·서명·송금)</strong>을 바로 진행할 수 있습니다.
+          체험 모드(샘플빌)에서는 상대방(<strong>${peerKo} · ${esc(peerName)}</strong>)이 실제로 접속하지 않아도, 아래 응답 메시지를 보내 현재 단계를 바로 진행할 수 있습니다.
+        </div>
+        <div style="background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:14px;padding:12px 14px;margin-bottom:12px;">
+          <div style="font-size:12px;font-weight:800;color:#475569;margin-bottom:6px;">🙋 ${peerKo} · ${esc(peerName)}의 다음 응답 메시지</div>
+          <div style="background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;border-radius:12px;padding:10px 12px;font-size:13.5px;line-height:1.55;font-weight:600;">
+            ${esc(preview)}
+          </div>
         </div>
         <div class="wz-row" style="justify-content:flex-end;gap:8px;margin-top:12px;">
           <button type="button" id="wzDemoPeerClose" class="bass-btn bass-btn--sm">닫기</button>
-          <button type="button" id="wzDemoPeerRun" class="bass-btn bass-btn--sm bass-btn--primary">✅ ${peerKo}이 대답(반응)했음 확인</button>
+          <button type="button" id="wzDemoPeerRun" class="bass-btn bass-btn--sm bass-btn--primary">✅ ${peerKo} 응답 보내기</button>
         </div>
       </div>
     `);
@@ -220,7 +262,7 @@
       Bass.withLock(this, async () => {
         await apiPost(`/sessions/${s.id}/demo-peer-step`, { my_role: currentRole });
         R3.closeModal();
-      }, `${peerKo} 대답 처리 중... ⏳`);
+      }, `${peerKo} 응답 전송 중... ⏳`);
     });
   }
 
@@ -231,8 +273,8 @@
     const peerKo = currentRole === "lessor" ? "임차인" : "임대인";
     const demoBar = isDemo
       ? `<div style="margin-top:10px;padding:9px 12px;border-radius:12px;background:#eff6ff;border:1.5px solid #93c5fd;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-           <span style="font-size:12.5px;color:#1e3a8a;">🧪 <strong>체험 안내:</strong> ${peerKo}의 응답(⏳ 대기)이 필요하면 우측 버튼을 누르세요.</span>
-           <button type="button" class="bass-btn bass-btn--sm bass-btn--primary" data-wz="demo_peer">🙋 ${peerKo} 대답(반응) 확인</button>
+           <span style="font-size:12.5px;color:#1e3a8a;">🧪 <strong>체험 안내:</strong> ${peerKo}의 응답(⏳ 대기)이 필요하면 메시지 창을 열어 응답을 보내세요.</span>
+           <button type="button" class="bass-btn bass-btn--sm bass-btn--primary" data-wz="demo_peer">💬 ${peerKo} 응답 메시지 창</button>
          </div>`
       : "";
     return `

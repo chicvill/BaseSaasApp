@@ -349,4 +349,12 @@ def ensure_demo_sandbox(reset: bool = False) -> Tuple[Lessor, Tenant]:
             )
             r301.save(action="demo_room_301_reopened", app_source="rent3_portal")
 
+    # 이전 체험에서 실수로 실제 운영 건물(non-demo)에 생성된 체험 임차인 진행 중 계약방이 있으면 정리한다.
+    from .cosign import CoSignSession
+    for stray in list(CoSignSession.all()):
+        if stray.branch != DEMO_BRANCH and stray.status in ("IN_PROGRESS", "PAUSED") and stray.id_tenant in (DEMO_TENANT_201_ID, DEMO_TENANT_202_ID):
+            stray.status = "CANCELLED"
+            stray.cancel_reason = "체험 계정(demo) 전용 정리"
+            stray.save(action="demo_stray_session_cancelled", app_source="rent3_portal")
+
     return lessor, t201
