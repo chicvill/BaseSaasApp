@@ -683,18 +683,20 @@ def prepare_demo_movein_session(req: DemoMoveinReadyReq, request: Request):
         room.is_published = True
         room.save(action="demo_movein_reopen_301", app_source=APP_SRC)
 
-    s = CoSignSession.start_call(
-        caller_role="lessor",
+    s = CoSignSession.open_session(
         branch=br,
         room_no="301",
-        mode="NEW",
         tenant_name=tenant.name,
         tenant_phone=tenant.phone,
+        mode="NEW",
+        initiated_by_role="lessor",
+        call_status="CONNECTED",
+        lessor_login_verified=True,
+        tenant_login_verified=True,
         id_tenant=tenant.id,
         app_source=APP_SRC,
     )
     now_s = now_iso()
-    s.respond_to_call(responder_role="tenant", app_source=APP_SRC)
     s.lessor_checked_tenant_id = True
     s.tenant_checked_lessor_id = True
     s.lessor_id_checked_at = now_s
