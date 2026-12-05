@@ -298,9 +298,10 @@ class DemoPeerStepReq(BaseModel):
 @router.post("/sessions/{session_id}/demo-peer-step")
 def demo_peer_auto_respond(session_id: str, req: DemoPeerStepReq, request: Request):
     """체험용 샘플빌(branch='demo') 계약방 전용: 혼자 체험하는 사용자를 위해 상대방의 다음 응답 1단계를 자동 처리한다."""
+    from apps.rent_dist._rent3_core.demo_sandbox import is_demo_branch
     from apps.rent_dist._rent3_core.pool import now_iso
     s = CoSignSession.by_code_or_id(session_id)
-    if s.branch != "demo":
+    if not is_demo_branch(s.branch):
         raise DomainError("상대방 체험 자동 응답은 무료 체험용 샘플빌(demo) 계약방에서만 사용할 수 있습니다.")
     if s.status != "IN_PROGRESS":
         return {"success": True, "action_done": "이미 완료되었거나 중단된 계약방입니다.", "session": _session_view(s, request, req.my_role)}
@@ -441,7 +442,8 @@ def complete_step5(session_id: str, req: Step5CompleteReq, request: Request):
             "본인 계좌의 실제 거래내역에서 입금을 직접 확인해야 체결할 수 있습니다.",
             hint="임차인이 보여 주는 이체 완료 화면·캡처는 위조될 수 있습니다. 은행 앱의 입금 내역을 확인해 주세요.",
         )
-    if s.branch == "demo" and not s.tenant_recheck_at:
+    from apps.rent_dist._rent3_core.demo_sandbox import is_demo_branch
+    if is_demo_branch(s.branch) and not s.tenant_recheck_at:
         from apps.rent_dist._rent3_core.pool import now_iso
         s.tenant_recheck_at = now_iso()
         s.save(action="demo_auto_tenant_recheck", app_source=APP_SRC)

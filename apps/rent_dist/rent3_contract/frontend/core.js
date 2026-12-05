@@ -183,7 +183,8 @@
   }
 
   function isMine(s) {
-    if (myBranch === "demo" && s.branch !== "demo") return false;
+    const isDemoB = myBranch === "demo" || String(myBranch || "").startsWith("demo_");
+    if (isDemoB && s.branch !== myBranch) return false;
     if (currentRole === "lessor") return !myBranch || s.branch === myBranch;
     const terms = s.terms || {};
     const up = digits(loggedUser.phone);

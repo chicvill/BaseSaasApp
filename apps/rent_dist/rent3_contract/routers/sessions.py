@@ -121,13 +121,15 @@ def list_candidate_rooms(request: Request, branch: Optional[str] = None):
     CoSignSession.expire_idle()                 # 기한 지난 미응답·보류 세션을 먼저 해제한다
     c = claims_from(request) or {}
     staff_all = is_admin(c)
+    from apps.rent_dist._rent3_core.demo_sandbox import is_demo_branch
     my_branch = normalize_branch_id(c.get("b")) if c.get("r") in ("lessor", "branch_admin") else None
-    is_demo_user = bool(c.get("b") and normalize_branch_id(c.get("b")) == "demo")
+    caller_b = normalize_branch_id(c.get("b")) if c.get("b") else ""
+    is_demo_user = is_demo_branch(caller_b)
     rooms = Room.find(branch=normalize_branch_id(branch)) if branch else Room.all()
     if is_demo_user:
-        rooms = [r for r in rooms if r.branch == "demo"]
+        rooms = [r for r in rooms if r.branch == caller_b]
     elif not staff_all:
-        rooms = [r for r in rooms if r.branch != "demo"]
+        rooms = [r for r in rooms if not is_demo_branch(r.branch)]
     bldgs = {b.id: b for b in Building.all()}
     lessors_by_branch = {lsr.branch: lsr for lsr in Lessor.all()}
     tenants_by_room = {t.current_room_id: t for t in Tenant.all() if t.status == "ACTIVE" and t.current_room_id}

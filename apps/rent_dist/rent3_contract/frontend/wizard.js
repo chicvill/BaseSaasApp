@@ -195,11 +195,16 @@
     return `<button type="button" class="bass-btn bass-btn--sm" data-wz="open_banking" data-url="${esc(info.url)}" data-copy="${esc(copyAcct || "")}" style="margin-bottom:4px;">🏦 ${esc(info.name)} 열기 ↗</button>`;
   }
 
+  function isDemoBranch(b) {
+    const v = String(b || "");
+    return v === "demo" || v.startsWith("demo_");
+  }
+
   function cellFor(role, done, doneText, doneAt, myActionHtml, waitText) {
     if (done) return badgeOk(doneText, doneAt);
     if (!adminProxy && currentRole === role && myActionHtml) return myActionHtml;
     const s = S.activeSession;
-    if (!adminProxy && s && s.branch === "demo" && s.status === "IN_PROGRESS" && role !== currentRole) {
+    if (!adminProxy && s && isDemoBranch(s.branch) && s.status === "IN_PROGRESS" && role !== currentRole) {
       return `<button type="button" class="bass-btn bass-btn--sm" data-wz="demo_peer" style="background:#eff6ff;border:1.5px solid #93c5fd;color:#1d4ed8;font-weight:800;">💬 ${esc(waitText || "응답 메시지")}</button>`;
     }
     return badgeWait(waitText || "대기");
@@ -841,7 +846,7 @@
     bindBody(bodyEl, s);
 
     // 체험 모드(샘플빌): 내 차례가 끝나 상대방 응답이 필요한 상태라면 별도 카드 없이 바로 응답 메시지 창을 연다.
-    if (!adminProxy && s.branch === "demo" && s.status === "IN_PROGRESS" && !document.getElementById("r3Modal")) {
+    if (!adminProxy && isDemoBranch(s.branch) && s.status === "IN_PROGRESS" && !document.getElementById("r3Modal")) {
       const bv = s.bank_verify || {};
       const peer = currentRole === "lessor" ? "tenant" : "lessor";
       let needPeer = false;

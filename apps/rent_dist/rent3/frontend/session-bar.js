@@ -103,7 +103,7 @@
           const resp = await window.fetch("/api/rent3/pool/auth/demo-login", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ role, reset: true }),
+            body: JSON.stringify({ role, demo_id: user.branch || "", reset: true }),
           });
           if (resp.ok) window.location.reload();
         } finally {

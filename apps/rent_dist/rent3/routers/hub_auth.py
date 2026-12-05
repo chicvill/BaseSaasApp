@@ -1113,36 +1113,45 @@ def portal_register(req: PortalRegisterReq, request: Request) -> Dict[str, Any]:
 
 class DemoLoginReq(BaseModel):
     role: str = "lessor"                 # lessor | tenant
-    tenant_id: str = ""                  # 임차인 체험 시 선택한 체험 임차인 ID (선택)
-    reset: bool = False                  # True면 샘플빌 체험 데이터를 초기 상태로 리셋
+    demo_id: str = ""                    # 방문자별 고유 체험 방 ID (비우면 서버가 demo_<6자리> 자동 생성)
+    reset: bool = False                  # True면 해당 방문자의 샘플빌 체험 데이터를 초기 상태로 리셋
 
 
-@router.get("/auth/demo-catalog")
-def portal_demo_catalog():
-    """임차인 무료 체험 진입용: 샘플빌 공개 매물 목록과 체험 임차인 계정을 반환한다."""
-    ensure_pool_seeded()
+class DemoEndReq(BaseModel):
+    demo_branch: str = ""
+
+
+@router.post("/auth/demo-end")
+def portal_demo_end(req: DemoEndReq, request: Request):
+    """체험 종료 시 해당 방문자의 격리된 샘플빌(demo_*) 데이터를 즉시 삭제한다."""
     from apps.rent_dist._rent3_core import demo_sandbox
-    return {"success": True, **demo_sandbox.demo_catalog()}
+    c = claims_from(request) or {}
+    br = (req.demo_branch or c.get("b") or "").strip().lower()
+    if not demo_sandbox.is_demo_branch(br):
+        return {"success": True, "removed": 0}
+    removed = demo_sandbox.cleanup_demo_sandbox(br)
+    return {"success": True, "demo_branch": br, "removed": removed}
 
 
 @router.post("/auth/demo-login")
 def portal_demo_login(req: DemoLoginReq):
-    """회원가입 없는 방문객이 격리된 '샘플빌(demo)' 예제 데이터로 임대인/임차인 화면을 바로 체험할 수 있게 임시 토큰을 발급한다."""
+    """회원가입 없는 방문객이 방문자별 격리된 '샘플빌(demo_<sid>)' 예제 데이터로 임대인/임차인 화면을 바로 체험할 수 있게 임시 토큰을 발급한다."""
     ensure_pool_seeded()
     role = (req.role or "lessor").strip().lower()
     if role not in ("lessor", "tenant"):
         raise DomainError("체험 역할은 lessor(임대인) 또는 tenant(임차인)만 선택할 수 있습니다.")
 
     from apps.rent_dist._rent3_core import demo_sandbox
-    lessor, tenant = demo_sandbox.ensure_demo_sandbox(reset=bool(req.reset))
+    lessor, tenant = demo_sandbox.ensure_demo_sandbox(reset=bool(req.reset), demo_branch=req.demo_id)
 
     if role == "lessor":
-        target_url = "/rent3_lessor/?branch=demo"
+        target_url = f"/rent3_lessor/?branch={lessor.branch}"
         return {
             "success": True,
             "role": "lessor",
             "role_label": "체험용 임대인 (샘플빌)",
             "is_demo": True,
+            "demo_branch": lessor.branch,
             "redirect_url": target_url,
             "token": lessor_token(lessor),
             "user": {
@@ -1160,19 +1169,13 @@ def portal_demo_login(req: DemoLoginReq):
             "message": "회원가입 없이 '샘플빌' 임대인 무료 체험 모드로 입장합니다.",
         }
 
-    picked_id = (req.tenant_id or "").strip()
-    if picked_id:
-        picked = Tenant.get(picked_id)
-        if picked and picked.branch == demo_sandbox.DEMO_BRANCH:
-            tenant = picked
-
-    room_label = f"샘플빌 {tenant.room_no}호" if tenant.room_no else "샘플빌 예비 임차인"
     target_url = f"/rent3_tenant/?tenant={tenant.id}"
     return {
         "success": True,
         "role": "tenant",
-        "role_label": f"체험용 임차인 ({room_label})",
+        "role_label": "체험용 임차인 (샘플빌 201호)",
         "is_demo": True,
+        "demo_branch": tenant.branch,
         "redirect_url": target_url,
         "token": tenant_token(tenant),
         "user": {
@@ -1181,7 +1184,7 @@ def portal_demo_login(req: DemoLoginReq):
             "name": f"{tenant.name} (체험)",
             "phone": tenant.phone,
             "role": "tenant",
-            "role_label": f"체험용 임차인 ({room_label})",
+            "role_label": "체험용 임차인 (샘플빌 201호)",
             "branch": tenant.branch,
             "room_no": tenant.room_no,
             "tenant_id": tenant.id,
@@ -1189,5 +1192,5 @@ def portal_demo_login(req: DemoLoginReq):
             "login_auth_verified": True,
             "redirect_url": target_url,
         },
-        "message": f"회원가입 없이 '{room_label} ({tenant.name})' 임차인 무료 체험 모드로 입장합니다.",
+        "message": "회원가입 없이 '샘플빌 201호 (이체험)' 임차인 무료 체험 모드로 입장합니다.",
     }

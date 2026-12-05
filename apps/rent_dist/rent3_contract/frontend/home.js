@@ -388,13 +388,14 @@
     const curRoomId = (S.myhome && S.myhome.room && S.myhome.room.id) || "";
     const curRoomNo = (S.myhome && S.myhome.room && S.myhome.room.room_no) || "";
     // 공실 + 입주 중이지만 전출 예정으로 공개된 '사전 매물'(퇴실 전에 미리 계약해 전입일·전출일을 맞춘다). 본인 현재 거주 호실과 이미 예약이 걸린 호실은 뺀다.
-    // 체험 계정(branch='demo')은 실제 운영 건물에 계약 요청을 보내지 않도록 샘플빌(demo) 매물만 노출한다.
+    // 체험 계정(branch='demo' 또는 'demo_*')은 실제 운영 건물에 계약 요청을 보내지 않도록 본인 체험 샘플빌 매물만 노출한다.
+    const isDemoB = myBranch === "demo" || String(myBranch || "").startsWith("demo_");
     const listings = S.candidateRooms.filter((r) =>
       r.is_published &&
       !r.has_reservation &&
       (!r.is_occupied || r.pre_moveout_notice) &&
       (!curRoomId || r.id !== curRoomId) &&
-      (myBranch !== "demo" || r.branch === "demo")
+      (!isDemoB || r.branch === myBranch)
     );
     const bd = openDialog(`
       <h3 style="margin:0 0 4px;">${curRoomNo ? `🚚 ${esc(curRoomNo)}호에서 이사할 집 고르기` : "계약할 집 고르기"}</h3>
