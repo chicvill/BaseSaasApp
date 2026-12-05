@@ -643,6 +643,95 @@ class BalanceConfirmReq(BaseModel):
     extra_note: str = ""
 
 
+class DemoMoveinReadyReq(BaseModel):
+    branch: str = ""
+
+
+@router.post("/sessions/demo-movein-ready")
+def prepare_demo_movein_session(req: DemoMoveinReadyReq, request: Request):
+    """임대인 체험 전용: 1~10단계를 건너뛰고 바로 ⑪ 등기부2 → ⑫ 잔금 확인 → ⑬ 비밀번호·전기·가스 교부 체험이 가능한 체결 완료 세션을 준비한다."""
+    ensure_pool_seeded()
+    from apps.rent_dist._rent3_core.demo_sandbox import ensure_demo_sandbox, is_demo_branch
+    from apps.rent_dist._rent3_core.pool import now_iso
+
+    c = claims_from(request) or {}
+    br = (req.branch or c.get("b") or "").strip().lower()
+    if not is_demo_branch(br):
+        raise DomainError("입주 마무리 체험 세션은 무료 체험 공간(demo)에서만 생성할 수 있습니다.")
+
+    lessor, tenant = ensure_demo_sandbox(reset=False, demo_branch=br)
+    # 이미 체결 완료 + 출입정보 교부 대기 중인 301호 세션이 있으면 재사용
+    for existing in CoSignSession.all():
+        if existing.branch == br and existing.room_no == "301" and existing.status == "COMPLETED" and existing.created_contract_id:
+            ct0 = Contract.get(existing.created_contract_id)
+            if ct0 is not None and ct0.keys_released is False:
+                return {"success": True, "session": _session_view(existing, request, "lessor")}
+
+    # 기존 진행 중 301호 세션이 있으면 정리 후 체결 완료 샘플 세션 생성
+    for live in list(CoSignSession.all()):
+        if live.branch == br and live.room_no == "301" and live.status in ("IN_PROGRESS", "PAUSED"):
+            live.status = "CANCELLED"
+            live.cancel_reason = "입주 마무리 체험 시작"
+            live.save(action="demo_movein_replace", app_source=APP_SRC)
+
+    room = Room.first(branch=br, room_no="301")
+    if room is None:
+        raise DomainError("체험용 301호 정보를 찾을 수 없습니다.")
+    if room.active_contract_id:
+        room.active_contract_id = ""
+        room.id_tenant = ""
+        room.is_published = True
+        room.save(action="demo_movein_reopen_301", app_source=APP_SRC)
+
+    s = CoSignSession.start_call(
+        caller_role="lessor",
+        branch=br,
+        room_no="301",
+        mode="NEW",
+        tenant_name=tenant.name,
+        tenant_phone=tenant.phone,
+        id_tenant=tenant.id,
+        app_source=APP_SRC,
+    )
+    now_s = now_iso()
+    s.respond_to_call(responder_role="tenant", app_source=APP_SRC)
+    s.lessor_checked_tenant_id = True
+    s.tenant_checked_lessor_id = True
+    s.lessor_id_checked_at = now_s
+    s.tenant_id_checked_at = now_s
+    s.bank_verify = {
+        **(s.bank_verify or {}),
+        "skip_lessor_agreed": True,
+        "skip_tenant_agreed": True,
+        "lessor_bank": "농협",
+        "lessor_account_no": "302-0000-1000-00",
+        "tenant_bank": "카카오뱅크",
+        "tenant_account_no": "3333-00-0000000",
+    }
+    s.bank_verify_mode = "SKIPPED_MUTUAL"
+    s.step1_lessor_confirmed = True
+    s.step1_tenant_locked = True
+    s.registry_check_mode = "SKIPPED_BY_TENANT"
+    s.current_step = 2
+    s.save(action="demo_movein_fast_forward_step1", app_source=APP_SRC)
+    s.confirm_step2(role="lessor", option_checks=s.option_checks, facility_notes="체험 정상 확인", app_source=APP_SRC)
+    s.confirm_step2(role="tenant", option_checks=s.option_checks, facility_notes="체험 정상 확인", app_source=APP_SRC)
+    s.agree_step3(role="lessor", expected_revision=s.revision, app_source=APP_SRC)
+    s.agree_step3(role="tenant", expected_revision=s.revision, app_source=APP_SRC)
+    s.sign_step4(role="lessor", signature=f"{lessor.name} (체험 서명)", expected_revision=s.revision, app_source=APP_SRC)
+    s.sign_step4(role="tenant", signature=f"{tenant.name} (체험 서명)", expected_revision=s.revision, app_source=APP_SRC)
+    s.deposit_sent_at = now_s
+    s.tenant_recheck_at = now_s
+    s.save(action="demo_movein_ready_seal", app_source=APP_SRC)
+    s.complete_step5_and_seal(payment_method="TRANSFER", app_source=APP_SRC)
+
+    return {
+        "success": True,
+        "message": "301호 체결 완료 상태로 입주 마무리 체험(⑪ 등기부2 → ⑫ 잔금 → ⑬ 출입·공과금 안내)을 시작합니다.",
+        "session": _session_view(s, request, "lessor"),
+    }
+
+
 @router.post("/sessions/{session_id}/balance-sent")
 def mark_balance_sent(session_id: str, req: BalanceSentReq, request: Request):
     """잔금 전 등기부 재확인(변동 없음)을 마친 임차인이 잔금 송금 완료를 임대인에게 알린다."""
