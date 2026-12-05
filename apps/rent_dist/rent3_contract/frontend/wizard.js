@@ -743,7 +743,16 @@
           case "open_facility": C.openStepModal(2, { forceDoc: true }); return;
           case "open_terms": C.openStepModal(3, { forceDoc: true }); return;
           case "open_sign": C.openStepModal(4, { forceDoc: true }); return;
-          case "deposit_sent": Bass.withLock(this, () => scriptAnswer("deposit_pay", "sent", {})); return;
+          case "deposit_sent":
+            Bass.withLock(this, async () => {
+              await scriptAnswer("deposit_pay", "sent", {});
+              const cur = S.activeSession;
+              if (!adminProxy && cur && isDemoBranch(cur.branch) && cur.status === "IN_PROGRESS" && currentRole === "tenant" && !cur.completed_at) {
+                S.lastDemoPromptKey = `${cur.id}:deposit:${cur.current_step}:${cur.revision}:${cur.call_status}:1`;
+                openDemoPeerModal(cur);
+              }
+            });
+            return;
           case "open_banking": {
             const url = this.dataset.url || "";
             const cp = this.dataset.copy || "";
