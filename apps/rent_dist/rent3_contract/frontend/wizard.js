@@ -198,6 +198,10 @@
   function cellFor(role, done, doneText, doneAt, myActionHtml, waitText) {
     if (done) return badgeOk(doneText, doneAt);
     if (!adminProxy && currentRole === role && myActionHtml) return myActionHtml;
+    const s = S.activeSession;
+    if (!adminProxy && s && s.branch === "demo" && s.status === "IN_PROGRESS" && role !== currentRole) {
+      return `<button type="button" class="bass-btn bass-btn--sm" data-wz="demo_peer" style="background:#eff6ff;border:1.5px solid #93c5fd;color:#1d4ed8;font-weight:800;">💬 ${esc(waitText || "응답 메시지")}</button>`;
+    }
     return badgeWait(waitText || "대기");
   }
 
@@ -269,14 +273,6 @@
   function tableHtml(s, rows, footerHtml) {
     const ln = lessorName(s);
     const tn = tenantName(s);
-    const isDemo = s.branch === "demo" && s.status === "IN_PROGRESS" && !adminProxy;
-    const peerKo = currentRole === "lessor" ? "임차인" : "임대인";
-    const demoBar = isDemo
-      ? `<div style="margin-top:10px;padding:9px 12px;border-radius:12px;background:#eff6ff;border:1.5px solid #93c5fd;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-           <span style="font-size:12.5px;color:#1e3a8a;">🧪 <strong>체험 안내:</strong> ${peerKo}의 응답(⏳ 대기)이 필요하면 메시지 창을 열어 응답을 보내세요.</span>
-           <button type="button" class="bass-btn bass-btn--sm bass-btn--primary" data-wz="demo_peer">💬 ${peerKo} 응답 메시지 창</button>
-         </div>`
-      : "";
     return `
       <table class="wz-table">
         <thead>
@@ -290,7 +286,6 @@
           ${rows.map((r) => `<tr><td class="wz-item">${r[0]}</td><td class="wz-cell">${r[1]}</td><td class="wz-cell">${r[2]}</td></tr>`).join("")}
         </tbody>
       </table>
-      ${demoBar}
       ${footerHtml ? `<div class="wz-foot">${footerHtml}</div>` : ""}
     `;
   }
@@ -844,6 +839,30 @@
 
     bodyEl.innerHTML = renderStepBody(s, active);
     bindBody(bodyEl, s);
+
+    // 체험 모드(샘플빌): 내 차례가 끝나 상대방 응답이 필요한 상태라면 별도 카드 없이 바로 응답 메시지 창을 연다.
+    if (!adminProxy && s.branch === "demo" && s.status === "IN_PROGRESS" && !document.getElementById("r3Modal")) {
+      const bv = s.bank_verify || {};
+      const peer = currentRole === "lessor" ? "tenant" : "lessor";
+      let needPeer = false;
+      if (active.key === "enter" && s.call_status === "CALLING" && s.initiated_by_role === currentRole) needPeer = true;
+      else if (active.key === "id_check" && ((currentRole === "lessor" && s.lessor_checked_tenant_id && !s.tenant_checked_lessor_id) || (currentRole === "tenant" && s.tenant_checked_lessor_id && !s.lessor_checked_tenant_id))) needPeer = true;
+      else if (active.key === "bank_1won" && s.bank_verify_mode === "REQUIRED" && ((currentRole === "lessor" && bv.skip_lessor_agreed && !bv.skip_tenant_agreed) || (currentRole === "tenant" && bv.skip_tenant_agreed && !bv.skip_lessor_agreed))) needPeer = true;
+      else if (active.key === "registry1" && peer === "tenant" && !s.step1_tenant_locked && s.registry_check_mode !== "SKIPPED_BY_TENANT") needPeer = true;
+      else if ((active.key === "options" || active.key === "facility") && ((currentRole === "lessor" && s.step2_lessor_confirmed && !s.step2_tenant_locked) || (currentRole === "tenant" && !s.step2_lessor_confirmed))) needPeer = true;
+      else if (active.key === "terms" && ((currentRole === "lessor" && s.step3_lessor_agreed && !s.step3_tenant_agreed) || (currentRole === "tenant" && s.step3_tenant_agreed && !s.step3_lessor_agreed))) needPeer = true;
+      else if (active.key === "sign" && ((currentRole === "lessor" && s.lessor_signature && !s.tenant_signature) || (currentRole === "tenant" && s.tenant_signature && !s.lessor_signature))) needPeer = true;
+      else if (active.key === "deposit" && ((currentRole === "lessor" && !s.deposit_sent_at) || (currentRole === "tenant" && s.deposit_sent_at && !s.completed_at))) needPeer = true;
+      const promptKey = `${s.id}:${active.key}:${s.current_step}:${s.revision}:${s.call_status}`;
+      if (needPeer && S.lastDemoPromptKey !== promptKey) {
+        S.lastDemoPromptKey = promptKey;
+        setTimeout(() => {
+          if (!document.getElementById("r3Modal") && S.activeSession && S.activeSession.id === s.id && S.activeSession.status === "IN_PROGRESS") {
+            openDemoPeerModal(S.activeSession);
+          }
+        }, 120);
+      }
+    }
   }
 
   async function wizardRefresh() {
