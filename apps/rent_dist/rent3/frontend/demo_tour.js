@@ -28,28 +28,39 @@
     return {
       lessor: {
         title: "🏢 임대인 무료 체험 가이드 (샘플빌)",
-        intro: "나만의 독립된 <strong>샘플빌 (201호 입주 · 301호 공실)</strong> 체험 공간입니다. 체험 종료 시 자동으로 정리되므로 마음껏 눌러보세요.",
+        intro: "나만의 독립된 <strong>샘플빌 (201호 입주 · 301호 공실)</strong> 체험 공간입니다. 체험 종료 시 자동으로 정리됩니다.<br><span style='display:inline-block;margin-top:4px;font-size:12.5px;'>🧭 <strong>메뉴 활용:</strong> 좌측 상단 <strong>☰ 햄버거 메뉴</strong>는 건물 전체(세무·경비·만기통보·A/S·CSV), 각 호실 우측 <strong>⋯ 서브 메뉴</strong>는 호실별(수납·계약·매물등록/PDF·등기부·도어락) 기능을 바로 엽니다.</span>",
         items: [
           {
             icon: "📊",
             title: "호실 현황 & 월세 수납장부",
-            desc: "호실별 입주·미납 현황을 한눈에 보고, 201호(이임차)의 미납 월세를 직접 수납 체크해 보세요.",
-            how: "체험 팁: 201호 카드를 눌러 수납장부에서 월세 입금 처리를 눌러 보세요.",
+            desc: "호실별 입주·미납 현황을 한눈에 보고, 201호(이임차)의 미납 월세를 테스트 문자로 직접 수납 처리해 보세요.",
+            how: "체험 팁: [📋 테스트 문자 넣기] → [⚡ 문자 읽고 수납 처리]를 누르거나 201호 카드를 터치해 보세요.",
             url: `/rent3_lessor/?branch=${br}`,
           },
           {
             icon: "🏷️",
             title: "매물 등록 · 4단계 상세 · A4 PDF",
-            desc: "301호 공실의 보증금·월세·옵션·특약을 수정하고, A4 매물 조건서 PDF와 등기부등본 안내를 확인해 보세요.",
-            how: "체험 팁: 301호의 [⋮ 메뉴] → [🏷️ 매물등록 · PDF]를 열어 보세요.",
-            url: `/rent3_lessor/?branch=${br}`,
+            desc: "호실별 서브 메뉴(⋯) 활용법을 확인한 뒤, 301호 공실의 보증금·월세·옵션·특약·A4 매물 조건서 PDF 입력 창으로 바로 이동합니다.",
+            how: "체험 팁: 301호 조건을 수정·저장하거나 [← 수납 현황]에서 호실 우측 [⋯] 서브 메뉴도 눌러 보세요.",
+            preGuide: {
+              title: "⋯ 호실별 서브 메뉴 활용법",
+              lead: "호실 목록 우측의 <strong>[⋯] 버튼</strong>을 터치하면 해당 호실의 모든 관리 메뉴가 한 번에 열립니다.",
+              bullets: [
+                "🏷️ <strong>매물등록 · PDF</strong> — 보증금·월세·옵션·특약 입력 및 A4 표준 임대조건서 PDF 자동 생성",
+                "💰 <strong>수납내역 · 📄 계약내용</strong> — 월별 납부 장부 수정, 계약 조건·송금자명 관리",
+                "⚖️ <strong>만기통보 · 📦 전출정산 · 🤝 스마트 계약</strong> — 갱신/퇴실 통보, 보증금 정산, 전자계약 개시",
+                "📜 <strong>등기부등본 등재 · 🔑 도어락/주차 · 🪪 입주안내 카드</strong> — 호실별 필수 자료 관리",
+              ],
+              confirmText: "✅ 확인 · 301호 매물 등록 입력 창으로 이동 →",
+            },
+            url: `/rent3_lessor/?branch=${br}&tab=rooms&room=301`,
           },
           {
             icon: "📅",
             title: "만기 D-45 통보 · 재계약 관리",
             desc: "만기 45일 전인 201호의 갱신·퇴실 통보 흐름과 법정 5% 상한 연장 계약을 체험해 보세요.",
-            how: "체험 팁: 201호의 만기 D-45 알림 배지를 눌러 통보/재계약 화면을 확인하세요.",
-            url: `/rent3_lessor/?branch=${br}`,
+            how: "체험 팁: 201호의 만기 D-45 통보 화면에서 갱신/퇴실 통보 절차를 확인하세요.",
+            url: `/rent3_lessor/?branch=${br}&tab=expiry`,
           },
           {
             icon: "🤝",
@@ -62,9 +73,20 @@
           {
             icon: "🧾",
             title: "세무 리포트 & A/S · 1:1 채팅",
-            desc: "부가세·종합소득세 신고용 수납 요약과 임차인 A/S 요청 관리 화면을 확인해 보세요.",
-            how: "체험 팁: 상단 탭에서 [세무] 또는 [A/S] 메뉴를 눌러 보세요.",
-            url: `/rent3_lessor/?branch=${br}`,
+            desc: "좌측 상단 ☰ 햄버거 메뉴 활용법을 확인한 뒤, 부가세·종소세·세금계산서·경비 결산 화면으로 바로 이동합니다.",
+            how: "체험 팁: 좌측 상단 [☰] 버튼을 누르면 세무·경비 외에도 만기통보·일괄통보·A/S·CSV 메뉴를 언제든 열 수 있습니다.",
+            preGuide: {
+              title: "☰ 햄버거 메뉴 활용법",
+              lead: "화면 좌측 상단의 <strong>[☰] 햄버거 버튼</strong>을 터치하면 건물 전체 운영·세무 메뉴가 열립니다.",
+              bullets: [
+                "🧾 <strong>세무 · 경비 · 결산</strong> — 부가가치세·종합소득세·사업장현황신고, 세금계산서/현금영수증 일괄발급 CSV, 관리비 산출근거",
+                "⚖️ <strong>만기 통보 · 🔔 일괄 납입 통보</strong> — 건물 전체 호실의 만기 예고 및 월세 안내 문자 일괄 관리",
+                "🔧 <strong>A/S 접수 · 💬 임차인과 채팅</strong> — 시설 수리 요청 처리 및 호실별 1:1 대화",
+                "📷 <strong>사업자등록증 촬영 · 📥 납부현황 엑셀(CSV)</strong> — 세무사 전달용 자료 자동 추출",
+              ],
+              confirmText: "✅ 확인 · 세무 리포트 화면으로 이동 →",
+            },
+            url: `/rent3_lessor/?branch=${br}&tab=tax`,
           },
         ],
       },
@@ -345,6 +367,40 @@
       });
     };
 
+    const openPreGuideModal = (guide, onConfirm) => {
+      const prev = document.getElementById("r3DemoPreGuideOverlay");
+      if (prev) prev.remove();
+      const ov = document.createElement("div");
+      ov.id = "r3DemoPreGuideOverlay";
+      ov.style.cssText = "position:fixed;inset:0;z-index:1320;background:rgba(15,23,42,.58);display:flex;align-items:center;justify-content:center;padding:16px;";
+      ov.innerHTML = `
+        <div style="width:100%;max-width:480px;background:#fff;color:#0f172a;border-radius:18px;padding:20px;box-shadow:0 22px 54px rgba(15,23,42,.38);font-family:inherit;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;">
+            <strong style="font-size:16.5px;">${guide.title}</strong>
+            <button type="button" id="pgClose" style="border:1px solid #cbd5e1;background:#f8fafc;border-radius:999px;padding:4px 10px;font-size:12.5px;font-weight:800;cursor:pointer;">✕ 닫기</button>
+          </div>
+          <div style="font-size:13.5px;line-height:1.6;color:#1e3a8a;background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;padding:10px 12px;margin-bottom:12px;">
+            ${guide.lead}
+          </div>
+          <ul style="margin:0 0 16px;padding:0 0 0 18px;font-size:13px;line-height:1.7;color:#334155;">
+            ${(guide.bullets || []).map((b) => `<li style="margin-bottom:5px;">${b}</li>`).join("")}
+          </ul>
+          <div style="display:flex;gap:8px;justify-content:flex-end;">
+            <button type="button" id="pgCancel" style="border:1px solid #cbd5e1;background:#fff;color:#334155;border-radius:12px;padding:10px 14px;font-size:13.5px;font-weight:800;cursor:pointer;">취소</button>
+            <button type="button" id="pgGo" style="flex:1;min-height:44px;border:0;border-radius:12px;background:#2563eb;color:#fff;font-size:14px;font-weight:800;cursor:pointer;">${guide.confirmText || "✅ 확인 · 이동"}</button>
+          </div>
+        </div>`;
+      document.body.appendChild(ov);
+      const closeOv = () => ov.remove();
+      ov.querySelector("#pgClose").addEventListener("click", closeOv);
+      ov.querySelector("#pgCancel").addEventListener("click", closeOv);
+      ov.addEventListener("click", (e) => { if (e.target === ov) closeOv(); });
+      ov.querySelector("#pgGo").addEventListener("click", () => {
+        closeOv();
+        if (typeof onConfirm === "function") onConfirm();
+      });
+    };
+
     const launchContractDirect = async (item) => {
       let targetUrl = item.url;
       try {
@@ -427,6 +483,8 @@
           if (!item) return;
           if (item.isContract) {
             Bass.withLock(this, () => launchContractDirect(item), "301호 스마트 계약방 여는 중... ⏳");
+          } else if (item.preGuide) {
+            openPreGuideModal(item.preGuide, () => renderFeature(item));
           } else {
             renderFeature(item);
           }

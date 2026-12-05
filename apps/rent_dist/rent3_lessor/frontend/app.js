@@ -190,6 +190,11 @@
       openSupport: () => R3Shell.openSupportChat(),
     });
   }
+  const _qp = new URLSearchParams(window.location.search);
+  const _initTab = (_qp.get("tab") || "").trim();
+  const _initRoom = (_qp.get("room") || "").trim();
+  if (_initRoom) S.listingTargetRoomNo = _initRoom;
+  if (_initTab && (TAB_TITLES[_initTab] || _initTab === "ledger")) S.currentTab = _initTab;
   refresh().catch(Bass.showError);
   L.watchConnect();
 })();
