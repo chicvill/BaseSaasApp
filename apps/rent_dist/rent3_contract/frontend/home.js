@@ -373,7 +373,10 @@
     bd.querySelector("#dlgTenantOther").addEventListener("click", () => openTenantPickerDialog(true));
     bd.querySelector("#dlgTenantGo").addEventListener("click", function () {
       const msg = (bd.querySelector("#dlgFirstMsg") && bd.querySelector("#dlgFirstMsg").value) || "";
-      Bass.withLock(this, () => startTenantCallForRoom(room, msg), "임대인 알림 전송 · 채팅방 여는 중... ⏳");
+      // 버튼 터치 즉시 창을 닫고 바로 계약방으로 진행한다 (닫기 버튼을 따로 누를 필요 없음)
+      D.elDlgHost.innerHTML = "";
+      Bass.updateAppAlert("info", "임대인 알림 전송 · 스마트 계약방으로 이동 중... ⏳");
+      startTenantCallForRoom(room, msg).catch(Bass.showError);
     });
   }
 
