@@ -1113,7 +1113,16 @@ def portal_register(req: PortalRegisterReq, request: Request) -> Dict[str, Any]:
 
 class DemoLoginReq(BaseModel):
     role: str = "lessor"                 # lessor | tenant
+    tenant_id: str = ""                  # 임차인 체험 시 선택한 체험 임차인 ID (선택)
     reset: bool = False                  # True면 샘플빌 체험 데이터를 초기 상태로 리셋
+
+
+@router.get("/auth/demo-catalog")
+def portal_demo_catalog():
+    """임차인 무료 체험 진입용: 샘플빌 공개 매물 목록과 체험 임차인 계정을 반환한다."""
+    ensure_pool_seeded()
+    from apps.rent_dist._rent3_core import demo_sandbox
+    return {"success": True, **demo_sandbox.demo_catalog()}
 
 
 @router.post("/auth/demo-login")
@@ -1151,11 +1160,18 @@ def portal_demo_login(req: DemoLoginReq):
             "message": "회원가입 없이 '샘플빌' 임대인 무료 체험 모드로 입장합니다.",
         }
 
+    picked_id = (req.tenant_id or "").strip()
+    if picked_id:
+        picked = Tenant.get(picked_id)
+        if picked and picked.branch == demo_sandbox.DEMO_BRANCH:
+            tenant = picked
+
+    room_label = f"샘플빌 {tenant.room_no}호" if tenant.room_no else "샘플빌 예비 임차인"
     target_url = f"/rent3_tenant/?tenant={tenant.id}"
     return {
         "success": True,
         "role": "tenant",
-        "role_label": "체험용 임차인 (샘플빌 201호)",
+        "role_label": f"체험용 임차인 ({room_label})",
         "is_demo": True,
         "redirect_url": target_url,
         "token": tenant_token(tenant),
@@ -1165,7 +1181,7 @@ def portal_demo_login(req: DemoLoginReq):
             "name": f"{tenant.name} (체험)",
             "phone": tenant.phone,
             "role": "tenant",
-            "role_label": "체험용 임차인 (샘플빌 201호)",
+            "role_label": f"체험용 임차인 ({room_label})",
             "branch": tenant.branch,
             "room_no": tenant.room_no,
             "tenant_id": tenant.id,
@@ -1173,5 +1189,5 @@ def portal_demo_login(req: DemoLoginReq):
             "login_auth_verified": True,
             "redirect_url": target_url,
         },
-        "message": "회원가입 없이 '샘플빌 201호' 임차인 무료 체험 모드로 입장합니다.",
+        "message": f"회원가입 없이 '{room_label} ({tenant.name})' 임차인 무료 체험 모드로 입장합니다.",
     }

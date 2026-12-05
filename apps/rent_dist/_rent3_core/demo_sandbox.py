@@ -17,9 +17,11 @@ DEMO_BLDG_ID = "bldg_demo"
 DEMO_LESSOR_ID = "lessor_demo"
 DEMO_TENANT_201_ID = "tenant_demo_201"
 DEMO_TENANT_202_ID = "tenant_demo_202"
+DEMO_TENANT_NEW_ID = "tenant_demo_new"
 DEMO_ROOM_201_ID = "room_demo_201"
 DEMO_ROOM_202_ID = "room_demo_202"
 DEMO_ROOM_301_ID = "room_demo_301"
+DEMO_ROOM_302_ID = "room_demo_302"
 DEMO_CT_201_ID = "ct_demo_201"
 DEMO_CT_202_ID = "ct_demo_202"
 
@@ -148,6 +150,23 @@ def ensure_demo_sandbox(reset: bool = False) -> Tuple[Lessor, Tenant]:
     elif not (t202.identity and t202.identity.get("verified")):
         t202.identity = _demo_identity(t202.name, t202.phone, "940820")
         t202.save(action="demo_tenant_identity_seeded", app_source="rent3_portal")
+
+    t_new = Tenant.get(DEMO_TENANT_NEW_ID)
+    if t_new is None:
+        t_new = Tenant(
+            id=DEMO_TENANT_NEW_ID,
+            name="최체험",
+            phone="010-0000-2030",
+            email="demo_tenant_new@example.com",
+            password=pwd.hash_password("demo1234!"),
+            branch=DEMO_BRANCH,
+            id_building=bldg.id,
+            status="PROSPECT",
+            identity=_demo_identity("최체험", "010-0000-2030", "960510"),
+        ).save(action="demo_tenant_seeded", app_source="rent3_portal")
+    elif not (t_new.identity and t_new.identity.get("verified")):
+        t_new.identity = _demo_identity(t_new.name, t_new.phone, "960510")
+        t_new.save(action="demo_tenant_identity_seeded", app_source="rent3_portal")
 
     # 201호 (입주 중 — 최근 2개월 완납 + 당월 미납 샘플)
     r201 = Room.get(DEMO_ROOM_201_ID)
@@ -349,12 +368,130 @@ def ensure_demo_sandbox(reset: bool = False) -> Tuple[Lessor, Tenant]:
             )
             r301.save(action="demo_room_301_reopened", app_source="rent3_portal")
 
+    # 302호 (공실 공개 매물 2 — 넓은 채광 원룸, 임차인 매물 선택 체험용)
+    r302 = Room.get(DEMO_ROOM_302_ID)
+    if r302 is None:
+        r302 = Room(
+            id=DEMO_ROOM_302_ID,
+            branch=DEMO_BRANCH,
+            id_building=bldg.id,
+            building_name=bldg.building_name,
+            room_no="302",
+            name="302호 (체험용 공실 · 넓은형)",
+            floor=3,
+            total_floors=4,
+            area_sqm=29.5,
+            direction="남동향",
+            room_category="주거용 원룸",
+            doorlock_pwd="3020*",
+            option_list=list(opts_list),
+            listing_spec=dict(default_spec),
+            deposit=10_000_000,
+            monthly_rent=580_000,
+            maintenance_fee=60_000,
+            cleaning_fee=70_000,
+            available_from="즉시입주",
+            status_description="여유 있는 남동향 풀옵션 넓은 원룸 (무료 체험용 샘플 매물)",
+            is_published=True,
+        ).save(action="demo_room_seeded", app_source="rent3_portal")
+        spec_terms2 = "\n".join(listing_pdf.build_special_terms_from_spec(default_spec, cleaning_fee=70_000))
+        r302.upsert_listing_draft_contract(
+            deposit=10_000_000,
+            monthly_rent=580_000,
+            maintenance_fee=60_000,
+            cleaning_fee=70_000,
+            pay_timing="후불",
+            option_snapshot=opts_list,
+            special_terms=spec_terms2,
+            app_source="rent3_portal",
+        )
+        r302.save(action="demo_room_draft_linked", app_source="rent3_portal")
+        try:
+            listing_pdf.save_listing_pdf(r302, building=bldg, lessor=lessor)
+        except Exception:
+            pass
+    elif r302.active_contract_id or not r302.is_published:
+        from .cosign import CoSignSession
+        has_live_302 = any(
+            s.branch == DEMO_BRANCH and s.room_no == "302" and s.status == "IN_PROGRESS"
+            for s in CoSignSession.all()
+        )
+        if not has_live_302:
+            r302.active_contract_id = ""
+            r302.id_tenant = ""
+            r302.is_published = True
+            r302.available_from = "즉시입주"
+            spec_terms2 = "\n".join(listing_pdf.build_special_terms_from_spec(default_spec, cleaning_fee=70_000))
+            r302.upsert_listing_draft_contract(
+                deposit=10_000_000,
+                monthly_rent=580_000,
+                maintenance_fee=60_000,
+                cleaning_fee=70_000,
+                pay_timing="후불",
+                option_snapshot=opts_list,
+                special_terms=spec_terms2,
+                app_source="rent3_portal",
+            )
+            r302.save(action="demo_room_302_reopened", app_source="rent3_portal")
+
     # 이전 체험에서 실수로 실제 운영 건물(non-demo)에 생성된 체험 임차인 진행 중 계약방이 있으면 정리한다.
     from .cosign import CoSignSession
     for stray in list(CoSignSession.all()):
-        if stray.branch != DEMO_BRANCH and stray.status in ("IN_PROGRESS", "PAUSED") and stray.id_tenant in (DEMO_TENANT_201_ID, DEMO_TENANT_202_ID):
+        if stray.branch != DEMO_BRANCH and stray.status in ("IN_PROGRESS", "PAUSED") and stray.id_tenant in (DEMO_TENANT_201_ID, DEMO_TENANT_202_ID, DEMO_TENANT_NEW_ID):
             stray.status = "CANCELLED"
             stray.cancel_reason = "체험 계정(demo) 전용 정리"
             stray.save(action="demo_stray_session_cancelled", app_source="rent3_portal")
 
     return lessor, t201
+
+
+def demo_catalog() -> dict:
+    """임차인 무료 체험 진입용: 샘플빌 공개 매물 목록 + 선택 가능한 체험 임차인 목록을 반환한다."""
+    ensure_demo_sandbox(reset=False)
+    bldg = Building.get(DEMO_BLDG_ID)
+    listings = []
+    for rid in (DEMO_ROOM_301_ID, DEMO_ROOM_302_ID):
+        r = Room.get(rid)
+        if not r or not r.is_published:
+            continue
+        spec = listing_pdf.normalize_listing_spec(r.listing_spec, r.option_list)
+        opts = spec["options"] or [str(o.get("item", "")) for o in (r.option_list or []) if o.get("item")]
+        listings.append({
+            "id": r.id,
+            "branch": r.branch,
+            "building_name": bldg.building_name if bldg else "샘플빌 (체험용)",
+            "address": bldg.address if bldg else "서울 강남구 역삼동 123-45",
+            "room_no": r.room_no,
+            "name": r.name or f"{r.room_no}호",
+            "floor": r.floor,
+            "total_floors": r.total_floors,
+            "area_sqm": r.area_sqm,
+            "direction": r.direction,
+            "deposit": r.deposit,
+            "monthly_rent": r.monthly_rent,
+            "maintenance_fee": r.maintenance_fee,
+            "available_from": r.available_from or "즉시입주",
+            "status_description": r.status_description,
+            "options": opts,
+        })
+
+    tenant_meta = [
+        (DEMO_TENANT_NEW_ID, "예비 임차인 (미입주)", "처음 계약하는 예비 세입자 입장에서 스마트 전자계약을 체험합니다."),
+        (DEMO_TENANT_201_ID, "샘플빌 201호 거주 중", "마이홈·월별 납부내역(미납 1개월)·A/S 접수·이사 계약을 체험합니다."),
+        (DEMO_TENANT_202_ID, "샘플빌 202호 거주 중", "만기 D-45 통보 구간 임차인 입장에서 연장·이사 계약을 체험합니다."),
+    ]
+    tenants = []
+    for tid, badge, desc in tenant_meta:
+        t = Tenant.get(tid)
+        if not t:
+            continue
+        tenants.append({
+            "id": t.id,
+            "name": t.name,
+            "phone": t.phone,
+            "room_no": t.room_no or "",
+            "status": t.status,
+            "badge": badge,
+            "desc": desc,
+        })
+    return {"building_name": bldg.building_name if bldg else "샘플빌 (체험용)", "listings": listings, "tenants": tenants}

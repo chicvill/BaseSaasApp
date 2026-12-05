@@ -117,11 +117,12 @@ def portal_landing(request: Request) -> Dict[str, Any]:
     ExpiryRenewalCheck.activate_due()   # 공개일(퇴실 기준일 1개월 전)이 된 사전 매물을 올린다 — 스케줄러가 없어 조회·로그인 때 확인
     CoSignSession.expire_idle()         # 24시간/7일 기한이 지난 세션을 먼저 해제해 만료된 잠금 표시를 없앤다
     meta = pool().overview()
-    buildings = Building.all()
-    lessors = Lessor.all()
-    rooms = Room.all()
-    contracts = [c for c in Contract.all() if c.status == "ACTIVE"]
-    sessions = [s for s in CoSignSession.all() if s.status != "CANCELLED"]
+    # 포털 공개 화면에서는 무료 체험 전용 격리 건물(branch='demo', 샘플빌)을 감춘다.
+    buildings = [b for b in Building.all() if b.branch != "demo"]
+    lessors = [l for l in Lessor.all() if l.branch != "demo"]
+    rooms = [r for r in Room.all() if r.branch != "demo"]
+    contracts = [c for c in Contract.all() if c.status == "ACTIVE" and c.branch != "demo"]
+    sessions = [s for s in CoSignSession.all() if s.status != "CANCELLED" and s.branch != "demo"]
 
     bldg_by_branch: Dict[str, Building] = {b.branch: b for b in buildings}
     lessor_by_branch: Dict[str, Lessor] = {l.branch: l for l in lessors}
