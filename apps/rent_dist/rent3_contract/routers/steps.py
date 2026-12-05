@@ -312,6 +312,9 @@ def demo_peer_auto_respond(session_id: str, req: DemoPeerStepReq, request: Reque
 
     if s.call_status == "CALLING":
         s.respond_to_call(responder_role=peer, app_source=APP_SRC)
+        if peer == "lessor" and not s.step1_lessor_confirmed:
+            s.step1_lessor_confirmed = True
+            s.save(action="demo_peer_lessor_reg_ready", app_source=APP_SRC)
         msg = f"{peer_ko}({peer_name})이 계약방에 입장했습니다."
     elif (peer == "tenant" and not s.tenant_checked_lessor_id) or (peer == "lessor" and not s.lessor_checked_tenant_id):
         if peer == "tenant":
@@ -347,10 +350,21 @@ def demo_peer_auto_respond(session_id: str, req: DemoPeerStepReq, request: Reque
         s.current_step = max(int(s.current_step or 1), 2)
         s.save(action="demo_peer_registry_ok", app_source=APP_SRC)
         msg = f"{peer_ko}({peer_name})이 등기부등본 확인을 완료했습니다."
+    elif peer == "lessor" and not s.step1_lessor_confirmed:
+        s.step1_lessor_confirmed = True
+        if s.step1_tenant_locked or s.registry_check_mode == "SKIPPED_BY_TENANT":
+            s.current_step = max(int(s.current_step or 1), 2)
+        s.save(action="demo_peer_lessor_reg_ready", app_source=APP_SRC)
+        msg = f"{peer_ko}({peer_name})이 등기부등본 제시를 확인했습니다."
     elif int(s.current_step or 1) <= 2 and ((peer == "lessor" and not s.step2_lessor_confirmed) or (peer == "tenant" and not s.step2_tenant_locked)):
         if peer == "tenant" and not s.step2_lessor_confirmed:
             msg = "임대인이 먼저 [옵션·설비 체크 열기]를 완료해야 임차인이 확인할 수 있습니다."
+        elif peer == "lessor" and not (s.step1_tenant_locked or s.registry_check_mode == "SKIPPED_BY_TENANT"):
+            msg = "먼저 임차인(나)이 ④ 등기부 확인(또는 생략)을 완료해 주세요."
         else:
+            if peer == "lessor" and int(s.current_step or 1) < 2:
+                s.current_step = 2
+                s.save(action="demo_peer_advance_step2", app_source=APP_SRC)
             s.confirm_step2(role=peer, option_checks=s.option_checks, facility_notes=s.facility_notes or "체험 정상 확인", app_source=APP_SRC)
             msg = f"{peer_ko}({peer_name})이 옵션·시설설비 확인을 완료했습니다."
     elif int(s.current_step or 1) == 3 and ((peer == "lessor" and not s.step3_lessor_agreed) or (peer == "tenant" and not s.step3_tenant_agreed)):

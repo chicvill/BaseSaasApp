@@ -324,5 +324,29 @@ def ensure_demo_sandbox(reset: bool = False) -> Tuple[Lessor, Tenant]:
             listing_pdf.save_listing_pdf(r301, building=bldg, lessor=lessor)
         except Exception:
             pass
+    elif r301.active_contract_id or not r301.is_published:
+        # 이전 체험에서 301호 계약이 체결되어 공실이 아니게 된 경우, 진행 중인 계약방이 없으면 다음 체험자를 위해 공실 공개 매물로 자동 복구한다.
+        from .cosign import CoSignSession
+        has_live_session = any(
+            s.branch == DEMO_BRANCH and s.room_no == "301" and s.status == "IN_PROGRESS"
+            for s in CoSignSession.all()
+        )
+        if not has_live_session:
+            r301.active_contract_id = ""
+            r301.id_tenant = ""
+            r301.is_published = True
+            r301.available_from = "즉시입주"
+            spec_terms = "\n".join(listing_pdf.build_special_terms_from_spec(default_spec, cleaning_fee=70_000))
+            r301.upsert_listing_draft_contract(
+                deposit=5_000_000,
+                monthly_rent=480_000,
+                maintenance_fee=60_000,
+                cleaning_fee=70_000,
+                pay_timing="후불",
+                option_snapshot=opts_list,
+                special_terms=spec_terms,
+                app_source="rent3_portal",
+            )
+            r301.save(action="demo_room_301_reopened", app_source="rent3_portal")
 
     return lessor, t201

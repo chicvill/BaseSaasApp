@@ -388,7 +388,14 @@
     const curRoomId = (S.myhome && S.myhome.room && S.myhome.room.id) || "";
     const curRoomNo = (S.myhome && S.myhome.room && S.myhome.room.room_no) || "";
     // 공실 + 입주 중이지만 전출 예정으로 공개된 '사전 매물'(퇴실 전에 미리 계약해 전입일·전출일을 맞춘다). 본인 현재 거주 호실과 이미 예약이 걸린 호실은 뺀다.
-    const listings = S.candidateRooms.filter((r) => r.is_published && !r.has_reservation && (!r.is_occupied || r.pre_moveout_notice) && (!curRoomId || r.id !== curRoomId));
+    // 체험 계정(branch='demo')은 실제 운영 건물에 계약 요청을 보내지 않도록 샘플빌(demo) 매물만 노출한다.
+    const listings = S.candidateRooms.filter((r) =>
+      r.is_published &&
+      !r.has_reservation &&
+      (!r.is_occupied || r.pre_moveout_notice) &&
+      (!curRoomId || r.id !== curRoomId) &&
+      (myBranch !== "demo" || r.branch === "demo")
+    );
     const bd = openDialog(`
       <h3 style="margin:0 0 4px;">${curRoomNo ? `🚚 ${esc(curRoomNo)}호에서 이사할 집 고르기` : "계약할 집 고르기"}</h3>
       <div class="bass-muted" style="font-size:12.5px;margin-bottom:10px;">임대인이 공개한 빈 집입니다. 입주 중이어도 퇴실이 예정된 집은 <strong>퇴실 전에 미리 스마트 계약</strong>할 수 있습니다.${curRoomNo ? " (현재 거주 중인 호실은 제외됩니다)" : ""}</div>
