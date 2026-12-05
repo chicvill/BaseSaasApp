@@ -36,6 +36,7 @@ from apps.rent_dist._rent3_core import (
 )
 from apps.rent_dist._rent3_core.pool import now_iso
 from apps.rent_dist._rent3_core.authz import (
+    claims_from,
     issue_claims_token,
     lessor_token,
     need_claims,
