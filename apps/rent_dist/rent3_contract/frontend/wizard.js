@@ -845,27 +845,27 @@
     bodyEl.innerHTML = renderStepBody(s, active);
     bindBody(bodyEl, s);
 
-    // 체험 모드(샘플빌): 내 차례가 끝나 상대방 응답이 필요한 상태라면 별도 카드 없이 바로 응답 메시지 창을 연다.
-    if (!adminProxy && isDemoBranch(s.branch) && s.status === "IN_PROGRESS" && !document.getElementById("r3Modal")) {
+    // 체험 모드(샘플빌): 내 차례가 끝나 상대방 응답이 필요한 상태라면 대기 버튼을 누르지 않아도 바로 응답 메시지 창을 연다.
+    if (!adminProxy && isDemoBranch(s.branch) && s.status === "IN_PROGRESS") {
       const bv = s.bank_verify || {};
       const peer = currentRole === "lessor" ? "tenant" : "lessor";
       let needPeer = false;
       if (active.key === "enter" && s.call_status === "CALLING" && s.initiated_by_role === currentRole) needPeer = true;
       else if (active.key === "id_check" && ((currentRole === "lessor" && s.lessor_checked_tenant_id && !s.tenant_checked_lessor_id) || (currentRole === "tenant" && s.tenant_checked_lessor_id && !s.lessor_checked_tenant_id))) needPeer = true;
-      else if (active.key === "bank_1won" && s.bank_verify_mode === "REQUIRED" && ((currentRole === "lessor" && bv.skip_lessor_agreed && !bv.skip_tenant_agreed) || (currentRole === "tenant" && bv.skip_tenant_agreed && !bv.skip_lessor_agreed))) needPeer = true;
+      else if (active.key === "bank_1won" && s.bank_verify_mode === "REQUIRED" && ((currentRole === "lessor" && (bv.skip_lessor_agreed || bv.to_tenant_sent_at) && !bv.skip_tenant_agreed) || (currentRole === "tenant" && (bv.skip_tenant_agreed || bv.to_lessor_sent_at) && !bv.skip_lessor_agreed))) needPeer = true;
       else if (active.key === "registry1" && peer === "tenant" && !s.step1_tenant_locked && s.registry_check_mode !== "SKIPPED_BY_TENANT") needPeer = true;
       else if ((active.key === "options" || active.key === "facility") && ((currentRole === "lessor" && s.step2_lessor_confirmed && !s.step2_tenant_locked) || (currentRole === "tenant" && !s.step2_lessor_confirmed))) needPeer = true;
       else if (active.key === "terms" && ((currentRole === "lessor" && s.step3_lessor_agreed && !s.step3_tenant_agreed) || (currentRole === "tenant" && s.step3_tenant_agreed && !s.step3_lessor_agreed))) needPeer = true;
       else if (active.key === "sign" && ((currentRole === "lessor" && s.lessor_signature && !s.tenant_signature) || (currentRole === "tenant" && s.tenant_signature && !s.lessor_signature))) needPeer = true;
       else if (active.key === "deposit" && ((currentRole === "lessor" && !s.deposit_sent_at) || (currentRole === "tenant" && s.deposit_sent_at && !s.completed_at))) needPeer = true;
-      const promptKey = `${s.id}:${active.key}:${s.current_step}:${s.revision}:${s.call_status}`;
+      const promptKey = `${s.id}:${active.key}:${s.current_step}:${s.revision}:${s.call_status}:${s.deposit_sent_at ? 1 : 0}`;
       if (needPeer && S.lastDemoPromptKey !== promptKey) {
-        S.lastDemoPromptKey = promptKey;
         setTimeout(() => {
-          if (!document.getElementById("r3Modal") && S.activeSession && S.activeSession.id === s.id && S.activeSession.status === "IN_PROGRESS") {
+          if (!document.getElementById("r3Modal") && S.activeSession && S.activeSession.id === s.id && S.activeSession.status === "IN_PROGRESS" && S.lastDemoPromptKey !== promptKey) {
+            S.lastDemoPromptKey = promptKey;
             openDemoPeerModal(S.activeSession);
           }
-        }, 120);
+        }, 220);
       }
     }
   }

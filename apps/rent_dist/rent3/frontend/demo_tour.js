@@ -81,18 +81,11 @@
           },
           {
             icon: "🔍",
-            title: "빈집 찾기 & 4단계 매물 상세",
-            desc: "샘플빌 301호 공실의 4단계 슬라이드 매물 상세(사진·설비·특약·④ 등기부등본 확인)를 체험해 보세요.",
-            how: "체험 팁: 301호 매물 카드를 눌러 ①~④ 탭을 좌우로 넘겨 보세요.",
+            title: "빈집 찾기 & 스마트 전자계약 체험",
+            desc: "샘플빌 301호 매물 상세(①~④ 등기부등본 확인)를 둘러보고, [계약 요청]을 눌러 13단계 스마트 전자계약까지 한 번에 체험해 보세요.",
+            how: "체험 팁: 301호 카드를 눌러 ①~④ 탭을 본 뒤 계약 요청을 누르면, 상대방 차례마다 [💬 임대인 응답 메시지 창]이 자동으로 열립니다.",
+            hasPeerReplyBtn: true,
             url: `/rent3_tenant/?tenant=${tid}&view=listings`,
-          },
-          {
-            icon: "🤝",
-            title: "임차인 스마트 전자계약 체험 (301호)",
-            desc: "클릭 한 번으로 샘플빌 301호 13단계 스마트 전자계약방에 바로 입장해 임대인 응답과 함께 끝까지 체험해 보세요.",
-            how: "체험 팁: 내 차례가 끝나면 [💬 임대인 응답 메시지 창]이 자동으로 열립니다.",
-            isContract: true,
-            url: `/rent3_contract/?role=tenant&call_branch=${br}&call_room=301`,
           },
           {
             icon: "🔧",
@@ -442,14 +435,14 @@
     };
 
     const renderFeature = (item) => {
-      const isContract = Boolean(item.isContract) || String(item.url || "").indexOf("/rent3_contract/") === 0;
+      const showPeerBtn = Boolean(item.isContract || item.hasPeerReplyBtn) || String(item.url || "").indexOf("/rent3_contract/") === 0;
       const peerKo = r === "lessor" ? "임차인" : "임대인";
       wrap.innerHTML = `
         <div class="r3-dt-card">
           <div class="r3-dt-head">
             <h3 class="r3-dt-head__title">${item.icon} ${item.title}</h3>
             <div class="r3-dt-head__acts">
-              ${isContract ? `<button type="button" id="dtPeerReply" class="r3-dt-btn" style="background:#f59e0b;border-color:#fde68a;color:#fff;">💬 ${peerKo} 응답 메시지 창</button>` : ""}
+              ${showPeerBtn ? `<button type="button" id="dtPeerReply" class="r3-dt-btn" style="background:#f59e0b;border-color:#fde68a;color:#fff;">💬 ${peerKo} 응답 메시지 창</button>` : ""}
               <button type="button" id="dtBack" class="r3-dt-btn">← 다른 기능 고르기</button>
               <a href="${item.url}" target="_blank" rel="noopener" class="r3-dt-btn">↗ 새 창</a>
               <button type="button" id="dtDone" class="r3-dt-btn r3-dt-btn--solid">✅ 체험 완료 · 닫기</button>
