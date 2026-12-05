@@ -776,7 +776,7 @@
             `<span class="wz-info">📌 30일 이내</span>`,
           ],
         ], `
-          <button type="button" class="bass-btn bass-btn--sm bass-btn--primary" data-wz="dl_pdf">📥 계약서 PDF 다운로드</button>
+          <button type="button" class="bass-btn bass-btn--sm bass-btn--primary" data-wz="view_pdf">📄 계약서 PDF 보기</button>
           <button type="button" class="bass-btn bass-btn--sm" data-wz="print_pdf">🖨️ A4 인쇄</button>
         `);
       }
@@ -868,7 +868,7 @@
                  ${extraNote ? `<div style="margin-top:6px;padding-top:6px;border-top:1px dashed #cbd5e1;"><strong>📌 임대인 입주 안내:</strong> ${esc(extraNote)}</div>` : ""}
                </div>
                <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">
-                 <button type="button" class="bass-btn bass-btn--sm bass-btn--primary" data-wz="dl_pdf">📥 잔금 영수 포함 계약서 PDF 보기</button>
+                 <button type="button" class="bass-btn bass-btn--sm bass-btn--primary" data-wz="view_pdf">📄 잔금 영수 포함 계약서 PDF 보기</button>
                </div>
              </div>`
           : "";
@@ -956,7 +956,22 @@
             Bass.withLock(this, () => apiPost(`/sessions/${s.id}/reopen-terms`, { role: currentRole, confirm: true }));
             return;
           case "resume": document.getElementById("btnPauseContract").click(); return;
+          case "view_pdf": {
+            if (C.viewSealedPdf) {
+              Bass.withLock(this, () => C.viewSealedPdf(s, S.sealedContract));
+              return;
+            }
+            if (C.downloadSealedPdf) {
+              Bass.withLock(this, () => C.downloadSealedPdf(s, S.sealedContract));
+              return;
+            }
+            return;
+          }
           case "dl_pdf": {
+            if (C.downloadSealedPdf) {
+              Bass.withLock(this, () => C.downloadSealedPdf(s, S.sealedContract));
+              return;
+            }
             const dlBtn = document.getElementById("btnDownloadContractPdf");
             if (dlBtn) { dlBtn.click(); return; }
             if (C.printContractPdf) C.printContractPdf(s, S.sealedContract);

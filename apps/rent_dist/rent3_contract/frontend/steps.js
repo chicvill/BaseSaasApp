@@ -28,8 +28,14 @@
 
   function printContractPdf(s, c) {
     const prev = document.title;
+    const wasHidden = D.elSealedView ? D.elSealedView.hidden : false;
+    if (D.elSealedView && (!D.elSealedView.innerHTML.trim() || wasHidden)) {
+      renderSealedPaper();
+      D.elSealedView.hidden = false;
+    }
     document.title = contractPdfTitle(s, c);
     window.addEventListener("afterprint", () => {
+      if (D.elSealedView && wasHidden) D.elSealedView.hidden = true;
       if (!S.activeSession || S.activeSession.status !== "COMPLETED") {
         document.title = prev || DEFAULT_DOC_TITLE;
       }
@@ -37,14 +43,19 @@
     window.print();
   }
 
-  async function downloadSealedPdf(s, c) {
-    if (!s || !s.id) return;
+  async function fetchSealedPdfBlob(s, inline) {
     const headers = {};
     const tk = Bass.token();
     if (tk) headers["Authorization"] = "Bearer " + tk;
-    const resp = await fetch(`${Bass.apiBase(APP_ID)}/sessions/${encodeURIComponent(s.id)}/contract.pdf`, { headers });
-    if (!resp.ok) throw new Error("계약서 PDF를 내려받지 못했습니다.");
-    const blob = await resp.blob();
+    const q = inline ? "?inline=1" : "";
+    const resp = await fetch(`${Bass.apiBase(APP_ID)}/sessions/${encodeURIComponent(s.id)}/contract.pdf${q}`, { headers });
+    if (!resp.ok) throw new Error("계약서 PDF를 불러오지 못했습니다.");
+    return await resp.blob();
+  }
+
+  async function downloadSealedPdf(s, c) {
+    if (!s || !s.id) return;
+    const blob = await fetchSealedPdfBlob(s, false);
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -53,6 +64,35 @@
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
+  async function viewSealedPdf(s, c) {
+    if (!s || !s.id) return;
+    const blob = await fetchSealedPdfBlob(s, true);
+    const url = URL.createObjectURL(blob);
+    const fname = `${contractPdfTitle(s, c)}.pdf`;
+    const body = R3.openModal("📄 표준 임대차 전자계약서 PDF", `
+      <div style="font-size:12.5px;color:#334155;background:#f0fdf4;border:1px solid #86efac;border-radius:10px;padding:8px 10px;margin-bottom:8px;line-height:1.55;">
+        💾 <strong>서버 원본 자동 보관 완료</strong> — 잔금 영수 등 최신 내역이 반영되어 보관되며, 입주 중은 물론 <strong>전출 후 다음 해 2월 말(연말정산 기간)</strong>까지 언제든 다시 조회·저장할 수 있습니다.
+      </div>
+      <div class="bass-row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+        <button type="button" id="pdfModalDownload" class="bass-btn bass-btn--sm bass-btn--primary">📥 PDF 파일로 저장</button>
+        <a id="pdfModalNewTab" class="bass-btn bass-btn--sm" href="${url}" target="_blank" rel="noopener">↗ 새 탭에서 크게 보기</a>
+      </div>
+      <iframe src="${url}#view=FitH" title="표준 임대차 전자계약서 PDF" style="width:100%;height:68vh;border:1px solid var(--border);border-radius:10px;background:#f8fafc;"></iframe>
+    `);
+    const dl = body.querySelector("#pdfModalDownload");
+    if (dl) {
+      dl.addEventListener("click", () => {
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = fname;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      });
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 10 * 60 * 1000);
   }
 
   // 서명 이후 조건 변경은 '조건 다시 열기' 하나로만 한다
@@ -1028,6 +1068,14 @@
       qr.make();
       qrSvg = qr.createSvgTag({ cellSize: 3, margin: 0, scalable: true });
     } catch (_) { qrSvg = ""; }
+    const balAmt = Math.max(Number(c.deposit || 0) - Number(c.contract_deposit || 0), 0);
+    const balRelDt = String(c.keys_released_at || "").slice(0, 10).replace(/-/g, ".");
+    const balWho = c.keys_released_by ? ` · 확인: ${c.keys_released_by}` : "";
+    const balText = c.keys_released === true
+      ? `${fmtWon(balAmt)} (${balRelDt ? `${balRelDt} ` : ""}영수함${balWho})`
+      : (c.keys_released === false
+        ? `${fmtWon(balAmt)} (입주일 ${c.move_in_date || "-"} 지급 예정)`
+        : (balAmt > 0 ? `${fmtWon(balAmt)} (영수함)` : "0원"));
     D.elSealedView.style.display = "block";
     D.elSealedView.innerHTML = `
       <div class="no-print" style="margin-top:14px;">
@@ -1060,6 +1108,7 @@
           <colgroup><col style="width:18%;"><col style="width:32%;"><col style="width:18%;"><col style="width:32%;"></colgroup>
           <tr><th>목적물 소재지</th><td colspan="3">${esc(S.activeSession.building_address)} (${esc(S.activeSession.building_name)} ${esc(c.room_no)}호)</td></tr>
           <tr><th>보증금</th><td>${fmtWon(c.deposit)}</td><th>계약금(보증금 내)</th><td>${fmtWon(c.contract_deposit)} (영수함)</td></tr>
+          <tr><th>잔금(보증금 내)</th><td colspan="3">${esc(balText)}</td></tr>
           <tr><th>월 임차료</th><td>${fmtWon(c.monthly_rent)} (${esc(c.pay_timing)})</td><th>월 관리비 / 부가세</th><td>${fmtWon(c.maintenance_fee)} / ${fmtWon(c.vat)}</td></tr>
           <tr><th>퇴실 청소비</th><td colspan="3">${Number(c.cleaning_fee || 0) > 0 ? `${fmtWon(c.cleaning_fee)} — 퇴실할 때 임차인이 부담하며 전출 정산에서 보증금에서 공제함` : "약정 없음(임차인이 청소비를 부담하지 않음)"}</td></tr>
           <tr><th>임차료 수납 계좌</th><td colspan="3">${acctLabel(S.activeSession)}<br><span style="font-size:11.5px;">임차료·관리비는 매월 납입일(입주일)에 위 계좌로 납부합니다. ${autoPayGuideHtml()}</span></td></tr>
@@ -1087,6 +1136,6 @@
     shrinkPhoto, facilityPhotosHtml, bindFacilityPhotos,
     buildStandardContractSheetHtml, renderStep2, renderStep3, renderStep4,
     reservedBannerHtml, renderStep5, renderSigCell, renderSealedPaper,
-    contractPdfTitle, printContractPdf,
+    contractPdfTitle, printContractPdf, downloadSealedPdf, viewSealedPdf,
   });
 })();

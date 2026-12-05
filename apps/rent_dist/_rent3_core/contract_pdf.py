@@ -262,10 +262,8 @@ def save_contract_pdf(
 
 
 def ensure_contract_pdf(contract_id: str) -> Tuple[str, str]:
-    """계약서 PDF 파일 경로와 한글 다운로드 파일명을 돌려준다(없으면 즉시 생성·보관)."""
+    """계약서 PDF 파일 경로와 한글 다운로드 파일명을 돌려준다(잔금 영수 등 최신 상태 반영을 위해 항상 갱신)."""
     ct = Contract.require(contract_id)
     b = Building.get(ct.id_building) if ct.id_building else None
-    path = contract_pdf_path(ct.id)
-    if not os.path.isfile(path):
-        save_contract_pdf(ct, building=b)
+    path = save_contract_pdf(ct, building=b)
     return path, contract_pdf_filename(ct, building=b)

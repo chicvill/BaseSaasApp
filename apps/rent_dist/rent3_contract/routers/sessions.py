@@ -511,8 +511,8 @@ def get_session(token: str, request: Request):
 
 
 @router.get("/sessions/{session_id}/contract.pdf")
-def download_session_contract_pdf(session_id: str, request: Request):
-    """체결 완료된 스마트 계약서의 서버 보관 A4 PDF를 내려준다 (당사자·관리자 전용)."""
+def download_session_contract_pdf(session_id: str, request: Request, inline: int = 0):
+    """체결 완료된 스마트 계약서의 서버 보관 A4 PDF를 조회(inline=1)하거나 내려준다 (당사자·관리자 전용)."""
     ensure_pool_seeded()
     s = CoSignSession.require(session_id)
     session_party_ok(need_claims(request), s)
@@ -522,7 +522,7 @@ def download_session_contract_pdf(session_id: str, request: Request):
     return FileResponse(
         path=abs_path,
         media_type="application/pdf",
-        headers={"Content-Disposition": contract_pdf.content_disposition_attachment(filename)},
+        headers={"Content-Disposition": contract_pdf.content_disposition_attachment(filename, inline=bool(inline))},
     )
 
 
