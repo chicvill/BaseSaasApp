@@ -422,7 +422,7 @@
     };
 
     const launchMoveinDemo = async (item) => {
-      const res = await Bass.api("rent3_contract", "/sessions/demo-movein-ready", {
+      const res = await Bass.api("rent3_contract", "/demo/movein-ready", {
         method: "POST",
         body: { branch: demoBranch },
       });

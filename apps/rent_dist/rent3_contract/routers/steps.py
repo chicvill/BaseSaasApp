@@ -647,7 +647,7 @@ class DemoMoveinReadyReq(BaseModel):
     branch: str = ""
 
 
-@router.post("/sessions/demo-movein-ready")
+@router.post("/demo/movein-ready")
 def prepare_demo_movein_session(req: DemoMoveinReadyReq, request: Request):
     """임대인 체험 전용: 1~10단계를 건너뛰고 바로 ⑪ 등기부2 → ⑫ 잔금 확인 → ⑬ 비밀번호·전기·가스 교부 체험이 가능한 체결 완료 세션을 준비한다."""
     ensure_pool_seeded()
