@@ -867,6 +867,9 @@
                  <div><strong>🔥 도시가스 사용자 등록:</strong> ${esc(gasGuide)}</div>
                  ${extraNote ? `<div style="margin-top:6px;padding-top:6px;border-top:1px dashed #cbd5e1;"><strong>📌 임대인 입주 안내:</strong> ${esc(extraNote)}</div>` : ""}
                </div>
+               <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">
+                 <button type="button" class="bass-btn bass-btn--sm bass-btn--primary" data-wz="dl_pdf">📥 잔금 영수 포함 계약서 PDF 보기</button>
+               </div>
              </div>`
           : "";
         return tableHtml(s, [
