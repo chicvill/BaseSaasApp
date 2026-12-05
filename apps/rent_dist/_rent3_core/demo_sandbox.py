@@ -10,7 +10,7 @@ from datetime import timedelta
 from typing import Tuple
 
 from .models import Building, Contract, Lessor, Pay, Room, Tenant, date_today
-from . import contract_pdf, listing_pdf, passwords as pwd
+from . import contract_pdf, franchise as fr, listing_pdf, passwords as pwd
 
 DEMO_BRANCH = "demo"
 DEMO_BLDG_ID = "bldg_demo"
@@ -27,6 +27,18 @@ DEMO_CT_202_ID = "ct_demo_202"
 def _ym_shift(base_y: int, base_m: int, delta: int) -> Tuple[int, int]:
     total = (base_y * 12 + (base_m - 1)) + delta
     return total // 12, (total % 12) + 1
+
+
+def _demo_identity(name: str, phone: str, birth6: str) -> dict:
+    """체험 계정이 휴대폰 본인인증 없이 바로 스마트 계약으로 진입할 수 있는 체험용 인증 레코드."""
+    return fr.verify_identity_record({
+        "name": name,
+        "phone": phone,
+        "birth6": birth6,
+        "provider": "demo",
+        "fake": True,
+        "assurance": "verified_name",
+    })
 
 
 def ensure_demo_sandbox(reset: bool = False) -> Tuple[Lessor, Tenant]:
@@ -66,7 +78,11 @@ def ensure_demo_sandbox(reset: bool = False) -> Tuple[Lessor, Tenant]:
             app_fee_status="PAID",
             status="ACTIVE",
             room_limit=10,
+            identity=_demo_identity("김체험", "010-0000-1000", "750101"),
         ).save(action="demo_lessor_seeded", app_source="rent3_portal")
+    elif not (lessor.identity and lessor.identity.get("verified")):
+        lessor.identity = _demo_identity(lessor.name, lessor.phone, "750101")
+        lessor.save(action="demo_lessor_identity_seeded", app_source="rent3_portal")
 
     bldg = Building.get(DEMO_BLDG_ID)
     if bldg is None:
@@ -107,7 +123,11 @@ def ensure_demo_sandbox(reset: bool = False) -> Tuple[Lessor, Tenant]:
             doorlock_pwd="2010*",
             car_number="12가 3456",
             status="ACTIVE",
+            identity=_demo_identity("이체험", "010-0000-2010", "920315"),
         ).save(action="demo_tenant_seeded", app_source="rent3_portal")
+    elif not (t201.identity and t201.identity.get("verified")):
+        t201.identity = _demo_identity(t201.name, t201.phone, "920315")
+        t201.save(action="demo_tenant_identity_seeded", app_source="rent3_portal")
 
     t202 = Tenant.get(DEMO_TENANT_202_ID)
     if t202 is None:
@@ -123,7 +143,11 @@ def ensure_demo_sandbox(reset: bool = False) -> Tuple[Lessor, Tenant]:
             room_no="202",
             doorlock_pwd="2020*",
             status="ACTIVE",
+            identity=_demo_identity("박체험", "010-0000-2020", "940820"),
         ).save(action="demo_tenant_seeded", app_source="rent3_portal")
+    elif not (t202.identity and t202.identity.get("verified")):
+        t202.identity = _demo_identity(t202.name, t202.phone, "940820")
+        t202.save(action="demo_tenant_identity_seeded", app_source="rent3_portal")
 
     # 201호 (입주 중 — 최근 2개월 완납 + 당월 미납 샘플)
     r201 = Room.get(DEMO_ROOM_201_ID)
