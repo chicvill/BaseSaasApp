@@ -310,16 +310,15 @@
         id_tenant: myTenantId,
       },
     });
+    // 호출 성공 즉시 다이얼로그를 닫고 계약방으로 이동하며, 첫 인사 메시지는 백그라운드로 전송한다.
+    D.elDlgHost.innerHTML = "";
     const greet = String(firstMessage || "").trim();
     if (greet && res && res.session && res.session.id) {
-      try {
-        await Bass.api(APP_ID, `/sessions/${encodeURIComponent(res.session.id)}/messages`, {
-          method: "POST",
-          body: { kind: "question", body: greet },
-        });
-      } catch (_) { /* 채팅방 입장 후 직접 재전송 가능 */ }
+      Bass.api(APP_ID, `/sessions/${encodeURIComponent(res.session.id)}/messages`, {
+        method: "POST",
+        body: { kind: "question", body: greet },
+      }).catch(() => {});
     }
-    D.elDlgHost.innerHTML = "";
     await afterCall(res);
   }
 
@@ -438,10 +437,14 @@
   }
 
   async function afterCall(res) {
+    D.elDlgHost.innerHTML = "";
     Bass.updateAppAlert("success", res.message);
-    const list = await Bass.api(APP_ID, "/sessions");
-    S.allSessions = list.sessions || [];
-    await C.openSession(res.session.id);
+    if (res && res.session && res.session.id) {
+      await C.openSession(res.session.id);
+    }
+    Bass.api(APP_ID, "/sessions").then((list) => {
+      S.allSessions = (list && list.sessions) || [];
+    }).catch(() => {});
   }
 
   function respondToIncomingCall(btnEl, sessionId) {

@@ -22,6 +22,7 @@
     S.reviewedStdContractRev = null;
     S.wsChatLastSig = "";
     clearTimeout(S.modalTimer);
+    if (D.elDlgHost) D.elDlgHost.innerHTML = "";
     D.elCard.classList.remove("is-open", "is-closing");
     D.elHome.hidden = true;
     D.elContract.hidden = false;
