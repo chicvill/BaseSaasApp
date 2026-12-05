@@ -18,6 +18,7 @@
     const cat = $("searchCategory").value;
 
     return state.listings.filter((item) => {
+      if (item.branch === "demo" || String(item.building_name || "").includes("샘플빌")) return false;
       if (br && item.branch !== br) return false;
       if (cat && item.room_category !== cat) return false;
 

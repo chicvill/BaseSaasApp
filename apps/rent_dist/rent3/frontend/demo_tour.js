@@ -204,6 +204,7 @@
     if (r === "lessor") {
       await ensureDemoAuth("lessor", false);
     } else {
+      await ensureDemoAuth("tenant", false);
       catalog = await Bass.api(APP_ID, "/pool/auth/demo-catalog");
     }
 
@@ -225,9 +226,10 @@
       const items = [
         {
           icon: "🤝",
-          title: `샘플빌 ${roomNo}호 스마트 전자계약 체험`,
-          desc: `방금 고른 샘플빌 ${roomNo}호 매물의 표준계약서를 검토하고, 임대인 응답 메시지 창과 함께 13단계 전자계약을 직접 완료해 보세요.`,
-          how: `체험 팁: ${roomNo}호 계약 요청 후 상단/하단의 [💬 임대인 응답 메시지 창]으로 임대인 대답을 보내며 진행하세요.`,
+          title: "스마트 전자계약 체험 (매물 선택 → 임차인 로그인 → 계약 시작)",
+          desc: "샘플빌 체험 매물 중에서 원하는 호실을 고르고, 체험 임차인 계정을 선택(로그인)해 13단계 스마트 전자계약을 시작해 보세요.",
+          how: "진행 순서: ① 샘플빌 매물 선택 → ② 임차인 선택(로그인) → ③ 계약 시작 (임대인 응답 메시지 창 지원)",
+          isDemoContractFlow: true,
           url: `/rent3_contract/?role=tenant&call_branch=demo&call_room=${encodeURIComponent(roomNo)}`,
         },
         {
@@ -257,8 +259,8 @@
         );
       }
       return {
-        title: `🔑 임차인 무료 체험 (${tName} · 샘플빌 ${roomNo}호)`,
-        intro: `<strong>${tName} (${tBadge})</strong> 계정으로 로그인되었고, 선택한 매물은 <strong>샘플빌 ${roomNo}호</strong>입니다. 아래에서 체험할 기능을 고르세요.`,
+        title: `🔑 임차인 무료 체험 가이드 (${tName})`,
+        intro: `실제 데이터와 완전히 분리된 <strong>샘플빌 (체험용)</strong>입니다. <strong>스마트 전자계약 체험</strong>을 선택하면 <strong>매물 선택 → 임차인 선택(로그인) → 계약 시작</strong> 순서로 바로 진행할 수 있습니다.`,
         items,
       };
     };
@@ -268,16 +270,16 @@
       wrap.innerHTML = `
         <div class="r3-dt-card">
           <div class="r3-dt-head">
-            <h3 class="r3-dt-head__title">🔑 임차인 체험 · 1단계: 샘플빌 매물 선택</h3>
+            <h3 class="r3-dt-head__title">🤝 스마트 계약 · 1단계: 샘플빌 매물 선택</h3>
             <div class="r3-dt-head__acts">
-              <button type="button" id="dtSwitchRole" class="r3-dt-btn">${otherLabel}</button>
+              <button type="button" id="dtBackMenu" class="r3-dt-btn">← 다른 기능 고르기</button>
               <button type="button" id="dtClose" class="r3-dt-btn r3-dt-btn--solid">✕ 닫기</button>
             </div>
           </div>
           <div class="r3-dt-body">
             <div class="r3-dt-intro">
-              <strong>① 매물 선택</strong> → ② 체험 임차인 선택(로그인) → ③ 체험 시작<br>
-              포털 메인에서는 숨겨진 <strong>샘플빌 (체험용)</strong> 전용 매물입니다. 체험해 볼 호실을 먼저 선택해 주세요.
+              <strong>① 샘플빌 매물 선택</strong> → ② 임차인 선택(로그인) → ③ 계약 시작<br>
+              포털 메인에서는 숨겨진 <strong>샘플빌 (체험용)</strong> 전용 매물입니다. 계약 체험할 호실을 먼저 선택해 주세요.
             </div>
             <div class="r3-dt-grid">
               ${listings.map((rm, idx) => `
@@ -308,9 +310,7 @@
 
       wrap.querySelector("#dtClose").addEventListener("click", closeTour);
       wrap.querySelector("#dtFootClose").addEventListener("click", closeTour);
-      wrap.querySelector("#dtSwitchRole").addEventListener("click", function () {
-        Bass.withLock(this, () => open(otherRole), "전환 중... ⏳");
-      });
+      wrap.querySelector("#dtBackMenu").addEventListener("click", renderMenu);
       wrap.querySelectorAll("[data-ridx]").forEach((btn) => {
         btn.addEventListener("click", () => {
           selectedRoom = listings[Number(btn.dataset.ridx || 0)] || null;
@@ -325,7 +325,7 @@
       wrap.innerHTML = `
         <div class="r3-dt-card">
           <div class="r3-dt-head">
-            <h3 class="r3-dt-head__title">🔑 임차인 체험 · 2단계: 임차인 선택 (로그인)</h3>
+            <h3 class="r3-dt-head__title">🤝 스마트 계약 · 2단계: 임차인 선택 (로그인)</h3>
             <div class="r3-dt-head__acts">
               <button type="button" id="dtPrevRoom" class="r3-dt-btn">← 매물 다시 고르기</button>
               <button type="button" id="dtClose" class="r3-dt-btn r3-dt-btn--solid">✕ 닫기</button>
@@ -333,8 +333,8 @@
           </div>
           <div class="r3-dt-body">
             <div class="r3-dt-intro">
-              ① 매물 선택 완료 (<strong>샘플빌 ${rm.room_no || "301"}호</strong> · 보증금 ${fmtMan(rm.deposit)} / 월 ${fmtMan(rm.monthly_rent)}) → <strong>② 체험 임차인 선택(로그인)</strong> → ③ 체험 시작<br>
-              아래 체험용 임차인 중 한 명을 선택하면 회원가입·본인인증 없이 바로 로그인되어 체험이 시작됩니다.
+              ① 매물 선택 완료 (<strong>샘플빌 ${rm.room_no || "301"}호</strong> · 보증금 ${fmtMan(rm.deposit)} / 월 ${fmtMan(rm.monthly_rent)}) → <strong>② 임차인 선택(로그인)</strong> → ③ 계약 시작<br>
+              계약할 체험용 임차인을 선택하면 회원가입·본인인증 없이 바로 로그인되어 <strong>스마트 계약이 시작</strong>됩니다.
             </div>
             <div class="r3-dt-grid">
               ${tenants.map((t, idx) => `
@@ -351,7 +351,7 @@
                   </div>
                   <div>
                     <div class="r3-dt-item__how">📱 ${t.phone} · 본인인증 완료(체험용)</div>
-                    <div class="r3-dt-item__go" style="margin-top:8px;">${t.name} 계정으로 로그인 · 체험 시작 →</div>
+                    <div class="r3-dt-item__go" style="margin-top:8px;">${t.name} 계정으로 로그인 · 계약 시작 →</div>
                   </div>
                 </button>`).join("")}
             </div>
@@ -372,8 +372,14 @@
           Bass.withLock(this, async () => {
             selectedTenant = picked;
             await ensureDemoAuth("tenant", false, picked.id);
-            renderMenu();
-          }, `${picked.name} 로그인 중... ⏳`);
+            const roomNo = (selectedRoom && selectedRoom.room_no) || "301";
+            renderFeature({
+              icon: "🤝",
+              title: `샘플빌 ${roomNo}호 스마트 전자계약 (${picked.name})`,
+              how: `체험 팁: ${roomNo}호 계약 요청 후 상단/하단의 [💬 임대인 응답 메시지 창]으로 임대인 대답을 보내며 진행하세요.`,
+              url: `/rent3_contract/?role=tenant&call_branch=demo&call_room=${encodeURIComponent(roomNo)}`,
+            });
+          }, `${picked.name} 로그인 · 계약 시작 중... ⏳`);
         });
       });
     };
@@ -430,7 +436,12 @@
       wrap.querySelectorAll(".r3-dt-item").forEach((btn) => {
         btn.addEventListener("click", () => {
           const item = guide.items[Number(btn.dataset.idx || 0)];
-          if (item) renderFeature(item);
+          if (!item) return;
+          if (item.isDemoContractFlow) {
+            renderTenantPickRoom();
+          } else {
+            renderFeature(item);
+          }
         });
       });
     };
@@ -585,8 +596,7 @@
     wrap.addEventListener("click", (e) => { if (e.target === wrap) closeTour(); });
 
     document.body.appendChild(wrap);
-    if (r === "tenant") renderTenantPickRoom();
-    else renderMenu();
+    renderMenu();
   }
 
   window.R3DemoTour = { open, close: closeTour };

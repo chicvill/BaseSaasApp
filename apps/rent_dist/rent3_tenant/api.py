@@ -85,7 +85,7 @@ class CheckoutDisputeReq(BaseModel):
 def get_status():
     ensure_pool_seeded()
     ExpiryRenewalCheck.activate_due()           # 공개일이 된 사전 매물을 올린다
-    listings = [r for r in Room.find(is_published=True) if (not r.is_occupied) or r.pre_moveout_notice]
+    listings = [r for r in Room.find(is_published=True) if r.branch != "demo" and ((not r.is_occupied) or r.pre_moveout_notice)]
     return {
         "success": True,
         "app_id": "rent3_tenant",
@@ -102,7 +102,16 @@ def list_open_listings(request: Request, branch: Optional[str] = None):
     ExpiryRenewalCheck.activate_due()           # 공개일(퇴실 기준일 1개월 전)이 된 사전 매물을 올린다
     CoSignSession.expire_idle()                 # 기한이 지난 미응답·보류 세션을 먼저 해제한다
     c = claims_from(request)
-    rooms = Room.find(branch=normalize_branch_id(branch)) if branch else Room.all()
+    is_demo_user = bool(c and normalize_branch_id(c.get("b")) == "demo")
+    want_demo = is_demo_user or (bool(branch) and normalize_branch_id(branch) == "demo")
+    if branch:
+        rooms = Room.find(branch=normalize_branch_id(branch))
+    elif is_demo_user:
+        rooms = Room.find(branch="demo")
+    else:
+        rooms = [r for r in Room.all() if r.branch != "demo"]
+    if not want_demo:
+        rooms = [r for r in rooms if r.branch != "demo"]
     bldgs = {b.id: b for b in Building.all()}
     lessors = {l.id: l for l in Lessor.all()}
     sessions_by_room = {

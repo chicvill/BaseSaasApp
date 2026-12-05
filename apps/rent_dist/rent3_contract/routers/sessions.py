@@ -122,7 +122,12 @@ def list_candidate_rooms(request: Request, branch: Optional[str] = None):
     c = claims_from(request) or {}
     staff_all = is_admin(c)
     my_branch = normalize_branch_id(c.get("b")) if c.get("r") in ("lessor", "branch_admin") else None
+    is_demo_user = bool(c.get("b") and normalize_branch_id(c.get("b")) == "demo")
     rooms = Room.find(branch=normalize_branch_id(branch)) if branch else Room.all()
+    if is_demo_user:
+        rooms = [r for r in rooms if r.branch == "demo"]
+    elif not staff_all:
+        rooms = [r for r in rooms if r.branch != "demo"]
     bldgs = {b.id: b for b in Building.all()}
     lessors_by_branch = {lsr.branch: lsr for lsr in Lessor.all()}
     tenants_by_room = {t.current_room_id: t for t in Tenant.all() if t.status == "ACTIVE" and t.current_room_id}
