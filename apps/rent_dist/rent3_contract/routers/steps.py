@@ -291,6 +291,97 @@ def agree_step3(session_id: str, req: Step3AgreeReq, request: Request):
     }
 
 
+class DemoPeerStepReq(BaseModel):
+    my_role: str = "lessor"   # 체험 중인 내 역할(lessor | tenant) → 반대쪽(peer)이 다음 단계를 1회 자동 응답한다
+
+
+@router.post("/sessions/{session_id}/demo-peer-step")
+def demo_peer_auto_respond(session_id: str, req: DemoPeerStepReq, request: Request):
+    """체험용 샘플빌(branch='demo') 계약방 전용: 혼자 체험하는 사용자를 위해 상대방의 다음 응답 1단계를 자동 처리한다."""
+    from apps.rent_dist._rent3_core.pool import now_iso
+    s = CoSignSession.by_code_or_id(session_id)
+    if s.branch != "demo":
+        raise DomainError("상대방 체험 자동 응답은 무료 체험용 샘플빌(demo) 계약방에서만 사용할 수 있습니다.")
+    if s.status != "IN_PROGRESS":
+        return {"success": True, "action_done": "이미 완료되었거나 중단된 계약방입니다.", "session": _session_view(s, request, req.my_role)}
+
+    my_role = "tenant" if req.my_role == "tenant" else "lessor"
+    peer = "tenant" if my_role == "lessor" else "lessor"
+    peer_ko = "임차인" if peer == "tenant" else "임대인"
+    peer_name = (s.terms or {}).get("tenant_name") or "이체험" if peer == "tenant" else (s.lessor_name or "김체험")
+
+    if s.call_status == "CALLING":
+        s.respond_call(role=peer, app_source=APP_SRC)
+        msg = f"{peer_ko}({peer_name})이 계약방에 입장했습니다."
+    elif (peer == "tenant" and not s.tenant_checked_lessor_id) or (peer == "lessor" and not s.lessor_checked_tenant_id):
+        if peer == "tenant":
+            s.tenant_checked_lessor_id = True
+            s.tenant_id_checked_at = now_iso()
+        else:
+            s.lessor_checked_tenant_id = True
+            s.lessor_id_checked_at = now_iso()
+        s.save(action="demo_peer_id_checked", app_source=APP_SRC)
+        msg = f"{peer_ko}({peer_name})이 실물 신분증을 확인 완료했습니다."
+    elif s.bank_verify_mode == "REQUIRED" and not (
+        (peer == "tenant" and (s.bank_verify or {}).get("skip_tenant_agreed"))
+        or (peer == "lessor" and (s.bank_verify or {}).get("skip_lessor_agreed"))
+    ):
+        bv = dict(s.bank_verify or {})
+        if peer == "tenant":
+            bv["skip_tenant_agreed"] = True
+            bv["tenant_bank"] = bv.get("tenant_bank") or "카카오뱅크"
+            bv["tenant_account_no"] = bv.get("tenant_account_no") or "3333-00-0000000"
+        else:
+            bv["skip_lessor_agreed"] = True
+            bv["lessor_bank"] = bv.get("lessor_bank") or "농협"
+            bv["lessor_account_no"] = bv.get("lessor_account_no") or "302-0000-1000-00"
+        s.bank_verify = bv
+        if bv.get("skip_lessor_agreed") and bv.get("skip_tenant_agreed"):
+            s.bank_verify_mode = "SKIPPED_MUTUAL"
+        s.save(action="demo_peer_bank_skip", app_source=APP_SRC)
+        msg = f"{peer_ko}({peer_name})이 계좌 등록 및 1원 확인(대면 생략)에 합의했습니다."
+    elif peer == "tenant" and not s.step1_tenant_locked and s.registry_check_mode != "SKIPPED_BY_TENANT":
+        s.step1_lessor_confirmed = True
+        s.step1_tenant_locked = True
+        s.registry_check_mode = "SKIPPED_BY_TENANT"
+        s.current_step = max(int(s.current_step or 1), 2)
+        s.save(action="demo_peer_registry_ok", app_source=APP_SRC)
+        msg = f"{peer_ko}({peer_name})이 등기부등본 확인을 완료했습니다."
+    elif int(s.current_step or 1) <= 2 and ((peer == "lessor" and not s.step2_lessor_confirmed) or (peer == "tenant" and not s.step2_tenant_locked)):
+        if peer == "tenant" and not s.step2_lessor_confirmed:
+            msg = "임대인이 먼저 [옵션·설비 체크 열기]를 완료해야 임차인이 확인할 수 있습니다."
+        else:
+            s.confirm_step2(role=peer, option_checks=s.option_checks, facility_notes=s.facility_notes or "체험 정상 확인", app_source=APP_SRC)
+            msg = f"{peer_ko}({peer_name})이 옵션·시설설비 확인을 완료했습니다."
+    elif int(s.current_step or 1) == 3 and ((peer == "lessor" and not s.step3_lessor_agreed) or (peer == "tenant" and not s.step3_tenant_agreed)):
+        s.agree_step3(role=peer, expected_revision=s.revision, app_source=APP_SRC)
+        msg = f"{peer_ko}({peer_name})이 표준계약서 내용에 동의했습니다 (v{s.revision})."
+    elif int(s.current_step or 1) == 4 and ((peer == "lessor" and not s.lessor_signature) or (peer == "tenant" and not s.tenant_signature)):
+        s.sign_step4(role=peer, signature=f"{peer_name} (체험 서명)", expected_revision=s.revision, app_source=APP_SRC)
+        msg = f"{peer_ko}({peer_name})이 자필 전자서명을 완료했습니다."
+    elif int(s.current_step or 1) == 5:
+        if peer == "tenant" and not s.deposit_sent_at:
+            s.deposit_sent_at = now_iso()
+            s.save(action="demo_peer_deposit_sent", app_source=APP_SRC)
+            msg = f"{peer_ko}({peer_name})이 계약금 송금을 완료했습니다."
+        elif peer == "lessor":
+            if not s.deposit_sent_at:
+                s.deposit_sent_at = now_iso()
+            s.complete_step5_and_seal(payment_method="TRANSFER", own_account_checked=True, app_source=APP_SRC)
+            msg = f"{peer_ko}({peer_name})이 계약금 입금을 확인하고 계약을 최종 체결했습니다!"
+        else:
+            msg = f"{peer_ko}({peer_name})은 현재 단계 응답을 이미 마쳤습니다. 이제 내 차례를 진행해 주세요."
+    else:
+        msg = f"{peer_ko}({peer_name})은 현재 단계 응답을 이미 마쳤습니다. 이제 내 차례를 진행해 주세요."
+
+    return {
+        "success": True,
+        "action_done": msg,
+        "message": msg,
+        "session": _session_view(s, request, my_role),
+    }
+
+
 @router.post("/sessions/{session_id}/step4/sign")
 def sign_step4(session_id: str, req: Step4SignReq, request: Request):
     s = CoSignSession.by_code_or_id(session_id)
