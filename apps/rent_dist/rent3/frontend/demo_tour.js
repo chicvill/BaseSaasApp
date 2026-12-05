@@ -252,6 +252,40 @@
       });
     };
 
+    const peerPreviewMsg = (sess, peerKo) => {
+      const peer = r === "lessor" ? "tenant" : "lessor";
+      const peerName = peer === "tenant" ? ((sess.terms && sess.terms.tenant_name) || "이체험") : (sess.lessor_name || "김체험");
+      const bv = sess.bank_verify || {};
+      if (sess.call_status === "CALLING") return `“안녕하세요! ${peerName} ${peerKo}입니다. ${sess.building_name || "샘플빌"} ${sess.room_no}호 스마트 계약방에 입장하겠습니다.”`;
+      if ((peer === "tenant" && !sess.tenant_checked_lessor_id) || (peer === "lessor" && !sess.lessor_checked_tenant_id)) {
+        return `“상대방 실물 신분증을 대면 확인했습니다. 다음 단계로 진행해 주세요.”`;
+      }
+      if (sess.bank_verify_mode === "REQUIRED" && !((peer === "tenant" && bv.skip_tenant_agreed) || (peer === "lessor" && bv.skip_lessor_agreed))) {
+        return `“계좌 정보를 등록했고, 대면 확인 1원 생략에 합의합니다.”`;
+      }
+      if (peer === "tenant" && !sess.step1_tenant_locked && sess.registry_check_mode !== "SKIPPED_BY_TENANT") {
+        return `“등기부등본 권리관계 확인을 마쳤습니다.”`;
+      }
+      if (peer === "lessor" && !sess.step1_lessor_confirmed) {
+        return `“등기부등본 제시 확인을 마쳤습니다.”`;
+      }
+      if (Number(sess.current_step || 1) <= 2 && ((peer === "lessor" && !sess.step2_lessor_confirmed) || (peer === "tenant" && !sess.step2_tenant_locked))) {
+        return `“호실 옵션·시설설비 상태 점검 확인을 완료했습니다.”`;
+      }
+      if (Number(sess.current_step || 1) === 3 && ((peer === "lessor" && !sess.step3_lessor_agreed) || (peer === "tenant" && !sess.step3_tenant_agreed))) {
+        return `“표준임대차계약서(v${sess.revision || 1}) 조건과 특약에 동의합니다.”`;
+      }
+      if (Number(sess.current_step || 1) === 4 && ((peer === "lessor" && !sess.lessor_signature) || (peer === "tenant" && !sess.tenant_signature))) {
+        return `“계약 내용을 최종 확인하고 자필 전자서명을 완료했습니다.”`;
+      }
+      if (Number(sess.current_step || 1) === 5) {
+        return peer === "lessor"
+          ? `“계약금 입금을 통장에서 확인했습니다. 계약을 최종 체결합니다!”`
+          : `“체결 직전 등기부 재확인 및 계약금 송금을 완료했습니다.”`;
+      }
+      return `“현재 단계 응답을 마쳤습니다. 이제 내 차례를 진행해 주세요.”`;
+    };
+
     const openPeerReplyModal = (iframeEl) => {
       const peerKo = r === "lessor" ? "임차인" : "임대인";
       const prev = document.getElementById("r3DemoPeerOverlay");
@@ -260,20 +294,39 @@
       ov.id = "r3DemoPeerOverlay";
       ov.style.cssText = "position:fixed;inset:0;z-index:1300;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:16px;";
       ov.innerHTML = `
-        <div style="width:100%;max-width:420px;background:#fff;color:#0f172a;border-radius:18px;padding:18px;box-shadow:0 20px 50px rgba(15,23,42,.35);font-family:inherit;">
+        <div style="width:100%;max-width:430px;background:#fff;color:#0f172a;border-radius:18px;padding:18px;box-shadow:0 20px 50px rgba(15,23,42,.35);font-family:inherit;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-            <strong style="font-size:16px;">🙋 ${peerKo} 대답(반응) 체험 창</strong>
+            <strong style="font-size:16px;">💬 ${peerKo} 응답 메시지 창</strong>
             <button type="button" id="dpClose" style="border:1px solid #cbd5e1;background:#f8fafc;border-radius:999px;padding:4px 10px;font-size:12.5px;font-weight:800;cursor:pointer;">✕ 닫기</button>
           </div>
-          <div style="font-size:13px;line-height:1.6;color:#334155;margin-bottom:12px;">
-            혼자서도 스마트 계약을 끝까지 체험할 수 있도록, 아래 버튼을 누르면 <strong>${peerKo}이 현재 단계에서 대답(입장·신분증·계좌·등기부·옵션·동의·서명·송금 등)을 1단계 진행</strong>합니다.
+          <div style="font-size:13px;line-height:1.6;color:#334155;margin-bottom:10px;">
+            혼자서도 스마트 계약을 끝까지 체험할 수 있도록, 아래 <strong>${peerKo} 응답 메시지</strong>를 보내 현재 단계를 바로 진행합니다.
+          </div>
+          <div style="background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:14px;padding:11px 13px;margin-bottom:12px;">
+            <div style="font-size:12px;font-weight:800;color:#475569;margin-bottom:6px;">🙋 ${peerKo}의 다음 응답 메시지</div>
+            <div id="dpPreview" style="background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;border-radius:12px;padding:9px 11px;font-size:13px;line-height:1.55;font-weight:600;">
+              현재 진행 중인 계약방 상태를 불러오는 중...
+            </div>
           </div>
           <div id="dpStatus" style="display:none;padding:9px 11px;border-radius:10px;background:#f0fdf4;border:1px solid #86efac;color:#166534;font-size:13px;font-weight:700;margin-bottom:12px;"></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" id="dpRun" style="flex:1;min-height:44px;border:0;border-radius:12px;background:#2563eb;color:#fff;font-size:14px;font-weight:800;cursor:pointer;">✅ ${peerKo}이 대답(반응)했음 확인</button>
+            <button type="button" id="dpRun" style="flex:1;min-height:44px;border:0;border-radius:12px;background:#2563eb;color:#fff;font-size:14px;font-weight:800;cursor:pointer;">✅ ${peerKo} 응답 보내기</button>
           </div>
         </div>`;
       document.body.appendChild(ov);
+      const previewEl = ov.querySelector("#dpPreview");
+      const refreshPreview = async () => {
+        try {
+          const list = await Bass.api("rent3_contract", "/sessions");
+          const sess = (list.sessions || []).find((x) => x.branch === "demo" && x.status === "IN_PROGRESS");
+          previewEl.textContent = sess
+            ? peerPreviewMsg(sess, peerKo)
+            : "먼저 스마트 계약 화면에서 [계약방 개설 / 호출]을 시작해 주세요.";
+        } catch (_) {
+          previewEl.textContent = `${peerKo}의 현재 단계 응답을 보낼 준비가 되었습니다.`;
+        }
+      };
+      refreshPreview();
       const closeOv = () => ov.remove();
       ov.querySelector("#dpClose").addEventListener("click", closeOv);
       ov.addEventListener("click", (e) => { if (e.target === ov) closeOv(); });
@@ -299,10 +352,11 @@
           statusEl.style.borderColor = "#86efac";
           statusEl.style.color = "#166534";
           statusEl.textContent = `✅ ${res.action_done || `${peerKo} 응답 완료`}`;
+          if (res.session) previewEl.textContent = peerPreviewMsg(res.session, peerKo);
           if (iframeEl) {
             try { iframeEl.contentWindow.location.reload(); } catch (_) { iframeEl.src = iframeEl.src; }
           }
-        }, `${peerKo} 응답 처리 중... ⏳`);
+        }, `${peerKo} 응답 전송 중... ⏳`);
       });
     };
 
@@ -314,7 +368,7 @@
           <div class="r3-dt-head">
             <h3 class="r3-dt-head__title">${item.icon} ${item.title}</h3>
             <div class="r3-dt-head__acts">
-              ${isContract ? `<button type="button" id="dtPeerReply" class="r3-dt-btn" style="background:#f59e0b;border-color:#fde68a;color:#fff;">🙋 ${peerKo} 대답(반응) 모달</button>` : ""}
+              ${isContract ? `<button type="button" id="dtPeerReply" class="r3-dt-btn" style="background:#f59e0b;border-color:#fde68a;color:#fff;">💬 ${peerKo} 응답 메시지 창</button>` : ""}
               <button type="button" id="dtBack" class="r3-dt-btn">← 다른 기능 고르기</button>
               <a href="${item.url}" target="_blank" rel="noopener" class="r3-dt-btn">↗ 새 창</a>
               <button type="button" id="dtDone" class="r3-dt-btn r3-dt-btn--solid">✅ 체험 완료 · 닫기</button>
@@ -324,7 +378,7 @@
             <div class="r3-dt-tipbar">
               <span>💡 <strong>체험 방법:</strong> ${item.how}</span>
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                ${isContract ? `<button type="button" id="dtPeerReply2" style="border:1px solid #2563eb;background:#2563eb;color:#fff;border-radius:999px;padding:4px 11px;font-size:12px;font-weight:800;cursor:pointer;">🙋 ${peerKo} 대답(반응) 확인</button>` : ""}
+                ${isContract ? `<button type="button" id="dtPeerReply2" style="border:1px solid #2563eb;background:#2563eb;color:#fff;border-radius:999px;padding:4px 11px;font-size:12px;font-weight:800;cursor:pointer;">💬 ${peerKo} 응답 메시지 창</button>` : ""}
                 <button type="button" id="dtDone2" style="border:1px solid #d97706;background:#fff;color:#92400e;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:800;cursor:pointer;">체험 마치고 닫기</button>
               </div>
             </div>
