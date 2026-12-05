@@ -72,15 +72,6 @@
             url: `/rent3_contract/?role=lessor&call_branch=${br}&call_room=301`,
           },
           {
-            icon: "🔑",
-            title: "입주 마무리 체험 (등기부2 · 잔금 · 비밀번호·전기·가스)",
-            desc: "계약 체결 이후 임차인의 잔금 전 등기부 재확인 → 잔금 입금 확인 → 출입문 비밀번호와 전기·도시가스 사용자 등록 안내 교부를 바로 체험해 보세요.",
-            how: "체험 팁: ⑪ 등기부2에서 임차인 응답을 보낸 뒤, ⑫ 잔금에서 [🔑 입금 확인 · 비밀번호·공과금 교부]를 눌러 ⑬ 입주 안내 카드를 확인하세요.",
-            isMoveinDemo: true,
-            hasPeerReplyBtn: true,
-            url: `/rent3_contract/?role=lessor&call_branch=${br}&call_room=301`,
-          },
-          {
             icon: "🧾",
             title: "세무 리포트 & A/S · 1:1 채팅",
             desc: "좌측 상단 ☰ 햄버거 메뉴 활용법을 확인한 뒤, 부가세·종소세·세금계산서·경비 결산 화면으로 바로 이동합니다.",

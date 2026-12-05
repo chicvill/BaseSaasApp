@@ -211,12 +211,20 @@ def _l_unpaid(l: Lessor) -> Optional[Dict[str, Any]]:
 
 
 def _l_keys(l: Lessor) -> List[Optional[Dict[str, Any]]]:
-    pend = [c for c in Contract.find(branch=l.branch, status="ACTIVE") if c.keys_released is False]
-    link = _l_base(l) + "&tab=ledger"
+    pend = [c for c in Contract.find(branch=l.branch) if c.status in ("ACTIVE", "RESERVED") and c.keys_released is False]
+    fallback_link = _l_base(l) + "&tab=ledger"
+    def _chat_link(cs: List[Contract]) -> str:
+        first_sid = next((c.cosign_session_id for c in cs if c.cosign_session_id), "")
+        return f"/rent3_contract/?role=lessor&session={first_sid}" if first_sid else fallback_link
+    changed_cs = [c for c in pend if (c.balance_registry or {}).get("changed")]
+    sent_cs = [c for c in pend if c.balance_sent_at and not (c.balance_registry or {}).get("changed")]
+    ready_cs = [c for c in pend if (c.balance_registry or {}).get("checked_at") and not (c.balance_registry or {}).get("changed") and not c.balance_sent_at]
+    wait_cs = [c for c in pend if not (c.balance_registry or {}).get("checked_at")]
     return [
-        _item("registry_changed", "임차인이 잔금 전 등기부 변동을 신고했습니다", sum(1 for c in pend if (c.balance_registry or {}).get("changed")), link, "urgent"),
-        _item("keys_release", "잔금 확인 후 출입 정보 교부 대기", sum(1 for c in pend if (c.balance_registry or {}).get("checked_at") and not (c.balance_registry or {}).get("changed")), link, "normal"),
-        _item("keys_wait_tenant", "임차인의 잔금 전 등기부 재확인 대기", sum(1 for c in pend if not (c.balance_registry or {}).get("checked_at")), link, "info"),
+        _item("registry_changed", "임차인이 잔금 전 등기부 변동을 신고했습니다", len(changed_cs), _chat_link(changed_cs), "urgent"),
+        _item("balance_sent", "임차인이 잔금을 송금했습니다 — 입금 확인 · 입주 안내 교부", len(sent_cs), _chat_link(sent_cs), "urgent"),
+        _item("keys_release", "잔금 확인 후 출입 정보 교부 대기", len(ready_cs), _chat_link(ready_cs), "normal"),
+        _item("keys_wait_tenant", "임차인의 잔금 전 등기부 재확인 대기", len(wait_cs), _chat_link(wait_cs), "info"),
     ]
 
 

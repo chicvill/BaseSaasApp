@@ -325,10 +325,17 @@
     });
 
     if (s.status === "COMPLETED") {
-      if (D.elChatWs) D.elChatWs.hidden = true;
       S.stepModalOpen = false;
       D.elModal.hidden = true;
       S.modalKey = "";
+      if (!isRenewal && D.elChatWs) {
+        // 신규 계약 체결 후 ⑪ 등기부2 → ⑫ 잔금 송금·입금 확인 → ⑬ 출입문 비밀번호·전기·가스 안내 위저드를 그대로 표시한다.
+        D.elChatWs.hidden = false;
+        if (D.elSealedView) D.elSealedView.hidden = true;
+        C.renderWsActionBar(s);
+        return;
+      }
+      if (D.elChatWs) D.elChatWs.hidden = true;
       C.renderSealedPaper();
       return;
     }
