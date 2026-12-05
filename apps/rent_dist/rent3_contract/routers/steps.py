@@ -309,7 +309,7 @@ def demo_peer_auto_respond(session_id: str, req: DemoPeerStepReq, request: Reque
     my_role = "tenant" if req.my_role == "tenant" else "lessor"
     peer = "tenant" if my_role == "lessor" else "lessor"
     peer_ko = "임차인" if peer == "tenant" else "임대인"
-    peer_name = (s.terms or {}).get("tenant_name") or "이체험" if peer == "tenant" else (s.lessor_name or "김체험")
+    peer_name = (s.terms or {}).get("tenant_name") or "이임차" if peer == "tenant" else (s.lessor_name or "김임대")
 
     if s.call_status == "CALLING":
         s.respond_to_call(responder_role=peer, app_source=APP_SRC)

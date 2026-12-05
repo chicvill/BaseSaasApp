@@ -1192,5 +1192,5 @@ def portal_demo_login(req: DemoLoginReq):
             "login_auth_verified": True,
             "redirect_url": target_url,
         },
-        "message": "회원가입 없이 '샘플빌 201호 (이체험)' 임차인 무료 체험 모드로 입장합니다.",
+        "message": "회원가입 없이 '샘플빌 201호 (이임차)' 임차인 무료 체험 모드로 입장합니다.",
     }

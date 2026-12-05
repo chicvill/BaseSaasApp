@@ -2,7 +2,7 @@
 apps/rent_dist/_rent3_core/demo_sandbox.py — 회원가입 없는 포털 무료 체험용 방문자별 격리 샌드박스(branch='demo_<sid>').
 
 실제 운영 건물(main, sinbi, sunho 등)과 완전히 분리된 방문자 전용 '샘플빌 (체험용)'을 생성하며,
-- 체험용 임차인 1명(이체험, 201호 입주 · 만기 D-45 · 최근 2개월 완납 + 당월 미납)
+- 체험용 임차인 1명(이임차, 201호 입주 · 만기 D-45 · 최근 2개월 완납 + 당월 미납)
 - 체험용 공실 공개 매물 1개(301호, 즉시입주 · 스마트 전자계약용)
 로 최소화해 1클릭 체험을 지원하고, 체험 종료 시 즉시 삭제 / 2시간 미사용 시 자동 정리한다.
 """
@@ -152,7 +152,7 @@ def ensure_demo_sandbox(reset: bool = False, demo_branch: str = "") -> Tuple[Les
             id=lessor_id,
             username=f"demo_lessor_{br}",
             password=pwd.hash_password("demo1234!"),
-            name="김체험",
+            name="김임대",
             phone="010-0000-1000",
             account_number="농협 302-0000-1000-00",
             business_number="123-45-67890",
@@ -162,7 +162,7 @@ def ensure_demo_sandbox(reset: bool = False, demo_branch: str = "") -> Tuple[Les
             app_fee_status="PAID",
             status="ACTIVE",
             room_limit=10,
-            identity=_demo_identity("김체험", "010-0000-1000", "750101"),
+            identity=_demo_identity("김임대", "010-0000-1000", "750101"),
         ).save(action="demo_lessor_seeded", app_source="rent3_portal")
     elif not (lessor.identity and lessor.identity.get("verified")):
         lessor.identity = _demo_identity(lessor.name, lessor.phone, "750101")
@@ -192,12 +192,12 @@ def ensure_demo_sandbox(reset: bool = False, demo_branch: str = "") -> Tuple[Les
         "lease_term_months": 12,
     }, opts_list)
 
-    # 체험 임차인 1명 (이체험 — 201호 거주 · 마이홈/A/S/만기통보/스마트계약 모두 겸용)
+    # 체험 임차인 1명 (이임차 — 201호 거주 · 마이홈/A/S/만기통보/스마트계약 모두 겸용)
     t201 = Tenant.get(t201_id)
     if t201 is None:
         t201 = Tenant(
             id=t201_id,
-            name="이체험",
+            name="이임차",
             phone="010-0000-2010",
             email=f"{br}_tenant@example.com",
             password=pwd.hash_password("demo1234!"),
@@ -208,7 +208,7 @@ def ensure_demo_sandbox(reset: bool = False, demo_branch: str = "") -> Tuple[Les
             doorlock_pwd="2010*",
             car_number="12가 3456",
             status="ACTIVE",
-            identity=_demo_identity("이체험", "010-0000-2010", "920315"),
+            identity=_demo_identity("이임차", "010-0000-2010", "920315"),
         ).save(action="demo_tenant_seeded", app_source="rent3_portal")
     elif not (t201.identity and t201.identity.get("verified")):
         t201.identity = _demo_identity(t201.name, t201.phone, "920315")

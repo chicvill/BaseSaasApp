@@ -33,7 +33,7 @@
           {
             icon: "📊",
             title: "호실 현황 & 월세 수납장부",
-            desc: "호실별 입주·미납 현황을 한눈에 보고, 201호(이체험)의 미납 월세를 직접 수납 체크해 보세요.",
+            desc: "호실별 입주·미납 현황을 한눈에 보고, 201호(이임차)의 미납 월세를 직접 수납 체크해 보세요.",
             how: "체험 팁: 201호 카드를 눌러 수납장부에서 월세 입금 처리를 눌러 보세요.",
             url: `/rent3_lessor/?branch=${br}`,
           },
@@ -70,12 +70,12 @@
       },
       tenant: {
         title: "🔑 임차인 무료 체험 가이드 (샘플빌)",
-        intro: "나만의 독립된 <strong>샘플빌 체험 공간 (이체험)</strong>입니다. 체험 종료 시 자동으로 정리되므로 마음껏 눌러보세요.",
+        intro: "나만의 독립된 <strong>샘플빌 체험 공간 (이임차)</strong>입니다. 체험 종료 시 자동으로 정리되므로 마음껏 눌러보세요.",
         items: [
           {
             icon: "🏠",
             title: "내 집 마이홈 & 월별 납부 내역",
-            desc: "샘플빌 201호 입주자(이체험) 화면에서 월별 납부 현황·미납·만기 D-day와 내 계약 PDF를 확인해 보세요.",
+            desc: "샘플빌 201호 입주자(이임차) 화면에서 월별 납부 현황·미납·만기 D-day와 내 계약 PDF를 확인해 보세요.",
             how: "체험 팁: 납부 내역 목록을 스크롤하고 하단바 [내 계약]을 눌러 PDF도 열어 보세요.",
             url: `/rent3_tenant/?tenant=${tid}`,
           },
@@ -246,7 +246,7 @@
 
     const peerPreviewMsg = (sess, peerKo) => {
       const peer = r === "lessor" ? "tenant" : "lessor";
-      const peerName = peer === "tenant" ? ((sess.terms && sess.terms.tenant_name) || "이체험") : (sess.lessor_name || "김체험");
+      const peerName = peer === "tenant" ? ((sess.terms && sess.terms.tenant_name) || "이임차") : (sess.lessor_name || "김임대");
       const bv = sess.bank_verify || {};
       if (sess.call_status === "CALLING") return `“안녕하세요! ${peerName} ${peerKo}입니다. ${sess.building_name || "샘플빌"} ${sess.room_no}호 스마트 계약방에 입장하겠습니다.”`;
       if ((peer === "tenant" && !sess.tenant_checked_lessor_id) || (peer === "lessor" && !sess.lessor_checked_tenant_id)) {
@@ -369,7 +369,7 @@
               branch: demoBranch,
               room_no: "301",
               mode: "NEW",
-              tenant_name: "이체험",
+              tenant_name: "이임차",
               tenant_phone: "010-0000-2010",
               id_tenant: tenantId,
             },
