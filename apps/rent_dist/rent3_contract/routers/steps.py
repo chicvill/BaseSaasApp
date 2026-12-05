@@ -311,7 +311,7 @@ def demo_peer_auto_respond(session_id: str, req: DemoPeerStepReq, request: Reque
     peer_name = (s.terms or {}).get("tenant_name") or "이체험" if peer == "tenant" else (s.lessor_name or "김체험")
 
     if s.call_status == "CALLING":
-        s.respond_to_call(role=peer, app_source=APP_SRC)
+        s.respond_to_call(responder_role=peer, app_source=APP_SRC)
         msg = f"{peer_ko}({peer_name})이 계약방에 입장했습니다."
     elif (peer == "tenant" and not s.tenant_checked_lessor_id) or (peer == "lessor" and not s.lessor_checked_tenant_id):
         if peer == "tenant":
