@@ -191,7 +191,16 @@ def check_no_change(ct: Contract, checked: bool) -> Dict[str, Any]:
                           hint="체크하지 않으면 다음 단계(잔금·출입 정보 교부)로 진행할 수 없습니다. 인터넷등기소에서 직접 열람해 확인한 뒤 체크해 주세요.")
     rd = (ct.balance_registry or {}).get("read") or {}
     if not rd:
-        raise DomainError("먼저 방금 열람한 등기부를 올려 AI 로 확인해 주세요.", hint="인터넷등기소에서 열람한 PDF를 [올려서 확인]으로 올려 주세요.")
+        # 스마트폰 등 PDF 저장이 어려운 환경에서 임차인이 인터넷등기소 원본을 직접 열람하고 '확인했음'에 체크한 경우 허용한다.
+        return {
+            "ai": False,
+            "self_checked_without_pdf": True,
+            "viewed_at": "",
+            "read_sha256": "",
+            "file": "",
+            "saved_at": "",
+            "lessor_baseline": lessor_baseline(ct),
+        }
     if rd.get("status") == "ok":
         if rd.get("differences"):
             raise DomainError("계약 때와 달라진 점이 있어 '변동 없음'으로 기록할 수 없습니다.",

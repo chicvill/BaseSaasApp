@@ -929,11 +929,11 @@
             <button id="btnOpenIros" class="bass-btn bass-btn--primary" type="button" style="margin-top:6px;width:100%;min-height:44px;">🏛️ 주소 복사하고 법원등기소 열기 ↗</button>
             <div id="irosMsg" class="bass-muted" style="font-size:12px;margin-top:4px;">열리지 않으면 <a href="https://www.iros.go.kr" target="_blank" rel="noopener">iros.go.kr</a> 로 직접 접속하세요.</div>
             <details style="margin-top:6px;font-size:12.5px;">
-              <summary style="cursor:pointer;font-weight:700;color:#1e3a8a;">📄 PDF 저장 방법 보기 (PC · 스마트폰)</summary>
+              <summary style="cursor:pointer;font-weight:700;color:#1e3a8a;">📄 PDF 저장 방법 보기 (PC 전용)</summary>
               ${pdfGuideStepsHtml()}
             </details>
           </div>
-          <div style="margin-top:10px;"><strong>② 열람한 파일 올려 AI 분석 · 임대인 확인본과 비교 · 서버 저장</strong>
+          <div style="margin-top:10px;"><strong>② (선택 · PC 권장) 열람한 파일 올려 AI 분석 · 임대인 확인본과 비교 · 서버 저장</strong>
             <input type="file" id="balFile" accept="application/pdf,image/*" style="display:block;margin:6px 0;max-width:100%;">
             <label style="display:flex;gap:6px;align-items:center;font-size:12.5px;"><input type="checkbox" id="balConsent" checked> AI 분석(Google Gemini), 임대인 확인본 자동 비교 및 잔금 증빙 서버 보관에 동의합니다</label>
             <button id="balRead" class="bass-btn bass-btn--sm bass-btn--primary" type="button" style="min-height:44px;margin-top:4px;">📤 올려서 AI 분석 · 비교 · 서버 저장</button>
@@ -941,7 +941,7 @@
           ${readHtml}
           <div style="margin-top:10px;"><strong>③ 원본과 직접 대조</strong>
             <label style="display:flex;gap:6px;align-items:center;min-height:40px;font-size:12.5px;"><input type="checkbox" id="balChecked"> <strong>인터넷등기소 원본과 직접 대조했고, 변동이 없음을 확인했음</strong></label>
-            <div class="bass-muted" style="font-size:12px;">'확인했음'에 체크하지 않으면 다음 단계(잔금·출입 정보 받기)로 진행할 수 없습니다.</div>
+            <div class="bass-muted" style="font-size:12px;">스마트폰에서 PDF 저장을 못한 경우 ② 파일 업로드 없이 위 '확인했음' 체크만으로 다음 단계(잔금 송금)로 진행할 수 있습니다.</div>
           </div>
           <div class="bass-row" style="gap:8px;margin-top:10px;flex-wrap:wrap;">
             <button id="balOk" class="bass-btn bass-btn--primary" type="button" style="min-height:46px;">변동 없음 확인</button>
