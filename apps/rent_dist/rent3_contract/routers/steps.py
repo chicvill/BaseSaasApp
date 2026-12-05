@@ -304,6 +304,46 @@ def demo_peer_auto_respond(session_id: str, req: DemoPeerStepReq, request: Reque
     if not is_demo_branch(s.branch):
         raise DomainError("상대방 체험 자동 응답은 무료 체험용 샘플빌(demo) 계약방에서만 사용할 수 있습니다.")
     if s.status != "IN_PROGRESS":
+        if s.status == "COMPLETED" and s.created_contract_id:
+            ct = Contract.get(s.created_contract_id)
+            if ct is not None and ct.keys_released is False:
+                my_role = "tenant" if req.my_role == "tenant" else "lessor"
+                peer = "tenant" if my_role == "lessor" else "lessor"
+                peer_ko = "임차인" if peer == "tenant" else "임대인"
+                peer_name = (s.terms or {}).get("tenant_name") or "이임차" if peer == "tenant" else (s.lessor_name or "김임대")
+                br = dict(ct.balance_registry or {})
+                if peer == "tenant" and not br.get("checked_at"):
+                    ct.balance_registry = {**br, "checked_at": now_iso(), "changed": False, "issue_number": "DEMO-RECHECK-OK"}
+                    ct.balance_sent_at = now_iso()
+                    ct.save(action="demo_peer_balance_reg_and_sent", app_source=APP_SRC)
+                    msg = f"{peer_ko}({peer_name})이 잔금 전 등기부등본 재확인(변동 없음) 및 잔금 송금을 완료했습니다."
+                elif peer == "tenant" and not ct.balance_sent_at:
+                    ct.balance_sent_at = now_iso()
+                    ct.save(action="demo_peer_balance_sent", app_source=APP_SRC)
+                    msg = f"{peer_ko}({peer_name})이 잔금 송금을 완료했습니다."
+                elif peer == "lessor":
+                    if not br.get("checked_at"):
+                        msg = "먼저 임차인(나)이 ⑪ 잔금 전 등기부 재확인을 완료해 주세요."
+                    else:
+                        room = Room.get(ct.id_room)
+                        bldg = Building.get(ct.id_building)
+                        ct.keys_released = True
+                        ct.keys_released_at = now_iso()
+                        ct.keys_released_by = peer_name
+                        ct.movein_guide = {
+                            "doorlock_pwd": (room.doorlock_pwd if room and room.doorlock_pwd else "3010*"),
+                            "common_entrance_pwd": (bldg.common_entrance_pwd if bldg and bldg.common_entrance_pwd else "#1234*"),
+                            "wifi_info": (bldg.wifi_info if bldg and bldg.wifi_info else "SampleVill_5G / 12345678"),
+                            "electric_guide": "한국전력공사 ☎ 123 또는 '한전:ON' 앱 → [이사정산·명의변경] → 입주일 계량기 지침 입력 후 사용자 등록",
+                            "gas_guide": "관할 도시가스 고객센터(서울도시가스 ☎ 1588-5788 등) 전화·앱 → [전입·가스 연결 예약] → 입주 당일 계량기 확인 후 사용자 등록",
+                            "extra_note": "분리수거는 1층 지정 구역에 배출해 주시고, 입주 당일 전입신고·확정일자도 꼭 진행해 주세요.",
+                            "released_at": now_iso(),
+                        }
+                        ct.save(action="demo_peer_balance_keys_released", app_source=APP_SRC)
+                        msg = f"{peer_ko}({peer_name})이 잔금 입금을 확인하고 출입문 비밀번호와 전기·가스 사용자 등록 안내를 교부했습니다!"
+                else:
+                    msg = f"{peer_ko}({peer_name})은 현재 단계 응답을 이미 마쳤습니다."
+                return {"success": True, "action_done": msg, "message": msg, "session": _session_view(s, request, my_role)}
         return {"success": True, "action_done": "이미 완료되었거나 중단된 계약방입니다.", "session": _session_view(s, request, req.my_role)}
 
     my_role = "tenant" if req.my_role == "tenant" else "lessor"
@@ -583,13 +623,129 @@ def verify_contract_integrity(hash: str = "", no: str = ""):
     }
 
 
+DEFAULT_ELECTRIC_GUIDE = "한국전력공사 ☎ 123 또는 '한전:ON' 앱 → [이사정산·명의변경] → 입주일 계량기 지침 입력 후 사용자 등록"
+DEFAULT_GAS_GUIDE = "관할 도시가스 고객센터 전화·앱 → [전입(가스 연결) 예약] → 입주 당일 계량기 지침 확인 후 사용자 등록"
+
+
+class BalanceSentReq(BaseModel):
+    role: str = "tenant"
+
+
+class BalanceConfirmReq(BaseModel):
+    role: str = "lessor"
+    own_account_checked: bool = True
+    doorlock_pwd: str = ""
+    common_entrance_pwd: str = ""
+    wifi_info: str = ""
+    electric_guide: str = ""
+    gas_guide: str = ""
+    extra_note: str = ""
+
+
+@router.post("/sessions/{session_id}/balance-sent")
+def mark_balance_sent(session_id: str, req: BalanceSentReq, request: Request):
+    """잔금 전 등기부 재확인(변동 없음)을 마친 임차인이 잔금 송금 완료를 임대인에게 알린다."""
+    ensure_pool_seeded()
+    s = CoSignSession.by_code_or_id(session_id)
+    ct = Contract.get(s.created_contract_id) if (s.status == "COMPLETED" and s.created_contract_id) else None
+    if ct is None or ct.keys_released is True:
+        raise DomainError("잔금 송금을 알릴 계약이 없거나 이미 잔금 확인이 끝났습니다.")
+    br = ct.balance_registry or {}
+    if not br.get("checked_at") or br.get("changed"):
+        raise DomainError(
+            "잔금을 보내기 전에 먼저 등기부등본을 재확인해 주세요.",
+            hint="⑪ 등기부2 탭에서 '변동 없음' 확인을 완료해야 안전하게 잔금을 송금할 수 있습니다.",
+        )
+    from apps.rent_dist._rent3_core.pool import now_iso
+    ct.balance_sent_at = now_iso()
+    ct.save(action="balance_sent_by_tenant", app_source=APP_SRC)
+    return {
+        "success": True,
+        "message": "잔금 송금을 임대인에게 알렸습니다. 임대인이 입금을 확인하면 출입문 비밀번호와 전기·가스 등록 안내가 공개됩니다.",
+        "contract": ct.model_dump(),
+        "session": _session_view(s, request, "tenant"),
+    }
+
+
+@router.post("/sessions/{session_id}/balance-confirm")
+def confirm_balance_and_release_guide(session_id: str, req: BalanceConfirmReq, request: Request):
+    """임대인이 잔금 입금을 확인하고 출입문·공동현관 비밀번호 및 전기·가스 사용자 등록 안내를 임차인에게 교부한다."""
+    ensure_pool_seeded()
+    if not req.own_account_checked:
+        raise DomainError("본인 계좌에서 잔금 입금을 확인한 뒤 체크해 주세요.")
+    s = CoSignSession.by_code_or_id(session_id)
+    ct = Contract.get(s.created_contract_id) if (s.status == "COMPLETED" and s.created_contract_id) else None
+    if ct is None or ct.keys_released is not False:
+        raise DomainError("잔금 확인 대기 중인 계약이 없습니다.", hint="이미 출입 정보 교부가 완료되었거나 대상 계약이 아닙니다.")
+    br = ct.balance_registry or {}
+    if not br.get("checked_at"):
+        raise DomainError(
+            "임차인의 잔금 전 등기부등본 재확인이 아직 완료되지 않았습니다.",
+            hint="임차인이 ⑪ 등기부2 탭에서 변동 없음 확인을 마친 뒤 잔금 입금 확인을 진행해 주세요.",
+        )
+    if br.get("changed"):
+        raise DomainError(
+            "임차인이 잔금 전 등기부 변동을 신고해 교부가 잠겨 있습니다.",
+            hint="등기부 변동 사항을 해소한 뒤 임차인이 다시 '변동 없음'으로 확인해야 교부할 수 있습니다.",
+        )
+    if ct.mortgage_cleanup_required and not br.get("mortgage_cleared"):
+        raise DomainError("근저당 말소 특약이 있어 말소 확인 후 교부할 수 있습니다.")
+
+    from apps.rent_dist._rent3_core.pool import now_iso
+    room = Room.get(ct.id_room)
+    bldg = Building.get(ct.id_building)
+    door_pwd = (req.doorlock_pwd or (room.doorlock_pwd if room else "") or "").strip()
+    ent_pwd = (req.common_entrance_pwd or (bldg.common_entrance_pwd if bldg else "") or "").strip()
+    wifi = (req.wifi_info or (bldg.wifi_info if bldg else "") or "").strip()
+    elec = (req.electric_guide or DEFAULT_ELECTRIC_GUIDE).strip()
+    gas = (req.gas_guide or DEFAULT_GAS_GUIDE).strip()
+    extra = (req.extra_note or "").strip()
+
+    if room is not None and door_pwd and room.doorlock_pwd != door_pwd:
+        room.update_doorlock(door_pwd, app_source=APP_SRC)
+
+    who = (claims_from(request) or {}).get("u", "") or s.lessor_name or "lessor"
+    now_s = now_iso()
+    ct.keys_released = True
+    ct.keys_released_at = now_s
+    ct.keys_released_by = who
+    ct.movein_guide = {
+        "doorlock_pwd": door_pwd,
+        "common_entrance_pwd": ent_pwd,
+        "wifi_info": wifi,
+        "electric_guide": elec,
+        "gas_guide": gas,
+        "extra_note": extra,
+        "released_at": now_s,
+    }
+    ct.save(action="balance_confirmed_and_guide_released", app_source=APP_SRC)
+    return {
+        "success": True,
+        "message": "잔금 입금을 확인하고 출입문 비밀번호와 전기·가스 사용자 등록 안내를 임차인에게 교부했습니다.",
+        "contract": ct.model_dump(),
+        "session": _session_view(s, request, "lessor"),
+    }
+
+
 @router.get("/contracts/{contract_id}")
-def get_sealed_contract(contract_id: str):
+def get_sealed_contract(contract_id: str, request: Request):
     ensure_pool_seeded()
     ct = Contract.require(contract_id)
     bldg = Building.get(ct.id_building)
+    room = Room.get(ct.id_room)
+    c = claims_from(request) or {}
+    can_see_access = (c.get("r") in ("lessor", "admin", "branch_admin")) or (ct.keys_released is True)
+    access_defaults = {
+        "doorlock_pwd": (ct.movein_guide.get("doorlock_pwd") or (room.doorlock_pwd if room else "")) if can_see_access else "",
+        "common_entrance_pwd": (ct.movein_guide.get("common_entrance_pwd") or (bldg.common_entrance_pwd if bldg else "")) if can_see_access else "",
+        "wifi_info": (ct.movein_guide.get("wifi_info") or (bldg.wifi_info if bldg else "")) if can_see_access else "",
+        "electric_guide": ct.movein_guide.get("electric_guide") or DEFAULT_ELECTRIC_GUIDE,
+        "gas_guide": ct.movein_guide.get("gas_guide") or DEFAULT_GAS_GUIDE,
+        "extra_note": ct.movein_guide.get("extra_note") or "",
+    }
     return {
         "success": True,
         "contract": ct.model_dump(),
         "building": bldg.model_dump() if bldg else None,
+        "access_defaults": access_defaults,
     }

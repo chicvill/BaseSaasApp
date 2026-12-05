@@ -68,6 +68,8 @@ class Contract(PoolObj):
     insurance_proof: Dict[str, Any] = Field(default_factory=dict)
     keys_released_at: str = ""
     keys_released_by: str = ""
+    balance_sent_at: str = ""                # 임차인이 잔금 송금 완료를 알린 시각
+    movein_guide: Dict[str, Any] = Field(default_factory=dict)  # 잔금 확인 후 교부: 출입문·공동현관 비번, Wi-Fi, 전기·가스 사용자 등록 안내
     monthly_rent: int = 500000               # 월 임차료
     maintenance_fee: int = 50000             # 월 관리비
     vat: int = 0                             # 월 부가세

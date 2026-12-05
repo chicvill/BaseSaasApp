@@ -325,7 +325,8 @@
       const refreshPreview = async () => {
         try {
           const list = await Bass.api("rent3_contract", "/sessions");
-          const sess = (list.sessions || []).find((x) => x.branch === demoBranch && x.status === "IN_PROGRESS");
+          const sess = (list.sessions || []).find((x) => x.branch === demoBranch && x.status === "IN_PROGRESS")
+            || (list.sessions || []).find((x) => x.branch === demoBranch && x.status === "COMPLETED");
           previewEl.textContent = sess
             ? peerPreviewMsg(sess, peerKo)
             : "먼저 스마트 계약 화면에서 [계약방 개설 / 호출]을 시작해 주세요.";
@@ -341,7 +342,8 @@
         const statusEl = ov.querySelector("#dpStatus");
         Bass.withLock(this, async () => {
           const list = await Bass.api("rent3_contract", "/sessions");
-          const sess = (list.sessions || []).find((x) => x.branch === demoBranch && x.status === "IN_PROGRESS");
+          const sess = (list.sessions || []).find((x) => x.branch === demoBranch && x.status === "IN_PROGRESS")
+            || (list.sessions || []).find((x) => x.branch === demoBranch && x.status === "COMPLETED");
           if (!sess) {
             statusEl.style.display = "block";
             statusEl.style.background = "#fffbeb";

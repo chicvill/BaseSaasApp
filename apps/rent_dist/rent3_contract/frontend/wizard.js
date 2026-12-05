@@ -62,9 +62,12 @@
     return Boolean(s.lessor_signature) && Boolean(s.tenant_signature);
   }
   function completed(s) { return s.status === "COMPLETED"; }
-  function balRegDone(s) {
+  function balRegObj() {
     const ct = S.sealedContract;
-    const bc = ct && ct.balance_registry_check;
+    return (ct && (ct.balance_registry || ct.balance_registry_check)) || null;
+  }
+  function balRegDone(s) {
+    const bc = balRegObj();
     return Boolean(bc && bc.checked_at && !bc.changed);
   }
   function keysReleased() {
@@ -200,11 +203,15 @@
     return v === "demo" || v.startsWith("demo_");
   }
 
+  function isPostSealDemoActive(s) {
+    return Boolean(s && isDemoBranch(s.branch) && s.status === "COMPLETED" && S.sealedContract && S.sealedContract.keys_released === false);
+  }
+
   function cellFor(role, done, doneText, doneAt, myActionHtml, waitText) {
     if (done) return badgeOk(doneText, doneAt);
     if (!adminProxy && currentRole === role && myActionHtml) return myActionHtml;
     const s = S.activeSession;
-    if (!adminProxy && s && isDemoBranch(s.branch) && s.status === "IN_PROGRESS" && role !== currentRole) {
+    if (!adminProxy && s && isDemoBranch(s.branch) && (s.status === "IN_PROGRESS" || isPostSealDemoActive(s)) && role !== currentRole) {
       return `<button type="button" class="bass-btn bass-btn--sm" data-wz="demo_peer" style="background:#eff6ff;border:1.5px solid #93c5fd;color:#1d4ed8;font-weight:800;">💬 ${esc(waitText || "응답 메시지")}</button>`;
     }
     return badgeWait(waitText || "대기");
@@ -241,6 +248,19 @@
       return peer === "lessor"
         ? `“계약금 입금을 통장에서 확인했습니다. 계약을 최종 체결합니다!”`
         : `“체결 직전 등기부 재확인 및 계약금 송금을 완료했습니다.”`;
+    }
+    if (s.status === "COMPLETED") {
+      const ct = S.sealedContract || {};
+      const br = ct.balance_registry || {};
+      if (peer === "tenant" && !br.checked_at) {
+        return `“잔금 송금 직전 등기부등본을 재확인했습니다(변동 없음). 이어서 잔금을 송금하겠습니다!”`;
+      }
+      if (peer === "tenant" && !ct.balance_sent_at) {
+        return `“잔금을 지정 계좌로 송금 완료했습니다. 입금 확인 부탁드립니다!”`;
+      }
+      if (peer === "lessor") {
+        return `“잔금 입금을 통장에서 확인했습니다. 출입문 비밀번호와 전기·가스 사용자 등록 안내를 전달해 드립니다!”`;
+      }
     }
     return `“현재 단계 응답을 마쳤습니다. 이제 내 차례를 진행해 주세요.”`;
   }
@@ -506,6 +526,83 @@
     });
   }
 
+  async function openBalanceConfirmModal(s) {
+    const t = s.terms || {};
+    const bal = Math.max(Number(t.deposit || 0) - Number(t.contract_deposit || 0), 0);
+    const bv = s.bank_verify || {};
+    const lBankInfo = resolveBankLink(bv.lessor_bank || s.lessor_account);
+    const ctId = (S.sealedContract && S.sealedContract.id) || s.created_contract_id || "";
+    let defs = {
+      doorlock_pwd: "",
+      common_entrance_pwd: "",
+      wifi_info: "",
+      electric_guide: "한국전력공사 ☎ 123 또는 '한전:ON' 앱 → [이사정산·명의변경] → 입주일 계량기 지침 입력 후 사용자 등록",
+      gas_guide: "관할 도시가스 고객센터 전화·앱 → [전입(가스 연결) 예약] → 입주 당일 계량기 지침 확인 후 사용자 등록",
+      extra_note: "",
+    };
+    if (ctId) {
+      try {
+        const res = await Bass.api(APP_ID, `/contracts/${encodeURIComponent(ctId)}`);
+        if (res && res.access_defaults) defs = { ...defs, ...res.access_defaults };
+      } catch (_) {}
+    }
+    const body = R3.openModal("🔑 잔금 입금 확인 · 비밀번호·전기·가스 안내 교부", `
+      <div class="wz-modal">
+        <div class="wz-hint" style="margin-bottom:8px;">
+          잔금 <strong>${esc(fmtWon(bal))}</strong> 입금을 은행 앱에서 확인한 뒤, 임차인에게 전달할 <strong>출입문 비밀번호와 전기·가스 사용자 등록 방법</strong>을 확인·입력해 주세요.
+        </div>
+        ${lBankInfo ? `<div style="margin-bottom:8px;"><a class="bass-btn bass-btn--sm" href="${esc(lBankInfo.url)}" target="_blank" rel="noopener">🏦 ${esc(lBankInfo.name)} 인터넷뱅킹 열기 ↗</a></div>` : ""}
+        <label class="wz-chk" style="margin-bottom:10px;"><input type="checkbox" id="wzBalOwnOk"><span>내 은행 앱 <strong>입금 내역</strong>에서 잔금 ${esc(fmtWon(bal))}이 입금된 것을 직접 확인했습니다</span></label>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
+          <div>
+            <label class="bass-label" style="font-size:12px;">🚪 호실 도어락 비밀번호</label>
+            <input id="wzBalDoor" class="bass-input" value="${esc(defs.doorlock_pwd || "")}" placeholder="예: 3010*">
+          </div>
+          <div>
+            <label class="bass-label" style="font-size:12px;">🏢 공동현관 비밀번호</label>
+            <input id="wzBalEnt" class="bass-input" value="${esc(defs.common_entrance_pwd || "")}" placeholder="예: #1234*">
+          </div>
+        </div>
+        <div style="margin-bottom:8px;">
+          <label class="bass-label" style="font-size:12px;">📶 Wi-Fi 정보 (선택)</label>
+          <input id="wzBalWifi" class="bass-input" value="${esc(defs.wifi_info || "")}" placeholder="예: Building_5G / 비밀번호">
+        </div>
+        <div style="margin-bottom:8px;">
+          <label class="bass-label" style="font-size:12px;">⚡ 전기 사용자 등록 방법 (한전)</label>
+          <textarea id="wzBalElec" class="bass-input" rows="2">${esc(defs.electric_guide || "")}</textarea>
+        </div>
+        <div style="margin-bottom:8px;">
+          <label class="bass-label" style="font-size:12px;">🔥 도시가스 사용자 등록 방법</label>
+          <textarea id="wzBalGas" class="bass-input" rows="2">${esc(defs.gas_guide || "")}</textarea>
+        </div>
+        <div style="margin-bottom:8px;">
+          <label class="bass-label" style="font-size:12px;">📌 기타 입주 안내 (분리수거·주차 등, 선택)</label>
+          <input id="wzBalExtra" class="bass-input" value="${esc(defs.extra_note || "")}" placeholder="예: 분리수거는 1층 지정 구역에 배출해 주세요.">
+        </div>
+        <div class="wz-row" style="margin-top:12px;justify-content:flex-end;">
+          <button type="button" id="wzBalCancel" class="bass-btn bass-btn--sm">취소</button>
+          <button type="button" id="wzBalOk" class="bass-btn bass-btn--sm bass-btn--primary">🔑 입금 확인 · 비밀번호·공과금 안내 교부</button>
+        </div>
+      </div>
+    `);
+    body.querySelector("#wzBalCancel").addEventListener("click", () => R3.closeModal());
+    body.querySelector("#wzBalOk").addEventListener("click", function () {
+      Bass.withLock(this, async () => {
+        await apiPost(`/sessions/${s.id}/balance-confirm`, {
+          role: "lessor",
+          own_account_checked: Boolean(body.querySelector("#wzBalOwnOk").checked),
+          doorlock_pwd: body.querySelector("#wzBalDoor").value.trim(),
+          common_entrance_pwd: body.querySelector("#wzBalEnt").value.trim(),
+          wifi_info: body.querySelector("#wzBalWifi").value.trim(),
+          electric_guide: body.querySelector("#wzBalElec").value.trim(),
+          gas_guide: body.querySelector("#wzBalGas").value.trim(),
+          extra_note: body.querySelector("#wzBalExtra").value.trim(),
+        });
+        R3.closeModal();
+      }, "잔금 확인 · 출입 정보 교부 중... ⏳");
+    });
+  }
+
   // ── 단계별 3컬럼 테이블 생성 ──
   function renderStepBody(s, step) {
     const t = s.terms || {};
@@ -685,43 +782,110 @@
       }
 
       case "registry2": {
-        const bc = S.sealedContract && S.sealedContract.balance_registry_check;
+        const bc = balRegObj();
         const ok = balRegDone(s);
+        const changed = Boolean(bc && bc.checked_at && bc.changed);
         return tableHtml(s, [
           [
-            `<strong>잔금 송금 직전 등기부 재열람 (3차 확인)</strong><div class="wz-sub">계약~잔금일 사이 신규 근저당·압류 변동이 없는지 확인합니다.</div>`,
+            `<strong>잔금 송금 직전 등기부 재열람 (3차 확인)</strong><div class="wz-sub">${changed ? "⚠️ 임차인이 등기부 변동을 신고했습니다. 확인 후 다시 점검해 주세요." : "계약 체결~잔금일 사이 신규 근저당·압류·소유자 변동이 없는지 인터넷등기소에서 재확인합니다."}</div>`,
             dash(),
-            cellFor("tenant", ok, "변동 없음", bc && bc.checked_at, actBtn("🏛️ 잔금 전 등기부 확인", "open_reg2", true)),
+            cellFor("tenant", ok, "변동 없음 확인", bc && bc.checked_at, actBtn("🏛️ 잔금 전 등기부 재확인", "open_reg2", true), "임차인 재확인 대기"),
           ],
-        ]);
+        ], ok ? `<span class="bass-muted" style="font-size:12.5px;">✅ 등기부 재확인 완료 — 이제 <strong>⑫ 잔금 송금</strong> 단계로 진행하세요.</span>` : "");
       }
 
       case "balance": {
+        const ct = S.sealedContract || {};
         const bal = Math.max(Number(t.deposit || 0) - Number(t.contract_deposit || 0), 0);
         const rel = keysReleased();
+        const sent = Boolean(ct.balance_sent_at) || rel;
+        const regOk = balRegDone(s);
+        const lAcct = `${bv.lessor_bank || ""} ${bv.lessor_account_no || ""}`.trim() || s.lessor_account || "";
+        const tBankBtn = bankOpenBtnHtml(bv.tenant_bank || s.tenant_refund_account, lAcct);
+        const lBankBtn = bankOpenBtnHtml(bv.lessor_bank || s.lessor_account, "");
         return tableHtml(s, [
           [
-            `<strong>잔금 송금 · 입금 확인 (${fmtWon(bal)})</strong><div class="wz-sub">입주일(${esc(t.move_in_date || "-")}) · 계좌 ${esc(s.lessor_account || "-")}</div>`,
-            rel ? badgeOk("입금 확인") : (currentRole === "lessor" ? `<a class="bass-btn bass-btn--sm bass-btn--primary" href="/rent3_lessor/">🏢 임대인 장부에서 확인</a>` : badgeWait("임대인 확인")),
-            rel ? badgeOk("잔금 완료") : (currentRole === "tenant" ? `<a class="bass-btn bass-btn--sm bass-btn--primary" href="/rent3_tenant/">🔑 임차인 마이홈으로</a>` : badgeWait("잔금 송금")),
+            `<strong>잔금 송금 (${fmtWon(bal)})</strong><div class="wz-sub">입주일(${esc(t.move_in_date || "-")}) · 수납 계좌: ${esc(lAcct || "-")} (${esc(lessorName(s))})</div>`,
+            dash(),
+            cellFor(
+              "tenant",
+              sent,
+              "송금 완료",
+              ct.balance_sent_at,
+              regOk
+                ? `<div style="display:flex;flex-direction:column;align-items:center;gap:4px;">${tBankBtn}${actBtn("💸 잔금 송금했어요", "balance_sent", true)}</div>`
+                : `<span class="wz-wait">⑪ 등기부2 확인 후 송금</span>`,
+              "잔금 송금 대기"
+            ),
+          ],
+          [
+            `<strong>잔금 입금 확인 · 비밀번호·공과금 안내 교부</strong><div class="wz-sub">임대인이 입금을 확인하고 출입문 비밀번호와 전기·가스 사용자 등록 방법을 전달합니다.</div>`,
+            cellFor(
+              "lessor",
+              rel,
+              "확인·교부 완료",
+              ct.keys_released_at,
+              regOk
+                ? `<div style="display:flex;flex-direction:column;align-items:center;gap:4px;">${lBankBtn}${actBtn("🔑 입금 확인 · 비밀번호·공과금 교부", "open_balance_ok", true)}</div>`
+                : `<span class="wz-wait">임차인 등기부 확인 대기</span>`,
+              "임대인 입금 확인 대기"
+            ),
+            dash(),
           ],
         ]);
       }
 
       case "movein": {
+        const ct = S.sealedContract || {};
         const rel = keysReleased();
+        const mg = (ct && ct.movein_guide) || {};
+        const doorPwd = mg.doorlock_pwd || "";
+        const entPwd = mg.common_entrance_pwd || "";
+        const wifiInfo = mg.wifi_info || "";
+        const elecGuide = mg.electric_guide || "한국전력공사 ☎ 123 또는 '한전:ON' 앱 → [이사정산·명의변경] → 입주일 계량기 지침 입력 후 사용자 등록";
+        const gasGuide = mg.gas_guide || "관할 도시가스 고객센터 전화·앱 → [전입(가스 연결) 예약] → 입주 당일 계량기 지침 확인 후 사용자 등록";
+        const extraNote = mg.extra_note || "";
+        const guideCard = rel
+          ? `<div style="margin-top:12px;padding:14px 16px;border-radius:14px;background:#f0fdf4;border:1.5px solid #86efac;color:#14532d;">
+               <div style="font-size:15px;font-weight:900;margin-bottom:10px;">🔑 입주 출입 정보 & ⚡🔥 전기·가스 사용자 등록 안내</div>
+               <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;margin-bottom:10px;">
+                 <div style="background:#fff;border:1px solid #bbf7d0;border-radius:10px;padding:9px 11px;">
+                   <div style="font-size:11.5px;color:#475569;font-weight:700;">🚪 호실 도어락 비밀번호</div>
+                   <div style="font-size:15px;font-weight:900;color:#0f172a;margin-top:2px;">${esc(doorPwd || "임대인 문의")}</div>
+                 </div>
+                 <div style="background:#fff;border:1px solid #bbf7d0;border-radius:10px;padding:9px 11px;">
+                   <div style="font-size:11.5px;color:#475569;font-weight:700;">🏢 공동현관 비밀번호</div>
+                   <div style="font-size:15px;font-weight:900;color:#0f172a;margin-top:2px;">${esc(entPwd || "없음 / 임대인 문의")}</div>
+                 </div>
+                 ${wifiInfo ? `<div style="background:#fff;border:1px solid #bbf7d0;border-radius:10px;padding:9px 11px;">
+                   <div style="font-size:11.5px;color:#475569;font-weight:700;">📶 Wi-Fi 정보</div>
+                   <div style="font-size:13.5px;font-weight:800;color:#0f172a;margin-top:2px;">${esc(wifiInfo)}</div>
+                 </div>` : ""}
+               </div>
+               <div style="background:#fff;border:1px solid #bbf7d0;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.65;color:#1e293b;">
+                 <div style="margin-bottom:6px;"><strong>⚡ 전기 사용자 등록 (한전):</strong> ${esc(elecGuide)}</div>
+                 <div><strong>🔥 도시가스 사용자 등록:</strong> ${esc(gasGuide)}</div>
+                 ${extraNote ? `<div style="margin-top:6px;padding-top:6px;border-top:1px dashed #cbd5e1;"><strong>📌 임대인 입주 안내:</strong> ${esc(extraNote)}</div>` : ""}
+               </div>
+             </div>`
+          : "";
         return tableHtml(s, [
           [
-            `<strong>도어락 · 공동현관 비밀번호 교부</strong><div class="wz-sub">잔금 입금 확인 즉시 임차인 마이홈에 자동 공개됩니다.</div>`,
-            rel ? badgeOk("교부 완료") : badgeWait("잔금 후 공개"),
-            rel ? badgeOk("수령 완료") : badgeWait("잔금 후 공개"),
+            `<strong>출입문(도어락·공동현관) 비밀번호 교부</strong><div class="wz-sub">잔금 입금 확인 즉시 임차인에게 공개됩니다.</div>`,
+            rel ? badgeOk("교부 완료", ct.keys_released_at) : badgeWait("잔금 후 공개"),
+            rel ? badgeOk("수령 완료", ct.keys_released_at) : badgeWait("잔금 후 공개"),
+          ],
+          [
+            `<strong>전기(한전) · 도시가스 사용자 등록 안내</strong><div class="wz-sub">입주일 계량기 검침 후 사용자 명의 변경·전입 연결을 진행하세요.</div>`,
+            rel ? badgeOk("안내 전달") : badgeWait("잔금 후 공개"),
+            rel ? badgeOk("안내 확인") : badgeWait("잔금 후 공개"),
           ],
           [
             `<strong>전입신고 · 확정일자 받기</strong><div class="wz-sub">입주 당일 주민센터 또는 정부24·인터넷등기소에서 신청 (대항력·우선변제권 확보)</div>`,
             dash(),
             `<a class="bass-btn bass-btn--sm" href="https://www.gov.kr" target="_blank" rel="noopener">🏛️ 정부24 전입신고 ↗</a>`,
           ],
-        ]);
+        ], guideCard);
       }
 
       default:
@@ -768,6 +932,17 @@
             return;
           }
           case "open_deposit_ok": openDepositConfirmModal(s); return;
+          case "balance_sent":
+            Bass.withLock(this, async () => {
+              await apiPost(`/sessions/${s.id}/balance-sent`, { role: "tenant" });
+              const cur = S.activeSession;
+              if (!adminProxy && cur && isPostSealDemoActive(cur) && currentRole === "tenant") {
+                S.lastDemoPromptKey = `${cur.id}:balance:sent`;
+                openDemoPeerModal(cur);
+              }
+            });
+            return;
+          case "open_balance_ok": openBalanceConfirmModal(s); return;
           case "demo_peer": openDemoPeerModal(s); return;
           case "reopen_step2":
             if (!window.confirm("옵션·시설 점검 단계를 다시 열까요?\n양측 확인과 계약 조건 동의가 초기화됩니다.")) return;
@@ -825,7 +1000,9 @@
       s.step3_lessor_agreed, s.step3_tenant_agreed, Boolean(s.lessor_signature), Boolean(s.tenant_signature),
       s.deposit_sent_at, s.tenant_recheck_at, s.completed_at, (s.option_checks || []).length, (s.facility_photos || []).length,
       S.sealedContract && S.sealedContract.keys_released,
-      S.sealedContract && S.sealedContract.balance_registry_check && S.sealedContract.balance_registry_check.checked_at,
+      S.sealedContract && S.sealedContract.balance_sent_at,
+      balRegObj() && balRegObj().checked_at,
+      balRegObj() && balRegObj().changed,
       S.chatSummary && S.chatSummary.open_count,
       Array.isArray(S.chatSummary && S.chatSummary.open_items) ? S.chatSummary.open_items.join("|") : "",
     ]);
@@ -855,9 +1032,10 @@
     bindBody(bodyEl, s);
 
     // 체험 모드(샘플빌): 내 차례가 끝나 상대방 응답이 필요한 상태라면 대기 버튼을 누르지 않아도 바로 응답 메시지 창을 연다.
-    if (!adminProxy && isDemoBranch(s.branch) && s.status === "IN_PROGRESS") {
+    if (!adminProxy && isDemoBranch(s.branch) && (s.status === "IN_PROGRESS" || isPostSealDemoActive(s))) {
       const bv = s.bank_verify || {};
       const peer = currentRole === "lessor" ? "tenant" : "lessor";
+      const ct = S.sealedContract || {};
       let needPeer = false;
       if (active.key === "enter" && s.call_status === "CALLING" && s.initiated_by_role === currentRole) needPeer = true;
       else if (active.key === "id_check" && ((currentRole === "lessor" && s.lessor_checked_tenant_id && !s.tenant_checked_lessor_id) || (currentRole === "tenant" && s.tenant_checked_lessor_id && !s.lessor_checked_tenant_id))) needPeer = true;
@@ -867,10 +1045,12 @@
       else if (active.key === "terms" && ((currentRole === "lessor" && s.step3_lessor_agreed && !s.step3_tenant_agreed) || (currentRole === "tenant" && s.step3_tenant_agreed && !s.step3_lessor_agreed))) needPeer = true;
       else if (active.key === "sign" && ((currentRole === "lessor" && s.lessor_signature && !s.tenant_signature) || (currentRole === "tenant" && s.tenant_signature && !s.lessor_signature))) needPeer = true;
       else if (active.key === "deposit" && ((currentRole === "lessor" && !s.deposit_sent_at) || (currentRole === "tenant" && s.deposit_sent_at && !s.completed_at))) needPeer = true;
-      const promptKey = `${s.id}:${active.key}:${s.current_step}:${s.revision}:${s.call_status}:${s.deposit_sent_at ? 1 : 0}`;
+      else if (active.key === "registry2" && currentRole === "lessor" && !balRegDone(s)) needPeer = true;
+      else if (active.key === "balance" && ((currentRole === "lessor" && balRegDone(s) && !ct.balance_sent_at) || (currentRole === "tenant" && ct.balance_sent_at && !keysReleased()))) needPeer = true;
+      const promptKey = `${s.id}:${active.key}:${s.current_step}:${s.revision}:${s.call_status}:${s.deposit_sent_at ? 1 : 0}:${ct.balance_sent_at ? 1 : 0}:${keysReleased() ? 1 : 0}`;
       if (needPeer && S.lastDemoPromptKey !== promptKey) {
         setTimeout(() => {
-          if (!document.getElementById("r3Modal") && S.activeSession && S.activeSession.id === s.id && S.activeSession.status === "IN_PROGRESS" && S.lastDemoPromptKey !== promptKey) {
+          if (!document.getElementById("r3Modal") && S.activeSession && S.activeSession.id === s.id && (S.activeSession.status === "IN_PROGRESS" || isPostSealDemoActive(S.activeSession)) && S.lastDemoPromptKey !== promptKey) {
             S.lastDemoPromptKey = promptKey;
             openDemoPeerModal(S.activeSession);
           }
