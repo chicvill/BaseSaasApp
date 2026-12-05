@@ -9,6 +9,7 @@
 
   const APP_ID = "rent3";
   const DEMO_KEY = "r3_demo_branch";
+  const contractApi = (path, opts) => Bass.request(`/api/rent3_contract${path}`, opts);
   let activeDemoBranch = "";
 
   function readDemoBranch() {
@@ -342,7 +343,7 @@
       const previewEl = ov.querySelector("#dpPreview");
       const refreshPreview = async () => {
         try {
-          const list = await Bass.api("rent3_contract", "/sessions");
+          const list = await contractApi("/sessions");
           const sess = (list.sessions || []).find((x) => x.branch === demoBranch && x.status === "IN_PROGRESS")
             || (list.sessions || []).find((x) => x.branch === demoBranch && x.status === "COMPLETED");
           previewEl.textContent = sess
@@ -359,7 +360,7 @@
       ov.querySelector("#dpRun").addEventListener("click", function () {
         const statusEl = ov.querySelector("#dpStatus");
         Bass.withLock(this, async () => {
-          const list = await Bass.api("rent3_contract", "/sessions");
+          const list = await contractApi("/sessions");
           const sess = (list.sessions || []).find((x) => x.branch === demoBranch && x.status === "IN_PROGRESS")
             || (list.sessions || []).find((x) => x.branch === demoBranch && x.status === "COMPLETED");
           if (!sess) {
@@ -370,7 +371,7 @@
             statusEl.textContent = "먼저 스마트 계약 화면에서 [계약방 개설 / 호출]을 시작해 주세요.";
             return;
           }
-          const res = await Bass.api("rent3_contract", `/sessions/${encodeURIComponent(sess.id)}/demo-peer-step`, {
+          const res = await contractApi(`/sessions/${encodeURIComponent(sess.id)}/demo-peer-step`, {
             method: "POST",
             body: { my_role: r },
           });
@@ -422,7 +423,7 @@
     };
 
     const launchMoveinDemo = async (item) => {
-      const res = await Bass.api("rent3_contract", "/demo/movein-ready", {
+      const res = await contractApi("/demo/movein-ready", {
         method: "POST",
         body: { branch: demoBranch },
       });
@@ -440,14 +441,14 @@
     const launchContractDirect = async (item) => {
       let targetUrl = item.url;
       try {
-        const list = await Bass.api("rent3_contract", "/sessions");
+        const list = await contractApi("/sessions");
         const existing = (list.sessions || []).find((x) =>
           x.branch === demoBranch && x.room_no === "301" && (x.status === "IN_PROGRESS" || x.status === "PAUSED")
         );
         if (existing) {
           targetUrl = `/rent3_contract/?role=${r}&session=${encodeURIComponent(existing.id)}`;
         } else {
-          const created = await Bass.api("rent3_contract", "/sessions/call", {
+          const created = await contractApi("/sessions/call", {
             method: "POST",
             body: {
               caller_role: r,
