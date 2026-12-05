@@ -1,0 +1,304 @@
+"""
+apps/rent_dist/_rent3_core/demo_sandbox.py — 회원가입 없는 포털 무료 체험용 격리 샌드박스(branch='demo').
+
+실제 운영 건물(main, sinbi, sunho 등)과 완전히 분리된 '샘플빌 (체험용)' 건물·임대인·호실 3개·계약·수납 샘플을
+멱등적으로 생성하거나 초기화한다.
+"""
+from __future__ import annotations
+
+from datetime import timedelta
+from typing import Tuple
+
+from .models import Building, Contract, Lessor, Pay, Room, Tenant, date_today
+from . import contract_pdf, listing_pdf, passwords as pwd
+
+DEMO_BRANCH = "demo"
+DEMO_BLDG_ID = "bldg_demo"
+DEMO_LESSOR_ID = "lessor_demo"
+DEMO_TENANT_201_ID = "tenant_demo_201"
+DEMO_TENANT_202_ID = "tenant_demo_202"
+DEMO_ROOM_201_ID = "room_demo_201"
+DEMO_ROOM_202_ID = "room_demo_202"
+DEMO_ROOM_301_ID = "room_demo_301"
+DEMO_CT_201_ID = "ct_demo_201"
+DEMO_CT_202_ID = "ct_demo_202"
+
+
+def _ym_shift(base_y: int, base_m: int, delta: int) -> Tuple[int, int]:
+    total = (base_y * 12 + (base_m - 1)) + delta
+    return total // 12, (total % 12) + 1
+
+
+def ensure_demo_sandbox(reset: bool = False) -> Tuple[Lessor, Tenant]:
+    """체험용 '샘플빌'(branch='demo') 데이터를 멱등적으로 준비한다. reset=True면 체험 데이터를 초기 상태로 리셋한다."""
+    if reset:
+        for p in list(Pay.find(branch=DEMO_BRANCH)):
+            p.delete(action="demo_reset", app_source="rent3_portal")
+        for c in list(Contract.find(branch=DEMO_BRANCH)):
+            c.delete(action="demo_reset", app_source="rent3_portal")
+        for r in list(Room.find(branch=DEMO_BRANCH)):
+            r.delete(action="demo_reset", app_source="rent3_portal")
+        for t in list(Tenant.find(branch=DEMO_BRANCH)):
+            t.delete(action="demo_reset", app_source="rent3_portal")
+
+    today = date_today()
+    y3, m3 = _ym_shift(today.year, today.month, -3)
+    move_in_201 = f"{y3:04d}-{m3:02d}-05"
+    exp_201 = f"{y3 + 1:04d}-{m3:02d}-04"
+
+    exp_202_dt = today + timedelta(days=45)
+    move_in_202 = f"{exp_202_dt.year - 1:04d}-{exp_202_dt.month:02d}-{min(exp_202_dt.day, 28):02d}"
+    exp_202 = exp_202_dt.isoformat()
+
+    lessor = Lessor.get(DEMO_LESSOR_ID)
+    if lessor is None:
+        lessor = Lessor(
+            id=DEMO_LESSOR_ID,
+            username="demo_lessor",
+            password=pwd.hash_password("demo1234!"),
+            name="김체험",
+            phone="010-0000-1000",
+            account_number="농협 302-0000-1000-00",
+            business_number="123-45-67890",
+            email="demo_lessor@example.com",
+            branch=DEMO_BRANCH,
+            app_fee=0,
+            app_fee_status="PAID",
+            status="ACTIVE",
+            room_limit=10,
+        ).save(action="demo_lessor_seeded", app_source="rent3_portal")
+
+    bldg = Building.get(DEMO_BLDG_ID)
+    if bldg is None:
+        bldg = Building(
+            id=DEMO_BLDG_ID,
+            branch=DEMO_BRANCH,
+            building_name="샘플빌 (체험용)",
+            address="서울 강남구 역삼동 123-45",
+            id_lessor=lessor.id,
+            common_entrance_pwd="#1234*",
+            wifi_info="SampleVill_5G / 12345678",
+        ).save(action="demo_building_seeded", app_source="rent3_portal")
+
+    default_opts = ["시스템 에어컨", "드럼 세탁기", "빌트인 냉장고", "인덕션", "디지털 도어락"]
+    opts_list = listing_pdf.options_to_room_list(default_opts)
+    default_spec = listing_pdf.normalize_listing_spec({
+        "options": default_opts,
+        "cable_tv": "설치됨",
+        "internet": "설치됨",
+        "elevator": "설치됨",
+        "parking": "가능",
+        "maintenance_includes": ["수도료", "인터넷", "케이블TV", "공용전기"],
+        "lease_term_months": 12,
+    }, opts_list)
+
+    t201 = Tenant.get(DEMO_TENANT_201_ID)
+    if t201 is None:
+        t201 = Tenant(
+            id=DEMO_TENANT_201_ID,
+            name="이체험",
+            phone="010-0000-2010",
+            email="demo_tenant@example.com",
+            password=pwd.hash_password("demo1234!"),
+            branch=DEMO_BRANCH,
+            id_building=bldg.id,
+            current_room_id=DEMO_ROOM_201_ID,
+            room_no="201",
+            doorlock_pwd="2010*",
+            car_number="12가 3456",
+            status="ACTIVE",
+        ).save(action="demo_tenant_seeded", app_source="rent3_portal")
+
+    t202 = Tenant.get(DEMO_TENANT_202_ID)
+    if t202 is None:
+        t202 = Tenant(
+            id=DEMO_TENANT_202_ID,
+            name="박체험",
+            phone="010-0000-2020",
+            email="demo_tenant2@example.com",
+            password=pwd.hash_password("demo1234!"),
+            branch=DEMO_BRANCH,
+            id_building=bldg.id,
+            current_room_id=DEMO_ROOM_202_ID,
+            room_no="202",
+            doorlock_pwd="2020*",
+            status="ACTIVE",
+        ).save(action="demo_tenant_seeded", app_source="rent3_portal")
+
+    # 201호 (입주 중 — 최근 2개월 완납 + 당월 미납 샘플)
+    r201 = Room.get(DEMO_ROOM_201_ID)
+    if r201 is None:
+        r201 = Room(
+            id=DEMO_ROOM_201_ID,
+            branch=DEMO_BRANCH,
+            id_building=bldg.id,
+            building_name=bldg.building_name,
+            room_no="201",
+            name="201호",
+            floor=2,
+            total_floors=4,
+            area_sqm=23.0,
+            direction="남향",
+            room_category="주거용 원룸",
+            id_tenant=t201.id,
+            active_contract_id=DEMO_CT_201_ID,
+            doorlock_pwd="2010*",
+            option_list=list(opts_list),
+            listing_spec=dict(default_spec),
+            deposit=5_000_000,
+            monthly_rent=450_000,
+            maintenance_fee=60_000,
+            cleaning_fee=70_000,
+            is_published=False,
+        ).save(action="demo_room_seeded", app_source="rent3_portal")
+
+    ct201 = Contract.get(DEMO_CT_201_ID)
+    if ct201 is None:
+        ct201 = Contract(
+            id=DEMO_CT_201_ID,
+            branch=DEMO_BRANCH,
+            id_building=bldg.id,
+            id_room=r201.id,
+            room_no="201",
+            id_tenant=t201.id,
+            tenant_name=t201.name,
+            tenant_phone=t201.phone,
+            lease_type="월세",
+            pay_timing="후불",
+            deposit=5_000_000,
+            contract_deposit=500_000,
+            monthly_rent=450_000,
+            maintenance_fee=60_000,
+            cleaning_fee=70_000,
+            contract_date=move_in_201,
+            move_in_date=move_in_201,
+            expiry_date=exp_201,
+            option_snapshot=list(opts_list),
+            special_terms="1. 체험용 샘플 임대차 계약입니다.\n2. 자연 마모에 의한 시설 고장은 임대인이 무상 수리합니다.",
+            status="ACTIVE",
+        ).save(action="demo_contract_seeded", app_source="rent3_portal")
+        # 2개월 납부 샘플 기록 (가장 최근 1개월은 미납으로 남겨 수납 체험 가능)
+        for delta in (-2, -1):
+            py, pm = _ym_shift(today.year, today.month, delta)
+            ym = f"{py:04d}-{pm:02d}"
+            Pay(
+                branch=DEMO_BRANCH,
+                id_building=bldg.id,
+                id_room=r201.id,
+                room_no="201",
+                id_contract=ct201.id,
+                id_tenant=t201.id,
+                payer_name=t201.name,
+                billing_month=ym,
+                paid_date=f"{ym}-05",
+                rent_amount=450_000,
+                maintenance_amount=60_000,
+                vat_amount=0,
+                total_amount=510_000,
+                payment_kind="MONTHLY_RENT",
+                method="TRANSFER",
+                idempotency_key=f"demo:{ct201.id}:{ym}",
+                status="ACTIVE",
+            ).save(action="demo_pay_seeded", app_source="rent3_portal")
+        try:
+            contract_pdf.ensure_contract_pdf(ct201.id)
+        except Exception:
+            pass
+
+    # 202호 (입주 중 — 만기 D-45 통보 구간 체험용)
+    r202 = Room.get(DEMO_ROOM_202_ID)
+    if r202 is None:
+        r202 = Room(
+            id=DEMO_ROOM_202_ID,
+            branch=DEMO_BRANCH,
+            id_building=bldg.id,
+            building_name=bldg.building_name,
+            room_no="202",
+            name="202호",
+            floor=2,
+            total_floors=4,
+            area_sqm=26.5,
+            direction="남동향",
+            room_category="주거용 원룸",
+            id_tenant=t202.id,
+            active_contract_id=DEMO_CT_202_ID,
+            doorlock_pwd="2020*",
+            option_list=list(opts_list),
+            listing_spec=dict(default_spec),
+            deposit=10_000_000,
+            monthly_rent=550_000,
+            maintenance_fee=60_000,
+            cleaning_fee=70_000,
+            is_published=False,
+        ).save(action="demo_room_seeded", app_source="rent3_portal")
+
+    ct202 = Contract.get(DEMO_CT_202_ID)
+    if ct202 is None:
+        ct202 = Contract(
+            id=DEMO_CT_202_ID,
+            branch=DEMO_BRANCH,
+            id_building=bldg.id,
+            id_room=r202.id,
+            room_no="202",
+            id_tenant=t202.id,
+            tenant_name=t202.name,
+            tenant_phone=t202.phone,
+            lease_type="월세",
+            pay_timing="후불",
+            deposit=10_000_000,
+            contract_deposit=1_000_000,
+            monthly_rent=550_000,
+            maintenance_fee=60_000,
+            cleaning_fee=70_000,
+            contract_date=move_in_202,
+            move_in_date=move_in_202,
+            expiry_date=exp_202,
+            option_snapshot=list(opts_list),
+            special_terms="1. 체험용 샘플 임대차 계약(만기 통보 구간)입니다.",
+            status="ACTIVE",
+        ).save(action="demo_contract_seeded", app_source="rent3_portal")
+
+    # 301호 (공실 공개 매물 — 빈집 찾기 · 스마트 계약 체험용)
+    r301 = Room.get(DEMO_ROOM_301_ID)
+    if r301 is None:
+        r301 = Room(
+            id=DEMO_ROOM_301_ID,
+            branch=DEMO_BRANCH,
+            id_building=bldg.id,
+            building_name=bldg.building_name,
+            room_no="301",
+            name="301호 (체험용 공실)",
+            floor=3,
+            total_floors=4,
+            area_sqm=24.0,
+            direction="남향",
+            room_category="주거용 원룸",
+            doorlock_pwd="3010*",
+            option_list=list(opts_list),
+            listing_spec=dict(default_spec),
+            deposit=5_000_000,
+            monthly_rent=480_000,
+            maintenance_fee=60_000,
+            cleaning_fee=70_000,
+            available_from="즉시입주",
+            status_description="채광 좋은 남향 풀옵션 원룸 (무료 체험용 샘플 매물)",
+            is_published=True,
+        ).save(action="demo_room_seeded", app_source="rent3_portal")
+        spec_terms = "\n".join(listing_pdf.build_special_terms_from_spec(default_spec, cleaning_fee=70_000))
+        r301.upsert_listing_draft_contract(
+            deposit=5_000_000,
+            monthly_rent=480_000,
+            maintenance_fee=60_000,
+            cleaning_fee=70_000,
+            pay_timing="후불",
+            option_snapshot=opts_list,
+            special_terms=spec_terms,
+            app_source="rent3_portal",
+        )
+        r301.save(action="demo_room_draft_linked", app_source="rent3_portal")
+        try:
+            listing_pdf.save_listing_pdf(r301, building=bldg, lessor=lessor)
+        except Exception:
+            pass
+
+    return lessor, t201

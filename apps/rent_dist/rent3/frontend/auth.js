@@ -331,6 +331,24 @@
         }
       }, "본인인증 가입 및 이동 중... ⏳");
     });
+
+    // 회원가입 없는 무료 체험(샘플빌 예제 데이터)
+    const startGuestDemo = (btn, role) => {
+      if (!btn) return;
+      btn.addEventListener("click", () => {
+        Bass.withLock(btn, async () => {
+          const res = await Bass.api(APP_ID, "/auth/demo-login", {
+            method: "POST",
+            body: { role, reset: false },
+          });
+          saveSession(res.user, res.token, "");
+          Bass.updateAppAlert("success", res.message);
+          window.location.href = res.redirect_url;
+        }, "체험 데이터 준비 중... ⏳");
+      });
+    };
+    startGuestDemo($("btnDemoLessor"), "lessor");
+    startGuestDemo($("btnDemoTenant"), "tenant");
   }
 
   Object.assign(P, {

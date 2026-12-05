@@ -80,7 +80,41 @@
     startCallPolling(bar, user);
   }
 
+  function mountDemoBanner() {
+    const user = readSession();
+    if (!user || !user.is_demo) return;
+    if (document.getElementById("r3DemoBanner")) return;
+    const bar = document.createElement("div");
+    bar.id = "r3DemoBanner";
+    bar.className = "no-print";
+    bar.style.cssText = "position:sticky;top:0;z-index:99985;padding:7px 12px;background:linear-gradient(90deg,#1d4ed8,#4f46e5);color:#fff;font-size:12.5px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;text-align:center;";
+    bar.innerHTML = `
+      <span>🧪 <strong>무료 체험 모드</strong> (샘플빌 예제 데이터 · 실제 데이터와 완전 분리)</span>
+      <button type="button" id="r3DemoReset" style="border:1px solid rgba(255,255,255,.55);background:rgba(255,255,255,.15);color:#fff;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;cursor:pointer;">🔄 예제 초기화</button>
+      <a href="/rent3/?logout=1" style="border:1px solid rgba(255,255,255,.55);background:#fff;color:#1e3a8a;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:800;text-decoration:none;">🚪 체험 종료</a>`;
+    document.body.insertBefore(bar, document.body.firstChild);
+    const resetBtn = bar.querySelector("#r3DemoReset");
+    if (resetBtn) {
+      resetBtn.addEventListener("click", async () => {
+        if (!window.confirm("샘플빌 체험 데이터를 처음 예제 상태로 초기화할까요?")) return;
+        resetBtn.disabled = true;
+        try {
+          const role = user.role === "lessor" ? "lessor" : "tenant";
+          const resp = await window.fetch("/api/rent3/auth/demo-login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ role, reset: true }),
+          });
+          if (resp.ok) window.location.reload();
+        } finally {
+          resetBtn.disabled = false;
+        }
+      });
+    }
+  }
+
   function mountBar() {
+    mountDemoBanner();
     const pills = document.querySelector(".nav-pills");
     if (!pills) { mountCallBarOnly(); return; }
 

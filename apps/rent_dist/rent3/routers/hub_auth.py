@@ -1109,3 +1109,69 @@ def portal_register(req: PortalRegisterReq, request: Request) -> Dict[str, Any]:
         "message": f"{name}님 본인인증 회원가입이 완료되었습니다! 전용 화면으로 이동합니다.",
     }
     return _attach_refresh(out_p, keep_logged_in=req.keep_logged_in, device_id=req.device_id)
+
+
+class DemoLoginReq(BaseModel):
+    role: str = "lessor"                 # lessor | tenant
+    reset: bool = False                  # True면 샘플빌 체험 데이터를 초기 상태로 리셋
+
+
+@router.post("/auth/demo-login")
+def portal_demo_login(req: DemoLoginReq):
+    """회원가입 없는 방문객이 격리된 '샘플빌(demo)' 예제 데이터로 임대인/임차인 화면을 바로 체험할 수 있게 임시 토큰을 발급한다."""
+    ensure_pool_seeded()
+    role = (req.role or "lessor").strip().lower()
+    if role not in ("lessor", "tenant"):
+        raise DomainError("체험 역할은 lessor(임대인) 또는 tenant(임차인)만 선택할 수 있습니다.")
+
+    from apps.rent_dist._rent3_core import demo_sandbox
+    lessor, tenant = demo_sandbox.ensure_demo_sandbox(reset=bool(req.reset))
+
+    if role == "lessor":
+        target_url = "/rent3_lessor/?branch=demo"
+        return {
+            "success": True,
+            "role": "lessor",
+            "role_label": "체험용 임대인 (샘플빌)",
+            "is_demo": True,
+            "redirect_url": target_url,
+            "token": lessor_token(lessor),
+            "user": {
+                "id": lessor.id,
+                "username": lessor.username,
+                "name": f"{lessor.name} (체험)",
+                "phone": lessor.phone,
+                "role": "lessor",
+                "role_label": "체험용 임대인 (샘플빌)",
+                "branch": lessor.branch,
+                "is_demo": True,
+                "login_auth_verified": True,
+                "redirect_url": target_url,
+            },
+            "message": "회원가입 없이 '샘플빌' 임대인 무료 체험 모드로 입장합니다.",
+        }
+
+    target_url = f"/rent3_tenant/?tenant={tenant.id}"
+    return {
+        "success": True,
+        "role": "tenant",
+        "role_label": "체험용 임차인 (샘플빌 201호)",
+        "is_demo": True,
+        "redirect_url": target_url,
+        "token": tenant_token(tenant),
+        "user": {
+            "id": tenant.id,
+            "username": tenant.id,
+            "name": f"{tenant.name} (체험)",
+            "phone": tenant.phone,
+            "role": "tenant",
+            "role_label": "체험용 임차인 (샘플빌 201호)",
+            "branch": tenant.branch,
+            "room_no": tenant.room_no,
+            "tenant_id": tenant.id,
+            "is_demo": True,
+            "login_auth_verified": True,
+            "redirect_url": target_url,
+        },
+        "message": "회원가입 없이 '샘플빌 201호' 임차인 무료 체험 모드로 입장합니다.",
+    }
