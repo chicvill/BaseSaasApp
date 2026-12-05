@@ -218,68 +218,73 @@
     wrap.setAttribute("aria-modal", "true");
 
     const buildTenantGuide = () => {
-      const roomNo = (selectedRoom && selectedRoom.room_no) || "301";
-      const tId = (selectedTenant && selectedTenant.id) || "tenant_demo_201";
-      const tName = (selectedTenant && selectedTenant.name) || "이체험";
-      const tBadge = (selectedTenant && selectedTenant.badge) || "샘플빌 201호 거주 중";
-      const isResident = Boolean(selectedTenant && selectedTenant.room_no);
+      const residentId = "tenant_demo_201";
       const items = [
         {
-          icon: "🤝",
-          title: "스마트 전자계약 체험 (매물 선택 → 임차인 로그인 → 계약 시작)",
-          desc: "샘플빌 체험 매물 중에서 원하는 호실을 고르고, 체험 임차인 계정을 선택(로그인)해 13단계 스마트 전자계약을 시작해 보세요.",
-          how: "진행 순서: ① 샘플빌 매물 선택 → ② 임차인 선택(로그인) → ③ 계약 시작 (임대인 응답 메시지 창 지원)",
-          isDemoContractFlow: true,
-          url: `/rent3_contract/?role=tenant&call_branch=demo&call_room=${encodeURIComponent(roomNo)}`,
+          icon: "🏠",
+          title: "내 집 마이홈 & 월별 납부 내역 (5줄 스크롤)",
+          desc: "샘플빌 201호 입주자(이체험) 화면에서 월별 납부 현황·미납·만기 D-day와 내 계약 PDF를 확인해 보세요.",
+          how: "체험 팁: 납부 내역 목록을 스크롤하고 하단바 [내 계약]을 눌러 PDF도 열어 보세요.",
+          ensureTenantId: residentId,
+          url: `/rent3_tenant/?tenant=${residentId}`,
         },
         {
           icon: "🔍",
           title: "빈집 찾기 & 내 수입 대비 알맞은 월세 찾기",
-          desc: "지역·건물·보증금·월세 풀다운 필터와 4단계 슬라이드 매물 상세(사진·설비·특약·④ 등기부등본 확인)를 체험해 보세요.",
+          desc: "샘플빌 공실 매물 필터와 4단계 슬라이드 매물 상세(사진·설비·특약·④ 등기부등본 확인)를 체험해 보세요.",
           how: "체험 팁: 매물 카드를 눌러 ①~④ 탭을 좌우로 넘겨 보세요.",
-          url: `/rent3_tenant/?tenant=${encodeURIComponent(tId)}&view=listings`,
+          url: `/rent3_tenant/?tenant=${residentId}&view=listings`,
+        },
+        {
+          icon: "🤝",
+          title: "임차인 스마트 전자계약 체험",
+          desc: "샘플빌 매물(301·302호)을 고르면 별도 가입·인증 없이 바로 13단계 스마트 전자계약방으로 입장합니다.",
+          how: "체험 팁: 매물을 고르면 바로 계약방이 열리고, 임대인 응답이 필요할 때 응답 메시지 창이 자동으로 뜹니다.",
+          isDemoContractFlow: true,
+          url: "/rent3_contract/?role=tenant&call_branch=demo&call_room=301",
+        },
+        {
+          icon: "🔧",
+          title: "A/S 수리 요청 & 임대인 1:1 채팅",
+          desc: "시설 수리 요청을 직접 접수하고, 상단 ☰ 메뉴에서 도어락·차량 등록·연말정산 납부확인서를 확인해 보세요.",
+          how: "체험 팁: 하단바 [A/S]에서 수리 제목을 입력해 체험 접수해 보세요.",
+          ensureTenantId: residentId,
+          url: `/rent3_tenant/?tenant=${residentId}&svc=as`,
         },
       ];
-      if (isResident) {
-        items.push(
-          {
-            icon: "🏠",
-            title: "내 집 마이홈 & 월별 납부 내역 (5줄 스크롤)",
-            desc: "계약월부터 현재까지 월별 납부 현황을 상하 스크롤로 확인하고, 미납·만기 D-day와 내 계약 PDF를 확인해 보세요.",
-            how: "체험 팁: 납부 내역 목록을 스크롤하고 하단바 [내 계약]을 눌러 PDF도 열어 보세요.",
-            url: `/rent3_tenant/?tenant=${encodeURIComponent(tId)}`,
-          },
-          {
-            icon: "🔧",
-            title: "A/S 수리 요청 & 임대인 1:1 채팅",
-            desc: "시설 수리 요청을 직접 접수하고, 상단 ☰ 메뉴에서 도어락·차량 등록·연말정산 납부확인서를 확인해 보세요.",
-            how: "체험 팁: 하단바 [A/S]에서 수리 제목을 입력해 체험 접수해 보세요.",
-            url: `/rent3_tenant/?tenant=${encodeURIComponent(tId)}&svc=as`,
-          }
-        );
-      }
       return {
-        title: `🔑 임차인 무료 체험 가이드 (${tName})`,
-        intro: `실제 데이터와 완전히 분리된 <strong>샘플빌 (체험용)</strong>입니다. <strong>스마트 전자계약 체험</strong>을 선택하면 <strong>매물 선택 → 임차인 선택(로그인) → 계약 시작</strong> 순서로 바로 진행할 수 있습니다.`,
+        title: "🔑 임차인 무료 체험 가이드 (샘플빌)",
+        intro: "실제 데이터와 완전히 분리된 <strong>샘플빌 (체험용)</strong>입니다. 아래 4가지 임차인 핵심 기능 중 원하는 항목을 눌러 바로 체험해 보세요.",
         items,
       };
     };
 
     const renderTenantPickRoom = () => {
       const listings = (catalog && catalog.listings) || [];
+      const tenants = (catalog && catalog.tenants) || [];
+      if (!selectedTenant && tenants.length) {
+        selectedTenant = tenants.find((t) => !t.room_no) || tenants[0];
+      }
       wrap.innerHTML = `
         <div class="r3-dt-card">
           <div class="r3-dt-head">
-            <h3 class="r3-dt-head__title">🤝 스마트 계약 · 1단계: 샘플빌 매물 선택</h3>
+            <h3 class="r3-dt-head__title">🤝 임차인 스마트 계약 · 샘플빌 매물 선택</h3>
             <div class="r3-dt-head__acts">
               <button type="button" id="dtBackMenu" class="r3-dt-btn">← 다른 기능 고르기</button>
               <button type="button" id="dtClose" class="r3-dt-btn r3-dt-btn--solid">✕ 닫기</button>
             </div>
           </div>
           <div class="r3-dt-body">
-            <div class="r3-dt-intro">
-              <strong>① 샘플빌 매물 선택</strong> → ② 임차인 선택(로그인) → ③ 계약 시작<br>
-              포털 메인에서는 숨겨진 <strong>샘플빌 (체험용)</strong> 전용 매물입니다. 계약 체험할 호실을 먼저 선택해 주세요.
+            <div class="r3-dt-intro" style="display:flex;flex-direction:column;gap:8px;">
+              <div>원하는 <strong>샘플빌 매물</strong>을 누르면 선택한 체험 임차인으로 자동 로그인되어 <strong>바로 스마트 계약방이 열립니다.</strong></div>
+              ${tenants.length ? `
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <span style="font-size:12.5px;font-weight:800;color:#1e3a8a;">체험 임차인:</span>
+                  ${tenants.map((t, idx) => {
+                    const active = selectedTenant && selectedTenant.id === t.id;
+                    return `<button type="button" data-tchip="${idx}" style="border:1.5px solid ${active ? "#2563eb" : "#cbd5e1"};background:${active ? "#2563eb" : "#fff"};color:${active ? "#fff" : "#334155"};border-radius:999px;padding:5px 12px;font-size:12.5px;font-weight:800;cursor:pointer;">${t.room_no ? "🔑" : "✨"} ${t.name} (${t.badge})${active ? " ✓" : ""}</button>`;
+                  }).join("")}
+                </div>` : ""}
             </div>
             <div class="r3-dt-grid">
               ${listings.map((rm, idx) => `
@@ -297,7 +302,7 @@
                   </div>
                   <div>
                     <div class="r3-dt-item__how">🛋️ 옵션: ${(rm.options || []).slice(0, 4).join(" · ")}</div>
-                    <div class="r3-dt-item__go" style="margin-top:8px;">이 매물 선택 →</div>
+                    <div class="r3-dt-item__go" style="margin-top:8px;">🤝 이 집으로 바로 계약 시작 →</div>
                   </div>
                 </button>`).join("") || `<div style="padding:18px;text-align:center;color:#64748b;">현재 표시할 샘플빌 매물이 없습니다.</div>`}
             </div>
@@ -311,75 +316,53 @@
       wrap.querySelector("#dtClose").addEventListener("click", closeTour);
       wrap.querySelector("#dtFootClose").addEventListener("click", closeTour);
       wrap.querySelector("#dtBackMenu").addEventListener("click", renderMenu);
-      wrap.querySelectorAll("[data-ridx]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          selectedRoom = listings[Number(btn.dataset.ridx || 0)] || null;
-          renderTenantPickPersona();
+      wrap.querySelectorAll("[data-tchip]").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          selectedTenant = tenants[Number(chip.dataset.tchip || 0)] || selectedTenant;
+          renderTenantPickRoom();
         });
       });
-    };
-
-    const renderTenantPickPersona = () => {
-      const tenants = (catalog && catalog.tenants) || [];
-      const rm = selectedRoom || {};
-      wrap.innerHTML = `
-        <div class="r3-dt-card">
-          <div class="r3-dt-head">
-            <h3 class="r3-dt-head__title">🤝 스마트 계약 · 2단계: 임차인 선택 (로그인)</h3>
-            <div class="r3-dt-head__acts">
-              <button type="button" id="dtPrevRoom" class="r3-dt-btn">← 매물 다시 고르기</button>
-              <button type="button" id="dtClose" class="r3-dt-btn r3-dt-btn--solid">✕ 닫기</button>
-            </div>
-          </div>
-          <div class="r3-dt-body">
-            <div class="r3-dt-intro">
-              ① 매물 선택 완료 (<strong>샘플빌 ${rm.room_no || "301"}호</strong> · 보증금 ${fmtMan(rm.deposit)} / 월 ${fmtMan(rm.monthly_rent)}) → <strong>② 임차인 선택(로그인)</strong> → ③ 계약 시작<br>
-              계약할 체험용 임차인을 선택하면 회원가입·본인인증 없이 바로 로그인되어 <strong>스마트 계약이 시작</strong>됩니다.
-            </div>
-            <div class="r3-dt-grid">
-              ${tenants.map((t, idx) => `
-                <button type="button" class="r3-dt-item" data-tidx="${idx}">
-                  <div>
-                    <div class="r3-dt-item__top">
-                      <span class="r3-dt-item__ico">${t.room_no ? "🔑" : "✨"}</span>
-                      <span>${t.name} (체험)</span>
-                    </div>
-                    <div class="r3-dt-item__desc" style="margin-top:8px;">
-                      <strong style="color:#1d4ed8;">${t.badge}</strong><br>
-                      ${t.desc}
-                    </div>
-                  </div>
-                  <div>
-                    <div class="r3-dt-item__how">📱 ${t.phone} · 본인인증 완료(체험용)</div>
-                    <div class="r3-dt-item__go" style="margin-top:8px;">${t.name} 계정으로 로그인 · 계약 시작 →</div>
-                  </div>
-                </button>`).join("")}
-            </div>
-          </div>
-          <div class="r3-dt-foot">
-            <span style="font-size:12.5px;color:#64748b;">선택한 체험 임차인으로 즉시 로그인됩니다.</span>
-            <button type="button" id="dtFootClose" class="or-btn or-btn--outline or-btn--sm">닫기</button>
-          </div>
-        </div>`;
-
-      wrap.querySelector("#dtClose").addEventListener("click", closeTour);
-      wrap.querySelector("#dtFootClose").addEventListener("click", closeTour);
-      wrap.querySelector("#dtPrevRoom").addEventListener("click", renderTenantPickRoom);
-      wrap.querySelectorAll("[data-tidx]").forEach((btn) => {
+      wrap.querySelectorAll("[data-ridx]").forEach((btn) => {
         btn.addEventListener("click", function () {
-          const picked = tenants[Number(btn.dataset.tidx || 0)];
-          if (!picked) return;
+          const rm = listings[Number(btn.dataset.ridx || 0)];
+          if (!rm) return;
+          const picked = selectedTenant || tenants[0] || { id: "tenant_demo_201", name: "이체험", phone: "010-0000-2010" };
           Bass.withLock(this, async () => {
-            selectedTenant = picked;
+            selectedRoom = rm;
             await ensureDemoAuth("tenant", false, picked.id);
-            const roomNo = (selectedRoom && selectedRoom.room_no) || "301";
+            let targetUrl = `/rent3_contract/?role=tenant&call_branch=demo&call_room=${encodeURIComponent(rm.room_no)}`;
+            try {
+              const list = await Bass.api("rent3_contract", "/sessions");
+              const existing = (list.sessions || []).find((x) =>
+                x.branch === "demo" && x.room_no === rm.room_no && (x.status === "IN_PROGRESS" || x.status === "PAUSED")
+              );
+              if (existing) {
+                targetUrl = `/rent3_contract/?role=tenant&session=${encodeURIComponent(existing.id)}`;
+              } else {
+                const created = await Bass.api("rent3_contract", "/sessions/call", {
+                  method: "POST",
+                  body: {
+                    caller_role: "tenant",
+                    branch: "demo",
+                    room_no: rm.room_no,
+                    mode: "NEW",
+                    tenant_name: picked.name || "이체험",
+                    tenant_phone: picked.phone || "010-0000-2010",
+                    id_tenant: picked.id,
+                  },
+                });
+                if (created && created.session && created.session.id) {
+                  targetUrl = `/rent3_contract/?role=tenant&session=${encodeURIComponent(created.session.id)}`;
+                }
+              }
+            } catch (_) { /* fallback to call_branch/call_room */ }
             renderFeature({
               icon: "🤝",
-              title: `샘플빌 ${roomNo}호 스마트 전자계약 (${picked.name})`,
-              how: `체험 팁: ${roomNo}호 계약 요청 후 상단/하단의 [💬 임대인 응답 메시지 창]으로 임대인 대답을 보내며 진행하세요.`,
-              url: `/rent3_contract/?role=tenant&call_branch=demo&call_room=${encodeURIComponent(roomNo)}`,
+              title: `샘플빌 ${rm.room_no}호 스마트 전자계약 (${picked.name})`,
+              how: "내 차례를 완료하면 임대인 응답 메시지 창이 자동으로 열립니다.",
+              url: targetUrl,
             });
-          }, `${picked.name} 로그인 · 계약 시작 중... ⏳`);
+          }, `${rm.room_no}호 계약방 여는 중... ⏳`);
         });
       });
     };
@@ -391,7 +374,6 @@
           <div class="r3-dt-head">
             <h3 class="r3-dt-head__title">${guide.title}</h3>
             <div class="r3-dt-head__acts">
-              ${r === "tenant" ? `<button type="button" id="dtRepick" class="r3-dt-btn">← 매물·임차인 다시 선택</button>` : ""}
               <button type="button" id="dtSwitchRole" class="r3-dt-btn">${otherLabel}</button>
               <button type="button" id="dtReset" class="r3-dt-btn">🔄 예제 초기화</button>
               <button type="button" id="dtClose" class="r3-dt-btn r3-dt-btn--solid">✕ 닫기</button>
@@ -434,11 +416,16 @@
         }, "초기화 중... ⏳");
       });
       wrap.querySelectorAll(".r3-dt-item").forEach((btn) => {
-        btn.addEventListener("click", () => {
+        btn.addEventListener("click", function () {
           const item = guide.items[Number(btn.dataset.idx || 0)];
           if (!item) return;
           if (item.isDemoContractFlow) {
             renderTenantPickRoom();
+          } else if (item.ensureTenantId) {
+            Bass.withLock(this, async () => {
+              await ensureDemoAuth("tenant", false, item.ensureTenantId);
+              renderFeature(item);
+            }, "체험 화면 준비 중... ⏳");
           } else {
             renderFeature(item);
           }
@@ -571,10 +558,6 @@
           <div class="r3-dt-frame-wrap">
             <div class="r3-dt-tipbar">
               <span>💡 <strong>체험 방법:</strong> ${item.how}</span>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                ${isContract ? `<button type="button" id="dtPeerReply2" style="border:1px solid #2563eb;background:#2563eb;color:#fff;border-radius:999px;padding:4px 11px;font-size:12px;font-weight:800;cursor:pointer;">💬 ${peerKo} 응답 메시지 창</button>` : ""}
-                <button type="button" id="dtDone2" style="border:1px solid #d97706;background:#fff;color:#92400e;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:800;cursor:pointer;">체험 마치고 닫기</button>
-              </div>
             </div>
             <iframe class="r3-dt-iframe" id="dtIframe" src="${item.url}" title="${item.title}"></iframe>
           </div>
@@ -582,12 +565,9 @@
 
       const iframeEl = wrap.querySelector("#dtIframe");
       const peerBtn1 = wrap.querySelector("#dtPeerReply");
-      const peerBtn2 = wrap.querySelector("#dtPeerReply2");
       if (peerBtn1) peerBtn1.addEventListener("click", () => openPeerReplyModal(iframeEl));
-      if (peerBtn2) peerBtn2.addEventListener("click", () => openPeerReplyModal(iframeEl));
       wrap.querySelector("#dtBack").addEventListener("click", renderMenu);
       wrap.querySelector("#dtDone").addEventListener("click", closeTour);
-      wrap.querySelector("#dtDone2").addEventListener("click", closeTour);
     };
 
     const onKey = (e) => { if (e.key === "Escape") closeTour(); };
