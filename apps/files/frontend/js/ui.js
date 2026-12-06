@@ -562,6 +562,7 @@ export function updateSelectionToolbar(handlers = {}) {
   const count = state.selectedPaths.size;
   const toolbar = document.getElementById('selectionToolbar');
   const badge = document.getElementById('selectionBadge');
+  const openBtn = document.getElementById('selOpenBtn');
   const editBtn = document.getElementById('selEditBtn');
   const renameBtn = document.getElementById('selRenameBtn');
   const deleteBtn = document.getElementById('selDeleteBtn');
@@ -604,16 +605,20 @@ export function updateSelectionToolbar(handlers = {}) {
     if (renameBtn) renameBtn.disabled = count !== 1;
     if (previewBtn) previewBtn.disabled = count !== 1;
 
-    // 텍스트/코드 파일 1개 선택 시 내용 편집 활성화
+    const singleFile = count === 1
+      ? state.files.find(f => f.path === Array.from(state.selectedPaths)[0])
+      : null;
+
+    if (openBtn) {
+      openBtn.style.display = singleFile ? 'inline-flex' : 'none';
+    }
+
+    // 순수 텍스트/코드 파일 1개 선택 시에만 웹 내용 편집 버튼 노출 (.pdf/.docx/.xlsx/.hwpx 제외)
     if (editBtn) {
-      if (count === 1) {
-        const selPath = Array.from(state.selectedPaths)[0];
-        const file = state.files.find(f => f.path === selPath);
-        const canEdit = file && (file.category === 'code' || file.category === 'document' || file.extension in { '.txt': 1, '.md': 1, '.json': 1, '.js': 1, '.html': 1, '.css': 1, '.py': 1, '.yml': 1, '.yaml': 1 });
-        editBtn.style.display = canEdit ? 'inline-flex' : 'none';
-      } else {
-        editBtn.style.display = 'none';
-      }
+      const textExts = { '.txt': 1, '.md': 1, '.json': 1, '.js': 1, '.ts': 1, '.html': 1, '.css': 1, '.py': 1, '.yml': 1, '.yaml': 1, '.csv': 1, '.log': 1, '.xml': 1, '.ini': 1, '.sh': 1, '.bat': 1 };
+      const extLower = (singleFile?.extension || '').toLowerCase();
+      const canEdit = !!(singleFile && (singleFile.category === 'code' || extLower in textExts));
+      editBtn.style.display = canEdit ? 'inline-flex' : 'none';
     }
 
     if (deleteBtn) {

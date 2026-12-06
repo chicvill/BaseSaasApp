@@ -40,6 +40,7 @@ const uploadFileInput   = document.getElementById('uploadFileInput');
 const uploadFolderInput = document.getElementById('uploadFolderInput');
 
 // 선택 툴바 버튼들
+const selOpenBtn        = document.getElementById('selOpenBtn');
 const selEditBtn        = document.getElementById('selEditBtn');
 const selRenameBtn      = document.getElementById('selRenameBtn');
 const selDeleteBtn      = document.getElementById('selDeleteBtn');
@@ -346,6 +347,13 @@ selRenameBtn?.addEventListener('click', () => {
   if (item) openRenameModal(item);
 });
 
+selOpenBtn?.addEventListener('click', () => {
+  if (state.selectedPaths.size !== 1) return;
+  const path = Array.from(state.selectedPaths)[0];
+  const file = state.files.find(f => f.path === path);
+  if (file) onFileClick(file);
+});
+
 selEditBtn?.addEventListener('click', () => {
   if (state.selectedPaths.size !== 1) return;
   const path = Array.from(state.selectedPaths)[0];
@@ -357,7 +365,7 @@ selPreviewBtn?.addEventListener('click', () => {
   if (state.selectedPaths.size !== 1) return;
   const path = Array.from(state.selectedPaths)[0];
   const file = state.files.find(f => f.path === path);
-  if (file) onFileClick(file);
+  if (file) openPreviewModal(file);
 });
 
 selDownloadBtn?.addEventListener('click', () => {
