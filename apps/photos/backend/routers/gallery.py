@@ -1081,7 +1081,7 @@ async def find_duplicates(
                     "url": f"{prefix}/raw/{urllib.parse.quote(rel_p)}",
                     "thumb": f"{prefix}/thumb/{urllib.parse.quote(rel_p)}",
                     "folder": folder_rel,
-                    "folder_display": f"L:\\{folder_rel.replace('/', chr(92))}" if folder_rel else "L:\\"
+                    "folder_display": f"{settings.PC_PICTURES_DISPLAY_PATH}\\{folder_rel.replace('/', chr(92))}" if folder_rel else settings.PC_PICTURES_DISPLAY_PATH
                 })
             except Exception:
                 continue
@@ -1179,7 +1179,7 @@ async def find_duplicates(
                             "url": f"{prefix}/raw/{urllib.parse.quote(rel_p)}",
                             "thumb": f"{prefix}/thumb/{urllib.parse.quote(rel_p)}",
                             "folder": folder_rel,
-                            "folder_display": f"L:\\{folder_rel.replace('/', chr(92))}" if folder_rel else "L:\\"
+                            "folder_display": f"{settings.PC_PICTURES_DISPLAY_PATH}\\{folder_rel.replace('/', chr(92))}" if folder_rel else settings.PC_PICTURES_DISPLAY_PATH
                         })
                     except Exception:
                         continue

@@ -1,6 +1,6 @@
 import { $, state, formatBytes, saveFavorites } from './js/state.js?v=7.1';
 import { fetchFolderData, uploadSingleFile, deleteItemApi, fetchStorageInfo, createFolderApi, batchMoveApi, fetchQuota, upgradePlan, fetchPcStatus } from './js/api.js?v=7.2';
-import { renderBreadcrumb, renderSidebarStats, renderGallery, copyLinkToClipboard, shareItem, cleanupDragState } from './js/ui.js?v=7.1';
+import { renderBreadcrumb, renderSidebarStats, renderGallery, copyLinkToClipboard, shareItem, cleanupDragState } from './js/ui.js?v=7.2';
 import {
   openLightbox, closeLightbox, renderLightboxItem, rotateLightboxImage, toggleSlideshow,
   openMkdirModal, closeMkdirModal, handleCreateFolder,
@@ -9,7 +9,7 @@ import {
   openMoveModal, closeMoveModal, handleConfirmMove, handleMoveModalNewFolder, showToast,
   openDuplicatesModal, closeDuplicatesModal, handleScanDuplicates, handleDeleteSelectedDuplicates, autoSelectDuplicateCopies, deselectAllDuplicates,
   closeDuplicatesComparison, openUpgradeModal, closeUpgradeModal, renderStorageQuotaWidget
-} from './js/modals.js?v=7.1';
+} from './js/modals.js?v=7.2';
 import { MQnetAuth } from '/shared/ui/auth.js?v=2.0';
 
 // ── 500KB 스토리지 쿼터 위젯 갱신 ─────────────────────────────
@@ -448,7 +448,7 @@ function initEvents() {
       if (navFileBrowser) navFileBrowser.classList.add('active');
       const targetUrl = getFileBrowserUrl(targetPath || state.currentFolder);
       if (embeddedServiceBadge) embeddedServiceBadge.textContent = 'FileBrowser';
-      if (embeddedServiceTitle) embeddedServiceTitle.textContent = 'L: 드라이브 파일 탐색기 (문서/음악/전체 파일)';
+      if (embeddedServiceTitle) embeddedServiceTitle.textContent = '내 PC 사진 탐색기 (문서/음악/전체 파일)';
       if (embeddedServiceUrl) embeddedServiceUrl.textContent = targetUrl;
       if (embeddedIframe) embeddedIframe.src = targetUrl;
     } else if (viewType === 'immich') {
@@ -905,14 +905,14 @@ function initEvents() {
 
       // Specification: "폴더 이외에 멈추면 상위 폴더로 이동하도록 수정"
       if (!state.currentFolder) {
-        showToast('이미 최상위 루트 폴더(L:\\)에 위치해 있습니다.', 'ℹ️');
+        showToast('이미 최상위 폴더(C:\\Users\\USER\\Pictures)에 위치해 있습니다.', 'ℹ️');
         return;
       }
 
       const parts = state.currentFolder.split('/').filter(Boolean);
       parts.pop();
       const parentFolder = parts.join('/');
-      const parentName = parentFolder ? parentFolder.split('/').pop() : 'L:\\ (최상위 루트)';
+      const parentName = parentFolder ? parentFolder.split('/').pop() : 'C:\\Users\\USER\\Pictures (최상위)';
 
       showToast(`${targets.length}개 항목을 상위 폴더 '${parentName}'(으)로 이동합니다.`, '🚚');
       await handleMoveItems(targets, parentFolder);

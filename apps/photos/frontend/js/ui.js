@@ -69,7 +69,7 @@ export function renderBreadcrumb(folder, onNavigate, handlers) {
     return btn;
   };
 
-  const homeBtn = makeBtn('L:\\', '', true);
+  const homeBtn = makeBtn('C:\\Users\\USER\\Pictures', '', true);
   if (!folder) homeBtn.classList.add('active');
   breadcrumb.appendChild(homeBtn);
 

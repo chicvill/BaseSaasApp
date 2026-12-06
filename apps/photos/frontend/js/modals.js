@@ -153,7 +153,7 @@ export function openMkdirModal() {
   const mkdirLocationSub = $('mkdirLocationSub');
   if (!mkdirModal) return;
 
-  const currentPath = state.currentFolder ? `L:\\${state.currentFolder.replace(/\//g, '\\')}` : 'L:\\ (루트)';
+  const currentPath = state.currentFolder ? `C:\\Users\\USER\\Pictures\\${state.currentFolder.replace(/\//g, '\\')}` : 'C:\\Users\\USER\\Pictures (루트)';
   if (mkdirLocationSub) mkdirLocationSub.textContent = `새 폴더 위치: ${currentPath}`;
 
   const now = new Date();
@@ -201,11 +201,11 @@ export async function openUploadOptModal() {
   const uploadDestSelect  = $('uploadDestSelect');
   if (!uploadOptModal) return;
 
-  const currentPath = state.currentFolder ? `L:\\${state.currentFolder.replace(/\//g, '\\')}` : 'L:\\ (최상위 루트)';
+  const currentPath = state.currentFolder ? `C:\\Users\\USER\\Pictures\\${state.currentFolder.replace(/\//g, '\\')}` : 'C:\\Users\\USER\\Pictures (최상위)';
   if (uploadOptLocation) uploadOptLocation.textContent = `현재 열린 위치: ${currentPath}`;
 
   if (uploadDestSelect) {
-    uploadDestSelect.innerHTML = '<option value="">L:\\ (최상위 루트)</option>';
+    uploadDestSelect.innerHTML = '<option value="">C:\\Users\\USER\\Pictures (최상위)</option>';
     try {
       const data = await fetchFoldersApi();
       const folders = data.folders || [];
@@ -214,7 +214,7 @@ export async function openUploadOptModal() {
         const opt = document.createElement('option');
         opt.value = f.path;
         const prefix = (f.depth && f.depth > 0) ? '　'.repeat(f.depth) + '└ ' : '';
-        opt.textContent = `${prefix}${f.name || 'L:\\ (최상위 루트)'}`;
+        opt.textContent = `${prefix}${f.name || 'C:\\Users\\USER\\Pictures (최상위)'}`;
         if (f.path === (state.currentFolder || '')) {
           opt.selected = true;
         }
@@ -399,7 +399,7 @@ export async function openMoveModal(pathsToMove, onNavigate, handlers) {
     moveModalSub.textContent = `이동할 항목: ${activeMovePaths.length}개 (${previewText})`;
   }
   if (moveDestPath) {
-    moveDestPath.textContent = 'L:\\ (최상위 루트)';
+    moveDestPath.textContent = 'C:\\Users\\USER\\Pictures (최상위)';
   }
 
   if (moveModal) moveModal.classList.remove('hidden');
@@ -461,7 +461,7 @@ export async function renderMoveFolderList(container, onNavigate) {
           itemEl.classList.add('selected');
           const moveDestPath = $('moveDestPath');
           if (moveDestPath) {
-            moveDestPath.textContent = f.path ? `L:\\${f.path.replace(/\//g, '\\')}` : 'L:\\ (최상위 루트)';
+            moveDestPath.textContent = f.path ? `C:\\Users\\USER\\Pictures\\${f.path.replace(/\//g, '\\')}` : 'C:\\Users\\USER\\Pictures (최상위)';
           }
         });
       }
@@ -493,7 +493,7 @@ export async function handleConfirmMove(onNavigate, handlers) {
   }
 
   try {
-    const destName = selectedDestFolder ? selectedDestFolder.split('/').pop() : 'L:\\ (루트)';
+    const destName = selectedDestFolder ? selectedDestFolder.split('/').pop() : 'C:\\Users\\USER\\Pictures (루트)';
     await batchMoveApi(activeMovePaths, selectedDestFolder);
     const count = activeMovePaths.length;
     closeMoveModal();
@@ -526,7 +526,7 @@ export async function handleMoveModalNewFolder(onNavigate) {
     selectedDestFolder = selectedDestFolder ? `${selectedDestFolder}/${name.trim()}` : name.trim();
     const moveDestPath = $('moveDestPath');
     if (moveDestPath) {
-      moveDestPath.textContent = `L:\\${selectedDestFolder.replace(/\//g, '\\')}`;
+      moveDestPath.textContent = `C:\\Users\\USER\\Pictures\\${selectedDestFolder.replace(/\//g, '\\')}`;
     }
     const cont = $('moveFolderContainer');
     if (cont) await renderMoveFolderList(cont, onNavigate);
@@ -546,7 +546,7 @@ export function openDuplicatesModal(onNavigate, handlers) {
 
   const scopeSelect = $('dupScopeSelect');
   if (scopeSelect && scopeSelect.options.length > 0) {
-    const curFolderText = state.currentFolder ? `현재 폴더 (L:\\${state.currentFolder.replace(/\//g, '\\')})` : '현재 폴더 (L:\\ 루트)';
+    const curFolderText = state.currentFolder ? `현재 폴더 (C:\\Users\\USER\\Pictures\\${state.currentFolder.replace(/\//g, '\\')})` : '현재 폴더 (C:\\Users\\USER\\Pictures)';
     scopeSelect.options[0].textContent = curFolderText;
   }
 }
@@ -571,7 +571,7 @@ export async function handleScanDuplicates(onNavigate, handlers) {
     container.innerHTML = `
       <div class="dup-loading">
         <div class="dup-spinner"></div>
-        <p class="dup-loading-title">L: 드라이브 중복 및 유사 사진 분석 중…</p>
+        <p class="dup-loading-title">내 PC 사진(Pictures) 중복 및 유사 사진 분석 중…</p>
         <p class="dup-loading-sub">초고속 멀티스레드 해시 및 시각적 지문 대조를 병렬 수행하고 있습니다. 잠시만 기다려 주세요.</p>
       </div>
     `;
