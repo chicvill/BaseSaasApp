@@ -71,6 +71,16 @@ export default function Navbar({ activeTab, setActiveTab, systemStatus }) {
         </button>
 
         <a
+          href="./?view=board"
+          target="_blank"
+          rel="noreferrer"
+          className="btn-primary"
+          style={{ background: 'rgba(52, 211, 153, 0.16)', border: '1px solid #34d399', color: '#34d399', textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}
+        >
+          📺 고객 전광판
+        </a>
+
+        <a
           href="./?view=situation"
           target="_blank"
           rel="noreferrer"

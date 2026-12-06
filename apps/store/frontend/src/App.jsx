@@ -3,6 +3,7 @@ import PortalHeader from './components/PortalHeader';
 import Navbar from './components/Navbar';
 import PosPage from './pages/PosPage';
 import KitchenPage from './pages/KitchenPage';
+import BoardPage from './pages/BoardPage';
 import SituationPage from './pages/SituationPage';
 import InventoryPage from './pages/InventoryPage';
 import AdminPage from './pages/AdminPage';
@@ -16,6 +17,7 @@ export default function App() {
   const viewParam = (new URLSearchParams(window.location.search).get('view') || '').toLowerCase();
   const isDedicatedSituation = viewParam === 'situation' || path === '/situation' || path.startsWith('/situation/');
   const isDedicatedKitchen = viewParam === 'kitchen' || path === '/kitchen' || path.startsWith('/kitchen/');
+  const isDedicatedBoard = viewParam === 'board' || path === '/board' || path.startsWith('/board/');
   const isDedicatedPos = viewParam === 'pos' || path === '/pos' || path.startsWith('/pos/');
 
   const apiBase = path.startsWith('/store') ? '/api/store' : '';
@@ -81,6 +83,11 @@ export default function App() {
         </main>
       </div>
     );
+  }
+
+  // 1-C. Dedicated Customer Pickup Board (홀 고객용 전광판 TV 화면)
+  if (isDedicatedBoard) {
+    return <BoardPage />;
   }
 
   // 2. Dedicated POS View

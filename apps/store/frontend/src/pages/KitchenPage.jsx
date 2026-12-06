@@ -1,16 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { ChefHat, RefreshCw, Clock, CheckCircle2, Flame, ExternalLink } from 'lucide-react';
+import { ChefHat, RefreshCw, Clock, CheckCircle2, Flame, ExternalLink, BellRing, Tv } from 'lucide-react';
+
+function shortCallNo(orderNumber) {
+  if (!orderNumber) return '----';
+  const parts = String(orderNumber).split('-');
+  return parts[parts.length - 1] || orderNumber;
+}
 
 export default function KitchenPage({ isDedicated = false }) {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [kdsState, setKdsState] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem('mqnet_store_kds_status') || '{}');
-    } catch {
-      return {};
-    }
-  });
+  const [updatingId, setUpdatingId] = useState(null);
 
   const apiBase = window.location.pathname.toLowerCase().startsWith('/store') ? '/api/store' : '';
 
@@ -33,34 +33,35 @@ export default function KitchenPage({ isDedicated = false }) {
     return () => clearInterval(timer);
   }, []);
 
-  const updateCookStatus = (orderId, nextStatus) => {
-    setKdsState((prev) => {
-      const updated = { ...prev, [orderId]: nextStatus };
-      try {
-        localStorage.setItem('mqnet_store_kds_status', JSON.stringify(updated));
-      } catch (_) {}
-      return updated;
-    });
+  const updateCookStatus = async (orderId, nextStatus) => {
+    setUpdatingId(orderId);
+    try {
+      const res = await fetch(`${apiBase}/api/orders/${orderId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      if (res.ok) {
+        const updated = await res.json();
+        setOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)));
+      }
+    } catch (err) {
+      console.error('상태 변경 실패:', err);
+    } finally {
+      setUpdatingId(null);
+    }
   };
 
-  const parseItems = (order) => {
-    if (Array.isArray(order.items)) return order.items;
-    if (typeof order.items_json === 'string') {
-      try {
-        const parsed = JSON.parse(order.items_json);
-        return Array.isArray(parsed) ? parsed : [];
-      } catch {
-        return [];
-      }
-    }
-    return [];
+  const normalizeStatus = (s) => {
+    const up = String(s || 'WAITING').toUpperCase();
+    if (up === 'COMPLETED') return 'WAITING';
+    return up;
   };
 
   const formatTime = (iso) => {
     if (!iso) return '';
     try {
-      const d = new Date(iso);
-      return d.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      return new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     } catch {
       return iso;
     }
@@ -69,7 +70,8 @@ export default function KitchenPage({ isDedicated = false }) {
   const statusMeta = {
     WAITING: { label: '조리 대기', color: '#fbbf24', bg: 'rgba(251, 191, 36, 0.14)', border: '#fbbf24' },
     COOKING: { label: '조리 중 🔥', color: '#38bdf8', bg: 'rgba(56, 189, 248, 0.14)', border: '#38bdf8' },
-    DONE: { label: '조리 완료 ✅', color: '#34d399', bg: 'rgba(52, 211, 153, 0.14)', border: '#34d399' },
+    READY: { label: '조리 완료 (전광판 호출 중 🔔)', color: '#34d399', bg: 'rgba(52, 211, 153, 0.18)', border: '#34d399' },
+    PICKED_UP: { label: '픽업 완료', color: '#94a3b8', bg: 'rgba(148, 163, 184, 0.12)', border: '#64748b' },
   };
 
   return (
@@ -90,10 +92,10 @@ export default function KitchenPage({ isDedicated = false }) {
             <ChefHat color="#fbbf24" /> 주방 실시간 주문 화면 (Kitchen KDS)
           </h2>
           <p style={{ color: 'var(--text-muted)', marginTop: '4px', marginBottom: 0 }}>
-            카운터 POS에서 접수된 주문이 4초마다 자동 갱신됩니다. 조리 상태를 터치해 진행하세요.
+            주방에서 <strong>[조리 완료 · 전광판 호출]</strong>을 누르면 홀 고객 전광판에 즉시 표시됩니다.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
           <button
             onClick={fetchOrders}
             className="btn-primary"
@@ -102,6 +104,23 @@ export default function KitchenPage({ isDedicated = false }) {
             <RefreshCw size={15} style={{ marginRight: '6px', verticalAlign: 'middle' }} />
             새로고침
           </button>
+          <a
+            href="./?view=board"
+            target="_blank"
+            rel="noreferrer"
+            className="btn-primary"
+            style={{
+              background: 'rgba(52, 211, 153, 0.18)',
+              border: '1px solid #34d399',
+              color: '#34d399',
+              textDecoration: 'none',
+              display: 'inline-flex',
+              alignItems: 'center',
+            }}
+          >
+            <Tv size={15} style={{ marginRight: '5px' }} />
+            고객 전광판 열기
+          </a>
           {!isDedicated && (
             <a
               href="./?view=kitchen"
@@ -118,7 +137,7 @@ export default function KitchenPage({ isDedicated = false }) {
               }}
             >
               <ExternalLink size={14} style={{ marginRight: '5px' }} />
-              주방 전용창 열기
+              주방 전용창
             </a>
           )}
         </div>
@@ -136,14 +155,15 @@ export default function KitchenPage({ isDedicated = false }) {
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))',
             gap: '1rem',
           }}
         >
           {orders.map((order) => {
-            const st = kdsState[order.id] || 'WAITING';
+            const st = normalizeStatus(order.status);
             const meta = statusMeta[st] || statusMeta.WAITING;
-            const items = parseItems(order);
+            const items = Array.isArray(order.items) ? order.items : [];
+            const busy = updatingId === order.id;
 
             return (
               <div
@@ -151,17 +171,26 @@ export default function KitchenPage({ isDedicated = false }) {
                 className="glass-card"
                 style={{
                   borderTop: `4px solid ${meta.border}`,
-                  opacity: st === 'DONE' ? 0.65 : 1,
+                  opacity: st === 'PICKED_UP' ? 0.5 : 1,
                   display: 'flex',
                   flexDirection: 'column',
                   justifyContent: 'space-between',
                 }}
               >
                 <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-                    <strong style={{ fontSize: '0.95rem', color: '#f8fafc' }}>{order.order_number}</strong>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <span style={{ fontSize: '1.2rem', fontWeight: 900, color: '#fbbf24' }}>
+                        #{shortCallNo(order.order_number)}
+                      </span>
+                      <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{order.order_number}</span>
+                    </div>
+                  </div>
+
+                  <div style={{ marginBottom: '0.65rem' }}>
                     <span
                       style={{
+                        display: 'inline-block',
                         padding: '3px 10px',
                         borderRadius: '999px',
                         fontSize: '0.75rem',
@@ -180,6 +209,8 @@ export default function KitchenPage({ isDedicated = false }) {
                     <span>{formatTime(order.created_at)}</span>
                     <span>·</span>
                     <span>{order.payment_method || 'CARD'}</span>
+                    <span>·</span>
+                    <span>{Number(order.total_amount || 0).toLocaleString()}원</span>
                   </div>
 
                   <div
@@ -191,7 +222,7 @@ export default function KitchenPage({ isDedicated = false }) {
                     }}
                   >
                     {items.length === 0 ? (
-                      <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>상세 품목 정보 없음</div>
+                      <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>상세 품목 없음</div>
                     ) : (
                       items.map((it, idx) => (
                         <div
@@ -212,44 +243,58 @@ export default function KitchenPage({ isDedicated = false }) {
                   </div>
                 </div>
 
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem', marginBottom: '0.75rem' }}>
-                    <span style={{ color: 'var(--text-muted)' }}>결제금액</span>
-                    <strong>{Number(order.total_amount || 0).toLocaleString()}원</strong>
-                  </div>
-
-                  <div style={{ display: 'flex', gap: '0.4rem' }}>
+                <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                  <button
+                    disabled={busy}
+                    onClick={() => updateCookStatus(order.id, 'COOKING')}
+                    className="btn-primary"
+                    style={{
+                      flex: 1,
+                      padding: '0.5rem',
+                      fontSize: '0.8rem',
+                      background: st === 'COOKING' ? '#0284c7' : 'rgba(56, 189, 248, 0.16)',
+                      border: '1px solid #38bdf8',
+                      color: '#e0f2fe',
+                    }}
+                  >
+                    <Flame size={14} style={{ marginRight: '3px', verticalAlign: 'middle' }} />
+                    조리 시작
+                  </button>
+                  <button
+                    disabled={busy}
+                    onClick={() => updateCookStatus(order.id, 'READY')}
+                    className="btn-primary"
+                    style={{
+                      flex: 1.2,
+                      padding: '0.5rem',
+                      fontSize: '0.8rem',
+                      background: st === 'READY' ? '#059669' : 'rgba(52, 211, 153, 0.18)',
+                      border: '1px solid #34d399',
+                      color: '#d1fae5',
+                      fontWeight: 700,
+                    }}
+                  >
+                    <BellRing size={14} style={{ marginRight: '3px', verticalAlign: 'middle' }} />
+                    조리 완료 (호출)
+                  </button>
+                  {st === 'READY' && (
                     <button
-                      onClick={() => updateCookStatus(order.id, 'COOKING')}
+                      disabled={busy}
+                      onClick={() => updateCookStatus(order.id, 'PICKED_UP')}
                       className="btn-primary"
                       style={{
-                        flex: 1,
-                        padding: '0.5rem',
-                        fontSize: '0.82rem',
-                        background: st === 'COOKING' ? '#0284c7' : 'rgba(56, 189, 248, 0.16)',
-                        border: '1px solid #38bdf8',
-                        color: '#e0f2fe',
-                      }}
-                    >
-                      <Flame size={14} style={{ marginRight: '4px', verticalAlign: 'middle' }} />
-                      조리 시작
-                    </button>
-                    <button
-                      onClick={() => updateCookStatus(order.id, 'DONE')}
-                      className="btn-primary"
-                      style={{
-                        flex: 1,
-                        padding: '0.5rem',
-                        fontSize: '0.82rem',
-                        background: st === 'DONE' ? '#059669' : 'rgba(52, 211, 153, 0.16)',
-                        border: '1px solid #34d399',
-                        color: '#d1fae5',
+                        width: '100%',
+                        padding: '0.45rem',
+                        fontSize: '0.8rem',
+                        background: 'rgba(148, 163, 184, 0.18)',
+                        border: '1px solid #94a3b8',
+                        color: '#e2e8f0',
                       }}
                     >
                       <CheckCircle2 size={14} style={{ marginRight: '4px', verticalAlign: 'middle' }} />
-                      조리 완료
+                      고객 픽업 완료 (전광판에서 내리기)
                     </button>
-                  </div>
+                  )}
                 </div>
               </div>
             );
