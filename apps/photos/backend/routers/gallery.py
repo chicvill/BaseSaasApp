@@ -806,6 +806,36 @@ async def copy_item(request: Request, src: str = Form(...), dest_folder: str = F
     return JSONResponse({"success": True})
 
 
+def _force_remove_path(abs_path: Path) -> None:
+    """Windows 읽기 전용 속성 해제 및 일시 잠금 재시도를 포함해 파일·폴더를 삭제한다."""
+    import time as _time
+
+    def _on_rm_err(func, p, _exc):
+        try:
+            os.chmod(p, 0o666)
+        except OSError:
+            pass
+        func(p)
+
+    last_err: Optional[Exception] = None
+    for _ in range(4):
+        try:
+            if abs_path.is_dir() and not abs_path.is_symlink():
+                shutil.rmtree(str(abs_path), onexc=_on_rm_err)
+            else:
+                try:
+                    os.remove(str(abs_path))
+                except PermissionError:
+                    os.chmod(str(abs_path), 0o666)
+                    os.remove(str(abs_path))
+            return
+        except PermissionError as pe:
+            last_err = pe
+            _time.sleep(0.15)
+    if last_err is not None:
+        raise last_err
+
+
 @router.post("/delete")
 async def delete_item(request: Request, path: str = Form(...)):
     if request is not None:
@@ -818,30 +848,15 @@ async def delete_item(request: Request, path: str = Form(...)):
         return JSONResponse({"success": True, "note": "Already removed"})
 
     cache = thumb_cache_path(abs_path)
-    import time as _time
-    last_err: Optional[Exception] = None
-    for attempt in range(4):
-        try:
-            if abs_path.is_dir() and not abs_path.is_symlink():
-                shutil.rmtree(str(abs_path))
-            else:
-                os.remove(str(abs_path))
-            last_err = None
-            break
-        except PermissionError as pe:
-            last_err = pe
-            try:
-                os.chmod(str(abs_path), 0o666)
-            except OSError:
-                pass
-            _time.sleep(0.15)
-        except OSError as oe:
-            raise HTTPException(status_code=500, detail=f"파일 삭제 오류: {oe}")
-    if last_err is not None:
+    try:
+        _force_remove_path(abs_path)
+    except PermissionError:
         raise HTTPException(
             status_code=409,
             detail="파일이 현재 재생 중이거나 다른 프로그램에서 사용 중입니다. 잠시 후 다시 삭제해 주세요.",
         )
+    except OSError as oe:
+        raise HTTPException(status_code=500, detail=f"파일 삭제 오류: {oe}")
 
     if cache.exists():
         try:
@@ -867,12 +882,12 @@ async def batch_delete_items(request: Request, paths: List[str] = Form(...)):
             continue
         try:
             cache = thumb_cache_path(abs_path)
-            if abs_path.is_dir() and not abs_path.is_symlink():
-                shutil.rmtree(str(abs_path))
-            else:
-                os.remove(str(abs_path))
+            _force_remove_path(abs_path)
             if cache.exists():
-                cache.unlink()
+                try:
+                    cache.unlink()
+                except OSError:
+                    pass
             deleted.append(path)
         except Exception as e:
             errors.append(f"{path}: {str(e)}")
