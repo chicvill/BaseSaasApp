@@ -76,6 +76,11 @@ class PhotosConfig(BaseConfig):
     def is_local_windows_pc(self) -> bool:
         return os.name == "nt" and not self.PC_BRIDGE_URL
 
+    @property
+    def is_local_storage_host(self) -> bool:
+        """Windows PC 또는 Ubuntu 스토리지 브릿지(PC_ONLY_MODE=0)로 직접 디스크를 서빙하는 모드"""
+        return (os.name == "nt" or not self.PC_ONLY_MODE) and not self.PC_BRIDGE_URL
+
 
 settings = PhotosConfig()
 

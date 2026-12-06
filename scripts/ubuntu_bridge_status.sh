@@ -24,7 +24,10 @@ echo -n " - Files  API    : "
 curl -fsS "http://127.0.0.1:${BRIDGE_PORT}/api/files/pc-status" 2>/dev/null || echo "응답 없음"
 echo ""
 
-TUNNEL_URL="$(journalctl -u basesaasapp-tunnel.service -n 100 --no-pager 2>/dev/null | grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' | tail -n 1 || true)"
+TUNNEL_URL="$(journalctl -u basesaasapp-tunnel.service -n 120 --no-pager 2>/dev/null | grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' | tail -n 1 || true)"
+if [[ -z "${TUNNEL_URL}" ]]; then
+  TUNNEL_URL="$(sudo journalctl -u basesaasapp-tunnel.service -n 120 --no-pager 2>/dev/null | grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' | tail -n 1 || true)"
+fi
 if [[ -n "${TUNNEL_URL}" ]]; then
   echo ""
   echo " 🌐 현재 Cloudflare 터널 주소 (Coolify 환경변수):"

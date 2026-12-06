@@ -82,8 +82,8 @@ def _extract_user_id(request: Optional[Request]) -> str:
 
 
 def get_media_root(user_id: str = "") -> Path:
-    # Windows 내 PC 실행 시: 항상 내 PC 사진 폴더(C:\Users\USER\Pictures)를 직접 사용
-    if settings.is_local_windows_pc:
+    # Windows 내 PC 또는 Ubuntu 스토리지 브릿지 실행 시: 항상 지정된 PHOTOS_DIR 직접 사용
+    if settings.is_local_storage_host:
         p = Path(settings.PHOTOS_DIR).resolve()
         p.mkdir(parents=True, exist_ok=True)
         return p

@@ -62,12 +62,21 @@ def force_remove_path(abs_path: Path) -> None:
 
 
 def get_storage_root(scope: str = "", user_id: str = "") -> Path:
-    # Windows 내 PC 실행 시: 기본 C:\Users\USER\Documents (+ Pictures / Downloads 선택 지원)
-    if settings.is_local_windows_pc:
+    # Windows 내 PC 또는 Ubuntu 스토리지 브릿지 실행 시: 지정된 로컬 경로 직접 사용
+    if settings.is_local_storage_host:
         if scope in ("photos", "gallery"):
-            p = Path(r"C:\Users\USER\Pictures") if Path(r"C:\Users\USER\Pictures").exists() else (Path.home() / "Pictures")
+            env_photos = (os.getenv("PHOTOS_DIR") or "").strip()
+            if env_photos and Path(env_photos).exists():
+                p = Path(env_photos)
+            elif os.name == "nt" and Path(r"C:\Users\USER\Pictures").exists():
+                p = Path(r"C:\Users\USER\Pictures")
+            else:
+                p = Path.home() / "Pictures"
         elif scope in ("downloads", "download"):
-            p = Path(r"C:\Users\USER\Downloads") if Path(r"C:\Users\USER\Downloads").exists() else (Path.home() / "Downloads")
+            if os.name == "nt" and Path(r"C:\Users\USER\Downloads").exists():
+                p = Path(r"C:\Users\USER\Downloads")
+            else:
+                p = Path.home() / "Downloads"
         else:
             p = Path(settings.STORAGE_ROOT)
         p = p.resolve()

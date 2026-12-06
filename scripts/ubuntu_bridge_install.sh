@@ -118,6 +118,8 @@ PHOTOS_PC_BRIDGE_TOKEN=${BRIDGE_TOKEN}
 CLOUDFLARE_PHOTOS_TUNNEL_TOKEN=${TUNNEL_TOKEN}
 EOF
 chmod 600 "${ENV_FILE}"
+# sudo bash로 실행한 경우에도 RUN_USER가 파일/폴더를 안전하게 읽고 쓸 수 있도록 소유권 정리
+${SUDO} chown -R "${RUN_USER}:${RUN_USER}" "${INSTALL_DIR}" "${PHOTOS_DIR}" "${FILES_DIR}" "$(dirname "${ENV_FILE}")" 2>/dev/null || true
 
 # 6) systemd 서비스 2종 등록 (서버 + Cloudflare Tunnel)
 echo "[6/6] systemd 서비스 등록 및 자동 시작 설정..."
@@ -142,9 +144,9 @@ WantedBy=multi-user.target
 EOF
 
 if [[ -n "${TUNNEL_TOKEN}" ]]; then
-  TUNNEL_EXEC="$(command -v cloudflared) tunnel --no-autoupdate run --token ${TUNNEL_TOKEN}"
+  TUNNEL_EXEC="$(command -v cloudflared) tunnel --no-autoupdate --protocol http2 run --token ${TUNNEL_TOKEN}"
 else
-  TUNNEL_EXEC="$(command -v cloudflared) tunnel --no-autoupdate --url http://127.0.0.1:${BRIDGE_PORT}"
+  TUNNEL_EXEC="$(command -v cloudflared) tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:${BRIDGE_PORT}"
 fi
 
 ${SUDO} tee /etc/systemd/system/basesaasapp-tunnel.service >/dev/null <<EOF
@@ -160,7 +162,7 @@ WorkingDirectory=${INSTALL_DIR}
 EnvironmentFile=${ENV_FILE}
 ExecStart=${TUNNEL_EXEC}
 Restart=always
-RestartSec=5
+RestartSec=20
 
 [Install]
 WantedBy=multi-user.target
@@ -171,8 +173,13 @@ ${SUDO} systemctl enable --now basesaasapp-bridge.service
 ${SUDO} systemctl enable --now basesaasapp-tunnel.service
 
 echo ""
-echo "⏳ 서비스 부팅 및 터널 연결 확인 중 (약 6초)..."
-sleep 6
+echo "⏳ 서비스 부팅 및 터널 연결 확인 중 (최대 15초)..."
+for _i in 1 2 3 4 5; do
+  sleep 3
+  if curl -fsS "http://127.0.0.1:${BRIDGE_PORT}/api/photos/pc-status" >/dev/null 2>&1; then
+    break
+  fi
+done
 
 echo ""
 echo "=================================================================="
@@ -186,7 +193,7 @@ curl -fsS "http://127.0.0.1:${BRIDGE_PORT}/api/files/pc-status" || echo "(부팅
 echo ""
 
 if [[ -z "${TUNNEL_TOKEN}" ]]; then
-  TUNNEL_URL="$(journalctl -u basesaasapp-tunnel.service -n 80 --no-pager 2>/dev/null | grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' | tail -n 1 || true)"
+  TUNNEL_URL="$(${SUDO} journalctl -u basesaasapp-tunnel.service -n 120 --no-pager 2>/dev/null | grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' | tail -n 1 || true)"
   echo ""
   echo "------------------------------------------------------------------"
   if [[ -n "${TUNNEL_URL}" ]]; then
