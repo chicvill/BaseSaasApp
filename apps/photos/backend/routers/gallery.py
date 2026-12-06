@@ -257,7 +257,7 @@ async def get_pc_status(request: Request, force: int = 0):
 # ─── API: Album & File listing ────────────────────────────────────────────────
 @router.get("/albums")
 @router.get("/list")
-async def list_albums(folder: str = "", request: Optional[Request] = None, user_id: str = Query("")):
+async def list_albums(request: Request, folder: str = "", user_id: str = Query("")):
     if request is not None:
         fwd = await pc_bridge.forward_or_guard(request, "list")
         if fwd is not None:
@@ -363,7 +363,7 @@ async def list_albums(folder: str = "", request: Optional[Request] = None, user_
 
 # ─── API: Thumbnail ──────────────────────────────────────────────────────────
 @router.get("/thumb/{file_path:path}")
-async def get_thumbnail(file_path: str, request: Optional[Request] = None, user_id: str = Query("")):
+async def get_thumbnail(file_path: str, request: Request, user_id: str = Query("")):
     if request is not None:
         fwd = await pc_bridge.forward_or_guard(request, f"thumb/{file_path}")
         if fwd is not None:
@@ -587,7 +587,7 @@ async def upload_files(request: Request):
 
 # ─── API: Download Folder as ZIP ──────────────────────────────────────────────
 @router.get("/download_folder")
-async def download_folder_zip(folder: str = Query(""), request: Optional[Request] = None, user_id: str = Query("")):
+async def download_folder_zip(request: Request, folder: str = Query(""), user_id: str = Query("")):
     import zipfile
     uid = _extract_user_id(request) or user_id
     abs_folder = safe_path(folder, uid)
@@ -636,7 +636,7 @@ async def upgrade_photos_plan(request: Request):
 
 # ─── API: Storage Usage ──────────────────────────────────────────────────────
 @router.get("/storage")
-async def get_storage_info(request: Optional[Request] = None, user_id: str = Query("")):
+async def get_storage_info(request: Request, user_id: str = Query("")):
     if request is not None:
         fwd = await pc_bridge.forward_or_guard(request, "storage")
         if fwd is not None:
@@ -687,7 +687,7 @@ def _is_subpath(child: Path, parent: Path) -> bool:
 
 
 @router.get("/folders")
-async def list_all_folders(request: Optional[Request] = None, user_id: str = Query("")):
+async def list_all_folders(request: Request, user_id: str = Query("")):
     if request is not None:
         fwd = await pc_bridge.forward_or_guard(request, "folders")
         if fwd is not None:
@@ -718,7 +718,7 @@ async def list_all_folders(request: Optional[Request] = None, user_id: str = Que
 
 
 @router.post("/move")
-async def move_item(src: str = Form(...), dest_folder: str = Form(""), request: Optional[Request] = None):
+async def move_item(request: Request, src: str = Form(...), dest_folder: str = Form("")):
     uid = _extract_user_id(request)
     abs_src = safe_path(src, uid)
     abs_dest = safe_path(dest_folder, uid)
@@ -749,7 +749,7 @@ async def move_item(src: str = Form(...), dest_folder: str = Form(""), request: 
 
 
 @router.post("/batch_move")
-async def batch_move_items(paths: List[str] = Form(...), dest_folder: str = Form(""), request: Optional[Request] = None):
+async def batch_move_items(request: Request, paths: List[str] = Form(...), dest_folder: str = Form("")):
     uid = _extract_user_id(request)
     abs_dest = safe_path(dest_folder, uid)
     if not abs_dest or not abs_dest.exists() or not abs_dest.is_dir():
@@ -789,7 +789,7 @@ async def batch_move_items(paths: List[str] = Form(...), dest_folder: str = Form
 
 
 @router.post("/copy")
-async def copy_item(src: str = Form(...), dest_folder: str = Form(""), request: Optional[Request] = None):
+async def copy_item(request: Request, src: str = Form(...), dest_folder: str = Form("")):
     uid = _extract_user_id(request)
     abs_src = safe_path(src, uid)
     abs_dest = safe_path(dest_folder, uid)
@@ -807,7 +807,7 @@ async def copy_item(src: str = Form(...), dest_folder: str = Form(""), request: 
 
 
 @router.post("/delete")
-async def delete_item(path: str = Form(...), request: Optional[Request] = None):
+async def delete_item(request: Request, path: str = Form(...)):
     if request is not None:
         fwd = await pc_bridge.forward_or_guard(request, "delete")
         if fwd is not None:
@@ -830,7 +830,7 @@ async def delete_item(path: str = Form(...), request: Optional[Request] = None):
 
 
 @router.post("/batch_delete")
-async def batch_delete_items(paths: List[str] = Form(...), request: Optional[Request] = None):
+async def batch_delete_items(request: Request, paths: List[str] = Form(...)):
     if request is not None:
         fwd = await pc_bridge.forward_or_guard(request, "batch_delete")
         if fwd is not None:
@@ -857,7 +857,7 @@ async def batch_delete_items(paths: List[str] = Form(...), request: Optional[Req
 
 
 @router.post("/mkdir")
-async def create_directory(folder: str = Form(""), name: str = Form(...), request: Optional[Request] = None):
+async def create_directory(request: Request, folder: str = Form(""), name: str = Form(...)):
     if request is not None:
         fwd = await pc_bridge.forward_or_guard(request, "mkdir")
         if fwd is not None:
@@ -968,12 +968,12 @@ def _fast_compute_dhash(args):
 
 @router.get("/duplicates")
 async def find_duplicates(
+    request: Request,
     folder: str = Query("", description="Folder to scan under (empty for root)"),
     recursive: bool = Query(True, description="Recursively search subfolders"),
     mode: str = Query("all", description="Detection mode: 'all', 'exact' or 'visual'"),
     include_videos: bool = Query(True, description="Include video duplicates"),
     limit: int = Query(150, description="Max duplicate groups"),
-    request: Optional[Request] = None,
     user_id: str = Query(""),
 ):
     uid = _extract_user_id(request) or user_id
