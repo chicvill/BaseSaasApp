@@ -38,15 +38,18 @@
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
     .psst-box { padding: 12px 13px; border-radius: 12px; background: #f8fafc; border: 1px solid var(--line); }
     .psst-box strong { display: block; font-size: 14px; color: var(--pri); margin-bottom: 4px; }
+    .done-banner { padding: 12px 14px; border-radius: 12px; background: var(--ok-soft); border: 1px solid #86efac; color: #14532d; font-size: 13px; line-height: 1.65; margin-bottom: 12px; }
+    .done-banner strong { color: #15803d; }
     .tbl-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 8px 0; border-radius: 10px; border: 1px solid var(--line); }
     table { width: 100%; min-width: 620px; border-collapse: collapse; font-size: 13px; background: #fff; }
     th, td { border-bottom: 1px solid var(--line); padding: 9px 10px; text-align: left; vertical-align: top; }
     th { background: #f1f5f9; font-weight: 800; color: var(--ink); white-space: nowrap; }
     tr:last-child td { border-bottom: 0; }
     .tag { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 800; }
+    .tag--done { background: var(--ok-soft); color: var(--ok); border: 1px solid #86efac; }
     .tag--p0 { background: var(--err-soft); color: var(--err); border: 1px solid #fecaca; }
     .tag--p1 { background: var(--warn-soft); color: var(--warn); border: 1px solid #fde68a; }
-    .tag--p2 { background: var(--ok-soft); color: var(--ok); border: 1px solid #bbf7d0; }
+    .tag--p2 { background: var(--pri-soft); color: var(--pri); border: 1px solid #bfdbfe; }
     .chk-list { display: grid; gap: 8px; margin-top: 8px; }
     .chk-item { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px;
       border: 1px solid var(--line); background: #f8fafc; cursor: pointer; }
@@ -62,12 +65,14 @@
     .note-box { padding: 11px 13px; border-radius: 12px; background: var(--warn-soft); border: 1px solid #fde68a; color: #78350f; font-size: 13px; line-height: 1.6; }
     @page { size: A4; margin: 12mm; }
     @media print {
-      body { background: #fff; font-size: 12px; }
+      body { background: #fff; font-size: 11.5px; }
       .no-print { display: none !important; }
       main { max-width: none; padding: 0; }
       .hero { background: #1e3a8a !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      .card { box-shadow: none; page-break-inside: avoid; }
-      table { min-width: 0; font-size: 12px; }
+      .done-banner, .tag, .psst-box, .qa-item, .note-box { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .card { box-shadow: none; break-inside: avoid-page; }
+      .tbl-wrap { overflow: visible; }
+      table { min-width: 0; font-size: 11.5px; }
     }
   </style>
 </head>
@@ -82,10 +87,11 @@
 
   <header class="hero">
     <h1>🏆 Rent3 공모전 · 창업지원사업 출품 계획서</h1>
-    <p>중개수수료 0원 소유주 직거래 · 채팅형 AI 전세사기 차단 전자계약 · 올인원 임대관리 SaaS</p>
+    <p>중개수수료 0원 소유주 직거래 · 13단계 AI 전세사기 차단 전자계약 · 전출 후 연말정산까지 올인원 임대관리 SaaS</p>
     <div class="hero-meta">
-      <span class="pill">기준일: 2026-11-27</span>
-      <span class="pill">원본 MD: docs/rent3_contest_plan.md</span>
+      <span class="pill">기준일: 2026-12-06 (실행판)</span>
+      <span class="pill">원본 MD: docs/rent3_공모전출품계획.md</span>
+      <span class="pill">1클릭 심사 체험 샌드박스 완비</span>
       <span class="pill">자동 검증 170+ 테스트 PASS</span>
       <span class="pill">확장 모델: 건설장비(equip_rent)</span>
     </div>
@@ -95,7 +101,7 @@
     <a href="#sec-psst">1. PSST 요약</a>
     <a href="#sec-contests">2. 타겟 공모전·일정</a>
     <a href="#sec-roadmap">3. 월별 실행 로드맵</a>
-    <a href="#sec-todo">4. 추가·보완 체크리스트</a>
+    <a href="#sec-todo">4. 완료 현황·체크리스트</a>
     <a href="#sec-qa">5. 심사위원 Q&amp;A</a>
   </nav>
 
@@ -106,21 +112,21 @@
         <strong>P · Problem (문제 정의)</strong>
         ① 등기부 위조·잔금 전 신규 근저당 설정 등 직거래 전세·월세 사기 위험<br>
         ② 청년·1인가구·소규모 임대인의 반복적인 중개수수료 부담<br>
-        ③ 수기 수납장부, 중도퇴실 일할 정산 분쟁, 세무 신고 자료 정리 고통
+        ③ 수기 수납장부, 중도퇴실 일할 정산 분쟁, 연말정산·세무 신고 자료 정리 고통
       </div>
       <div class="psst-box">
-        <strong>S · Solution (완성된 해결책)</strong>
-        ① 채팅창 앱 개입 + <strong>좌우·상하 4방향 스크롤</strong> 등기부·표준계약서 승인<br>
-        ② 법원등기소 직접 열람 + <strong>Gemini AI 위험 분석</strong> + 체결 직전·잔금일 <strong>2중 재열람</strong><br>
-        ③ 매물 표준조건 PDF, SMS 자동 수납(FIFO), 전출정산, 5% 상한 재계약, 세무 허브, PWA/TWA
+        <strong>S · Solution (13단계 완성형 프로덕트)</strong>
+        ① <strong>1~10단계:</strong> 채팅창 앱 개입 + 4방향 스크롤 표준계약서 + 법원등기소 직접 열람·Gemini AI 위험 분석 + SHA-256/QR 봉인<br>
+        ② <strong>11~13단계:</strong> 잔금 직전 3차 등기부 재열람(PC AI 비교 / 모바일 직접 대조 체크) → 잔금 영수 PDF 자동 갱신·인라인 뷰어 → 도어락·전기·가스 교부<br>
+        ③ <strong>전출 후 연말정산 보관:</strong> 계약서 PDF·월세 17% 세액공제 납부확인서·퇴실 정산서를 다음 해 2월 말까지 조회 보관 + SMS FIFO 수납·재계약(5%)·PWA/TWA
       </div>
       <div class="psst-box">
         <strong>S · Scale-up (플랫폼 확장성)</strong>
         <code>BaseSaasApp</code> 멀티테넌트 템플릿을 재사용해 <strong>부동산(Rent3) → 건설장비·중장비 B2B 월대(<code>apps/equip_rent</code>, 공정위 제10059호 표준계약서 · 다중 현장/장비 임차료 관리)</strong>로 수평 확장
       </div>
       <div class="psst-box">
-        <strong>T · Readiness (구현 완성도)</strong>
-        5대 분리 앱(포털·임대인·임차인·계약·관리인) + 단일 JSON Data Pool, 자동화 테스트 <strong>170건+ PASS</strong>, Pyrefly 0 errors, Coolify HTTPS 실운영 배포 완료
+        <strong>T · Readiness (구현 완성도 · 실운영 검증)</strong>
+        5대 분리 앱 + 단일 JSON Data Pool, 실운영 3개 건물(시크빌·선호아트빌·신비주택), <strong>방문자별 격리 1클릭 심사 체험 샌드박스(<code>demo_&lt;sid&gt;</code>)</strong>, 자동 테스트 <strong>170건+ PASS</strong>, Pyrefly 0 errors, Coolify HTTPS 배포·원격 1클릭 백업/복원 완료
       </div>
     </div>
   </section>
@@ -140,7 +146,7 @@
             <td>국토교통부 · 한국부동산원 · 국토연구원</td>
             <td><strong>2027.02 ~ 05월</strong></td>
             <td>06~07월 창업캠프<br>07~08월 시상</td>
-            <td>프롭테크 직격 대회(도전창업 예비~3년 / 성장도약 4~7년). 장관상·상금·범정부 본선 연계</td>
+            <td>프롭테크 직격 대회(도전창업 예비~3년 / 성장도약 4~7년). 13단계 사기차단 계약 + 심사위원 1클릭 라이브 체험으로 장관상·범정부 본선 연계</td>
           </tr>
           <tr>
             <td><strong>국토교통 데이터활용 경진대회</strong></td>
@@ -171,7 +177,7 @@
             <td><strong>초기창업패키지</strong></td>
             <td>업력 3년 이내 창업기업</td>
             <td><strong>2027.01월 초·중순 공고</strong> → 01~02월 접수 → 05월 협약</td>
-            <td>12월이 PSST 사업계획서 작성 골든타임. 작동하는 실서비스와 170+ 테스트로 실현가능성 압도</td>
+            <td>12월이 PSST 사업계획서 작성 골든타임. 실운영 3개 건물·13단계 완성 프로덕트·1클릭 심사 체험으로 실현가능성 압도</td>
           </tr>
           <tr>
             <td><strong>예비창업패키지 / 「모두의 창업」</strong></td>
@@ -202,9 +208,9 @@
           <tr><th>프로그램명</th><th>주최</th><th>예상 일정</th><th>협업·어필 포인트</th></tr>
         </thead>
         <tbody>
-          <tr><td><strong>KB스타터스</strong></td><td>KB금융그룹</td><td><strong>2027.02월 초 ~ 03월 초</strong></td><td>전세사기 예방(보증보험)·계약금 안전 검증·임대료 자동 수납·세무 허브</td></tr>
+          <tr><td><strong>KB스타터스</strong></td><td>KB금융그룹</td><td><strong>2027.02월 초 ~ 03월 초</strong></td><td>전세사기 예방(3차 등기부·보증보험)·잔금 영수 자동화·임대료 자동 수납·연말정산 세무 허브</td></tr>
           <tr><td><strong>신한 퓨처스랩</strong></td><td>신한금융그룹</td><td><strong>2027.02월 말 ~ 03월 말</strong></td><td>소규모 임대사업자 계좌 입금 자동 매칭·전자세금계산서 금융 협업</td></tr>
-          <tr><td><strong>정주영 창업경진대회</strong></td><td>아산나눔재단</td><td><strong>2027.03 ~ 04월 접수</strong> → 10월 데모데이</td><td>실사용자 파일럿 계약 성과 + 플랫폼 확장성</td></tr>
+          <tr><td><strong>정주영 창업경진대회</strong></td><td>아산나눔재단</td><td><strong>2027.03 ~ 04월 접수</strong> → 10월 데모데이</td><td>3개 건물 실운영 파일럿 성과 + <code>equip_rent</code> 플랫폼 확장성</td></tr>
           <tr><td><strong>프롭테크포럼 · LH/SH 지원사업</strong></td><td>한국프롭테크포럼 · LH · SH</td><td>연중 상·하반기 수시</td><td>피칭데이, 투자상담회, 소규모 주거 관리 PoC 실증</td></tr>
         </tbody>
       </table>
@@ -219,15 +225,20 @@
           <tr><th>시기</th><th>핵심 목표</th><th>구체적 실행 항목</th></tr>
         </thead>
         <tbody>
+          <tr style="background:#f0fdf4;">
+            <td><strong>2026.12월 1주</strong><br><span class="tag tag--done">완료</span></td>
+            <td>라이브 데모 · 13단계 완결</td>
+            <td>✅ 방문자별 격리 1클릭 체험 샌드박스(<code>demo_&lt;sid&gt;</code>) + 상대방 자동 응답 모달 구축<br>✅ 11~13단계(잔금 전 등기부 재열람[모바일 체크 유연화] → 잔금 영수 PDF 자동 갱신·인라인 뷰어 → 출입문·전기·가스 교부) 완결<br>✅ Coolify 원격 1클릭 백업·PC 복원 및 전출 후 연말정산(다음 해 2월 말) 조회 체계 검증 완료</td>
+          </tr>
           <tr>
-            <td><strong>2026.12월 1~2주</strong></td>
-            <td>핵심 보완 개발 (P0)</td>
-            <td>① 국토부 <strong>건축물대장 API + 전월세 실거래가 API</strong> 실연동<br>② 한국저작권위원회 <strong>프로그램 저작권 등록</strong> 신청<br>③ 실제 임대인·임차인 파일럿 체험 피드백 5~10건 확보</td>
+            <td><strong>2026.12월 2주</strong></td>
+            <td>공공데이터 · IP · 파일럿 (P0)</td>
+            <td>① 국토부 <strong>건축물대장 API + 전월세 실거래가 API</strong> 실연동<br>② 한국저작권위원회 <strong>프로그램 저작권 등록</strong> 신청<br>③ 실운영 3개 건물(시크빌·선호아트빌·신비주택) 정량 지표 정리 + 사용자 피드백 5~10건 확보</td>
           </tr>
           <tr>
             <td><strong>2026.12월 3~4주</strong></td>
-            <td>서류 · 시연물 완성</td>
-            <td>① <strong>3분 원테이크 시연 영상</strong> 녹화 (매물 PDF → 채팅 스마트계약 → AI 등기부 → 4방향 표준계약서 → 서명/QR → 수납·전출정산)<br>② <strong>PSST 사업계획서 마스터본</strong> + 발표자료(IR Deck 12~15매) 작성<br>③ Coolify HTTPS 실서버 시연 계정·초기화 절차 검증</td>
+            <td>서류 · 시연 영상 완성</td>
+            <td>① <strong>3분 원테이크 시연 영상</strong> 녹화 (1클릭 체험 → 매물 PDF → AI 등기부 → 13단계 잔금·영수 PDF 인라인 보기·출입 교부 → SMS 수납·연말정산)<br>② <strong>PSST 사업계획서 마스터본</strong> + 발표자료(IR Deck 12~15매) 작성<br>③ 심사위원용 1페이지 체험 가이드(QR·URL·3분 시나리오) 최종 점검</td>
           </tr>
           <tr>
             <td><strong>2027.01월</strong></td>
@@ -250,9 +261,16 @@
   </section>
 
   <section id="sec-todo" class="card">
-    <h2>4. 출품 전 추가 · 보완 체크리스트</h2>
+    <h2>4. 완료 현황 &amp; 출품 전 보완 체크리스트</h2>
+    <div class="done-banner">
+      <strong>✅ 2026-12-06 기준 기완료 출품 자산:</strong><br>
+      · <strong>심사위원 1클릭 라이브 체험 샌드박스:</strong> 가입 없이 방문자별 격리 샘플빌(김임대·이임차) 입장 + 상대방 자동 응답 모달로 혼자서도 13단계 완주<br>
+      · <strong>13단계 잔금·입주 인계 &amp; 영수 PDF 자동 갱신:</strong> 모바일 등기 확인 체크 통과, 잔금 영수 일자·확인자 자동 반영, 인라인 PDF 뷰어, 전출 후 다음 해 2월 말 연말정산 보관<br>
+      · <strong>실운영 인프라:</strong> Coolify HTTPS 3개 건물 운영, 170+ 자동 테스트 PASS, Pyrefly 0 errors, 원격 1클릭 백업·복원 완료
+    </div>
+
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-      <span class="mute">항목을 체크하면 이 브라우저에 진행률이 자동 저장됩니다.</span>
+      <span class="mute">남은 실행 항목을 체크하면 이 브라우저에 진행률이 자동 저장됩니다.</span>
       <strong id="chkProgressText" style="font-size:13.5px;color:var(--pri);">0 / 9 완료 (0%)</strong>
     </div>
     <div class="progress-bar"><div id="chkProgressFill" class="progress-bar__fill"></div></div>
@@ -261,29 +279,29 @@
       <label class="chk-item">
         <input type="checkbox" data-cid="p0_public_api">
         <span class="chk-item__body">
-          <span class="tag tag--p0">P0 필수 · 12월</span> <strong>공공데이터포털(<code>data.go.kr</code>) API 2종 실연동</strong>
+          <span class="tag tag--p0">P0 필수 · 12월 2주</span> <strong>공공데이터포털(<code>data.go.kr</code>) API 2종 실연동</strong>
           <span class="chk-item__sub">국토부 건축물대장(면적·층수·용도·위반건축물 자동조회) + 전월세 실거래가(시세 비교·깡통전세 경보) 연동으로 국토부·행안부 대회 가점 확보</span>
         </span>
       </label>
       <label class="chk-item">
         <input type="checkbox" data-cid="p0_pilot">
         <span class="chk-item__body">
-          <span class="tag tag--p0">P0 필수 · 12월</span> <strong>실운영 파일럿 지표 및 사용자 후기(5~10건) 수집</strong>
-          <span class="chk-item__sub">실제 호실 관리·수납 매칭 건수, 예상 중개수수료 절감액, 임대인·임차인 실사용 피드백을 정량 수치로 문서화</span>
+          <span class="tag tag--p0">P0 필수 · 12월 2주</span> <strong>실운영 3개 건물 파일럿 지표 및 사용자 후기(5~10건) 정량화</strong>
+          <span class="chk-item__sub">시크빌·선호아트빌·신비주택 등록 호실 수, SMS 수납 매칭 건수, 예상 중개수수료 절감액, 실사용자 피드백 문서화</span>
         </span>
       </label>
       <label class="chk-item">
         <input type="checkbox" data-cid="p0_video">
         <span class="chk-item__body">
-          <span class="tag tag--p0">P0 필수 · 12월</span> <strong>3분 원테이크 시연 영상 &amp; 심사위원 라이브 데모 URL 점검</strong>
-          <span class="chk-item__sub">매물 PDF → 채팅 신분확인 → AI 등기부 차단 → 4방향 스크롤 표준계약서 승인 → QR 진위확인 → 수납·전출정산 3분 컷 제작</span>
+          <span class="tag tag--p0">P0 필수 · 12월 3~4주</span> <strong>3분 원테이크 시연 영상 제작 &amp; 심사위원 체험 가이드(1p)</strong>
+          <span class="chk-item__sub">1클릭 체험 샌드박스 기반 3분 컷(매물 PDF → AI 등기부 → 13단계 잔금·영수 PDF 인라인 보기·출입 교부 → SMS 수납·연말정산) + QR 안내서</span>
         </span>
       </label>
       <label class="chk-item">
         <input type="checkbox" data-cid="p0_psst">
         <span class="chk-item__body">
-          <span class="tag tag--p0">P0 필수 · 12월</span> <strong>PSST 사업계획서 마스터본 &amp; IR 발표자료(12~15매) 작성</strong>
-          <span class="chk-item__sub">전세사기 통계·화면 캡처 6장·보안 아키텍처·170+ 테스트 증빙·구독 BM·장비 임대 확장 전략 정리</span>
+          <span class="tag tag--p0">P0 필수 · 12월 3~4주</span> <strong>PSST 사업계획서 마스터본 &amp; IR 발표자료(12~15매) 작성</strong>
+          <span class="chk-item__sub">전세사기 통계·핵심 화면 6~8장·보안 아키텍처·170+ 테스트 증빙·실운영 성과·구독 BM·장비 임대 확장 전략 정리</span>
         </span>
       </label>
       <label class="chk-item">
@@ -297,7 +315,7 @@
         <input type="checkbox" data-cid="p1_legal">
         <span class="chk-item__body">
           <span class="tag tag--p1">P1 권장 · 1~2월</span> <strong>법적·규제 안전성 Q&amp;A 요약서(1페이지) 구비</strong>
-          <span class="chk-item__sub">공인중개사법(중개 비개입), 전자문서법 효력, 확정일자 미대체 고지, 개인정보보호법(AI 동의·원본 미보관·암호화) 명시</span>
+          <span class="chk-item__sub">공인중개사법(중개 비개입), 전자문서법 효력, 확정일자 미대체 고지, 개인정보보호법(AI 동의·암호화·연말정산 보관) 명시</span>
         </span>
       </label>
       <label class="chk-item">
@@ -310,8 +328,8 @@
       <label class="chk-item">
         <input type="checkbox" data-cid="p2_ip">
         <span class="chk-item__body">
-          <span class="tag tag--p2">P2 가점 · 수시</span> <strong>프로그램 저작권 등록(한국저작권위원회) 및 특허 출원 검토</strong>
-          <span class="chk-item__sub">프로그램 저작권은 저비용·신속 등록 가능(정부사업 가점 증빙) + 채팅 개입형 이중 등기부 검증·봉인 특허 검토</span>
+          <span class="tag tag--p2">P2 가점 · 12월~수시</span> <strong>프로그램 저작권 등록(한국저작권위원회) 및 특허 출원 검토</strong>
+          <span class="chk-item__sub">프로그램 저작권은 저비용·신속 등록 가능(정부사업 가점 증빙) + 다중 등기부 검증·잔금 연동 출입 교부·영수 PDF 자동 갱신 특허 검토</span>
         </span>
       </label>
       <label class="chk-item">
@@ -325,7 +343,7 @@
   </section>
 
   <section id="sec-qa" class="card">
-    <h2>5. 심사위원 예상 질문 (Q&amp;A) 핵심 답변 5선</h2>
+    <h2>5. 심사위원 예상 질문 (Q&amp;A) 핵심 답변 6선</h2>
     <div class="qa-item">
       <div class="qa-item__q">Q1. 공인중개사법 위반 소지는 없나요?</div>
       <div class="qa-item__a">중개·알선이나 중개보수 수취를 일절 하지 않고, 소유주 본인이 등기부 대조 가맹 심사를 거쳐 직접 매물을 올리고 임차인과 당사자 간 직접 계약하는 <strong>중개수수료 0원 직거래 SaaS 도구</strong>입니다.</div>
@@ -340,15 +358,19 @@
     </div>
     <div class="qa-item">
       <div class="qa-item__q">Q4. 직방·당근부동산·국토부 전자계약시스템과 무엇이 다른가요?</div>
-      <div class="qa-item__a">기존 플랫폼은 매물 광고에 그치거나 공인중개사 경유를 전제합니다. Rent3는 <strong>매물 PDF → 채팅 사기차단 전자계약 → 잔금일 등기부 재열람 후 도어락 교부 → 월세 FIFO 수납 → 전출정산 → 5% 상한 재계약 → 세무 자료</strong>까지 전 주기를 통합했습니다.</div>
+      <div class="qa-item__a">기존 플랫폼은 매물 광고에 그치거나 공인중개사 경유를 전제합니다. Rent3는 <strong>매물 PDF → 채팅 사기차단 전자계약 → 잔금일 3차 등기부 재열람 &amp; 잔금 영수 PDF 자동 갱신 → 도어락·전기/가스 교부 → 월세 FIFO 수납 → 전출정산 → 5% 상한 재계약 → 연말정산 세무 자료</strong>까지 전 주기를 통합했습니다.</div>
     </div>
     <div class="qa-item">
       <div class="qa-item__q">Q5. 수익 모델(BM)과 시장 확장 계획은 무엇인가요?</div>
       <div class="qa-item__a">임차인은 전면 무료(수수료 0원), 임대인은 호실 수 기반 월 구독(가맹비) 및 세무·알림 부가서비스로 수익화합니다. 또한 <code>BaseSaasApp</code> 템플릿으로 <strong>건설장비(크레인·중장비) B2B 월대 관리(<code>equip_rent</code>)</strong> 등 고단가 임대 시장으로 수평 확장합니다.</div>
     </div>
+    <div class="qa-item">
+      <div class="qa-item__q">Q6. 스마트폰에서 등기부 PDF 저장이 안 될 때는 어떻게 하며, 전출 후 영수증·계약서는 어떻게 보관되나요?</div>
+      <div class="qa-item__a">PC에서는 PDF 업로드 시 AI 비교·서버 증빙 보관을 제공하고, PDF 저장이 불가능한 모바일 환경에서는 <strong>인터넷등기소 원본을 직접 대조한 뒤 확인 체크만으로 잔금 단계로 유연하게 진행</strong>할 수 있습니다. 또한 잔금 확인 즉시 서버 원본 계약서 PDF에 영수 일자·확인자가 자동 반영되며, <strong>전출 후에도 다음 해 2월 말(연말정산 기간)까지</strong> 조회 전용 로그인으로 계약서 PDF·월세 납부확인서·퇴실 정산서를 언제든 열람·저장할 수 있습니다.</div>
+    </div>
 
     <div class="note-box" style="margin-top:12px;">
-      💡 <strong>운영 참고:</strong> 이 계획서는 준비·심사 기간 중 포털 <strong>☰ 더보기</strong> 메뉴에서 바로 열람할 수 있도록 연결되어 있습니다. 일반 임차인·임대인 대상 대고객 홍보를 시작할 때는 관리인(<code>rent3_admin</code>) 메뉴로 1줄 이동해 내부 전용으로 전환할 수 있습니다.
+      💡 <strong>운영 참고:</strong> 이 계획서는 준비·심사 기간 중 포털 <strong>☰ 더보기</strong> 메뉴에서 바로 열람·인쇄할 수 있도록 연결되어 있습니다. 일반 임차인·임대인 대상 대고객 홍보를 시작할 때는 관리인(<code>rent3_admin</code>) 메뉴로 1줄 이동해 내부 전용으로 전환할 수 있습니다.
     </div>
   </section>
 </main>
@@ -390,4 +412,3 @@
 </script>
 </body>
 </html>
-

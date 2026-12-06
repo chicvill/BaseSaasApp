@@ -718,6 +718,10 @@
           <div><label class="bass-label">층</label><input id="nrFloor" type="number" class="bass-input" value="2"></div>
           <div><label class="bass-label">전체 층수</label><input id="nrTotalFloors" type="number" class="bass-input" value="0" placeholder="예: 7"></div>
         </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;padding:9px 11px;border-radius:10px;border:1px solid #bfdbfe;background:#eff6ff;">
+          <button id="btnLookupLedger" class="bass-btn bass-btn--sm" type="button" style="min-height:36px;">🏛️ 국토부 건축물대장 자동 조회</button>
+          <span id="nrLedgerStatus" style="font-size:12.5px;color:#1e3a8a;flex:1;min-width:180px;">주소 기준으로 전용면적·전체 층수·주용도·위반건축물 여부를 자동 확인합니다.</span>
+        </div>
         <div style="margin-bottom:10px;">
           <label class="bass-label">매물 소개 (선택)</label>
           <input id="nrDesc" class="bass-input" placeholder="예: 남향 풀옵션, 도배·장판 새로 시공">
@@ -916,6 +920,41 @@
       if (!r) return;
       Bass.withLock(this, () => openLessorTermsPdf(r.id), "PDF 생성 중...");
     });
+
+    const btnLedger = $nr("btnLookupLedger");
+    if (btnLedger) {
+      btnLedger.addEventListener("click", function () {
+        Bass.withLock(this, async () => {
+          const sel = $nr("nrRoom").value;
+          const picked = roomById(sel);
+          const roomNo = sel === "__new__" ? $nr("nrNo").value.trim() : (picked ? picked.room_no : "");
+          const qs = new URLSearchParams({
+            room_id: picked ? picked.id : "",
+            room_no: roomNo,
+            branch: S.branch || "",
+          });
+          const res = await Bass.api(APP_ID, `/public-data/building-ledger?${qs.toString()}`);
+          const bl = (res && res.ledger) || {};
+          const stEl = $nr("nrLedgerStatus");
+          if (bl.available) {
+            if (Number(bl.exclusive_area_m2 || 0) > 0) $nr("nrArea").value = bl.exclusive_area_m2;
+            if (Number(bl.total_floors || 0) > 0) $nr("nrTotalFloors").value = bl.total_floors;
+            const warn = bl.is_violation || bl.is_illegal_residential;
+            if (stEl) {
+              stEl.style.color = warn ? "#b91c1c" : "#15803d";
+              stEl.textContent = `${bl.main_purpose || "-"} · 지상 ${bl.total_floors || 0}층${bl.exclusive_area_m2 ? ` · 전용 ${bl.exclusive_area_m2}㎡` : ""} · ${bl.violation_label || ""}`;
+            }
+            Bass.updateAppAlert(warn ? "warning" : "success", warn ? (bl.violation_label || "건축물대장 확인 필요") : "국토부 건축물대장 정보를 자동 반영했습니다.");
+          } else {
+            if (stEl) {
+              stEl.style.color = "#475569";
+              stEl.textContent = bl.notice || "건축물대장 정보를 조회하지 못했습니다.";
+            }
+            Bass.updateAppAlert("info", bl.notice || "공공데이터 API 키 설정 후 실시간 조회됩니다.");
+          }
+        }, "조회 중...");
+      });
+    }
 
     $nr("btnUnpublishRoom").addEventListener("click", function () {
       const r = roomById($nr("nrRoom").value);

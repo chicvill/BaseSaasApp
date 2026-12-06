@@ -331,6 +331,42 @@ def get_public_listing_registry_doc(room_id: str, request: Request, download: in
     )
 
 
+@router.get("/listings/{room_id}/public-data")
+def get_public_listing_public_data(room_id: str, request: Request) -> Dict[str, Any]:
+    """공개 매물의 국토부 공공데이터(건축물대장 용도·층수·위반건축물 + 인근 전월세 실거래 시세·깡통전세 경보)를 반환한다."""
+    ensure_pool_seeded()
+    room = Room.get(room_id)
+    if not room:
+        raise NotFound("매물을 찾을 수 없습니다.")
+    is_public = (
+        ((not room.is_occupied and room.is_published) or room.pre_moveout_notice)
+        and Lessor.franchise_open(room.branch)
+    )
+    if not is_public:
+        c = claims_from(request) or {}
+        can_staff = is_admin(c) or (
+            c.get("r") in LESSOR_ROLES
+            and normalize_branch_id(str(c.get("b") or "")) == room.branch
+        )
+        if not can_staff:
+            raise NotFound("공개된 매물이 아닙니다.")
+    b = Building.first(branch=room.branch)
+    r_view = room.as_listing()
+    pv = room_registry.public_summary(room) or {}
+    from apps.rent_dist._rent3_core import public_data
+    insight = public_data.listing_public_insight(
+        address=(b.address if b else ""),
+        room_no=room.room_no,
+        deposit=int(r_view.deposit or 0),
+        monthly_rent=int(r_view.monthly_rent or 0),
+        prior_mortgage=int(pv.get("mortgage_amount") or 0),
+        branch=room.branch,
+        fallback_area=float(r_view.area_m2 or 0),
+        fallback_floors=int(r_view.total_floors or 0),
+    )
+    return {"success": True, "room_id": room.id, "room_no": room.room_no, **insight}
+
+
 @router.post("/inquiries")
 def create_portal_inquiry(req: PortalInquiryReq) -> Dict[str, Any]:
     """OpenRent 포털에서 예비임차인이 임대인에게 직접 1:1 방문투어/문의 전송 (ops.json 실시간 동기화)."""

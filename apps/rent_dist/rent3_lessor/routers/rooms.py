@@ -749,3 +749,28 @@ def get_room_contract_history(room_id: str):
         "draft_contract_id": room.draft_contract_id or "",
         "history": room.room_contract_history(),
     }
+
+
+@router.get("/public-data/building-ledger")
+def lookup_lessor_building_ledger(
+    room_id: str = "",
+    address: str = "",
+    room_no: str = "",
+    branch: str = "",
+):
+    """임대인 매물 등록·호실 관리용 국토부 건축물대장 자동 조회 (면적·층수·주용도·위반건축물 여부)."""
+    ensure_pool_seeded()
+    room = Room.get(room_id) if room_id else None
+    b_id = normalize_branch_id(branch or (room.branch if room else ""))
+    b = Building.first(branch=b_id) if b_id else None
+    addr = (address or (b.address if b else "")).strip()
+    rno = (room_no or (room.room_no if room else "")).strip()
+    from apps.rent_dist._rent3_core import public_data
+    ledger = public_data.fetch_building_ledger(
+        address=addr,
+        room_no=rno,
+        branch=b_id,
+        fallback_area=float(room.area_m2 or 0) if room else 0.0,
+        fallback_floors=int(room.total_floors or 0) if room else 0,
+    )
+    return {"success": True, "ledger": ledger}

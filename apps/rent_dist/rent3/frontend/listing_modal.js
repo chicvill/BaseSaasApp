@@ -173,6 +173,10 @@
         background: #ffffff; color: #0f172a; font-size: 13px; font-weight: 700;
         text-decoration: none; cursor: pointer; min-height: 38px;
       }
+      .r3-lm-btn:disabled {
+        opacity: .45; background: #f1f5f9; color: #94a3b8; border-color: #e2e8f0;
+        cursor: not-allowed; pointer-events: none;
+      }
       .r3-lm-btn:hover { border-color: #0f172a; }
       .r3-lm-btn--primary { background: #1d4ed8; color: #ffffff; border-color: #1d4ed8; }
       .r3-lm-btn--primary:hover { background: #1e40af; color: #ffffff; }
@@ -266,6 +270,7 @@
           <button type="button" class="r3-lm-tab" data-slide="1" role="tab" aria-selected="false">② 시설 · 옵션 · 관리비</button>
           <button type="button" class="r3-lm-tab" data-slide="2" role="tab" aria-selected="false">③ 표준 특약 · PDF</button>
           <button type="button" class="r3-lm-tab" data-slide="3" role="tab" aria-selected="false">④ 등기부등본 확인</button>
+          <button type="button" class="r3-lm-tab" data-slide="4" role="tab" aria-selected="false">⑤ 건축물대장 · 실거래</button>
         </div>
 
         <div class="r3-lm-stage">
@@ -420,6 +425,19 @@
                 ${window.R3RegistryGuide ? `<details style="margin-top:8px;"><summary style="cursor:pointer;font-size:12px;font-weight:700;color:#1e3a8a;">📄 발급·확인 방법 및 3줄 요약 보기</summary>${window.R3RegistryGuide.pcPdfStepsHtml()}${window.R3RegistryGuide.summary3GuideHtml()}</details>` : ""}
               </div>
             </section>
+
+            <!-- 슬라이드 5: 건축물대장 · 국토부 실거래가 확인 -->
+            <section class="r3-lm-slide" data-slide-idx="4">
+              <div style="padding:10px 12px;border-radius:12px;border:1px solid #bfdbfe;background:#eff6ff;font-size:12.5px;line-height:1.6;color:#1e3a8a;margin-bottom:10px;">
+                <div style="font-weight:800;margin-bottom:4px;">📌 계약 전 건축물대장 · 실거래가에서 꼭 확인할 사항</div>
+                <div><strong>1) 건축물대장:</strong> ① <strong>위반건축물</strong> 등재 여부(전세대출·보증보험 거절 사유) ② <strong>주용도</strong>(근린생활시설 등 비주거 불법 용도 여부) ③ <strong>전용면적·층수</strong> 일치 여부</div>
+                <div style="margin-top:3px;"><strong>2) 실거래가:</strong> ① 최근 3개월 인근 <strong>보증금·월세 시세</strong> 비교 ② <strong>보증금+선순위 근저당</strong> 합계의 깡통전세 위험 확인</div>
+              </div>
+              <div id="r3LmPublicData" class="r3-lm-sec">
+                <h4>🏛️ 국토부 공공데이터 조회 결과</h4>
+                <div style="font-size:12.5px;color:#64748b;">공공데이터 조회 중...</div>
+              </div>
+            </section>
           </div>
 
           <div class="r3-lm-pager">
@@ -429,7 +447,8 @@
               <button type="button" class="r3-lm-dot" data-slide="1" aria-label="2번 슬라이드"></button>
               <button type="button" class="r3-lm-dot" data-slide="2" aria-label="3번 슬라이드"></button>
               <button type="button" class="r3-lm-dot" data-slide="3" aria-label="4번 슬라이드"></button>
-              <span id="r3LmPageNum" style="margin-left:4px;">1 / 4</span>
+              <button type="button" class="r3-lm-dot" data-slide="4" aria-label="5번 슬라이드"></button>
+              <span id="r3LmPageNum" style="margin-left:4px;">1 / 5</span>
             </div>
             <button type="button" id="r3LmNext" class="r3-lm-btn" style="padding:5px 12px;min-height:34px;">다음 ›</button>
           </div>
@@ -462,7 +481,7 @@
     let curIdx = 0;
 
     function syncSlideUI(idx) {
-      curIdx = Math.max(0, Math.min(3, idx));
+      curIdx = Math.max(0, Math.min(4, idx));
       tabs.forEach((t, i) => {
         const active = i === curIdx;
         t.classList.toggle("is-active", active);
@@ -472,13 +491,13 @@
         }
       });
       dots.forEach((d, i) => d.classList.toggle("is-active", i === curIdx));
-      if (pageNum) pageNum.textContent = `${curIdx + 1} / 4`;
+      if (pageNum) pageNum.textContent = `${curIdx + 1} / 5`;
       if (btnPrev) btnPrev.disabled = curIdx === 0;
-      if (btnNext) btnNext.disabled = curIdx === 3;
+      if (btnNext) btnNext.disabled = curIdx === 4;
     }
 
     function goSlide(idx) {
-      const target = Math.max(0, Math.min(3, idx));
+      const target = Math.max(0, Math.min(4, idx));
       syncSlideUI(target);
       if (track) track.scrollTo({ left: target * track.clientWidth, behavior: "smooth" });
     }
@@ -552,6 +571,175 @@
     syncSlideUI(Number(options.initialSlide || 0));
     if (options.initialSlide) {
       setTimeout(() => goSlide(Number(options.initialSlide)), 20);
+    }
+
+    function openPublicDataZoomModal(dataObj) {
+      const prev = document.getElementById("r3PublicDataZoomModal");
+      if (prev) prev.remove();
+      const d = dataObj || {};
+      const bl = d.building_ledger || {};
+      const mp = d.market_price || {};
+      const trades = Array.isArray(mp.recent_trades) ? mp.recent_trades : [];
+
+      const blRows = bl.available
+        ? `<table class="r3-lm-table" style="margin-top:6px;">
+             <tr><th>소재지</th><td>${esc(bl.address || listing.address || "-")} ${esc(bl.room_no || listing.room_no || "")}호</td></tr>
+             <tr><th>건축물 주용도</th><td><strong>${esc(bl.main_purpose || "-")}</strong></td></tr>
+             <tr><th>위반건축물 여부</th><td><strong style="color:${bl.is_violation || bl.is_illegal_residential ? "#b91c1c" : "#15803d"};">${esc(bl.violation_label || "-")}</strong></td></tr>
+             <tr><th>주구조 · 사용승인일</th><td>${esc(bl.structure || "-")} · ${esc(bl.use_approval_date || "-")}</td></tr>
+             <tr><th>층수 · 전용면적</th><td>지상 ${Number(bl.total_floors || 0)}층${bl.underground_floors ? ` / 지하 ${Number(bl.underground_floors)}층` : ""}${bl.exclusive_area_m2 ? ` · 전용 ${esc(bl.exclusive_area_m2)}㎡` : ""}</td></tr>
+           </table>`
+        : `<div style="font-size:13px;color:#475569;padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px dashed #cbd5e1;margin-top:6px;">${esc(bl.notice || "공공데이터포털(data.go.kr) 인증키(DATA_GO_KR_API_KEY) 등록 후 실시간 건축물대장이 자동 표시됩니다.")}</div>`;
+
+      const tradeRows = trades.length
+        ? `<table class="r3-lm-table" style="margin-top:8px;">
+             <thead><tr><th>계약월</th><th>유형</th><th>전용면적</th><th>층</th><th>보증금</th><th>월세</th></tr></thead>
+             <tbody>
+               ${trades.map((t) => `<tr>
+                 <td>${esc(t.deal_ym || "-")}</td>
+                 <td>${esc(t.type || "-")}</td>
+                 <td>${esc(t.area_m2 || "-")}㎡</td>
+                 <td>${Number(t.floor || 0) ? `${Number(t.floor)}층` : "-"}</td>
+                 <td><strong>${fmtWon(t.deposit)}</strong></td>
+                 <td><strong>${fmtWon(t.monthly_rent)}</strong></td>
+               </tr>`).join("")}
+             </tbody>
+           </table>`
+        : "";
+
+      const mpTone = mp.risk_level === "danger"
+        ? "background:#fef2f2;border-color:#fecaca;color:#991b1b;"
+        : (mp.risk_level === "caution"
+          ? "background:#fffbeb;border-color:#fde68a;color:#92400e;"
+          : "background:#f0fdf4;border-color:#86efac;color:#166534;");
+      const mpBlock = mp.available
+        ? `<div style="margin-top:8px;padding:10px 12px;border-radius:10px;border:1px solid;font-size:13px;line-height:1.65;${mpTone}">
+             <div><strong>📊 인근 최근 3개월 실거래 시세 (${Number(mp.sample_count || 0)}건) — ${esc(mp.risk_label || "")}</strong></div>
+             <div>중위 보증금 <strong>${fmtWon(mp.median_deposit)}</strong> (${fmtWon(mp.min_deposit)} ~ ${fmtWon(mp.max_deposit)}) · 중위 월세 <strong>${fmtWon(mp.median_monthly_rent)}</strong> (${fmtWon(mp.min_monthly_rent)} ~ ${fmtWon(mp.max_monthly_rent)})</div>
+             <div style="margin-top:4px;">${esc(mp.risk_summary || "")}</div>
+           </div>${tradeRows}`
+        : `<div style="font-size:13px;color:#475569;padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px dashed #cbd5e1;margin-top:8px;">${esc(mp.notice || "공공데이터포털(data.go.kr) 인증키(DATA_GO_KR_API_KEY) 등록 후 인근 실거래 시세와 깡통전세 경보가 자동 표시됩니다.")}</div>`;
+
+      const zWrap = document.createElement("div");
+      zWrap.id = "r3PublicDataZoomModal";
+      zWrap.className = "r3-lm-backdrop";
+      zWrap.style.zIndex = "1020";
+      zWrap.setAttribute("role", "dialog");
+      zWrap.setAttribute("aria-modal", "true");
+      zWrap.innerHTML = `
+        <div class="r3-lm-card" style="max-width:860px;max-height:92vh;">
+          <div class="r3-lm-head">
+            <div style="min-width:0;">
+              <h3 class="r3-lm-title">🏛️ [${esc(listing.building_name || "")}] ${esc(listing.room_no || "")}호 건축물대장 · 실거래 상세</h3>
+              <div class="r3-lm-sub">상단 버튼으로 글자·표를 확대/축소하며 좌우·상하로 자세히 확인할 수 있습니다</div>
+            </div>
+            <button type="button" class="r3-lm-close" id="r3PdZoomClose" aria-label="닫기">✕</button>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 14px;border-bottom:1px solid #e2e8f0;background:#f8fafc;">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <button type="button" id="r3PdZoomOut" class="r3-lm-btn" style="min-height:34px;padding:4px 10px;">− 축소</button>
+              <strong id="r3PdZoomPct" style="font-size:13px;min-width:48px;text-align:center;">100%</strong>
+              <button type="button" id="r3PdZoomIn" class="r3-lm-btn" style="min-height:34px;padding:4px 10px;">+ 확대</button>
+              <button type="button" id="r3PdZoomReset" class="r3-lm-btn" style="min-height:34px;padding:4px 10px;">원래 크기</button>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <a href="https://www.eais.go.kr" target="_blank" rel="noopener" class="r3-lm-btn" style="min-height:34px;padding:4px 10px;">🏛️ 세움터(건축물대장) ↗</a>
+              <a href="https://rt.molit.go.kr" target="_blank" rel="noopener" class="r3-lm-btn" style="min-height:34px;padding:4px 10px;">📊 국토부 실거래가 ↗</a>
+            </div>
+          </div>
+          <div style="flex:1;overflow:auto;padding:14px 16px;">
+            <div id="r3PdZoomCanvas" style="transform-origin:top left;transition:zoom .12s ease;">
+              <div style="padding:11px 13px;border-radius:12px;border:1px solid #bfdbfe;background:#eff6ff;font-size:13px;line-height:1.65;color:#1e3a8a;margin-bottom:12px;">
+                <div style="font-weight:800;margin-bottom:4px;">📌 임차인이 반드시 확인해야 할 핵심 체크리스트</div>
+                <div><strong>[건축물대장 4대 점검]</strong><br>
+                  ① <strong>위반건축물 여부:</strong> 위반건축물 등재 시 전세자금대출·보증금 반환보증 가입이 거절될 수 있습니다.<br>
+                  ② <strong>주용도(주거용 확인):</strong> 근린생활시설·창고 등 비주거 용도(불법 용도변경·방쪼개기) 여부를 확인하세요.<br>
+                  ③ <strong>전용면적 · 층수 일치:</strong> 매물 안내·계약서의 면적·층수가 실제 대장과 일치하는지 대조하세요.<br>
+                  ④ <strong>사용승인일 · 구조:</strong> 건물 노후도 및 건축 구조를 확인하세요.
+                </div>
+                <div style="margin-top:6px;"><strong>[전월세 실거래가 3대 점검]</strong><br>
+                  ① <strong>인근 시세 비교:</strong> 동일 법정동 최근 3개월 중위 보증금·월세 대비 과도하게 높거나 비정상적으로 낮지 않은지 확인하세요.<br>
+                  ② <strong>깡통전세 위험:</strong> 내 보증금 + 등기부 선순위 근저당 합계가 인근 시세 대비 과도하면 보증보험·말소특약이 필수입니다.<br>
+                  ③ <strong>유사 면적 비교:</strong> 비슷한 전용면적·건물유형(연립다세대·다가구)의 최근 거래 사례와 비교하세요.
+                </div>
+              </div>
+              <h4 style="margin:0 0 6px;font-size:14px;">🏛️ 국토부 건축물대장 조회 결과</h4>
+              ${blRows}
+              <h4 style="margin:14px 0 6px;font-size:14px;">📊 국토부 전월세 실거래가 시세 비교</h4>
+              ${mpBlock}
+              <div style="font-size:12px;color:#64748b;margin-top:10px;">자료 출처: ${esc(d.source_label || "국토교통부 건축물대장정보 · 전월세 실거래가 공공데이터 API (data.go.kr)")}</div>
+            </div>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(zWrap);
+      let zoomVal = 100;
+      const canvas = zWrap.querySelector("#r3PdZoomCanvas");
+      const pctEl = zWrap.querySelector("#r3PdZoomPct");
+      const applyZoom = () => {
+        if (canvas) canvas.style.zoom = `${zoomVal}%`;
+        if (pctEl) pctEl.textContent = `${zoomVal}%`;
+      };
+      zWrap.querySelector("#r3PdZoomIn").addEventListener("click", () => { zoomVal = Math.min(160, zoomVal + 15); applyZoom(); });
+      zWrap.querySelector("#r3PdZoomOut").addEventListener("click", () => { zoomVal = Math.max(75, zoomVal - 15); applyZoom(); });
+      zWrap.querySelector("#r3PdZoomReset").addEventListener("click", () => { zoomVal = 100; applyZoom(); });
+      const closeZoom = () => zWrap.remove();
+      zWrap.querySelector("#r3PdZoomClose").addEventListener("click", closeZoom);
+      zWrap.addEventListener("click", (e) => { if (e.target === zWrap) closeZoom(); });
+    }
+
+    const pdBox = wrap.querySelector("#r3LmPublicData");
+    if (pdBox && listing.id) {
+      const renderPdBox = (d, errMsg) => {
+        if (!document.getElementById("r3ListingDetailModal")) return;
+        const safeD = d || {};
+        const bl = safeD.building_ledger || {};
+        const mp = safeD.market_price || {};
+        const blPill = !bl.available
+          ? `<span class="r3-lm-pill r3-lm-pill--warn">키 설정 대기</span>`
+          : (bl.is_violation || bl.is_illegal_residential
+            ? `<span class="r3-lm-pill r3-lm-pill--warn">⚠️ 확인 필요</span>`
+            : `<span class="r3-lm-pill r3-lm-pill--ok">✅ 정상 건축물</span>`);
+        const blHtml = bl.available
+          ? `<table class="r3-lm-table" style="margin-top:6px;">
+               <tr><th>건축물 주용도</th><td><strong>${esc(bl.main_purpose || "-")}</strong> ${blPill}</td></tr>
+               <tr><th>위반건축물 여부</th><td>${esc(bl.violation_label || "-")}</td></tr>
+               <tr><th>층수 · 전용면적</th><td>지상 ${Number(bl.total_floors || 0)}층${bl.underground_floors ? ` / 지하 ${Number(bl.underground_floors)}층` : ""}${bl.exclusive_area_m2 ? ` · 전용 ${esc(bl.exclusive_area_m2)}㎡` : ""}${bl.use_approval_date && bl.use_approval_date !== "-" ? ` · 사용승인 ${esc(bl.use_approval_date)}` : ""}</td></tr>
+             </table>`
+          : `<div style="font-size:12.5px;color:#475569;padding:8px 10px;border-radius:10px;background:#f8fafc;border:1px dashed #cbd5e1;margin-top:6px;">🏛️ <strong>건축물대장:</strong> ${esc(errMsg || bl.notice || "공공데이터포털(data.go.kr) 인증키 설정 후 실시간 조회됩니다.")}</div>`;
+
+        const mpTone = mp.risk_level === "danger"
+          ? "background:#fef2f2;border-color:#fecaca;color:#991b1b;"
+          : (mp.risk_level === "caution"
+            ? "background:#fffbeb;border-color:#fde68a;color:#92400e;"
+            : "background:#f0fdf4;border-color:#86efac;color:#166534;");
+        const mpHtml = mp.available
+          ? `<div style="margin-top:8px;padding:9px 11px;border-radius:10px;border:1px solid;font-size:12.5px;line-height:1.6;${mpTone}">
+               <div><strong>📊 인근 최근 3개월 실거래 시세 (${Number(mp.sample_count || 0)}건) — ${esc(mp.risk_label || "")}</strong></div>
+               <div>중위 보증금 <strong>${fmtWon(mp.median_deposit)}</strong> (${fmtWon(mp.min_deposit)} ~ ${fmtWon(mp.max_deposit)}) · 중위 월세 <strong>${fmtWon(mp.median_monthly_rent)}</strong></div>
+               <div style="margin-top:3px;">${esc(mp.risk_summary || "")}</div>
+             </div>`
+          : `<div style="font-size:12.5px;color:#475569;padding:8px 10px;border-radius:10px;background:#f8fafc;border:1px dashed #cbd5e1;margin-top:8px;">📊 <strong>전월세 실거래가:</strong> ${esc(errMsg || mp.notice || "공공데이터포털(data.go.kr) 인증키 설정 후 인근 시세가 자동 표시됩니다.")}</div>`;
+
+        pdBox.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <h4 style="margin:0;">🏛️ 국토부 공공데이터 조회 결과</h4>
+            <button type="button" id="r3LmOpenPdZoom" class="r3-lm-btn r3-lm-btn--primary" style="min-height:34px;padding:4px 10px;">🔍 상세 크게 보기 (확대/축소)</button>
+          </div>
+          ${blHtml}
+          ${mpHtml}
+          <div style="font-size:12px;color:#64748b;margin-top:6px;">자료 출처: ${esc(safeD.source_label || "국토교통부 건축물대장정보 · 전월세 실거래가 공공데이터 API (data.go.kr)")}</div>
+        `;
+        const zBtn = pdBox.querySelector("#r3LmOpenPdZoom");
+        if (zBtn) zBtn.addEventListener("click", () => openPublicDataZoomModal(safeD));
+      };
+
+      const hdrs = {};
+      if (window.Bass && Bass.token && Bass.token()) hdrs["Authorization"] = "Bearer " + Bass.token();
+      fetch(`/api/rent3/pool/listings/${encodeURIComponent(listing.id)}/public-data`, { headers: hdrs })
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+        .then((d) => renderPdBox(d, ""))
+        .catch(() => renderPdBox(null, "서버 재시작 후 실시간 조회됩니다. 상단 [🔍 상세 크게 보기]에서 확인 가이드와 공식 조회 링크를 이용할 수 있습니다."));
     }
   }
 
