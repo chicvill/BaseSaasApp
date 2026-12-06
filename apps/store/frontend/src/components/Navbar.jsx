@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShoppingCart, Activity, Package, Settings, ExternalLink } from 'lucide-react';
+import { ShoppingCart, Activity, Package, Settings, ExternalLink, ChefHat } from 'lucide-react';
 
 export default function Navbar({ activeTab, setActiveTab, systemStatus }) {
   const isStandalone = systemStatus?.is_standalone;
@@ -32,6 +32,15 @@ export default function Navbar({ activeTab, setActiveTab, systemStatus }) {
         >
           <ShoppingCart size={16} style={{ marginRight: '6px', verticalAlign: 'middle' }} />
           카운터 POS
+        </button>
+
+        <button
+          onClick={() => setActiveTab('kitchen')}
+          className="btn-primary"
+          style={{ background: activeTab === 'kitchen' ? '#ea580c' : 'transparent', border: '1px solid var(--border-color)' }}
+        >
+          <ChefHat size={16} style={{ marginRight: '6px', verticalAlign: 'middle' }} />
+          주방 주문(KDS)
         </button>
 
         <button

@@ -2,10 +2,11 @@ import React, { useState, useEffect } from 'react';
 import PortalHeader from './components/PortalHeader';
 import Navbar from './components/Navbar';
 import PosPage from './pages/PosPage';
+import KitchenPage from './pages/KitchenPage';
 import SituationPage from './pages/SituationPage';
 import InventoryPage from './pages/InventoryPage';
 import AdminPage from './pages/AdminPage';
-import { ShoppingCart, Activity } from 'lucide-react';
+import { ShoppingCart, Activity, ChefHat } from 'lucide-react';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('pos');
@@ -14,6 +15,7 @@ export default function App() {
   const path = window.location.pathname.toLowerCase();
   const viewParam = (new URLSearchParams(window.location.search).get('view') || '').toLowerCase();
   const isDedicatedSituation = viewParam === 'situation' || path === '/situation' || path.startsWith('/situation/');
+  const isDedicatedKitchen = viewParam === 'kitchen' || path === '/kitchen' || path.startsWith('/kitchen/');
   const isDedicatedPos = viewParam === 'pos' || path === '/pos' || path.startsWith('/pos/');
 
   const apiBase = path.startsWith('/store') ? '/api/store' : '';
@@ -48,6 +50,34 @@ export default function App() {
         </header>
         <main className="main-content">
           <SituationPage />
+        </main>
+      </div>
+    );
+  }
+
+  // 1-B. Dedicated Kitchen Display View (주방 전용 화면)
+  if (isDedicatedKitchen) {
+    return (
+      <div className="app-container">
+        <PortalHeader appName="주방 주문 모니터 (KDS)" appIcon="🍳" category="Kitchen" />
+        <header style={{
+          background: 'linear-gradient(135deg, #431407, #9a3412)',
+          borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
+          padding: '1rem 1.5rem',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <ChefHat color="#fbbf24" size={24} />
+            <h1 style={{ fontSize: '1.25rem', fontWeight: 'bold', color: '#f8fafc' }}>
+              MQnet Store 주방 실시간 주문 화면 (Kitchen KDS)
+            </h1>
+          </div>
+          <span className="badge badge-standalone">KITCHEN DISPLAY MODE</span>
+        </header>
+        <main className="main-content">
+          <KitchenPage isDedicated={true} />
         </main>
       </div>
     );
@@ -90,7 +120,8 @@ export default function App() {
         systemStatus={systemStatus}
       />
       <main className="main-content">
-        {activeTab === 'pos' && <PosPage />}
+        {activeTab === 'pos' && <PosPage onOpenKitchen={() => setActiveTab('kitchen')} />}
+        {activeTab === 'kitchen' && <KitchenPage />}
         {activeTab === 'situation' && <SituationPage />}
         {activeTab === 'inventory' && <InventoryPage />}
         {activeTab === 'admin' && <AdminPage systemStatus={systemStatus} />}
