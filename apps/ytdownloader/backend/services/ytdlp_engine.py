@@ -42,21 +42,18 @@ class YTDLPEngine:
                 os.environ['PATH'] = winget_ffmpeg + os.pathsep + current_path
 
     def _build_base_ydl_opts(self) -> dict:
-        pot_url = os.environ.get("POT_PROVIDER_URL", "http://bgutil-provider:4416")
+        pot_url = os.environ.get("POT_PROVIDER_URL", "").strip()
         opts = {
             'noplaylist': True,
             'ignoreerrors': False,
             'socket_timeout': 30,
-            'http_headers': {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36',
-                'Accept-Language': 'ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7',
-            },
-            'extractor_args': {
+        }
+        if pot_url:
+            opts['extractor_args'] = {
                 'youtubepot-bgutilhttp': {
                     'base_url': [pot_url]
                 }
             }
-        }
 
         # JS 런타임 바인딩 (Deno & Node.js)
         js_runtimes = {}
@@ -181,7 +178,7 @@ class YTDLPEngine:
             if not final_filename:
                 final_filename = os.path.basename(filename)
 
-            full_path = os.path.join(self.downloads_dir, final_filename)
+            full_path = os.path.join(save_dir, final_filename)
             size_mb = os.path.getsize(full_path) / (1024 * 1024) if os.path.exists(full_path) else 0.0
 
             return {
