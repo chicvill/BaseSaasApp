@@ -45,6 +45,7 @@ if errorlevel 1 (
 echo.
 if not "%CLOUDFLARE_PHOTOS_TUNNEL_TOKEN%"=="" goto RUN_NAMED
 
+:RETRY_QUICK
 echo [2/2] Starting Cloudflare Quick Tunnel to http://127.0.0.1:%PORT% ...
 echo -------------------------------------------------------------------
 echo  Copy the https://xxxx.trycloudflare.com URL shown below and set:
@@ -55,8 +56,10 @@ echo.
 cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:%PORT%
 if errorlevel 1 (
     echo.
-    echo [INFO] Cloudflare Quick Tunnel failed or hit 429 rate limit.
-    echo        Retry in 1-2 minutes, or put a permanent token in apps\photos\.tunnel_token
+    echo [INFO] Cloudflare Quick Tunnel hit temporary 429 rate limit.
+    echo        Auto-retrying in 20 seconds... Press Ctrl+C to stop.
+    timeout /t 20 /nobreak >nul
+    goto RETRY_QUICK
 )
 pause
 exit /b 0
