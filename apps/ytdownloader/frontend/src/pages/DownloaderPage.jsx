@@ -1,10 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Download, Youtube, Music, Video, Sparkles, CheckCircle2, Clock, Clipboard, FileText, ExternalLink, Trash2, RefreshCw } from 'lucide-react';
 import { getApiBase, getMediaApiBase, getSessionHeaders } from '../utils/api';
 
 export default function DownloaderPage() {
   const [url, setUrl] = useState('');
-  const [mode, setMode] = useState('video'); // video | audio
+  const [mode, setMode] = useState('video'); // video | audio | summary | video_summary
   const [quality, setQuality] = useState('720p');
   const [preview, setPreview] = useState(null);
   const [jobs, setJobs] = useState([]);
@@ -12,6 +12,17 @@ export default function DownloaderPage() {
   const [loading, setLoading] = useState(false);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [cleaning, setCleaning] = useState(false);
+  const pendingAutoDownloadRef = useRef(new Set());
+
+  const triggerHiddenDownload = (href, filename) => {
+    const a = document.createElement('a');
+    a.href = href;
+    if (filename) a.download = filename;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  };
 
   useEffect(() => {
     fetchJobs();
@@ -74,7 +85,27 @@ export default function DownloaderPage() {
         return;
       }
       const data = await res.json();
-      setJobs(Array.isArray(data) ? data : []);
+      const list = Array.isArray(data) ? data : [];
+      setJobs(list);
+
+      // 방금 요청한 작업이 COMPLETED가 되면 자동으로 PC/스마트폰 저장 후 종료 (서버 파일은 전송 직후 자동 삭제)
+      list.forEach((job) => {
+        if (job.status === 'COMPLETED' && pendingAutoDownloadRef.current.has(job.id)) {
+          pendingAutoDownloadRef.current.delete(job.id);
+          const apiBase = getApiBase();
+          if (job.mode === 'summary') {
+            triggerHiddenDownload(`${apiBase}/summary-file/${job.id}`);
+          } else if (job.mode === 'video_summary') {
+            triggerHiddenDownload(`${apiBase}/file/${job.id}`, job.filename);
+            if (job.ai_summary) {
+              setTimeout(() => triggerHiddenDownload(`${apiBase}/summary-file/${job.id}`), 800);
+            }
+          } else {
+            triggerHiddenDownload(`${apiBase}/file/${job.id}`, job.filename);
+          }
+          setMsg('✅ 내 기기(PC/스마트폰) 저장이 자동 시작되었습니다! 전송 완료 후 서버 임시 파일은 자동 삭제됩니다.');
+        }
+      });
     } catch (err) {
       setJobs([]);
     }
@@ -136,7 +167,16 @@ export default function DownloaderPage() {
         data = { detail: `서버 응답 오류 (HTTP ${res.status})` };
       }
       if (res.ok) {
-        setMsg(`[성공] 다운로드 큐 등록 완료! (세션 전용 격리 저장소에 보관됩니다)`);
+        if (data?.id) {
+          pendingAutoDownloadRef.current.add(data.id);
+        }
+        const label =
+          mode === 'summary'
+            ? 'AI 요약 생성'
+            : mode === 'video_summary'
+            ? '원본 다운로드 + AI 요약'
+            : '원본 다운로드';
+        setMsg(`[진행 중] ${label} 시작! 완료되면 내 기기로 자동 저장되고 서버 파일은 자동 삭제됩니다.`);
         setUrl('');
         setPreview(null);
         fetchJobs();
@@ -200,28 +240,65 @@ export default function DownloaderPage() {
           </div>
         )}
 
-        <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
-          <div style={{ flex: 1, minWidth: '160px' }}>
-            <label style={{ display: 'block', marginBottom: '0.4rem', color: 'var(--text-muted)' }}>다운로드 포맷</label>
-            <select className="input-field" value={mode} onChange={(e) => setMode(e.target.value)}>
-              <option value="video">MP4 고화질 비디오 (Video + Audio)</option>
-              <option value="audio">M4A/MP3 오디오 음원 (Audio Only)</option>
-            </select>
+        <div style={{ marginBottom: '1rem' }}>
+          <label style={{ display: 'block', marginBottom: '0.5rem', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+            작업 유형 선택 (원본 복사 / AI 요약)
+          </label>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.6rem' }}>
+            {[
+              { id: 'video', label: '🎬 원본 비디오 (MP4)', desc: '영상+음성 원본만 빠르게 저장' },
+              { id: 'audio', label: '🎵 원본 오디오 (M4A)', desc: '음원만 추출해 저장' },
+              { id: 'summary', label: '📝 AI 요약만 (.md)', desc: '영상 다운로드 없이 핵심 요약만' },
+              { id: 'video_summary', label: '✨ 원본 + AI 요약', desc: '영상과 요약 파일 모두 저장' },
+            ].map((opt) => {
+              const active = mode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setMode(opt.id)}
+                  style={{
+                    textAlign: 'left',
+                    padding: '0.75rem 0.9rem',
+                    borderRadius: '10px',
+                    cursor: 'pointer',
+                    border: active ? '1.5px solid #22d3ee' : '1px solid rgba(255,255,255,0.12)',
+                    background: active ? 'rgba(34, 211, 238, 0.16)' : 'rgba(15, 23, 42, 0.5)',
+                    color: '#f8fafc',
+                    transition: 'all 0.15s ease',
+                  }}
+                >
+                  <div style={{ fontWeight: 700, fontSize: '0.9rem', color: active ? '#22d3ee' : '#f8fafc' }}>
+                    {opt.label}
+                  </div>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                    {opt.desc}
+                  </div>
+                </button>
+              );
+            })}
           </div>
+        </div>
 
-          <div style={{ flex: 1, minWidth: '160px' }}>
+        {(mode === 'video' || mode === 'video_summary') && (
+          <div style={{ marginBottom: '1rem' }}>
             <label style={{ display: 'block', marginBottom: '0.4rem', color: 'var(--text-muted)' }}>화질 / 해상도</label>
             <select className="input-field" value={quality} onChange={(e) => setQuality(e.target.value)}>
               <option value="720p">720p HD (빠른 변환 추천)</option>
               <option value="1080p">1080p Full HD</option>
-              <option value="audio_m4a">오디오 최고 품질 (192kbps)</option>
             </select>
           </div>
-        </div>
+        )}
 
         <button onClick={handleStartDownload} className="btn-primary" disabled={loading} style={{ width: '100%' }}>
           <Download size={18} style={{ marginRight: '6px', verticalAlign: 'middle' }} />
-          {loading ? "다운로드 요청 중..." : "다운로드 & AI 요약 생성 시작"}
+          {loading
+            ? '요청 전송 중...'
+            : mode === 'summary'
+            ? 'AI 요약 생성 & 자동 저장 시작'
+            : mode === 'video_summary'
+            ? '원본 복사 + AI 요약 자동 저장 시작'
+            : '원본 복사 & 자동 저장 시작'}
         </button>
 
         {msg && (
@@ -258,7 +335,12 @@ export default function DownloaderPage() {
                   background: 'var(--bg-secondary)',
                   padding: '1rem',
                   borderRadius: '8px',
-                  borderLeft: job.status === 'COMPLETED' ? '4px solid #34d399' : job.status === 'FAILED' ? '4px solid #f43f5e' : '4px solid #fbbf24'
+                  borderLeft:
+                    job.status === 'COMPLETED' || job.status === 'DELIVERED'
+                      ? '4px solid #34d399'
+                      : job.status === 'FAILED'
+                      ? '4px solid #f43f5e'
+                      : '4px solid #fbbf24'
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -267,13 +349,24 @@ export default function DownloaderPage() {
                     <span style={{
                       fontSize: '0.8rem',
                       fontWeight: 'bold',
-                      color: job.status === 'COMPLETED' ? '#34d399' : job.status === 'FAILED' ? '#f43f5e' : '#fbbf24',
+                      color:
+                        job.status === 'COMPLETED' || job.status === 'DELIVERED'
+                          ? '#34d399'
+                          : job.status === 'FAILED'
+                          ? '#f43f5e'
+                          : '#fbbf24',
                       display: 'inline-flex',
                       alignItems: 'center'
                     }}>
-                      {job.status === 'COMPLETED' && <CheckCircle2 size={14} style={{ verticalAlign: 'middle', marginRight: '4px' }} />}
+                      {(job.status === 'COMPLETED' || job.status === 'DELIVERED') && (
+                        <CheckCircle2 size={14} style={{ verticalAlign: 'middle', marginRight: '4px' }} />
+                      )}
                       {job.status === 'DOWNLOADING' && <Clock size={14} className="spin-icon" style={{ verticalAlign: 'middle', marginRight: '4px' }} />}
-                      {job.status === 'DOWNLOADING' ? `DOWNLOADING ${(job.progress || 0).toFixed(1)}%` : job.status}
+                      {job.status === 'DOWNLOADING'
+                        ? `DOWNLOADING ${(job.progress || 0).toFixed(1)}%`
+                        : job.status === 'DELIVERED'
+                        ? '저장 완료 · 서버 자동 삭제됨'
+                        : job.status}
                     </span>
                     <button
                       onClick={() => handleDeleteJob(job.id)}

@@ -102,7 +102,8 @@ class YTDLPEngine:
                 "thumbnail": info.get('thumbnail', ''),
                 "uploader": info.get('uploader', 'Unknown Channel'),
                 "duration": f"{mins}:{secs:02d}",
-                "view_count": info.get('view_count', 0)
+                "view_count": info.get('view_count', 0),
+                "description": (info.get('description') or '')[:1500],
             }
 
     def download_media(self, url: str, mode: str = "video", quality: str = "720p", progress_callback=None, target_dir: str = None) -> dict:

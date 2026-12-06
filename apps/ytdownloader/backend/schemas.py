@@ -4,7 +4,7 @@ from pydantic import BaseModel
 
 class DownloadRequest(BaseModel):
     url: str
-    mode: str = "video" # video | audio
+    mode: str = "video"  # video | audio | summary | video_summary
     quality: str = "720p"
 
 class DownloadResponse(BaseModel):
