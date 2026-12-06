@@ -1,5 +1,5 @@
 import { $, state, formatBytes, saveFavorites } from './js/state.js?v=7.1';
-import { fetchFolderData, uploadSingleFile, deleteItemApi, fetchStorageInfo, createFolderApi, batchMoveApi, fetchQuota, upgradePlan } from './js/api.js?v=7.1';
+import { fetchFolderData, uploadSingleFile, deleteItemApi, fetchStorageInfo, createFolderApi, batchMoveApi, fetchQuota, upgradePlan, fetchPcStatus } from './js/api.js?v=7.2';
 import { renderBreadcrumb, renderSidebarStats, renderGallery, copyLinkToClipboard, shareItem, cleanupDragState } from './js/ui.js?v=7.1';
 import {
   openLightbox, closeLightbox, renderLightboxItem, rotateLightboxImage, toggleSlideshow,
@@ -38,7 +38,7 @@ const cardHandlers = {
 async function handleMoveItems(paths, destFolder) {
   if (!paths || paths.length === 0) return;
   try {
-    const destName = destFolder ? destFolder.split('/').pop() : 'L:\\ (최상위 루트)';
+    const destName = destFolder ? destFolder.split('/').pop() : 'C:\\Users\\USER\\Pictures (내 PC 사진)';
     const res = await batchMoveApi(paths, destFolder);
     if (res && res.errors && res.errors.length > 0) {
       if (res.moved && res.moved.length === 0) {
@@ -59,7 +59,7 @@ async function handleMoveItems(paths, destFolder) {
 
 async function handleUploadToFolder(dataTransfer, targetFolder) {
   try {
-    const destName = targetFolder ? targetFolder.split('/').pop() : 'L:\\ (최상위 루트)';
+    const destName = targetFolder ? targetFolder.split('/').pop() : 'C:\\Users\\USER\\Pictures (내 PC 사진)';
     showToast(`'${destName}' 폴더로 업로드를 시작합니다...`, '📤');
 
     const extracted = await extractDroppedFiles(dataTransfer);
@@ -111,15 +111,31 @@ async function navigateTo(folder) {
   } catch (err) {
     console.error('navigateTo error:', err);
     if (galleryGrid) {
-      galleryGrid.innerHTML = `
-        <div class="empty-state" style="padding: 48px 24px; text-align: center;">
-          <div class="empty-icon" style="font-size: 48px; margin-bottom: 12px;">⚠️</div>
-          <p class="empty-title" style="font-size: 18px; font-weight: 700; color: var(--text-primary); margin-bottom: 8px;">사진 목록을 불러오지 못했습니다</p>
-          <p class="empty-sub" style="font-size: 14px; color: var(--text-secondary); margin-bottom: 20px;">서버 재시작 중이거나 일시적인 연결 지연일 수 있습니다. (${err.message})</p>
-          <button class="mkdir-btn" style="display:inline-flex; align-items:center; gap:8px; padding:10px 20px; font-size:14px; margin:0 auto;" onclick="window.photosReload ? window.photosReload() : location.reload()">
-            🔄 다시 시도 (새로고침)
-          </button>
-        </div>`;
+      if (err && err.pcOffline) {
+        const pcPath = err.pcPath || 'C:\\Users\\USER\\Pictures';
+        galleryGrid.innerHTML = `
+          <div class="empty-state" style="padding: 52px 24px; text-align: center; max-width: 520px; margin: 24px auto; background: var(--bg-secondary, #f8fafc); border: 1px solid var(--border-color, #e2e8f0); border-radius: 18px;">
+            <div class="empty-icon" style="font-size: 52px; margin-bottom: 14px;">🖥️💤</div>
+            <p class="empty-title" style="font-size: 19px; font-weight: 800; color: var(--text-primary); margin-bottom: 10px;">내 PC가 현재 꺼져 있습니다</p>
+            <p class="empty-sub" style="font-size: 14px; line-height: 1.65; color: var(--text-secondary); margin-bottom: 18px;">
+              사진은 클라우드 서버가 아닌 <strong>내 PC(${pcPath})</strong>에 안전하게 저장됩니다.<br>
+              내 PC의 전원을 켜고 사진 브릿지가 실행되면 사진을 보거나 저장할 수 있습니다.
+            </p>
+            <button class="mkdir-btn" style="display:inline-flex; align-items:center; gap:8px; padding:11px 22px; font-size:14px; margin:0 auto;" onclick="window.photosReload ? window.photosReload() : location.reload()">
+              🔄 내 PC 연결 다시 확인
+            </button>
+          </div>`;
+      } else {
+        galleryGrid.innerHTML = `
+          <div class="empty-state" style="padding: 48px 24px; text-align: center;">
+            <div class="empty-icon" style="font-size: 48px; margin-bottom: 12px;">⚠️</div>
+            <p class="empty-title" style="font-size: 18px; font-weight: 700; color: var(--text-primary); margin-bottom: 8px;">사진 목록을 불러오지 못했습니다</p>
+            <p class="empty-sub" style="font-size: 14px; color: var(--text-secondary); margin-bottom: 20px;">서버 재시작 중이거나 일시적인 연결 지연일 수 있습니다. (${err.message})</p>
+            <button class="mkdir-btn" style="display:inline-flex; align-items:center; gap:8px; padding:10px 20px; font-size:14px; margin:0 auto;" onclick="window.photosReload ? window.photosReload() : location.reload()">
+              🔄 다시 시도 (새로고침)
+            </button>
+          </div>`;
+      }
     }
   } finally {
     if (loadingSpinner) loadingSpinner.classList.add('hidden');
@@ -255,7 +271,7 @@ async function uploadFiles(fileList, targetFolder) {
   let failCount = 0;
 
   const uploadFolder = (targetFolder !== undefined && targetFolder !== null) ? targetFolder : (state.currentFolder || '');
-  const destName = uploadFolder ? `L:\\${uploadFolder.replace(/\//g, '\\')}` : 'L:\\ (최상위 루트)';
+  const destName = uploadFolder ? `C:\\Users\\USER\\Pictures\\${uploadFolder.replace(/\//g, '\\')}` : 'C:\\Users\\USER\\Pictures (내 PC 사진)';
 
   const uploadModal        = $('uploadModal');
   const uploadStatusTitle  = $('uploadStatusTitle');

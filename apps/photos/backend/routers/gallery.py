@@ -22,6 +22,7 @@ import aiofiles
 import aiofiles.os
 
 from apps.photos.backend.config import settings
+from apps.photos.backend.services import pc_bridge
 from shared.core.responses import safe_file_response, build_safe_content_disposition
 from shared.storage.quota import (
     calculate_storage_quota,
@@ -81,6 +82,12 @@ def _extract_user_id(request: Optional[Request]) -> str:
 
 
 def get_media_root(user_id: str = "") -> Path:
+    # Windows 내 PC 실행 시: 항상 내 PC 사진 폴더(C:\Users\USER\Pictures)를 직접 사용
+    if settings.is_local_windows_pc:
+        p = Path(settings.PHOTOS_DIR).resolve()
+        p.mkdir(parents=True, exist_ok=True)
+        return p
+
     # 로그인 사용자 개인 격리 스토리지: /media/users/{user_id}/photos
     if user_id and user_id not in ("public", "all"):
         base_media = Path(os.getenv("MEDIA_STORAGE_PATH", os.getenv("MEDIA_PATH", "/media"))).resolve()
@@ -238,10 +245,23 @@ def get_route_prefix(request: Optional[Request] = None) -> str:
     return "/api"
 
 
+# ─── API: PC Connection Status ───────────────────────────────────────────────
+@router.get("/pc-status")
+async def get_pc_status(request: Request, force: int = 0):
+    """내 PC 사진 보관함(C:\\Users\\USER\\Pictures) 연결 상태를 반환한다."""
+    if settings.is_local_windows_pc:
+        pc_bridge.verify_incoming_bridge_token(request)
+    return JSONResponse(pc_bridge.check_pc_status(force=bool(force)))
+
+
 # ─── API: Album & File listing ────────────────────────────────────────────────
 @router.get("/albums")
 @router.get("/list")
 async def list_albums(folder: str = "", request: Request = None, user_id: str = Query("")):
+    if request is not None:
+        fwd = await pc_bridge.forward_or_guard(request, "list")
+        if fwd is not None:
+            return fwd
     uid = _extract_user_id(request) or user_id
     media_root = get_media_root(uid)
     abs_folder = safe_path(folder, uid)
@@ -344,6 +364,10 @@ async def list_albums(folder: str = "", request: Request = None, user_id: str = 
 # ─── API: Thumbnail ──────────────────────────────────────────────────────────
 @router.get("/thumb/{file_path:path}")
 async def get_thumbnail(file_path: str, request: Request = None, user_id: str = Query("")):
+    if request is not None:
+        fwd = await pc_bridge.forward_or_guard(request, f"thumb/{file_path}")
+        if fwd is not None:
+            return fwd
     uid = _extract_user_id(request) or user_id
     abs_path = safe_path(urllib.parse.unquote(file_path), uid)
     if not abs_path or not abs_path.exists():
@@ -381,6 +405,9 @@ async def get_thumbnail(file_path: str, request: Request = None, user_id: str = 
 # ─── API: Raw File Streaming & Range Playback ────────────────────────────────
 @router.get("/raw/{file_path:path}")
 async def get_raw(file_path: str, request: Request, user_id: str = Query("")):
+    fwd = await pc_bridge.forward_or_guard(request, f"raw/{file_path}")
+    if fwd is not None:
+        return fwd
     uid = _extract_user_id(request) or user_id
     abs_path = safe_path(urllib.parse.unquote(file_path), uid)
     if not abs_path or not abs_path.exists() or not abs_path.is_file():
@@ -446,6 +473,9 @@ async def get_raw(file_path: str, request: Request, user_id: str = Query("")):
 # ─── API: Upload ─────────────────────────────────────────────────────────────
 @router.post("/upload")
 async def upload_files(request: Request):
+    fwd = await pc_bridge.forward_or_guard(request, "upload")
+    if fwd is not None:
+        return fwd
     user_id = _extract_user_id(request)
     form_data = await request.form()
     folder = str(form_data.get("folder") or "")
@@ -607,6 +637,10 @@ async def upgrade_photos_plan(request: Request):
 # ─── API: Storage Usage ──────────────────────────────────────────────────────
 @router.get("/storage")
 async def get_storage_info(request: Request = None, user_id: str = Query("")):
+    if request is not None:
+        fwd = await pc_bridge.forward_or_guard(request, "storage")
+        if fwd is not None:
+            return fwd
     try:
         uid = _extract_user_id(request) or user_id
         media_root = get_media_root(uid)
@@ -654,9 +688,13 @@ def _is_subpath(child: Path, parent: Path) -> bool:
 
 @router.get("/folders")
 async def list_all_folders(request: Request = None, user_id: str = Query("")):
+    if request is not None:
+        fwd = await pc_bridge.forward_or_guard(request, "folders")
+        if fwd is not None:
+            return fwd
     uid = _extract_user_id(request) or user_id
     media_root = get_media_root(uid)
-    folder_list = [{"name": "L:\\ (최상위 루트)", "path": "", "depth": 0}]
+    folder_list = [{"name": f"{settings.PC_PICTURES_DISPLAY_PATH} (최상위)", "path": "", "depth": 0}]
 
     def scan_folders(current_dir: Path, rel_base: str, depth: int):
         if depth > 8:
@@ -770,6 +808,10 @@ async def copy_item(src: str = Form(...), dest_folder: str = Form(""), request: 
 
 @router.post("/delete")
 async def delete_item(path: str = Form(...), request: Request = None):
+    if request is not None:
+        fwd = await pc_bridge.forward_or_guard(request, "delete")
+        if fwd is not None:
+            return fwd
     uid = _extract_user_id(request)
     abs_path = safe_path(path, uid)
     if not abs_path or not abs_path.exists():
@@ -789,6 +831,10 @@ async def delete_item(path: str = Form(...), request: Request = None):
 
 @router.post("/batch_delete")
 async def batch_delete_items(paths: List[str] = Form(...), request: Request = None):
+    if request is not None:
+        fwd = await pc_bridge.forward_or_guard(request, "batch_delete")
+        if fwd is not None:
+            return fwd
     uid = _extract_user_id(request)
     deleted, errors = [], []
     for path in paths:
@@ -812,6 +858,10 @@ async def batch_delete_items(paths: List[str] = Form(...), request: Request = No
 
 @router.post("/mkdir")
 async def create_directory(folder: str = Form(""), name: str = Form(...), request: Request = None):
+    if request is not None:
+        fwd = await pc_bridge.forward_or_guard(request, "mkdir")
+        if fwd is not None:
+            return fwd
     uid = _extract_user_id(request)
     media_root = get_media_root(uid)
     abs_folder = safe_path(folder, uid)

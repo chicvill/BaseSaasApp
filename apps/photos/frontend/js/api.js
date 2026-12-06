@@ -40,6 +40,16 @@ export async function upgradePlan(planTier = 'pro', userId = '') {
   return await res.json();
 }
 
+export async function fetchPcStatus(force = false) {
+  const base = getApiBase();
+  const res = await fetch(`${base}/pc-status?force=${force ? 1 : 0}&t=${Date.now()}`, {
+    headers: MQnetAuth.getAuthHeader(),
+    cache: 'no-store'
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return await res.json();
+}
+
 export async function fetchFolderData(folderPath) {
   const base = getApiBase();
   const url = `${base}/list?folder=${encodeURIComponent(folderPath)}&t=${Date.now()}`;
@@ -54,6 +64,17 @@ export async function fetchFolderData(folderPath) {
       if (res.ok) {
         return await res.json();
       }
+      if (res.status === 503) {
+        let body = null;
+        try { body = await res.json(); } catch (_) {}
+        const det = (body && body.detail) || body || {};
+        if (det && det.pc_offline) {
+          const offErr = new Error(det.message || '내 PC가 현재 꺼져 있어 사진 보관함(C:\\Users\\USER\\Pictures)에 연결할 수 없습니다.');
+          offErr.pcOffline = true;
+          offErr.pcPath = det.path || 'C:\\Users\\USER\\Pictures';
+          throw offErr;
+        }
+      }
       // If /api/photos/list returned 404, fallback to /api/list
       if (base !== '/api') {
         const fbUrl = `/api/list?folder=${encodeURIComponent(folderPath)}&t=${Date.now()}`;
@@ -65,6 +86,7 @@ export async function fetchFolderData(folderPath) {
       }
       lastErr = new Error(`HTTP ${res.status}: 폴더 데이터를 불러올 수 없습니다.`);
     } catch (e) {
+      if (e && e.pcOffline) throw e;
       lastErr = e;
     }
     if (attempt < 2) {
