@@ -10,11 +10,16 @@ export default function SituationPage() {
     return () => clearInterval(interval);
   }, []);
 
+  const apiBase = window.location.pathname.toLowerCase().startsWith('/store') ? '/api/store' : '';
+
   const fetchMetrics = async () => {
     try {
-      const res = await fetch('/api/situation/metrics');
+      const res = await fetch(`${apiBase}/api/situation/metrics`);
+      if (!res.ok) return;
       const data = await res.json();
-      setMetrics(data);
+      if (data && typeof data.sales_today === 'number') {
+        setMetrics(data);
+      }
     } catch (err) {
       console.error("Failed to fetch situation metrics:", err);
     }

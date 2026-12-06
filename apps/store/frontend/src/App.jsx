@@ -15,10 +15,12 @@ export default function App() {
   const isDedicatedSituation = path === '/situation' || path.startsWith('/situation/');
   const isDedicatedPos = path === '/pos' || path.startsWith('/pos/');
 
+  const apiBase = path.startsWith('/store') ? '/api/store' : '';
+
   useEffect(() => {
-    fetch('/api/system-status')
-      .then((res) => res.json())
-      .then((data) => setSystemStatus(data))
+    fetch(`${apiBase}/api/system-status`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => { if (data) setSystemStatus(data); })
       .catch((err) => console.error('Error fetching system status:', err));
   }, []);
 

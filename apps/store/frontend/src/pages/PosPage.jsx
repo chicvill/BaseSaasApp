@@ -7,11 +7,13 @@ export default function PosPage() {
   const [paymentMethod, setPaymentMethod] = useState('CARD');
   const [msg, setMsg] = useState('');
 
+  const apiBase = window.location.pathname.toLowerCase().startsWith('/store') ? '/api/store' : '';
+
   useEffect(() => {
-    fetch('/api/inventory/products')
-      .then((res) => res.json())
-      .then((data) => setProducts(data))
-      .catch((err) => console.error(err));
+    fetch(`${apiBase}/api/inventory/products`)
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => setProducts(Array.isArray(data) ? data : []))
+      .catch((err) => { console.error(err); setProducts([]); });
   }, []);
 
   const addToCart = (product) => {
@@ -42,7 +44,7 @@ export default function PosPage() {
         payment_method: paymentMethod,
         items: cart.map((c) => ({ product_name: c.name, quantity: c.quantity, price: c.price }))
       };
-      const res = await fetch('/api/orders/', {
+      const res = await fetch(`${apiBase}/api/orders/`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)

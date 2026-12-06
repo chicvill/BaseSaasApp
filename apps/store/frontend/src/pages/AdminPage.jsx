@@ -5,10 +5,12 @@ export default function AdminPage({ systemStatus }) {
   const [status, setStatus] = useState(systemStatus || {});
   const [syncMsg, setSyncMsg] = useState('');
 
+  const apiBase = window.location.pathname.toLowerCase().startsWith('/store') ? '/api/store' : '';
+
   useEffect(() => {
-    fetch('/api/system-status')
-      .then((res) => res.json())
-      .then((data) => setStatus(data))
+    fetch(`${apiBase}/api/system-status`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => { if (data) setStatus(data); })
       .catch((err) => console.error(err));
   }, []);
 

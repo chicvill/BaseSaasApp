@@ -13,10 +13,20 @@ from .backend.routers.staff_router import router as staff_router
 router = APIRouter()
 router.include_router(table_router, prefix="/tables")
 router.include_router(menu_router, prefix="/menu")
-router.include_router(order_router, prefix="/orders")
-router.include_router(inventory_router, prefix="/inventory")
-router.include_router(situation_router, prefix="/situation")
+router.include_router(order_router)
+router.include_router(inventory_router)
+router.include_router(situation_router)
 router.include_router(staff_router, prefix="/staff")
+
+
+@router.get("/api/system-status")
+def get_store_system_status():
+    return {
+        "deployment_mode": os.getenv("DEPLOYMENT_MODE", "SAAS"),
+        "is_standalone": False,
+        "status": "HEALTHY",
+        "database": "sqlite",
+    }
 
 
 class StoreApp(BaseSaaSApp):

@@ -13,13 +13,16 @@ export default function InventoryPage() {
     fetchProducts();
   }, []);
 
+  const apiBase = window.location.pathname.toLowerCase().startsWith('/store') ? '/api/store' : '';
+
   const fetchProducts = async () => {
     try {
-      const res = await fetch('/api/inventory/products');
-      const data = await res.json();
-      setProducts(data);
+      const res = await fetch(`${apiBase}/api/inventory/products`);
+      const data = res.ok ? await res.json() : [];
+      setProducts(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error(err);
+      setProducts([]);
     }
   };
 
@@ -29,7 +32,7 @@ export default function InventoryPage() {
       return;
     }
     try {
-      const res = await fetch('/api/inventory/products', {
+      const res = await fetch(`${apiBase}/api/inventory/products`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
