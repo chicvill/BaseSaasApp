@@ -378,25 +378,23 @@
 
         async function loadGallery() {
             try {
-                const listUrl = window.location.pathname.replace(/\/$/, '') + '/list';
-                let response;
-                try {
-                    response = await fetch(listUrl);
-                } catch(e) {
-                    response = await fetch('/api/videobooth/list');
+                const basePath = window.location.pathname.replace(/\/$/, '');
+                let response = await fetch('/api/videobooth/list');
+                if (!response.ok) {
+                    response = await fetch(`${basePath}/list`);
                 }
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
                 const files = await response.json();
                 
                 galleryList.innerHTML = '';
 
-                if(files.length === 0) {
+                if(!Array.isArray(files) || files.length === 0) {
                     galleryList.innerHTML = '<div style="grid-column: 1 / -1; text-align: center; color: #777; padding: 30px;">저장된 영상이 없습니다.</div>';
                     return;
                 }
 
                 // 최신 4개만 보여주기
                 const recentFiles = files.slice(0, 4);
-                const basePath = window.location.pathname.replace(/\/$/, '');
 
                 recentFiles.forEach(file => {
                     const itemDiv = document.createElement('div');
@@ -405,7 +403,7 @@
                     const formattedDate = `${datePart.slice(4,6)}/${datePart.slice(6,8)} ${datePart.slice(9,11)}:${datePart.slice(11,13)}`;
 
                     const videoEl = document.createElement('video');
-                    videoEl.src = `${basePath}/data/${file}`;
+                    videoEl.src = `/api/videobooth/data/${encodeURIComponent(file)}`;
                     videoEl.setAttribute('playsinline', '');
 
                     
@@ -525,29 +523,30 @@
 
             const blob = new Blob(recordedChunks, { type: 'video/webm' });
             const formData = new FormData();
-            formData.append('video', blob);
+            formData.append('video', blob, 'guestbook.webm');
 
             try {
-                const uploadUrl = window.location.pathname.replace(/\/$/, '') + '/upload';
-                let response;
-                try {
-                    response = await fetch(uploadUrl, { method: 'POST', body: formData });
-                } catch(e) {
-                    response = await fetch('/api/videobooth/upload', { method: 'POST', body: formData });
+                const fallbackUrl = window.location.pathname.replace(/\/$/, '') + '/upload';
+                let response = await fetch('/api/videobooth/upload', { method: 'POST', body: formData });
+                if (!response.ok) {
+                    const alt = await fetch(fallbackUrl, { method: 'POST', body: formData });
+                    if (alt.ok) response = alt;
                 }
                 const result = await response.json();
 
-                
-                if (result.success) {
+                if (response.ok && result.success) {
                     alert("✅ 저장 완료!");
                     saveBtn.style.display = 'none';
                     loadGallery();
                 } else {
-                    alert("저장 실패");
+                    alert("저장 실패: " + (result.detail || result.message || `HTTP ${response.status}`));
+                    saveBtn.disabled = false;
+                    saveBtn.innerText = "다시 저장";
                 }
             } catch (err) {
                 alert("서버 연결 오류");
                 saveBtn.disabled = false;
+                saveBtn.innerText = "다시 저장";
             }
         };
     </script>
