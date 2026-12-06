@@ -300,6 +300,15 @@ const FOLDER_PLACEHOLDER = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.or
     });
   }
 
+  // 마우스 우클릭 컨텍스트 메뉴 (개별 보기·즐겨찾기·이동·다운로드·링크복사·삭제)
+  card.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (handlers && handlers.onContextMenu) {
+      handlers.onContextMenu(e, item, mediaItems);
+    }
+  });
+
   return card;
 }
 

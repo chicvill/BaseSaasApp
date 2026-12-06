@@ -1,6 +1,6 @@
 import { $, state, formatBytes, saveFavorites } from './js/state.js?v=8.3';
 import { fetchFolderData, uploadSingleFile, deleteItemApi, fetchStorageInfo, createFolderApi, batchMoveApi, fetchQuota, upgradePlan, fetchPcStatus } from './js/api.js?v=8.5';
-import { renderBreadcrumb, renderSidebarStats, renderGallery, copyLinkToClipboard, shareItem, cleanupDragState } from './js/ui.js?v=8.3';
+import { renderBreadcrumb, renderSidebarStats, renderGallery, copyLinkToClipboard, shareItem, cleanupDragState } from './js/ui.js?v=8.6';
 import {
   openLightbox, closeLightbox, renderLightboxItem, rotateLightboxImage, toggleSlideshow,
   openMkdirModal, closeMkdirModal, handleCreateFolder,
@@ -26,6 +26,141 @@ async function refreshQuota() {
   }
 }
 
+// ── 마우스 우클릭 개별 조작 컨텍스트 메뉴 ───────────────────────
+function closeCardContextMenu() {
+  const existing = document.getElementById('photoContextMenu');
+  if (existing) existing.remove();
+}
+
+function openCardContextMenu(e, item, mediaItems) {
+  closeCardContextMenu();
+  if (!item) return;
+
+  const isFolder = item.type === 'folder';
+  const isFav = state.favorites.has(item.path);
+  const rawUrl = item.raw_url || item.url || '';
+
+  const menu = document.createElement('div');
+  menu.id = 'photoContextMenu';
+  menu.className = 'photo-ctx-menu';
+
+  const actions = [
+    {
+      id: 'open',
+      label: isFolder ? '📂 폴더 열기' : '🔍 크게 보기',
+      run: () => {
+        if (isFolder) {
+          navigateTo(item.path);
+        } else {
+          const idx = (mediaItems || []).findIndex((m) => m.path === item.path);
+          if (idx >= 0) openLightbox(idx);
+          else if (rawUrl) window.open(rawUrl, '_blank', 'noopener');
+        }
+      },
+    },
+    {
+      id: 'fav',
+      label: isFav ? '☆ 즐겨찾기 해제' : '⭐ 즐겨찾기 추가',
+      run: () => {
+        if (state.favorites.has(item.path)) {
+          state.favorites.delete(item.path);
+          showToast(`'${item.name}' 즐겨찾기를 해제했습니다.`, '☆');
+        } else {
+          state.favorites.add(item.path);
+          showToast(`'${item.name}'을(를) 즐겨찾기에 추가했습니다.`, '⭐');
+        }
+        saveFavorites();
+        renderGallery(state.filteredItems, cardHandlers);
+      },
+    },
+    {
+      id: 'move',
+      label: '🚚 다른 폴더로 이동',
+      run: () => {
+        openMoveModal([item.path], (p) => navigateTo(p), cardHandlers);
+      },
+    },
+  ];
+
+  if (!isFolder && rawUrl) {
+    actions.push({
+      id: 'download',
+      label: '⬇️ 원본 다운로드',
+      run: () => {
+        const a = document.createElement('a');
+        a.href = rawUrl;
+        a.download = item.name || 'photo';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      },
+    });
+    actions.push({
+      id: 'copy',
+      label: '🔗 링크 복사',
+      run: () => copyLinkToClipboard(rawUrl, showToast),
+    });
+  }
+
+  actions.push({ sep: true });
+  actions.push({
+    id: 'delete',
+    label: isFolder ? '🗑️ 폴더 삭제' : '🗑️ 사진 삭제',
+    danger: true,
+    run: async () => {
+      if (!confirm(`⚠️ '${item.name}' 항목을 내 PC에서 영구 삭제하시겠습니까?`)) return;
+      try {
+        await deleteItemApi(item.path);
+        if (state.favorites.has(item.path)) {
+          state.favorites.delete(item.path);
+          saveFavorites();
+        }
+        showToast(`'${item.name}'을(를) 삭제했습니다.`, '🗑️');
+        await navigateTo(state.currentFolder);
+      } catch (err) {
+        alert(`삭제 중 오류가 발생했습니다: ${err.message}`);
+      }
+    },
+  });
+
+  const head = document.createElement('div');
+  head.className = 'photo-ctx-header';
+  head.textContent = item.name || '';
+  menu.appendChild(head);
+
+  actions.forEach((act) => {
+    if (act.sep) {
+      const sep = document.createElement('div');
+      sep.className = 'photo-ctx-sep';
+      menu.appendChild(sep);
+      return;
+    }
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `photo-ctx-item${act.danger ? ' danger' : ''}`;
+    btn.textContent = act.label;
+    btn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      closeCardContextMenu();
+      act.run();
+    });
+    menu.appendChild(btn);
+  });
+
+  document.body.appendChild(menu);
+
+  // 화면 경계 밖으로 나가지 않도록 좌표 보정
+  const rect = menu.getBoundingClientRect();
+  const x = Math.min(e.clientX, window.innerWidth - rect.width - 10);
+  const y = Math.min(e.clientY, window.innerHeight - rect.height - 10);
+  menu.style.left = `${Math.max(8, x)}px`;
+  menu.style.top = `${Math.max(8, y)}px`;
+}
+
+document.addEventListener('click', closeCardContextMenu);
+document.addEventListener('scroll', closeCardContextMenu, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeCardContextMenu(); });
+
 // Handlers object passed to card rendering
 const cardHandlers = {
   onNavigate: (path) => navigateTo(path),
@@ -33,7 +168,8 @@ const cardHandlers = {
   onToggleSelection: (path, isShift, idx) => toggleItemSelection(path, cardHandlers, isShift, idx),
   onEnableSelectMode: () => enableSelectMode(cardHandlers),
   onMoveItems: (paths, destFolder) => handleMoveItems(paths, destFolder),
-  onUploadToFolder: (dataTransfer, targetFolder) => handleUploadToFolder(dataTransfer, targetFolder)
+  onUploadToFolder: (dataTransfer, targetFolder) => handleUploadToFolder(dataTransfer, targetFolder),
+  onContextMenu: (e, item, mediaItems) => openCardContextMenu(e, item, mediaItems)
 };
 
 async function handleMoveItems(paths, destFolder) {
@@ -430,9 +566,11 @@ function initEvents() {
   const switchServiceView = (viewType, targetPath = '') => {
     document.querySelectorAll('.sidebar-nav .nav-item').forEach(b => b.classList.remove('active'));
 
+    const galleryHeroHeader = $('galleryHeroHeader');
     if (viewType === 'photos') {
       if (navHome) navHome.classList.add('active');
       if (embeddedViewWrap) embeddedViewWrap.classList.add('hidden');
+      if (galleryHeroHeader) galleryHeroHeader.classList.remove('hidden');
       if (galleryControlsBar) galleryControlsBar.classList.remove('hidden');
       if (galleryArea) galleryArea.classList.remove('hidden');
       if (embeddedIframe) embeddedIframe.src = 'about:blank';
@@ -440,6 +578,7 @@ function initEvents() {
       return;
     }
 
+    if (galleryHeroHeader) galleryHeroHeader.classList.add('hidden');
     if (galleryControlsBar) galleryControlsBar.classList.add('hidden');
     if (galleryArea) galleryArea.classList.add('hidden');
     if (embeddedViewWrap) embeddedViewWrap.classList.remove('hidden');
@@ -473,7 +612,21 @@ function initEvents() {
     }
   };
 
-  if (navHome) navHome.addEventListener('click', () => switchServiceView('photos'));
+  if (navHome) navHome.addEventListener('click', () => {
+    state.filterType = 'all';
+    document.querySelectorAll('.filter-tab').forEach(t => t.classList.toggle('active', t.dataset.filter === 'all'));
+    switchServiceView('photos');
+    renderGallery(state.filteredItems, cardHandlers);
+  });
+  const navFavorites = $('navFavorites');
+  if (navFavorites) navFavorites.addEventListener('click', () => {
+    switchServiceView('photos');
+    document.querySelectorAll('.sidebar-nav .nav-item').forEach(b => b.classList.remove('active'));
+    navFavorites.classList.add('active');
+    state.filterType = 'favorite';
+    document.querySelectorAll('.filter-tab').forEach(t => t.classList.toggle('active', t.dataset.filter === 'favorite'));
+    renderGallery(state.filteredItems, cardHandlers);
+  });
   if (navFileBrowser) navFileBrowser.addEventListener('click', () => switchServiceView('filebrowser'));
   if (navImmich) navImmich.addEventListener('click', () => switchServiceView('immich'));
 

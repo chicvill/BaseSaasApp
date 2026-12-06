@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="./css/variables.css?v=7.0">
   <link rel="stylesheet" href="./css/layout.css?v=7.0">
   <link rel="stylesheet" href="./css/components.css?v=7.0">
-  <link rel="stylesheet" href="./style.css?v=7.0">
+  <link rel="stylesheet" href="./style.css?v=8.6">
 
   <style>
     svg { max-width: 100%; max-height: 100%; }
@@ -73,6 +73,10 @@
         </div>
 
         <div class="nav-section-title" style="margin-top: 14px;">스마트 관리</div>
+        <button class="nav-item" id="navFavorites" data-view="favorites" title="즐겨찾기한 사진·영상 모아보기">
+          <span style="font-size: 14px; margin-right: 6px;">⭐</span>
+          <span class="nav-text">즐겨찾기</span>
+        </button>
         <button class="nav-item" id="navDuplicates" data-view="duplicates" title="내 PC 사진(Pictures) 중복 사진 및 사본 감지">
           <svg class="nav-icon" width="16" height="16" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M7 2a1 1 0 00-.707.293L3.414 5.172A1 1 0 003 5.879V15a2 2 0 002 2h10a2 2 0 002-2V5.879a1 1 0 00-.293-.707L13.707 2.293A1 1 0 0013 2H7zm0 2h6v2H7V4zm-2 4h10v7H5V8zm2 2a1 1 0 100 2h6a1 1 0 100-2H7z" clip-rule="evenodd"/></svg>
           <span class="nav-text">중복 사진 감지</span>
@@ -127,7 +131,7 @@
           <!-- 💾 500KB 쿼터 게이지 위젯 -->
           <div class="storage-badge" id="storageInfoBadge"></div>
 
-          <a href="./manual.html" target="_blank" class="mkdir-btn" style="text-decoration: none; color: #c7d2fe; display: inline-flex; align-items: center; gap: 4px;" title="운영 매뉴얼 열람">
+          <a href="./manual.html" target="_blank" class="mkdir-btn topbar-manual-link" style="text-decoration: none; color: #c7d2fe; display: inline-flex; align-items: center; gap: 4px;" title="운영 매뉴얼 열람">
             <span>📖</span>
             <span>매뉴얼</span>
           </a>
@@ -162,17 +166,30 @@
             <svg width="15" height="15" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M7 2a1 1 0 00-.707.293L3.414 5.172A1 1 0 003 5.879V15a2 2 0 002 2h10a2 2 0 002-2V5.879a1 1 0 00-.293-.707L13.707 2.293A1 1 0 0013 2H7zm0 2h6v2H7V4zm-2 4h10v7H5V8zm2 2a1 1 0 100 2h6a1 1 0 100-2H7z" clip-rule="evenodd"/></svg>
             <span>중복 정리</span>
           </button>
+          <button class="icon-btn" id="refreshBtn" title="새로고침">
+            <svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 010 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.057a1 1 0 011.276.61A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.61-1.276z" clip-rule="evenodd"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Clean Gallery Header (Mockup Style) -->
+      <div class="gallery-hero-header" id="galleryHeroHeader">
+        <div class="gallery-hero-left">
+          <div class="gallery-hero-ico">🖼️</div>
+          <div>
+            <h1 class="gallery-hero-title">사진 갤러리</h1>
+            <div class="gallery-hero-sub">소중한 순간을 언제든지 확인하세요 · 사진 우클릭으로 개별 이동·삭제·다운로드</div>
+          </div>
+        </div>
+        <div class="gallery-hero-views">
           <button class="view-btn active" id="viewGrid" title="그리드 보기">
             <svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor"><path d="M5 3a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2V5a2 2 0 00-2-2H5zM5 11a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2v-2a2 2 0 00-2-2H5zM11 5a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V5zM11 13a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
           </button>
           <button class="view-btn" id="viewList" title="목록 보기">
             <svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M3 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z" clip-rule="evenodd"/></svg>
           </button>
-          <button class="icon-btn" id="refreshBtn" title="새로고침">
-            <svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 010 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.057a1 1 0 011.276.61A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.61-1.276z" clip-rule="evenodd"/></svg>
-          </button>
         </div>
-      </header>
+      </div>
 
       <!-- Breadcrumb & Filter/Sort Bar -->
       <div class="breadcrumb-filter-bar" id="galleryControlsBar">
@@ -580,6 +597,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=8.5"></script>
+  <script type="module" src="./app.js?v=8.6"></script>
 </body>
 </html>

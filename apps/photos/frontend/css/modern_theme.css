@@ -1,0 +1,304 @@
+/* apps/photos/frontend/css/modern_theme.css
+   Clean Minimal Dark Gallery Theme (Deep Navy-Slate + Royal Blue Accent + Right-Click Context Menu) */
+
+:root {
+  --bg-primary: #0b1120;
+  --bg-secondary: #0f172a;
+  --bg-card: #151e32;
+  --bg-hover: #1e293b;
+  --border-color: rgba(148, 163, 184, 0.14);
+  --accent-blue: #3b82f6;
+  --accent-blue-hover: #2563eb;
+}
+
+body {
+  background: #0b1120 !important;
+  color: #f1f5f9;
+}
+
+/* ── Sidebar ─────────────────────────────────────────────── */
+.sidebar {
+  background: #0f172a !important;
+  border-right: 1px solid rgba(148, 163, 184, 0.12) !important;
+  width: 232px;
+}
+
+.sidebar-nav .nav-item {
+  border-radius: 12px !important;
+  padding: 11px 14px !important;
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  color: #94a3b8 !important;
+  transition: background .16s ease, color .16s ease, transform .12s ease;
+}
+
+.sidebar-nav .nav-item:hover {
+  background: rgba(59, 130, 246, 0.12) !important;
+  color: #e2e8f0 !important;
+}
+
+.sidebar-nav .nav-item.active {
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 8px 22px rgba(37, 99, 235, 0.35) !important;
+}
+
+.sidebar-nav .nav-item.active .nav-badge {
+  background: rgba(255, 255, 255, 0.22) !important;
+  color: #ffffff !important;
+}
+
+.sidebar-stats {
+  background: rgba(15, 23, 42, 0.8) !important;
+  border-top: 1px solid rgba(148, 163, 184, 0.12) !important;
+  padding: 14px 16px !important;
+}
+
+.storage-bar {
+  height: 7px !important;
+  border-radius: 999px !important;
+  background: rgba(148, 163, 184, 0.18) !important;
+}
+
+.storage-bar-fill {
+  background: linear-gradient(90deg, #3b82f6, #60a5fa) !important;
+  border-radius: 999px !important;
+}
+
+/* ── Minimal Clean Topbar ────────────────────────────────── */
+.topbar {
+  background: rgba(11, 17, 32, 0.92) !important;
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.1) !important;
+  padding: 12px 22px !important;
+  gap: 14px !important;
+}
+
+.search-wrap {
+  flex: 1 !important;
+  max-width: 720px !important;
+  background: #162033 !important;
+  border: 1px solid rgba(148, 163, 184, 0.18) !important;
+  border-radius: 14px !important;
+  height: 44px !important;
+}
+
+.search-wrap:focus-within {
+  border-color: #3b82f6 !important;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2) !important;
+}
+
+.search-input {
+  font-size: 14px !important;
+  color: #f8fafc !important;
+}
+
+.search-kbd {
+  display: none !important;
+}
+
+/* Hide noisy legacy topbar badges/buttons — kept cleanly in sidebar & right-click menu */
+#userAuthBadge,
+#storageInfoBadge,
+#openCurrentInFbBtn,
+#downloadFolderZipBtn,
+#topbarDupBtn,
+#moveBtn,
+.topbar-manual-link {
+  display: none !important;
+}
+
+.topbar-actions {
+  gap: 8px !important;
+  margin-left: auto !important;
+}
+
+.topbar-actions .upload-btn {
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%) !important;
+  color: #ffffff !important;
+  border: 0 !important;
+  border-radius: 12px !important;
+  padding: 10px 20px !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.38) !important;
+}
+
+.topbar-actions .upload-btn:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.topbar-actions .mkdir-btn {
+  background: #162033 !important;
+  border: 1px solid rgba(148, 163, 184, 0.2) !important;
+  color: #cbd5e1 !important;
+  border-radius: 10px !important;
+  padding: 8px 12px !important;
+  font-size: 13px !important;
+}
+
+/* ── Gallery Header & Controls ───────────────────────────── */
+.gallery-hero-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 24px 6px;
+}
+
+.gallery-hero-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.gallery-hero-ico {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #6366f1, #3b82f6);
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+}
+
+.gallery-hero-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  color: #f8fafc;
+  letter-spacing: -0.02em;
+}
+
+.gallery-hero-sub {
+  font-size: 12.5px;
+  color: #94a3b8;
+  margin-top: 2px;
+}
+
+.gallery-hero-views {
+  display: inline-flex;
+  gap: 6px;
+  background: #151e32;
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.gallery-hero-views .view-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: #94a3b8 !important;
+}
+
+.gallery-hero-views .view-btn.active {
+  background: linear-gradient(135deg, #3b82f6, #2563eb) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
+}
+
+.breadcrumb-filter-bar {
+  background: transparent !important;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.08) !important;
+  padding: 8px 24px 12px !important;
+}
+
+/* ── Modern 5-Column Rounded Cards ───────────────────────── */
+.gallery-area {
+  padding: 14px 24px 48px !important;
+}
+
+.gallery-grid {
+  grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)) !important;
+  gap: 16px !important;
+}
+
+.gallery-grid .card {
+  border-radius: 16px !important;
+  overflow: hidden !important;
+  background: #151e32 !important;
+  border: 1px solid rgba(148, 163, 184, 0.14) !important;
+  transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease !important;
+}
+
+.gallery-grid .card:hover {
+  transform: translateY(-3px) !important;
+  border-color: rgba(59, 130, 246, 0.55) !important;
+  box-shadow: 0 14px 28px rgba(2, 6, 23, 0.55) !important;
+}
+
+/* ── Right-Click Context Menu ────────────────────────────── */
+.photo-ctx-menu {
+  position: fixed;
+  z-index: 2200;
+  min-width: 210px;
+  padding: 6px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.96);
+  backdrop-filter: blur(18px);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.6);
+  color: #f1f5f9;
+  font-size: 13.5px;
+  animation: ctxFadeIn 0.1s ease-out;
+}
+
+@keyframes ctxFadeIn {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.photo-ctx-header {
+  padding: 7px 10px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #94a3b8;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  margin-bottom: 4px;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.photo-ctx-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #e2e8f0;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.photo-ctx-item:hover {
+  background: rgba(59, 130, 246, 0.18);
+  color: #ffffff;
+}
+
+.photo-ctx-sep {
+  height: 1px;
+  background: rgba(148, 163, 184, 0.15);
+  margin: 5px 6px;
+}
+
+.photo-ctx-item.danger {
+  color: #fca5a5;
+}
+
+.photo-ctx-item.danger:hover {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fecaca;
+}
