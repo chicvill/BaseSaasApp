@@ -6,9 +6,7 @@ node_modules/
 venv/
 **/venv/
 
-# Build outputs
-dist/
-**/dist/
+# Build outputs (keep frontend/dist tracked for Coolify static serving)
 build/
 **/build/
 
