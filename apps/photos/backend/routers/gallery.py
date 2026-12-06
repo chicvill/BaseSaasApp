@@ -301,12 +301,31 @@ async def list_albums(request: Request, folder: str = "", user_id: str = Query("
         if entry_path.is_dir():
             cover_url = "/assets/folder-placeholder.svg"
             try:
-                sub_entries = sorted(await aiofiles.os.listdir(entry_path))
-                for se in sub_entries:
-                    if Path(se).suffix.lower() in IMAGE_EXTENSIONS:
-                        cover_rel = urllib.parse.quote(f"{rel}/{se}")
-                        cover_url = f"{prefix}/thumb/{cover_rel}{q_suffix}"
-                        break
+                def _find_first_image(base: Path, max_depth: int = 3) -> Optional[str]:
+                    queue = [(base, "", 0)]
+                    while queue:
+                        cur_dir, cur_rel, depth = queue.pop(0)
+                        try:
+                            names = sorted(os.listdir(cur_dir))
+                        except OSError:
+                            continue
+                        sub_dirs = []
+                        for name in names:
+                            if name.startswith("."):
+                                continue
+                            child = cur_dir / name
+                            child_rel = f"{cur_rel}/{name}" if cur_rel else name
+                            if child.is_file() and child.suffix.lower() in IMAGE_EXTENSIONS:
+                                return child_rel
+                            if depth < max_depth and child.is_dir():
+                                sub_dirs.append((child, child_rel, depth + 1))
+                        queue.extend(sub_dirs)
+                    return None
+
+                found_rel = _find_first_image(entry_path, max_depth=3)
+                if found_rel:
+                    cover_rel = urllib.parse.quote(f"{rel}/{found_rel}", safe="/")
+                    cover_url = f"{prefix}/thumb/{cover_rel}{q_suffix}"
             except Exception:
                 pass
 
