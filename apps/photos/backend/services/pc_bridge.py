@@ -13,6 +13,7 @@ import json
 import os
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -160,9 +161,10 @@ async def forward_or_guard(request: Request, sub_path: str) -> Optional[Response
             ))
         return None
 
-    # 내 PC 브릿지로 투명 프록시
+    # 내 PC 브릿지로 투명 프록시 (한글/공백 경로 UTF-8 percent-encoding 보장)
     qs = request.url.query
-    target_url = f"{settings.PC_BRIDGE_URL}/api/photos/{sub_path.lstrip('/')}"
+    encoded_sub = urllib.parse.quote(sub_path.lstrip("/"), safe="/%")
+    target_url = f"{settings.PC_BRIDGE_URL}/api/photos/{encoded_sub}"
     if qs:
         target_url = f"{target_url}?{qs}"
 

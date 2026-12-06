@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -142,7 +143,8 @@ async def forward_or_guard(request: Request, sub_path: str) -> Optional[Response
         return None
 
     qs = request.url.query
-    target_url = f"{settings.PC_BRIDGE_URL}/api/files/{sub_path.lstrip('/')}"
+    encoded_sub = urllib.parse.quote(sub_path.lstrip("/"), safe="/%")
+    target_url = f"{settings.PC_BRIDGE_URL}/api/files/{encoded_sub}"
     if qs:
         target_url = f"{target_url}?{qs}"
 
