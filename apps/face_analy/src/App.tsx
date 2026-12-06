@@ -18,8 +18,13 @@ import {
   CheckCircle2,
   Home,
   Upload,
+  Crop as CropIcon,
+  Users,
+  X,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import ReactCrop, { type Crop, type PixelCrop } from 'react-image-crop';
+import 'react-image-crop/dist/ReactCrop.css';
 import { analyzeFace, AnalysisResult, generateHairPreview } from './services/gemini';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
@@ -30,6 +35,22 @@ function cn(...inputs: ClassValue[]) {
 
 export default function App() {
   const [image, setImage] = useState<string | null>(null);
+  const [originalImage, setOriginalImage] = useState<string | null>(null);
+  const [isFromCamera, setIsFromCamera] = useState(false);
+  const [showFaceSelector, setShowFaceSelector] = useState(false);
+  const [crop, setCrop] = useState<Crop>({
+    unit: '%',
+    x: 20,
+    y: 12,
+    width: 60,
+    height: 70,
+  });
+  const [completedCrop, setCompletedCrop] = useState<PixelCrop | null>(null);
+  const [detectedFaces, setDetectedFaces] = useState<
+    { id: number; x: number; y: number; width: number; height: number }[]
+  >([]);
+  const cropImgRef = useRef<HTMLImageElement>(null);
+
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -194,10 +215,119 @@ export default function App() {
       if (ctx) {
         ctx.drawImage(videoRef.current, 0, 0);
         const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+        setOriginalImage(dataUrl);
         setImage(dataUrl);
+        setIsFromCamera(true);
         stopCamera();
       }
     }
+  };
+
+  const detectFacesInSelector = async (imgEl: HTMLImageElement) => {
+    setDetectedFaces([]);
+    if (!('FaceDetector' in window)) return;
+    try {
+      const detector = new (window as any).FaceDetector({ maxDetectedFaces: 12 });
+      const faces = await detector.detect(imgEl);
+      if (faces && faces.length > 0 && imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0) {
+        const mapped = faces.map((f: any, idx: number) => {
+          const b = f.boundingBox;
+          // 헤어스타일 미리보기까지 자연스럽게 담기도록 얼굴 박스 주변에 여유 패딩 추가
+          const padX = b.width * 0.45;
+          const padTop = b.height * 0.55;
+          const padBottom = b.height * 0.35;
+          const x = Math.max(0, ((b.x - padX) / imgEl.naturalWidth) * 100);
+          const y = Math.max(0, ((b.y - padTop) / imgEl.naturalHeight) * 100);
+          const w = Math.min(
+            100 - x,
+            ((b.width + padX * 2) / imgEl.naturalWidth) * 100
+          );
+          const h = Math.min(
+            100 - y,
+            ((b.height + padTop + padBottom) / imgEl.naturalHeight) * 100
+          );
+          return { id: idx + 1, x, y, width: w, height: h };
+        });
+        setDetectedFaces(mapped);
+        if (mapped.length > 0) {
+          setCrop({
+            unit: '%',
+            x: mapped[0].x,
+            y: mapped[0].y,
+            width: mapped[0].width,
+            height: mapped[0].height,
+          });
+        }
+      }
+    } catch (_) {
+      // FaceDetector 미지원/오류 시 수동 드래그 선택으로 정상 동작
+    }
+  };
+
+  const openFaceSelector = (srcImage?: string) => {
+    const target = srcImage || originalImage || image;
+    if (!target) return;
+    setOriginalImage(target);
+    setCrop({ unit: '%', x: 20, y: 12, width: 60, height: 70 });
+    setCompletedCrop(null);
+    setDetectedFaces([]);
+    setShowFaceSelector(true);
+  };
+
+  const applySelectedFace = () => {
+    const imgEl = cropImgRef.current;
+    if (!imgEl || !originalImage) return;
+
+    const naturalW = imgEl.naturalWidth;
+    const naturalH = imgEl.naturalHeight;
+    let sx = 0;
+    let sy = 0;
+    let sw = naturalW;
+    let sh = naturalH;
+
+    if (completedCrop && completedCrop.width > 10 && completedCrop.height > 10) {
+      const scaleX = naturalW / imgEl.width;
+      const scaleY = naturalH / imgEl.height;
+      sx = Math.max(0, Math.round(completedCrop.x * scaleX));
+      sy = Math.max(0, Math.round(completedCrop.y * scaleY));
+      sw = Math.min(naturalW - sx, Math.round(completedCrop.width * scaleX));
+      sh = Math.min(naturalH - sy, Math.round(completedCrop.height * scaleY));
+    } else if (crop && crop.width > 5 && crop.height > 5) {
+      if (crop.unit === '%') {
+        sx = Math.max(0, Math.round((crop.x / 100) * naturalW));
+        sy = Math.max(0, Math.round((crop.y / 100) * naturalH));
+        sw = Math.min(naturalW - sx, Math.round((crop.width / 100) * naturalW));
+        sh = Math.min(naturalH - sy, Math.round((crop.height / 100) * naturalH));
+      }
+    }
+
+    const canvas = document.createElement('canvas');
+    // 고해상도 단체 사진도 빠르게 전송되도록 최대 960px로 적정 리사이즈
+    const maxDim = 960;
+    const ratio = Math.min(1, maxDim / Math.max(sw, sh));
+    canvas.width = Math.max(1, Math.round(sw * ratio));
+    canvas.height = Math.max(1, Math.round(sh * ratio));
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.drawImage(imgEl, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+      const croppedUrl = canvas.toDataURL('image/jpeg', 0.92);
+      setImage(croppedUrl);
+      setResult(null);
+      setHairPreview(null);
+      setHairError(null);
+      setShowFaceSelector(false);
+      handleAnalyze(croppedUrl);
+    }
+  };
+
+  const analyzeFullOriginal = () => {
+    if (!originalImage) return;
+    setImage(originalImage);
+    setResult(null);
+    setHairPreview(null);
+    setHairError(null);
+    setShowFaceSelector(false);
+    handleAnalyze(originalImage);
   };
 
   const handleGenerateHair = async () => {
@@ -221,9 +351,15 @@ export default function App() {
       const reader = new FileReader();
       reader.onload = (event) => {
         const dataUrl = event.target?.result as string;
+        setIsFromCamera(false);
+        setOriginalImage(dataUrl);
         setImage(dataUrl);
+        setResult(null);
+        setHairPreview(null);
+        setHairError(null);
         stopCamera();
-        handleAnalyze(dataUrl);
+        // 업로드 직후 단체 사진에서 원하는 얼굴을 바로 선택할 수 있도록 선택 모달 오픈
+        openFaceSelector(dataUrl);
       };
       reader.readAsDataURL(file);
     }
@@ -236,6 +372,9 @@ export default function App() {
 
   const reset = () => {
     setImage(null);
+    setOriginalImage(null);
+    setIsFromCamera(false);
+    setShowFaceSelector(false);
     setResult(null);
     setError(null);
     setHairPreview(null);
@@ -376,9 +515,20 @@ export default function App() {
                   <img
                     src={image}
                     alt="Captured"
-                    className="w-full h-full object-cover scale-x-[-1]"
+                    className={cn(
+                      'w-full h-full object-cover',
+                      isFromCamera && 'scale-x-[-1]'
+                    )}
                   />
                   <div className="absolute inset-0 bg-black/10" />
+                  <button
+                    onClick={() => openFaceSelector()}
+                    className="absolute top-4 left-4 px-3 py-2 bg-black/55 text-white rounded-full backdrop-blur-md hover:bg-indigo-600 transition-colors z-20 flex items-center gap-1.5 text-xs font-bold"
+                    title="사진에서 다른 얼굴 선택"
+                  >
+                    <CropIcon className="w-3.5 h-3.5" />
+                    <span>얼굴 선택</span>
+                  </button>
                   <button
                     onClick={reset}
                     className="absolute top-4 right-4 p-3 bg-black/50 text-white rounded-full backdrop-blur-md hover:bg-black/70 transition-colors z-20"
@@ -410,15 +560,28 @@ export default function App() {
             </div>
 
             {result && (
-              <motion.button
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                onClick={reset}
-                className="w-full py-4 bg-white border border-gray-200 text-gray-600 rounded-2xl font-bold hover:bg-gray-50 transition-colors flex items-center justify-center gap-2 shadow-sm"
-              >
-                <RefreshCw className="w-5 h-5" />
-                다시 촬영하기
-              </motion.button>
+              <div className="space-y-3">
+                {originalImage && (
+                  <motion.button
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    onClick={() => openFaceSelector()}
+                    className="w-full py-3.5 bg-indigo-50 border border-indigo-200 text-indigo-700 rounded-2xl font-bold hover:bg-indigo-100 transition-colors flex items-center justify-center gap-2 shadow-sm"
+                  >
+                    <Users className="w-5 h-5" />
+                    이 사진에서 다른 사람 얼굴 선택
+                  </motion.button>
+                )}
+                <motion.button
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  onClick={reset}
+                  className="w-full py-4 bg-white border border-gray-200 text-gray-600 rounded-2xl font-bold hover:bg-gray-50 transition-colors flex items-center justify-center gap-2 shadow-sm"
+                >
+                  <RefreshCw className="w-5 h-5" />
+                  다시 촬영하기
+                </motion.button>
+              </div>
             )}
 
             {isAnalyzing && (
@@ -760,6 +923,115 @@ export default function App() {
           )}
         </div>
       </main>
+
+      {/* Multi-person Face Selector Modal */}
+      <AnimatePresence>
+        {showFaceSelector && originalImage && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 12 }}
+              className="bg-white rounded-3xl shadow-2xl max-w-3xl w-full max-h-[92vh] flex flex-col overflow-hidden"
+            >
+              <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                    <Users className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-gray-900 text-base">
+                      분석할 얼굴 영역 선택
+                    </h3>
+                    <p className="text-xs text-gray-500">
+                      여러 명이 있는 사진에서 분석하고 싶은 사람의 얼굴을 드래그해 선택하세요.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setShowFaceSelector(false)}
+                  className="p-2 rounded-full text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition-colors"
+                  title="닫기"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {detectedFaces.length > 0 && (
+                <div className="px-6 py-2.5 bg-indigo-50/70 border-b border-indigo-100 flex items-center gap-2 flex-wrap">
+                  <span className="text-xs font-bold text-indigo-700">
+                    자동 감지된 얼굴 ({detectedFaces.length}명):
+                  </span>
+                  {detectedFaces.map((face) => (
+                    <button
+                      key={face.id}
+                      onClick={() =>
+                        setCrop({
+                          unit: '%',
+                          x: face.x,
+                          y: face.y,
+                          width: face.width,
+                          height: face.height,
+                        })
+                      }
+                      className="px-3 py-1 rounded-full bg-white border border-indigo-200 text-xs font-bold text-indigo-700 hover:bg-indigo-600 hover:text-white transition-colors shadow-xs"
+                    >
+                      사람 {face.id}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex-1 overflow-auto p-6 bg-gray-950 flex items-center justify-center">
+                <ReactCrop
+                  crop={crop}
+                  onChange={(_, percentCrop) => setCrop(percentCrop)}
+                  onComplete={(pixelCrop) => setCompletedCrop(pixelCrop)}
+                  minWidth={40}
+                  minHeight={40}
+                >
+                  <img
+                    ref={cropImgRef}
+                    src={originalImage}
+                    alt="Select face"
+                    onLoad={(e) => detectFacesInSelector(e.currentTarget)}
+                    className="max-h-[58vh] max-w-full object-contain rounded-lg select-none"
+                  />
+                </ReactCrop>
+              </div>
+
+              <div className="px-6 py-4 border-t border-gray-100 bg-gray-50 flex flex-wrap items-center justify-between gap-3">
+                <button
+                  onClick={analyzeFullOriginal}
+                  className="px-4 py-2.5 rounded-xl bg-white border border-gray-200 text-gray-700 font-bold text-sm hover:bg-gray-100 transition-colors"
+                >
+                  전체 사진 그대로 분석
+                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setShowFaceSelector(false)}
+                    className="px-4 py-2.5 rounded-xl text-gray-500 font-bold text-sm hover:bg-gray-200/60 transition-colors"
+                  >
+                    취소
+                  </button>
+                  <button
+                    onClick={applySelectedFace}
+                    className="px-6 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-sm hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-200 flex items-center gap-2"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    선택한 얼굴 분석하기
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
