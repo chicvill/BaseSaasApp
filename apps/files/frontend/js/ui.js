@@ -167,10 +167,14 @@ export function renderFolderGrid(container, folders, onNavigate, onToggleSelect,
     });
 
 
-    // 한 번 클릭: Windows 파일 탐색기 방식 (일반/Ctrl/Shift)
+    // 한 번 클릭: 일반 클릭 시 바로 폴더 열기 (Ctrl/Shift 클릭 또는 체크박스는 다중 선택)
     el.addEventListener('click', (e) => {
       if (e.target.closest('.item-checkbox')) return;
-      handleItemSelection(e, path);
+      if (e.ctrlKey || e.metaKey || e.shiftKey) {
+        handleItemSelection(e, path);
+      } else {
+        onNavigate(path);
+      }
     });
 
     // 더블클릭/엔터: 폴더 진입

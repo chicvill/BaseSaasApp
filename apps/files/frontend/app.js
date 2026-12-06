@@ -9,7 +9,7 @@ import {
   showLoading, showEmpty, showToast, updateStatusBar, updateSelectionToolbar,
   renderStorageQuotaWidget, setupDragDropOverlay, escHtml,
   syncSelectionUI, setupMarqueeSelection
-} from './js/ui.js?v=2.0';
+} from './js/ui.js?v=2.1';
 import {
   openPreviewModal, closePreviewModal,
   openTextEditModal, submitTextEditModal,
@@ -82,6 +82,12 @@ async function navigate(path) {
   try {
     const data = await fetchList(path, state.scope);
     state.setFolderData(data);
+    if (state.filterCategory && state.filterCategory !== 'all') {
+      state.filterCategory = 'all';
+      document.querySelectorAll('.filter-pill').forEach((p) => {
+        p.classList.toggle('active', p.dataset.category === 'all' || p.dataset.filter === 'all');
+      });
+    }
     renderView();
     updateStatusBar({ totalCount: state.totalCount, freeSpaceText: state.freeSpaceText });
 
