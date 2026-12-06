@@ -121,12 +121,13 @@
         ③ <strong>전출 후 연말정산 보관:</strong> 계약서 PDF·월세 17% 세액공제 납부확인서·퇴실 정산서를 다음 해 2월 말까지 조회 보관 + SMS FIFO 수납·재계약(5%)·PWA/TWA
       </div>
       <div class="psst-box">
-        <strong>S · Scale-up (플랫폼 확장성)</strong>
-        <code>BaseSaasApp</code> 멀티테넌트 템플릿을 재사용해 <strong>부동산(Rent3) → 건설장비·중장비 B2B 월대(<code>apps/equip_rent</code>, 공정위 제10059호 표준계약서 · 다중 현장/장비 임차료 관리)</strong>로 수평 확장
+        <strong>S · Scale-up (투트랙 플랫폼 확장성)</strong>
+        · <strong>트랙 A (주력):</strong> Rent3 전면 + <code>BaseSaasApp</code>(29개 앱 검증 SaaS 팩토리)로 건설장비 B2B 월대(<code>apps/equip_rent</code>) 수평 확장<br>
+        · <strong>트랙 B (SW·AI 대회):</strong> <code>BaseSaasApp</code>(Skill-First AI 거버넌스 + 불변 코어) 메인 출품 + Rent3 1호 상용 실증 레퍼런스
       </div>
       <div class="psst-box">
         <strong>T · Readiness (구현 완성도 · 실운영 검증)</strong>
-        5대 분리 앱 + 단일 JSON Data Pool, 실운영 3개 건물(시크빌·선호아트빌·신비주택), <strong>방문자별 격리 1클릭 심사 체험 샌드박스(<code>demo_&lt;sid&gt;</code>)</strong>, 자동 테스트 <strong>170건+ PASS</strong>, Pyrefly 0 errors, Coolify HTTPS 배포·원격 1클릭 백업/복원 완료
+        실운영 3개 건물(시크빌·신비주택·선호아트빌) <strong>64실(입주율 100%) · 누적 75계약 · 2,725건(11.19억) 수납</strong>, 1클릭 심사 체험 샌드박스, 국토부 공공데이터 연동 엔진·확대/축소 모달, 자동 테스트 <strong>175건+ PASS</strong>, Coolify 원격 백업·복원 완료
       </div>
     </div>
   </section>
@@ -212,6 +213,7 @@
           <tr><td><strong>신한 퓨처스랩</strong></td><td>신한금융그룹</td><td><strong>2027.02월 말 ~ 03월 말</strong></td><td>소규모 임대사업자 계좌 입금 자동 매칭·전자세금계산서 금융 협업</td></tr>
           <tr><td><strong>정주영 창업경진대회</strong></td><td>아산나눔재단</td><td><strong>2027.03 ~ 04월 접수</strong> → 10월 데모데이</td><td>3개 건물 실운영 파일럿 성과 + <code>equip_rent</code> 플랫폼 확장성</td></tr>
           <tr><td><strong>프롭테크포럼 · LH/SH 지원사업</strong></td><td>한국프롭테크포럼 · LH · SH</td><td>연중 상·하반기 수시</td><td>피칭데이, 투자상담회, 소규모 주거 관리 PoC 실증</td></tr>
+          <tr><td><strong>공개SW 개발자대회 · SW/AI 대회</strong> <em>(트랙 B)</em></td><td>과기정통부 · NIPA 등</td><td><strong>2027.04 ~ 06월</strong></td><td><strong>BaseSaasApp 메인 출품</strong> — Skill-First 29개 앱 SaaS 팩토리 + Rent3(64실·11.19억) 상용 실증</td></tr>
         </tbody>
       </table>
     </div>
