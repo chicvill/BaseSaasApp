@@ -56,6 +56,23 @@
       },
       match: (a) => a && /^(studycafe|selfstudy)/.test(String(a.app_id || "")),
     },
+    {
+      id: "equip-suite",
+      icon: "🏗️",
+      title: "EquipRent 건설장비 임대 통합 플랫폼",
+      meta: "비즈니스 · <code>4대 분리 앱 통합</code> · 공정위 제10059호 표준계약",
+      description: "크레인·굴착기·지게차 등 건설장비 직거래 포털, 공정위 표준 전자계약, 임대인(장비사) 자산수납, 임차인(건설사) 다중 현장 관리 앱을 하나로 묶었습니다.",
+      mainId: "equip_portal",
+      mainCta: "장비 직거래 포털 열기 →",
+      order: ["equip_portal", "equip_contract", "equip_lessor", "equip_lessee"],
+      labels: {
+        equip_portal: "장비 직거래 포털",
+        equip_contract: "장비 전자계약",
+        equip_lessor: "장비사 자산수납",
+        equip_lessee: "건설사 현장관리",
+      },
+      match: (a) => a && String(a.app_id || "").startsWith("equip_"),
+    },
   ];
 
   const findSuite = (a) => SUITES.find((s) => s.match(a)) || null;
