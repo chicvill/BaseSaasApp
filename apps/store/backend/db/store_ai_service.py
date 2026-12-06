@@ -6,7 +6,7 @@ import json
 class StoreAIService(GeminiClient):
     """매장 주문 분석 및 AI 메뉴 추천 서비스"""
 
-    def __init__(self, api_key: str, model: str = "gemini-2.5-flash"):
+    def __init__(self, api_key: str, model: str = "gemini-3-flash-preview"):
         super().__init__(
             api_key=api_key,
             model=model,

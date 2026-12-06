@@ -32,11 +32,19 @@ class StoreAIEngine:
                 f"오늘 매출: {sales_today}원, 주문 수: {order_count}건, 부족 재고: {low_stock_items}\n"
                 f"매장 운영 이상 징후 및 피크 타임 대비 조언을 3문장 이내로 분석해주세요."
             )
-            response = self.client.models.generate_content(
-                model="gemini-2.0-flash",
-                contents=prompt
-            )
-            return response.text
+            last_err = None
+            for model_name in ("gemini-3-flash-preview", "gemini-3.5-flash", "gemini-3.8-flash"):
+                try:
+                    response = self.client.models.generate_content(
+                        model=model_name,
+                        contents=prompt
+                    )
+                    if response and response.text:
+                        return response.text
+                except Exception as me:
+                    last_err = me
+                    continue
+            raise last_err or RuntimeError("Gemini 응답이 비어 있습니다.")
         except Exception as e:
             return f"상황실 분석 중 오류 발생: {str(e)}"
 
