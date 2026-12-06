@@ -272,6 +272,29 @@
 
         #central-overlay { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 200px; color: var(--neon-green); text-shadow: 0 0 40px var(--neon-green); font-weight: bold; z-index: 10; pointer-events: none; display: none; }
 
+        #save-toast {
+            position: fixed;
+            bottom: 28px;
+            left: 50%;
+            transform: translateX(-50%) translateY(20px);
+            background: rgba(15, 23, 18, 0.92);
+            color: var(--neon-green);
+            border: 1px solid rgba(57, 255, 20, 0.45);
+            padding: 12px 24px;
+            border-radius: 999px;
+            font-size: 16px;
+            font-weight: 700;
+            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.25s ease, transform 0.25s ease;
+            z-index: 9999;
+        }
+        #save-toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
     </style>
 </head>
 <body>
@@ -325,6 +348,8 @@
             </div>
         </div>
     </div>
+
+    <div id="save-toast">✅ 내 기기 보관함에 저장되었습니다</div>
 
     <script>
         // 줌 방지
@@ -679,8 +704,18 @@
             });
         }
 
+        let toastTimer = null;
+        function showToast(msg) {
+            const el = document.getElementById('save-toast');
+            if (!el) return;
+            el.textContent = msg;
+            el.classList.add('show');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => el.classList.remove('show'), 2500);
+        }
+
         async function saveVideo() {
-            saveBtn.innerText = "내 기기에 저장 중...";
+            saveBtn.innerText = "저장 중...";
             saveBtn.disabled = true;
 
             const mimeType = (mediaRecorder && mediaRecorder.mimeType) || 'video/webm';
@@ -690,10 +725,8 @@
             const filename = formatTimestampName(now, ext);
 
             try {
-                // 1) 내 기기(PC/스마트폰)로 바로 파일 다운로드
-                triggerDownload(blob, filename);
-
-                // 2) 이 기기 브라우저(IndexedDB) 개인 보관함에도 저장 (서버 전송 없음)
+                // 팝업/다운로드 창 없이 이 기기 브라우저(IndexedDB) 보관함에 조용히 저장
+                // (파일로 꺼내고 싶을 때는 아래 갤러리 카드의 💾 버튼 클릭)
                 await saveClipToDB({
                     id: `${now.getTime()}_${Math.random().toString(36).slice(2, 8)}`,
                     filename,
@@ -702,12 +735,12 @@
                     blob,
                 });
 
-                alert(`✅ 내 기기에 저장 완료!\n파일명: ${filename}\n(영상은 서버로 전송되지 않습니다)`);
                 saveBtn.style.display = 'none';
                 loadGallery();
+                showToast('✅ 내 기기 보관함에 저장되었습니다');
             } catch (err) {
                 console.error('로컬 저장 오류:', err);
-                alert("기기 저장 중 오류가 발생했습니다: " + (err?.message || err));
+                showToast('⚠️ 저장 중 오류가 발생했습니다');
                 saveBtn.disabled = false;
                 saveBtn.innerText = "다시 저장";
             }
