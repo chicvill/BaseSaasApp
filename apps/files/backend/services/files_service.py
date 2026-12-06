@@ -233,7 +233,7 @@ def list_directory_sync(rel_path: str = "", scope: str = "", user_id: str = "") 
                             category=cat,
                             can_preview=can_prev,
                         ))
-                except (OSError, PermissionError):
+                except OSError:
                     continue
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"디렉토리 읽기 실패: {str(e)}")

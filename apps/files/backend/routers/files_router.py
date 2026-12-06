@@ -11,7 +11,7 @@ from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException, Request, UploadFile, File, Form, Query
 from fastapi.responses import JSONResponse, FileResponse
-import aiofiles
+import aiofiles  # type: ignore[import-untyped]
 
 from apps.files.backend.config import settings
 from apps.files.backend.services import pc_bridge
@@ -251,7 +251,7 @@ async def upload_files(
     # 2. 파일 저장
     saved_files = []
     for fname_orig, content in file_buffers:
-        fname = Path(fname_orig).name
+        fname = Path(fname_orig or "uploaded_file").name
         dest = target_dir / fname
         
         counter = 1
