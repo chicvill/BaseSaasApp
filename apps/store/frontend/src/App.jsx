@@ -12,8 +12,9 @@ export default function App() {
   const [systemStatus, setSystemStatus] = useState(null);
 
   const path = window.location.pathname.toLowerCase();
-  const isDedicatedSituation = path === '/situation' || path.startsWith('/situation/');
-  const isDedicatedPos = path === '/pos' || path.startsWith('/pos/');
+  const viewParam = (new URLSearchParams(window.location.search).get('view') || '').toLowerCase();
+  const isDedicatedSituation = viewParam === 'situation' || path === '/situation' || path.startsWith('/situation/');
+  const isDedicatedPos = viewParam === 'pos' || path === '/pos' || path.startsWith('/pos/');
 
   const apiBase = path.startsWith('/store') ? '/api/store' : '';
 

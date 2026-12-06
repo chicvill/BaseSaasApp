@@ -62,14 +62,14 @@ export default function Navbar({ activeTab, setActiveTab, systemStatus }) {
         </button>
 
         <a
-          href="/situation"
+          href="./?view=situation"
           target="_blank"
           rel="noreferrer"
           className="btn-primary"
           style={{ background: 'rgba(6, 182, 212, 0.15)', border: '1px solid var(--accent-cyan)', color: '#22d3ee', textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}
         >
           <ExternalLink size={14} style={{ marginRight: '4px' }} />
-          상황실 전용창 (/situation)
+          상황실 전용창
         </a>
 
         <a
