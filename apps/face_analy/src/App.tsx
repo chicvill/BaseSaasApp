@@ -495,6 +495,12 @@ export default function App() {
                         </div>
                       </div>
 
+                      {result.is_mock && (
+                        <div className="mb-4 px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium">
+                          ⚠️ 현재 데모(대체) 모드 결과입니다. ({result.error_message || 'GEMINI_API_KEY 확인 필요'})
+                        </div>
+                      )}
+
                       <h2 className="text-3xl font-bold mb-4 tracking-tight">
                         당신은{' '}
                         {result.type === 'TETO'

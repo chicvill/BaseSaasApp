@@ -11,6 +11,7 @@ from typing import Optional, Dict, Any
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
+from dotenv import load_dotenv
 
 from shared.ai.gemini_client import GeminiClient, extract_base64_data, genai, types
 from shared.utils.quota_manager import get_client_identifier, check_and_increment_quota
@@ -21,9 +22,17 @@ logger = logging.getLogger("mqnet.face_analy")
 router = APIRouter(prefix="", tags=["Face Analysis (Teto/Egen)"])
 
 
+def _get_gemini_api_key() -> str:
+    key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not key:
+        load_dotenv(override=False)
+        key = os.getenv("GEMINI_API_KEY", "").strip()
+    return key
+
+
 def get_dynamic_fallback(image_str: str) -> Dict[str, Any]:
-    """네트워크나 API 실패 시 일관되면서도 이미지별로 다른 대체 결과 생성"""
-    h = int(hashlib.md5(image_str[:300].encode("utf-8", errors="ignore")).hexdigest(), 16)
+    """네트워크나 API 실패 시 일관되면서도 이미지별로 다른 대체 결과 생성 (전체 이미지 바이트 해시)"""
+    h = int(hashlib.md5(image_str.encode("utf-8", errors="ignore")).hexdigest(), 16)
     is_teto = (h % 2 == 0)
     confidence = 72 + (h % 21)  # 72 ~ 92
 
@@ -84,7 +93,7 @@ async def analyze_face_type(request: Request, payload: AnalyzeRequest):
     except RateLimitError as e:
         raise HTTPException(status_code=429, detail=e.message)
 
-    api_key = os.getenv("GEMINI_API_KEY", "")
+    api_key = _get_gemini_api_key()
     client = GeminiClient(api_key=api_key, model="gemini-3-flash-preview")
 
     system_instruction = (
@@ -143,7 +152,7 @@ async def generate_hair_preview(request: Request, payload: HairPreviewRequest):
     except RateLimitError as e:
         raise HTTPException(status_code=429, detail=e.message)
 
-    api_key = os.getenv("GEMINI_API_KEY", "")
+    api_key = _get_gemini_api_key()
     if not api_key or genai is None or types is None:
         raise HTTPException(
             status_code=503,
