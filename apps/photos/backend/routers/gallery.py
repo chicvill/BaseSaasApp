@@ -1222,3 +1222,130 @@ async def find_duplicates(
         "formatted_wasted_bytes": format_size(total_wasted),
         "groups": groups
     })
+
+
+# ─── API: Smart Gallery Timeline & Instant Search ────────────────────────────
+@router.get("/timeline")
+async def get_smart_timeline(
+    request: Request,
+    q: str = Query("", description="Keyword filter (folder/filename/year)"),
+    year: str = Query("", description="Year filter (YYYY)"),
+    folder: str = Query("", description="Top-level album filter"),
+    limit: int = Query(240, description="Max media items to return"),
+    user_id: str = Query(""),
+):
+    """내 PC 사진 보관함(C:\\Users\\USER\\Pictures)의 전체 사진·영상을 촬영/수정 월별 타임라인으로 집계한다."""
+    fwd = await pc_bridge.forward_or_guard(request, "timeline")
+    if fwd is not None:
+        return fwd
+
+    uid = _extract_user_id(request) or user_id
+    prefix = get_route_prefix(request)
+    media_root = get_media_root(uid)
+    q_low = q.strip().lower()
+    year_filter = year.strip()
+    folder_filter = folder.strip()
+
+    all_media: List[Dict[str, Any]] = []
+    years_count: Dict[str, int] = defaultdict(int)
+    folder_count: Dict[str, int] = defaultdict(int)
+    total_photos = 0
+    total_videos = 0
+
+    def _walk(cur: Path, depth: int) -> None:
+        nonlocal total_photos, total_videos
+        if depth > 4:
+            return
+        try:
+            with os.scandir(cur) as it:
+                for entry in it:
+                    if not is_valid_entry(entry.name):
+                        continue
+                    if entry.is_dir(follow_symlinks=False):
+                        _walk(Path(entry.path), depth + 1)
+                    elif entry.is_file(follow_symlinks=False):
+                        ext = os.path.splitext(entry.name)[1].lower()
+                        if ext in IMAGE_EXTENSIONS:
+                            mtype = "image"
+                        elif ext in VIDEO_EXTENSIONS:
+                            mtype = "video"
+                        else:
+                            continue
+                        try:
+                            st = entry.stat()
+                        except OSError:
+                            continue
+                        rel_p = str(Path(entry.path).relative_to(media_root)).replace("\\", "/")
+                        top_folder = rel_p.split("/")[0] if "/" in rel_p else "(최상위)"
+                        dt = datetime.fromtimestamp(st.st_mtime)
+                        y_str = dt.strftime("%Y")
+                        ym_str = dt.strftime("%Y-%m")
+                        years_count[y_str] += 1
+                        folder_count[top_folder] += 1
+                        if mtype == "image":
+                            total_photos += 1
+                        else:
+                            total_videos += 1
+
+                        if year_filter and y_str != year_filter:
+                            continue
+                        if folder_filter and top_folder != folder_filter:
+                            continue
+                        if q_low and (q_low not in rel_p.lower() and q_low not in ym_str):
+                            continue
+
+                        quoted = urllib.parse.quote(rel_p)
+                        all_media.append({
+                            "type": mtype,
+                            "name": entry.name,
+                            "path": rel_p,
+                            "folder": top_folder,
+                            "size": st.st_size,
+                            "formatted_size": format_size(st.st_size),
+                            "mtime": int(st.st_mtime),
+                            "date_str": dt.strftime("%Y-%m-%d"),
+                            "ym": ym_str,
+                            "thumb_url": f"{prefix}/thumb/{quoted}" if mtype == "image" else "",
+                            "raw_url": f"{prefix}/raw/{quoted}",
+                        })
+        except OSError:
+            return
+
+    _walk(media_root, 0)
+    all_media.sort(key=lambda x: int(x["mtime"]), reverse=True)
+    matched_total = len(all_media)
+    capped = all_media[:max(1, min(limit, 500))]
+
+    by_ym: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    for item in capped:
+        by_ym[str(item["ym"])].append(item)
+
+    groups_out: List[Dict[str, Any]] = []
+    for ym in sorted(by_ym.keys(), reverse=True):
+        y_p, m_p = ym.split("-")
+        groups_out.append({
+            "ym": ym,
+            "label": f"{y_p}년 {int(m_p)}월",
+            "count": len(by_ym[ym]),
+            "items": by_ym[ym],
+        })
+
+    top_folders = [
+        {"name": k, "count": v}
+        for k, v in sorted(folder_count.items(), key=lambda kv: kv[1], reverse=True)[:12]
+    ]
+    years_list = [
+        {"year": k, "count": v}
+        for k, v in sorted(years_count.items(), key=lambda kv: kv[0], reverse=True)
+    ]
+
+    return JSONResponse({
+        "success": True,
+        "storage_path": settings.PC_PICTURES_DISPLAY_PATH,
+        "total_photos": total_photos,
+        "total_videos": total_videos,
+        "matched_total": matched_total,
+        "years": years_list,
+        "top_folders": top_folders,
+        "groups": groups_out,
+    })

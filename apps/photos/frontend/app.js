@@ -11,6 +11,7 @@ import {
   closeDuplicatesComparison, openUpgradeModal, closeUpgradeModal, renderStorageQuotaWidget
 } from './js/modals.js?v=8.3';
 import { MQnetAuth } from './js/auth_compat.js?v=8.3';
+import { createFileExplorerController, createSmartGalleryController } from './js/services_view.js?v=8.4';
 
 // ── 500KB 스토리지 쿼터 위젯 갱신 ─────────────────────────────
 async function refreshQuota() {
@@ -444,20 +445,31 @@ function initEvents() {
     if (embeddedViewWrap) embeddedViewWrap.classList.remove('hidden');
     if (window.innerWidth <= 768) closeMobileSidebar();
 
+    const nativeServiceBody = $('nativeServiceBody');
     if (viewType === 'filebrowser') {
       if (navFileBrowser) navFileBrowser.classList.add('active');
-      const targetUrl = getFileBrowserUrl(targetPath || state.currentFolder);
-      if (embeddedServiceBadge) embeddedServiceBadge.textContent = 'FileBrowser';
-      if (embeddedServiceTitle) embeddedServiceTitle.textContent = '내 PC 사진 탐색기 (문서/음악/전체 파일)';
-      if (embeddedServiceUrl) embeddedServiceUrl.textContent = targetUrl;
-      if (embeddedIframe) embeddedIframe.src = targetUrl;
+      if (embeddedServiceBadge) embeddedServiceBadge.textContent = '파일 탐색기';
+      if (embeddedServiceTitle) embeddedServiceTitle.textContent = '내 PC 사진 탐색기 (폴더 · 업로드 · 다운로드 · 삭제)';
+      if (embeddedServiceUrl) embeddedServiceUrl.textContent = 'C:\\Users\\USER\\Pictures';
+      if (embeddedIframe) { embeddedIframe.classList.add('hidden'); embeddedIframe.src = 'about:blank'; }
+      if (nativeServiceBody) {
+        nativeServiceBody.classList.remove('hidden');
+        if (!window._feCtrl) window._feCtrl = createFileExplorerController(nativeServiceBody, { onToast: showToast });
+        window._activeNativeService = window._feCtrl;
+        window._feCtrl.render(targetPath !== undefined ? targetPath : (state.currentFolder || ''));
+      }
     } else if (viewType === 'immich') {
       if (navImmich) navImmich.classList.add('active');
-      const targetUrl = getImmichUrl();
-      if (embeddedServiceBadge) embeddedServiceBadge.textContent = 'Immich / Photoview';
-      if (embeddedServiceTitle) embeddedServiceTitle.textContent = 'AI 스마트 갤러리 (얼굴인식 / 타임라인 / 맵)';
-      if (embeddedServiceUrl) embeddedServiceUrl.textContent = targetUrl;
-      if (embeddedIframe) embeddedIframe.src = targetUrl;
+      if (embeddedServiceBadge) embeddedServiceBadge.textContent = '스마트 갤러리';
+      if (embeddedServiceTitle) embeddedServiceTitle.textContent = 'AI 스마트 갤러리 (월별 타임라인 · 연도/앨범/키워드 검색)';
+      if (embeddedServiceUrl) embeddedServiceUrl.textContent = 'C:\\Users\\USER\\Pictures';
+      if (embeddedIframe) { embeddedIframe.classList.add('hidden'); embeddedIframe.src = 'about:blank'; }
+      if (nativeServiceBody) {
+        nativeServiceBody.classList.remove('hidden');
+        if (!window._sgCtrl) window._sgCtrl = createSmartGalleryController(nativeServiceBody);
+        window._activeNativeService = window._sgCtrl;
+        window._sgCtrl.render();
+      }
     }
   };
 
@@ -472,30 +484,30 @@ function initEvents() {
   if (openFbExtBtn) {
     openFbExtBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      window.open(getFileBrowserUrl(state.currentFolder), '_blank');
+      switchServiceView('filebrowser', state.currentFolder);
     });
   }
 
   if (openImmichExtBtn) {
     openImmichExtBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      window.open(getImmichUrl(), '_blank');
+      switchServiceView('immich');
     });
   }
 
-  if (embeddedRefreshBtn && embeddedIframe) {
+  if (embeddedRefreshBtn) {
     embeddedRefreshBtn.addEventListener('click', () => {
-      if (embeddedIframe.src && embeddedIframe.src !== 'about:blank') {
+      if (window._activeNativeService && typeof window._activeNativeService.refresh === 'function') {
+        window._activeNativeService.refresh();
+      } else if (embeddedIframe && embeddedIframe.src && embeddedIframe.src !== 'about:blank') {
         embeddedIframe.src = embeddedIframe.src;
       }
     });
   }
 
-  if (embeddedExternalBtn && embeddedIframe) {
+  if (embeddedExternalBtn) {
     embeddedExternalBtn.addEventListener('click', () => {
-      if (embeddedIframe.src && embeddedIframe.src !== 'about:blank') {
-        window.open(embeddedIframe.src, '_blank');
-      }
+      window.open(window.location.href, '_blank');
     });
   }
 

@@ -50,6 +50,31 @@ export async function fetchPcStatus(force = false) {
   return await res.json();
 }
 
+export async function fetchTimelineData({ q = '', year = '', folder = '', limit = 240 } = {}) {
+  const base = getApiBase();
+  const p = new URLSearchParams({ t: String(Date.now()), limit: String(limit) });
+  if (q) p.set('q', q);
+  if (year) p.set('year', year);
+  if (folder) p.set('folder', folder);
+  const res = await fetch(`${base}/timeline?${p.toString()}`, {
+    headers: MQnetAuth.getAuthHeader(),
+    cache: 'no-store'
+  });
+  if (res.status === 503) {
+    let body = null;
+    try { body = await res.json(); } catch (_) {}
+    const det = (body && body.detail) || body || {};
+    if (det && det.pc_offline) {
+      const offErr = new Error(det.message || '내 PC가 현재 꺼져 있습니다.');
+      offErr.pcOffline = true;
+      offErr.pcPath = det.path || 'C:\\Users\\USER\\Pictures';
+      throw offErr;
+    }
+  }
+  if (!res.ok) throw new Error(`HTTP ${res.status}: 타임라인을 불러오지 못했습니다.`);
+  return await res.json();
+}
+
 export async function fetchFolderData(folderPath) {
   const base = getApiBase();
   const url = `${base}/list?folder=${encodeURIComponent(folderPath)}&t=${Date.now()}`;
