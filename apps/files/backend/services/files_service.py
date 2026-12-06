@@ -31,9 +31,51 @@ CATEGORY_MAP = {
 EXCLUDE_NAMES = {"$recycle.bin", "system volume information", ".git", ".vscode", "__pycache__", ".DS_Store"}
 
 
+def force_remove_path(abs_path: Path) -> None:
+    """Windows 읽기 전용 속성 해제 및 일시 잠금 재시도를 포함해 파일·폴더를 삭제한다."""
+    import time as _time
+
+    def _on_rm_err(func, p, _exc):
+        try:
+            os.chmod(p, 0o666)
+        except OSError:
+            pass
+        func(p)
+
+    last_err: Optional[Exception] = None
+    for _ in range(4):
+        try:
+            if abs_path.is_dir() and not abs_path.is_symlink():
+                shutil.rmtree(str(abs_path), onexc=_on_rm_err)
+            else:
+                try:
+                    os.remove(str(abs_path))
+                except PermissionError:
+                    os.chmod(str(abs_path), 0o666)
+                    os.remove(str(abs_path))
+            return
+        except PermissionError as pe:
+            last_err = pe
+            _time.sleep(0.15)
+    if last_err is not None:
+        raise last_err
+
+
 def get_storage_root(scope: str = "", user_id: str = "") -> Path:
+    # Windows 내 PC 실행 시: 기본 C:\Users\USER\Documents (+ Pictures / Downloads 선택 지원)
+    if settings.is_local_windows_pc:
+        if scope in ("photos", "gallery"):
+            p = Path(r"C:\Users\USER\Pictures") if Path(r"C:\Users\USER\Pictures").exists() else (Path.home() / "Pictures")
+        elif scope in ("downloads", "download"):
+            p = Path(r"C:\Users\USER\Downloads") if Path(r"C:\Users\USER\Downloads").exists() else (Path.home() / "Downloads")
+        else:
+            p = Path(settings.STORAGE_ROOT)
+        p = p.resolve()
+        p.mkdir(parents=True, exist_ok=True)
+        return p
+
     base_media = Path(os.getenv("MEDIA_STORAGE_PATH", os.getenv("MEDIA_PATH", "/media"))).resolve()
-    
+
     # 로그인 사용자 개인 격리 스토리지: /media/users/{user_id}/
     if user_id:
         user_root = base_media / "users" / user_id

@@ -1,15 +1,15 @@
-import { state } from './js/state.js?v=1.5';
-import { MQnetAuth } from '/shared/ui/auth.js?v=2.0';
+import { state } from './js/state.js?v=2.0';
+import { MQnetAuth } from './js/auth_compat.js?v=2.0';
 import {
   fetchList, searchFiles, uploadFiles, deleteItems, copyItems, moveItems,
   getDownloadUrl, fetchSystemStatus, fetchQuota, upgradePlan
-} from './js/api.js?v=1.5';
+} from './js/api.js?v=2.0';
 import {
   renderBreadcrumbs, renderFolderGrid, renderFileGrid, renderFileList,
   showLoading, showEmpty, showToast, updateStatusBar, updateSelectionToolbar,
   renderStorageQuotaWidget, setupDragDropOverlay, escHtml,
   syncSelectionUI, setupMarqueeSelection
-} from './js/ui.js?v=1.5';
+} from './js/ui.js?v=2.0';
 import {
   openPreviewModal, closePreviewModal,
   openTextEditModal, submitTextEditModal,
@@ -19,7 +19,7 @@ import {
   openUploadModal, closeUploadModal,
   openUpgradeModal, closeModal,
   showContextMenu
-} from './js/modals.js?v=1.5';
+} from './js/modals.js?v=2.0';
 
 
 
@@ -91,9 +91,25 @@ async function navigate(path) {
     // 브레드크럼
     renderBreadcrumbs(breadcrumbEl, state.breadcrumbs, navigate);
   } catch (err) {
-    showEmpty(fileContainer, '❌', '폴더를 불러오지 못했습니다.', err.message);
-    folderContainer.innerHTML = '';
-    showToast(err.message, 'error');
+    if (err && err.pcOffline) {
+      const pcPath = err.pcPath || 'C:\\Users\\USER\\Documents';
+      folderContainer.innerHTML = '';
+      fileContainer.innerHTML = `
+        <div style="max-width:520px;margin:40px auto;padding:42px 24px;text-align:center;border-radius:18px;background:rgba(30,41,59,0.75);border:1px solid rgba(148,163,184,0.22);color:#e2e8f0;">
+          <div style="font-size:52px;margin-bottom:12px;">🖥️💤</div>
+          <div style="font-size:19px;font-weight:800;margin-bottom:8px;">내 PC가 현재 꺼져 있습니다</div>
+          <div style="font-size:14px;line-height:1.65;color:#94a3b8;margin-bottom:20px;">
+            문서와 파일은 클라우드 서버가 아닌 <strong>내 PC(${escHtml(pcPath)})</strong>에 안전하게 저장됩니다.<br>
+            내 PC 전원을 켜고 브릿지가 실행되면 파일을 보거나 저장할 수 있습니다.
+          </div>
+          <button type="button" id="filesRetryPcBtn" class="btn btn-primary" style="padding:10px 20px;">🔄 내 PC 연결 다시 확인</button>
+        </div>`;
+      document.getElementById('filesRetryPcBtn')?.addEventListener('click', () => navigate(path));
+    } else {
+      showEmpty(fileContainer, '❌', '폴더를 불러오지 못했습니다.', err.message);
+      folderContainer.innerHTML = '';
+      showToast(err.message, 'error');
+    }
   } finally {
     state.isLoading = false;
   }

@@ -1,15 +1,28 @@
 """
 apps/files/backend/config.py
 Configuration for MQnet Files Hub inheriting from shared.core.BaseConfig.
+
+저장 정책:
+- Windows PC 로컬 실행 시: 기본 저장 경로를 `C:\\Users\\USER\\Documents` (또는 `FILES_DIR` 환경변수)로 사용
+- 클라우드(Linux/Coolify) 실행 시: `FILES_PC_BRIDGE_URL` (미설정 시 `PHOTOS_PC_BRIDGE_URL` 공용)로
+  내 PC가 켜져 있을 때만 `C:\\Users\\USER\\Documents`에 실시간 연동하고,
+  PC가 꺼져 있을 때는 클라우드에 저장하지 않고 '내 PC 꺼짐 안내'를 표시한다.
 """
 import os
 from pathlib import Path
 from shared.core.base_config import BaseConfig
 
 
+def _default_windows_docs_dir() -> str:
+    explicit = Path(r"C:\Users\USER\Documents")
+    if explicit.exists():
+        return str(explicit)
+    return str(Path.home() / "Documents")
+
+
 class FilesConfig(BaseConfig):
     APP_ID: str = "files"
-    APP_NAME: str = "MQnet 통합 파일 스토리지 허브"
+    APP_NAME: str = "MQnet 내 PC 문서 · 파일 탐색기"
     APP_CATEGORY: str = "utility"
     PORT: int = int(os.getenv("FILES_PORT", os.getenv("PORT", "8011")))
 
@@ -20,29 +33,44 @@ class FilesConfig(BaseConfig):
     # 미리보기 허용 텍스트 파일 최대 크기 (5MB)
     MAX_TEXT_PREVIEW_SIZE: int = 5 * 1024 * 1024
 
+    # 내 PC 전용 문서 보관함 연동 설정 (PHOTOS_PC_BRIDGE_URL과 같은 Cloudflare Tunnel 공용 지원)
+    PC_DOCS_DISPLAY_PATH: str = os.getenv("FILES_PC_DISPLAY_PATH", r"C:\Users\USER\Documents")
+    PC_BRIDGE_URL: str = (
+        os.getenv("FILES_PC_BRIDGE_URL") or os.getenv("PHOTOS_PC_BRIDGE_URL") or ""
+    ).strip().rstrip("/")
+    PC_BRIDGE_TOKEN: str = (
+        os.getenv("FILES_PC_BRIDGE_TOKEN") or os.getenv("PHOTOS_PC_BRIDGE_TOKEN") or ""
+    ).strip()
+    PC_ONLY_MODE: bool = os.getenv("FILES_PC_ONLY_MODE", "1").strip().lower() not in ("0", "false", "no")
+
     def __init__(self, **values):
         super().__init__(**values)
         self._init_storage()
 
     def _init_storage(self):
-        # 1. 환경 변수 지정 확인
-        env_media = os.getenv("MEDIA_STORAGE_PATH", os.getenv("MEDIA_PATH"))
-        if env_media and os.path.exists(env_media):
-            self.STORAGE_ROOT = env_media
-        # 2. Windows L: 드라이브 확인
-        elif os.name == "nt" and os.path.exists("L:/"):
-            self.STORAGE_ROOT = "L:/"
+        # 1. 명시적 FILES_DIR 환경변수 우선
+        env_files = (os.getenv("FILES_DIR") or "").strip()
+        if env_files:
+            self.STORAGE_ROOT = env_files
+        # 2. Windows PC 실행 시 내 PC 문서 폴더(C:\Users\USER\Documents) 기본 사용
+        elif os.name == "nt":
+            self.STORAGE_ROOT = _default_windows_docs_dir()
         else:
-            # 3. shared/core 기본 스토리지 또는 프로젝트 내 media 폴더
-            self.STORAGE_ROOT = self.get_app_storage_dir("")
-            if not self.STORAGE_ROOT or not os.path.exists(self.STORAGE_ROOT):
-                fallback = os.path.abspath(
-                    os.path.join(os.path.dirname(__file__), "..", "..", "..", "media")
+            # 3. Linux/클라우드 서버 폴백 경로 (PC_ONLY_MODE=True일 때는 PC 브릿지만 사용)
+            self.STORAGE_ROOT = self.get_app_storage_dir("files")
+            if not self.STORAGE_ROOT:
+                self.STORAGE_ROOT = os.path.abspath(
+                    os.path.join(os.path.dirname(__file__), "..", "..", "..", "media", "files")
                 )
-                os.makedirs(fallback, exist_ok=True)
-                self.STORAGE_ROOT = fallback
 
-        os.makedirs(self.STORAGE_ROOT, exist_ok=True)
+        try:
+            os.makedirs(self.STORAGE_ROOT, exist_ok=True)
+        except OSError:
+            pass
+
+    @property
+    def is_local_windows_pc(self) -> bool:
+        return os.name == "nt" and not self.PC_BRIDGE_URL
 
 
 settings = FilesConfig()

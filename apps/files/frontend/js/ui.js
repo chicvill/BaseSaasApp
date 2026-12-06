@@ -1,7 +1,7 @@
 // apps/files/frontend/js/ui.js
 // MQnet Files Hub - UI 렌더링 및 인터랙션 모듈
-import { state } from './state.js?v=1.1';
-import { getRawUrl, getDownloadUrl } from './api.js?v=1.1';
+import { state } from './state.js?v=2.0';
+import { getRawUrl, getDownloadUrl } from './api.js?v=2.0';
 
 // 카테고리별 아이콘 매핑
 export const CATEGORY_ICONS = {
@@ -53,12 +53,12 @@ export function showEmpty(container, icon = '📂', title = '항목이 없습니
 // ── 브레드크럼 네비게이션 렌더링 ─────────────────────────
 export function renderBreadcrumbs(container, breadcrumbs, onNavigate) {
   const scopeLabels = {
-    files: '📁 /media/files (루트)',
-    all: '🗄️ /media (통합 볼륨)',
-    photos: '🖼️ /media/photos (갤러리)',
-    downloads: '📥 /media/downloads (다운로드)'
+    files: '📁 C:\\Users\\USER\\Documents',
+    all: '📁 C:\\Users\\USER\\Documents',
+    photos: '🖼️ C:\\Users\\USER\\Pictures',
+    downloads: '📥 C:\\Users\\USER\\Downloads'
   };
-  const rootLabel = scopeLabels[state.scope] || '📁 /media/files';
+  const rootLabel = scopeLabels[state.scope] || '📁 C:\\Users\\USER\\Documents';
 
   if (!breadcrumbs || !breadcrumbs.length) {
     container.innerHTML = `<span class="breadcrumb-item active">${rootLabel}</span>`;

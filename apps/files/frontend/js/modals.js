@@ -1,8 +1,8 @@
 // apps/files/frontend/js/modals.js
 // MQnet Files Hub - 모달 및 다이얼로그 제어
-import { escHtml } from './ui.js?v=1.1';
-import { getRawUrl, getDownloadUrl, fetchTextPreview, saveTextFile, createFolder, renameItem, deleteItems, upgradePlan } from './api.js?v=1.1';
-import { state } from './state.js?v=1.1';
+import { escHtml } from './ui.js?v=2.0';
+import { getRawUrl, getDownloadUrl, fetchTextPreview, saveTextFile, createFolder, renameItem, deleteItems, upgradePlan } from './api.js?v=2.0';
+import { state } from './state.js?v=2.0';
 
 // ── 모달 열기/닫기 헬퍼 ─────────────────────────────────
 export function openModal(id) {

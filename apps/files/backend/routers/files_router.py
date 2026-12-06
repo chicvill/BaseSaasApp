@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse, FileResponse
 import aiofiles
 
 from apps.files.backend.config import settings
+from apps.files.backend.services import pc_bridge
 from apps.files.backend.schemas import (
     FolderListResponse,
     MkdirRequest,
@@ -33,7 +34,8 @@ from apps.files.backend.services.files_service import (
     read_text_preview_sync,
     save_text_file_sync,
     get_storage_root,
-    format_size
+    format_size,
+    force_remove_path
 )
 from shared.storage.quota import (
     calculate_storage_quota,
@@ -67,6 +69,14 @@ def get_route_prefix(request: Optional[Request] = None) -> str:
     return "/api"
 
 
+# ─── 내 PC 연결 상태 확인 ───
+@router.get("/pc-status")
+async def get_pc_status(request: Request, force: int = 0):
+    if settings.is_local_windows_pc:
+        pc_bridge.verify_incoming_bridge_token(request)
+    return JSONResponse(pc_bridge.check_pc_status(force=bool(force)))
+
+
 # ─── 스토리지 사용량 쿼터 및 카테고리별 분석 조회 ───
 @router.get("/quota", response_model=StorageQuotaResponse)
 async def get_storage_quota(
@@ -74,6 +84,9 @@ async def get_storage_quota(
     scope: str = Query(""),
     user_id: str = Query("")
 ):
+    fwd = await pc_bridge.forward_or_guard(request, "quota")
+    if fwd is not None:
+        return fwd
     uid = user_id or _extract_user_id(request) or "demo_user"
     root = get_storage_root(scope, uid)
     loop = asyncio.get_running_loop()
@@ -100,6 +113,9 @@ async def list_files(
     folder: str = Query("", description="상대 폴더 경로"),
     scope: str = Query("", description="스토리지 범위 (files, all, photos, downloads)")
 ):
+    fwd = await pc_bridge.forward_or_guard(request, "list")
+    if fwd is not None:
+        return fwd
     uid = _extract_user_id(request)
     loop = asyncio.get_running_loop()
     return await loop.run_in_executor(None, list_directory_sync, folder, scope, uid)
@@ -113,6 +129,9 @@ async def search_files(
     folder: str = Query(""),
     scope: str = Query("")
 ):
+    fwd = await pc_bridge.forward_or_guard(request, "search")
+    if fwd is not None:
+        return fwd
     uid = _extract_user_id(request)
     loop = asyncio.get_running_loop()
     results = await loop.run_in_executor(None, search_files_sync, q, folder, scope, uid)
@@ -126,6 +145,9 @@ async def download_file(
     path: str = Query(..., description="파일 상대 경로"),
     scope: str = Query("")
 ):
+    fwd = await pc_bridge.forward_or_guard(request, "download")
+    if fwd is not None:
+        return fwd
     uid = _extract_user_id(request)
     target = safe_resolve_path(path, scope, uid)
     if not target.is_file():
@@ -141,6 +163,9 @@ async def preview_raw_file(
     path: str = Query(..., description="파일 상대 경로"),
     scope: str = Query("")
 ):
+    fwd = await pc_bridge.forward_or_guard(request, "raw")
+    if fwd is not None:
+        return fwd
     uid = _extract_user_id(request)
     target = safe_resolve_path(path, scope, uid)
     if not target.is_file():
@@ -156,6 +181,9 @@ async def preview_text_file(
     path: str = Query(...),
     scope: str = Query("")
 ):
+    fwd = await pc_bridge.forward_or_guard(request, "text-preview")
+    if fwd is not None:
+        return fwd
     uid = _extract_user_id(request)
     loop = asyncio.get_running_loop()
     return await loop.run_in_executor(None, read_text_preview_sync, path, scope, uid)
@@ -168,6 +196,9 @@ async def save_text_file(
     req: SaveTextRequest,
     scope: str = Query("")
 ):
+    fwd = await pc_bridge.forward_or_guard(request, "save-text")
+    if fwd is not None:
+        return fwd
     uid = _extract_user_id(request)
     loop = asyncio.get_running_loop()
     result = await loop.run_in_executor(None, save_text_file_sync, req.path, req.content, scope, uid)
@@ -187,6 +218,9 @@ async def upload_files(
     user_id: str = Form(""),
     files: List[UploadFile] = File(...)
 ):
+    fwd = await pc_bridge.forward_or_guard(request, "upload")
+    if fwd is not None:
+        return fwd
     uid = user_id or _extract_user_id(request) or "demo_user"
     target_dir = safe_resolve_path(folder, scope, uid)
     if not target_dir.is_dir():
@@ -242,6 +276,9 @@ async def upload_files(
 # ─── 새 폴더 생성 ───
 @router.post("/mkdir", response_model=OperationResponse)
 async def create_folder(req: MkdirRequest, request: Request, scope: str = Query("")):
+    fwd = await pc_bridge.forward_or_guard(request, "mkdir")
+    if fwd is not None:
+        return fwd
     uid = _extract_user_id(request)
     base_dir = safe_resolve_path(req.path, scope, uid)
     folder_name = req.folder_name.strip()
@@ -264,6 +301,9 @@ async def create_folder(req: MkdirRequest, request: Request, scope: str = Query(
 # ─── 이름 변경 (파일 또는 폴더) ───
 @router.post("/rename", response_model=OperationResponse)
 async def rename_item(req: RenameRequest, request: Request, scope: str = Query("")):
+    fwd = await pc_bridge.forward_or_guard(request, "rename")
+    if fwd is not None:
+        return fwd
     uid = _extract_user_id(request)
     target = safe_resolve_path(req.path, scope, uid)
     if not target.exists():
@@ -288,6 +328,9 @@ async def rename_item(req: RenameRequest, request: Request, scope: str = Query("
 # ─── 삭제 (단일 및 다중 삭제 지원) ───
 @router.post("/delete", response_model=OperationResponse)
 async def delete_items(req: DeleteRequest, request: Request, scope: str = Query("")):
+    fwd = await pc_bridge.forward_or_guard(request, "delete")
+    if fwd is not None:
+        return fwd
     if not req.paths:
         raise HTTPException(status_code=400, detail="삭제할 항목이 지정되지 않았습니다.")
 
@@ -303,10 +346,8 @@ async def delete_items(req: DeleteRequest, request: Request, scope: str = Query(
                 errors.append("루트 디렉토리는 삭제할 수 없습니다.")
                 continue
 
-            if target.is_dir():
-                shutil.rmtree(target)
-            elif target.is_file():
-                target.unlink()
+            if target.is_dir() or target.is_file():
+                force_remove_path(target)
             deleted.append(target.name)
         except Exception as e:
             errors.append(f"{rel_p}: {str(e)}")
@@ -352,6 +393,9 @@ def _calc_path_size(p: Path) -> int:
 # ─── 복사 (다중 항목 복사 지원 & 쿼터 검증) ───
 @router.post("/copy", response_model=OperationResponse)
 async def copy_items(req: BatchTransferRequest, request: Request, scope: str = Query("")):
+    fwd = await pc_bridge.forward_or_guard(request, "copy")
+    if fwd is not None:
+        return fwd
     if not req.paths:
         raise HTTPException(status_code=400, detail="복사할 항목이 지정되지 않았습니다.")
 
@@ -415,6 +459,9 @@ async def copy_items(req: BatchTransferRequest, request: Request, scope: str = Q
 # ─── 이동 (다중 항목 이동 지원 & 순환 참조 방지) ───
 @router.post("/move", response_model=OperationResponse)
 async def move_items(req: BatchTransferRequest, request: Request, scope: str = Query("")):
+    fwd = await pc_bridge.forward_or_guard(request, "move")
+    if fwd is not None:
+        return fwd
     if not req.paths:
         raise HTTPException(status_code=400, detail="이동할 항목이 지정되지 않았습니다.")
 

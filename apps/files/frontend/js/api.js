@@ -7,7 +7,7 @@
  * - 게이트웨이 /files/ 또는 /filebrowser/ 경로: /api/files or /api/filebrowser
  * - 독립 도메인 또는 로컬: /api
  */
-import { MQnetAuth } from '/shared/ui/auth.js?v=1.0';
+import { MQnetAuth } from './auth_compat.js?v=2.0';
 
 export function getApiBase() {
   const p = window.location.pathname;
@@ -25,9 +25,17 @@ async function request(path, opts = {}) {
   const res = await fetch(url, { cache: 'no-store', ...opts, headers });
   if (!res.ok) {
     const errText = await res.text().catch(() => `HTTP ${res.status}`);
-    let detail = errText;
-    try { detail = JSON.parse(errText).detail || errText; } catch {}
-    throw new Error(detail);
+    let parsed = null;
+    try { parsed = JSON.parse(errText); } catch {}
+    const det = parsed && parsed.detail;
+    if (res.status === 503 && det && typeof det === 'object' && det.pc_offline) {
+      const offErr = new Error(det.message || '내 PC가 현재 꺼져 있어 문서 보관함(C:\\Users\\USER\\Documents)에 연결할 수 없습니다.');
+      offErr.pcOffline = true;
+      offErr.pcPath = det.path || 'C:\\Users\\USER\\Documents';
+      throw offErr;
+    }
+    const msg = typeof det === 'string' ? det : ((det && det.message) || errText);
+    throw new Error(msg);
   }
   return res;
 }

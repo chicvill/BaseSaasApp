@@ -34,10 +34,9 @@
     <div class="scope-selector-wrap" title="탐색할 스토리지 루트 위치를 선택합니다">
       <span style="font-size:0.8rem;color:var(--text-muted);font-weight:600">위치:</span>
       <select id="scopeSelect" class="scope-select">
-        <option value="files" selected>📁 files 허브 (/media/files)</option>
-        <option value="all">🗄️ /media 전체 볼륨</option>
-        <option value="photos">🖼️ photos 갤러리 (/media/photos)</option>
-        <option value="downloads">📥 downloads (/media/downloads)</option>
+        <option value="files" selected>📁 내 PC 문서 (C:\Users\USER\Documents)</option>
+        <option value="photos">🖼️ 내 PC 사진 (C:\Users\USER\Pictures)</option>
+        <option value="downloads">📥 내 PC 다운로드 (C:\Users\USER\Downloads)</option>
       </select>
     </div>
 
@@ -69,7 +68,7 @@
   <!-- ── Toolbar / Breadcrumbs ────────────────────────────── -->
   <div class="app-toolbar">
     <nav class="breadcrumbs" id="breadcrumbsNav" aria-label="경로 탐색">
-      <span class="breadcrumb-item active">📁 /media/files (루트)</span>
+      <span class="breadcrumb-item active">📁 C:\Users\USER\Documents</span>
     </nav>
 
     <!-- ★ 선택 작업 툴바 (파일/폴더 선택 시 노출) -->
@@ -327,6 +326,6 @@
 </div>
 
 <!-- 메인 스크립트 (모듈, 버전 태그 필수) -->
-<script type="module" src="./app.js?v=1.5"></script>
+<script type="module" src="./app.js?v=2.0"></script>
 </body>
 </html>
