@@ -211,10 +211,11 @@ export function getRawUrl(path, scope = '') {
 
 
 
-// ── 내 PC 기본 연결 앱으로 파일 열기 (Word, Excel, 한글 등) ───
-export async function openFileInDefaultApp(path, scope = '') {
+// ── 내 PC 기본 연결 앱으로 파일 열기 (Word, Excel, 한글 등 / chooseApp=true면 앱 선택 창) ───
+export async function openFileInDefaultApp(path, scope = '', chooseApp = false) {
   const params = new URLSearchParams({ path });
   if (scope) params.append('scope', scope);
+  if (chooseApp) params.append('choose_app', 'true');
   const res = await request(`/open-local?${params.toString()}`, { method: 'POST' });
   return res.json();
 }

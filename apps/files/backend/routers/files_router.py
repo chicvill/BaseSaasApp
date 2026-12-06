@@ -186,12 +186,13 @@ async def download_file(
     return safe_file_response(str(target), filename=target.name, as_attachment=True)
 
 
-# ─── 내 PC 기본 앱으로 파일 열기 (os.startfile / xdg-open) ───
+# ─── 내 PC 기본 앱으로 파일 열기 / 연결 프로그램 선택 (os.startfile + OpenAs_RunDLL) ───
 @router.post("/open-local", response_model=OperationResponse)
 async def open_file_in_default_app(
     request: Request,
     path: str = Query(..., description="파일 상대 경로"),
-    scope: str = Query("")
+    scope: str = Query(""),
+    choose_app: bool = Query(False, description="True면 Windows '연결 프로그램 선택' 창을 직접 열기")
 ):
     fwd = await pc_bridge.forward_or_guard(request, "open-local")
     if fwd is not None:
@@ -200,17 +201,43 @@ async def open_file_in_default_app(
     target = safe_resolve_path(path, scope, uid)
     if not target.exists() or not target.is_file():
         raise HTTPException(status_code=404, detail="열려는 파일을 찾을 수 없습니다.")
+
+    import subprocess
+    target_str = str(target)
+
     try:
         if os.name == "nt":
-            os.startfile(str(target))
+            if choose_app:
+                subprocess.Popen(["rundll32.exe", "shell32.dll,OpenAs_RunDLL", target_str])
+                return OperationResponse(
+                    success=True,
+                    message=f"'{target.name}' 연결 프로그램(앱 선택) 창을 열었습니다.",
+                    data={"path": path, "name": target.name, "opened_picker": True}
+                )
+            try:
+                os.startfile(target_str)
+                return OperationResponse(
+                    success=True,
+                    message=f"'{target.name}' 파일을 PC 기본 앱으로 열었습니다.",
+                    data={"path": path, "name": target.name, "opened_picker": False}
+                )
+            except OSError as ose:
+                # WinError 1155: 확장자에 연결된 기본 앱이 없는 경우 -> Windows 앱 선택 창 자동 호출
+                if getattr(ose, "winerror", None) == 1155:
+                    subprocess.Popen(["rundll32.exe", "shell32.dll,OpenAs_RunDLL", target_str])
+                    return OperationResponse(
+                        success=True,
+                        message=f"'{target.name}'의 기본 앱이 없어 앱 선택 창을 열었습니다.",
+                        data={"path": path, "name": target.name, "opened_picker": True}
+                    )
+                raise
         else:
-            import subprocess
-            subprocess.Popen(["xdg-open", str(target)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        return OperationResponse(
-            success=True,
-            message=f"'{target.name}' 파일을 기본 앱으로 열었습니다.",
-            data={"path": path, "name": target.name}
-        )
+            subprocess.Popen(["xdg-open", target_str], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return OperationResponse(
+                success=True,
+                message=f"'{target.name}' 파일을 기본 앱으로 열었습니다.",
+                data={"path": path, "name": target.name, "opened_picker": False}
+            )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"기본 앱 실행 실패: {str(e)}")
 

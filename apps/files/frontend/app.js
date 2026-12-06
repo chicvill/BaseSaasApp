@@ -185,34 +185,42 @@ function onToggleSelect(path) {
   updateSelectionToolbar();
 }
 
-// ── PC 기본 앱으로 강제 열기 (Word, Excel, 한글 등) ─────────
-async function openOnHostPcApp(file) {
+// ── PC 기본 앱 또는 연결 프로그램 선택 창 열기 ──────────────
+async function openOnHostPcApp(file, chooseApp = false) {
   if (!file) return;
   try {
-    const res = await openFileInDefaultApp(file.path, state.scope);
-    showToast(`🚀 ${res?.message || `'${file.name}' PC 기본 앱으로 열었습니다.`}`, 'success');
+    const res = await openFileInDefaultApp(file.path, state.scope, chooseApp);
+    showToast(`🚀 ${res?.message || `'${file.name}' 열었습니다.`}`, 'success');
   } catch (err) {
     showToast(`기본 앱 열기 실패: ${err.message}`, 'error');
   }
 }
 
 // ── 파일 클릭 핸들러 ──────────────────────────────────────
-// - PDF: 브라우저 새 탭(PDF 뷰어)에서 즉시 전면 표시 (PC·원격·스마트폰 모두 동작)
-// - 이미지/영상/오디오/텍스트/코드: 내장 미리보기 모달 즉시 표시
-// - 오피스/한글(.docx, .xlsx, .hwpx 등): 데스크톱은 PC 기본 앱 실행, 모바일은 다운로드
+// - 데스크톱: 확장자별 PC 기본 앱으로 열기 (기본 앱이 없으면 Windows 앱 선택 창 자동 표시)
+// - 모바일 또는 실행 불가 시: 웹 미리보기(PDF/이미지/영상/텍스트) 또는 다운로드
 async function onFileClick(file) {
   if (!file) return;
 
   const ext = (file.extension || '').toLowerCase();
   const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
 
-  // 1) PDF는 브라우저 새 탭(내장 PDF 뷰어)으로 즉시 열기
+  if (!isMobile) {
+    try {
+      const res = await openFileInDefaultApp(file.path, state.scope, false);
+      showToast(`🚀 ${res?.message || `'${file.name}' PC 기본 앱으로 열었습니다.`}`, 'success');
+      return;
+    } catch (err) {
+      console.warn('PC 기본 앱 열기 실패, 웹 뷰어/다운로드로 전환:', err);
+    }
+  }
+
+  // 모바일 또는 기본 앱 열기 불가 시 폴백
   if (ext === '.pdf' || file.mime_type === 'application/pdf') {
     window.open(getRawUrl(file.path, state.scope), '_blank', 'noopener');
     return;
   }
 
-  // 2) 이미지, 영상, 오디오, 텍스트, 코드는 웹 내장 뷰어/플레이어로 즉시 열기
   if (
     file.category === 'image' ||
     file.category === 'video' ||
@@ -224,18 +232,6 @@ async function onFileClick(file) {
     return;
   }
 
-  // 3) Word/Excel/한글 등 브라우저가 직접 못 여는 파일은 PC 기본 앱 실행 시도
-  if (!isMobile) {
-    try {
-      const res = await openFileInDefaultApp(file.path, state.scope);
-      showToast(`🚀 ${res?.message || `'${file.name}' PC 기본 앱으로 열었습니다.`}`, 'success');
-      return;
-    } catch (err) {
-      console.warn('기본 앱 열기 실패, 다운로드로 전환:', err);
-    }
-  }
-
-  // 4) 모바일 또는 기본 앱 열기 불가 시 다운로드
   const a = document.createElement('a');
   a.href = getDownloadUrl(file.path, state.scope);
   a.download = file.name;
@@ -298,8 +294,8 @@ function buildContextMenuActions(item) {
   const selectedCount = state.selectedPaths.size;
 
   if (item && !item.is_dir) {
-    actions.push({ icon: '🚀', label: '열기', action: onFileClick });
-    actions.push({ icon: '🖥️', label: 'PC 기본 앱으로 열기', action: openOnHostPcApp });
+    actions.push({ icon: '🚀', label: '기본 앱으로 열기', action: (f) => openOnHostPcApp(f, false) });
+    actions.push({ icon: '🧩', label: '다른 앱으로 열기 (앱 선택)', action: (f) => openOnHostPcApp(f, true) });
     actions.push({ icon: '⬇', label: '다운로드', action: (f) => {
       const a = document.createElement('a');
       a.href = getDownloadUrl(f.path, state.scope);
