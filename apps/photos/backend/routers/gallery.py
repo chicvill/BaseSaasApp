@@ -830,7 +830,13 @@ async def delete_item(request: Request, path: str = Form(...)):
             break
         except PermissionError as pe:
             last_err = pe
+            try:
+                os.chmod(str(abs_path), 0o666)
+            except OSError:
+                pass
             _time.sleep(0.15)
+        except OSError as oe:
+            raise HTTPException(status_code=500, detail=f"파일 삭제 오류: {oe}")
     if last_err is not None:
         raise HTTPException(
             status_code=409,
