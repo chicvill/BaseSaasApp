@@ -818,13 +818,30 @@ async def delete_item(request: Request, path: str = Form(...)):
         return JSONResponse({"success": True, "note": "Already removed"})
 
     cache = thumb_cache_path(abs_path)
-    if abs_path.is_dir() and not abs_path.is_symlink():
-        shutil.rmtree(str(abs_path))
-    else:
-        os.remove(str(abs_path))
+    import time as _time
+    last_err: Optional[Exception] = None
+    for attempt in range(4):
+        try:
+            if abs_path.is_dir() and not abs_path.is_symlink():
+                shutil.rmtree(str(abs_path))
+            else:
+                os.remove(str(abs_path))
+            last_err = None
+            break
+        except PermissionError as pe:
+            last_err = pe
+            _time.sleep(0.15)
+    if last_err is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="파일이 현재 재생 중이거나 다른 프로그램에서 사용 중입니다. 잠시 후 다시 삭제해 주세요.",
+        )
 
     if cache.exists():
-        cache.unlink()
+        try:
+            cache.unlink()
+        except OSError:
+            pass
 
     return JSONResponse({"success": True, "path": path})
 

@@ -1,5 +1,5 @@
 import { $, state, formatBytes, saveFavorites } from './js/state.js?v=8.3';
-import { fetchFolderData, uploadSingleFile, deleteItemApi, fetchStorageInfo, createFolderApi, batchMoveApi, fetchQuota, upgradePlan, fetchPcStatus } from './js/api.js?v=8.3';
+import { fetchFolderData, uploadSingleFile, deleteItemApi, fetchStorageInfo, createFolderApi, batchMoveApi, fetchQuota, upgradePlan, fetchPcStatus } from './js/api.js?v=8.5';
 import { renderBreadcrumb, renderSidebarStats, renderGallery, copyLinkToClipboard, shareItem, cleanupDragState } from './js/ui.js?v=8.3';
 import {
   openLightbox, closeLightbox, renderLightboxItem, rotateLightboxImage, toggleSlideshow,
@@ -787,15 +787,24 @@ function initEvents() {
       e.stopPropagation();
       if (state.lightboxIdx < 0 || state.lightboxIdx >= state.mediaItems.length) return;
       const item = state.mediaItems[state.lightboxIdx];
-      if (!confirm(`⚠️ '${item.name}' 파일을 서버에서 영구 삭제하시겠습니까?`)) return;
+      if (!confirm(`⚠️ '${item.name}' 파일을 내 PC에서 영구 삭제하시겠습니까?`)) return;
 
       try {
+        // 동영상 재생 중인 경우 파일 잠금 해제를 위해 먼저 미디어 스트림을 닫는다
+        const lbMedia = $('lightboxMedia');
+        if (lbMedia) {
+          lbMedia.querySelectorAll('video, audio').forEach((v) => {
+            try { v.pause(); v.removeAttribute('src'); v.load(); } catch (_) {}
+          });
+        }
+        closeLightbox();
+        await new Promise((r) => setTimeout(r, 150));
         await deleteItemApi(item.path);
         if (state.favorites.has(item.path)) {
           state.favorites.delete(item.path);
           saveFavorites();
         }
-        closeLightbox();
+        showToast(`'${item.name}' 파일을 삭제했습니다.`, '🗑️');
         await navigateTo(state.currentFolder);
       } catch (err) {
         alert(`삭제 중 오류가 발생했습니다: ${err.message}`);

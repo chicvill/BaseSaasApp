@@ -250,13 +250,18 @@ export async function deleteItemApi(path) {
   const base = getApiBase();
   const formData = new FormData();
   formData.append('path', path);
-  let res = await fetch(`${base}/delete`, { method: 'POST', body: formData });
-  if (!res.ok && base !== '/api') {
-    res = await fetch('/api/delete', { method: 'POST', body: formData });
+  let res = await fetch(`${base}/delete`, { method: 'POST', headers: MQnetAuth.getAuthHeader(), body: formData });
+  if (res.status === 404 && base !== '/api') {
+    res = await fetch('/api/delete', { method: 'POST', headers: MQnetAuth.getAuthHeader(), body: formData });
   }
   if (!res.ok) {
-    const err = await res.json();
-    throw new Error(err.detail || '삭제 실패');
+    let errMsg = `삭제 실패 (HTTP ${res.status})`;
+    try {
+      const err = await res.json();
+      const det = err && err.detail;
+      errMsg = typeof det === 'string' ? det : ((det && det.message) || errMsg);
+    } catch (_) {}
+    throw new Error(errMsg);
   }
   return await res.json();
 }
@@ -265,13 +270,18 @@ export async function batchDeleteApi(paths) {
   const base = getApiBase();
   const formData = new FormData();
   paths.forEach(p => formData.append('paths', p));
-  let res = await fetch(`${base}/batch_delete`, { method: 'POST', body: formData });
-  if (!res.ok && base !== '/api') {
-    res = await fetch('/api/batch_delete', { method: 'POST', body: formData });
+  let res = await fetch(`${base}/batch_delete`, { method: 'POST', headers: MQnetAuth.getAuthHeader(), body: formData });
+  if (res.status === 404 && base !== '/api') {
+    res = await fetch('/api/batch_delete', { method: 'POST', headers: MQnetAuth.getAuthHeader(), body: formData });
   }
   if (!res.ok) {
-    const err = await res.json();
-    throw new Error(err.detail || '다중 삭제 실패');
+    let errMsg = `다중 삭제 실패 (HTTP ${res.status})`;
+    try {
+      const err = await res.json();
+      const det = err && err.detail;
+      errMsg = typeof det === 'string' ? det : ((det && det.message) || errMsg);
+    } catch (_) {}
+    throw new Error(errMsg);
   }
   return await res.json();
 }
