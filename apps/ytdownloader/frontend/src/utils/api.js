@@ -7,9 +7,9 @@
 export function getApiBase() {
   const p = window.location.pathname.toLowerCase();
   if (p.startsWith('/ytdownloader')) {
-    return '/api/ytdownloader';
+    return '/api/ytdownloader/download';
   }
-  return '/api';
+  return '/api/download';
 }
 
 export function getMediaApiBase() {
