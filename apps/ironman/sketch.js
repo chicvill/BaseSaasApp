@@ -257,13 +257,35 @@ function draw() {
 
   if (!stats) {
     imageMode(CENTER);
-    image(handImageLeft, width / 2 - 150, height / 2, 100, 100);
-    image(handImageRight, width / 2 + 150, height / 2, 100, 100);
+    const lx = width / 2 - 150;
+    const rx = width / 2 + 150;
+    const ay = height / 2;
+    image(handImageLeft, lx, ay, 100, 100);
+    image(handImageRight, rx, ay, 100, 100);
 
-    fill('white');
-    textSize(45);
-    textAlign(CENTER);
-    text('손을 아크 안에 넣으세요.', width / 2, height - 100);
+    // 각 아크 아래 깜박이는 작은 위쪽 화살표 애니메이션
+    const pulse = (sin(frameCount * 0.14) + 1) * 0.5; // 0 ~ 1
+    const arrowAlpha = 60 + pulse * 195;
+    const bob = sin(frameCount * 0.14) * 6;
+    push();
+    noStroke();
+    fill(56, 189, 248, arrowAlpha);
+    const drawUpArrow = (cx, cy) => {
+      triangle(cx, cy - 12, cx - 12, cy + 6, cx + 12, cy + 6);
+      rectMode(CENTER);
+      rect(cx, cy + 12, 8, 12, 2);
+    };
+    drawUpArrow(lx, ay + 84 + bob);
+    drawUpArrow(rx, ay + 84 + bob);
+    pop();
+
+    push();
+    fill(224, 242, 254, 180 + pulse * 75);
+    textSize(36);
+    textStyle(BOLD);
+    textAlign(CENTER, CENTER);
+    text('PLACE BOTH HANDS INSIDE THE ARCS', width / 2, height - 96);
+    pop();
   } else if (stats) {
     if (hands && hands[0]) {
       // console.log(hands);
