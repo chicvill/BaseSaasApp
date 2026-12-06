@@ -1207,11 +1207,11 @@ async def find_duplicates(
                 })
 
     # Sort groups by wasted size descending so largest space savings come first
-    groups.sort(key=lambda g: int(g["wasted_size"]), reverse=True)
+    groups.sort(key=lambda g: cast(int, g["wasted_size"]), reverse=True)
     if limit and len(groups) > limit:
         groups = groups[:limit]
 
-    total_wasted = sum(int(g["wasted_size"]) for g in groups)
+    total_wasted = sum(cast(int, g["wasted_size"]) for g in groups)
     total_dup_files = sum(len(cast(List[Any], g["items"])) - 1 for g in groups)
 
     return JSONResponse({
