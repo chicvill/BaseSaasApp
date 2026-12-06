@@ -55,3 +55,4 @@ data/private/
 # 에이전트 연락장 (로컬 전용, 저장소 추적 금지)
 docs/agent_board.md
 
+**/.tunnel_token
