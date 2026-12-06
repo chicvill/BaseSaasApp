@@ -538,54 +538,291 @@
     border-color: #10b981;
   }
 
+  /* ── AI 실생활 활용 바이블 모던 리디자인 (Dark Shell + Chalkboard + 6 Pastel Bento) ── */
+  body {
+    margin: 0;
+    background: #11172a !important;
+    color: #1e293b;
+  }
+  .bible-shell {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  .bible-topbar {
+    position: sticky; top: 0; z-index: 90;
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    padding: 10px 20px;
+    background: #11172a;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  }
+  .bible-brand {
+    display: flex; align-items: center; gap: 10px; text-decoration: none; color: #f8fafc;
+    font-weight: 800; font-size: 16px; white-space: nowrap;
+  }
+  .bible-brand-ico {
+    width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+    background: linear-gradient(135deg, #6366f1, #4f46e5); font-size: 18px;
+    box-shadow: 0 4px 14px rgba(99, 102, 241, 0.45);
+  }
+  .bible-search-wrap {
+    flex: 1; max-width: 560px; display: flex; align-items: center; gap: 8px;
+    background: #1a233a; border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 999px; padding: 0 14px; height: 40px;
+  }
+  .bible-search-wrap:focus-within { border-color: #818cf8; box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.22); }
+  .bible-search-input {
+    flex: 1; border: 0; outline: 0; background: transparent; color: #f8fafc; font-size: 13.5px;
+  }
+  .bible-search-input::placeholder { color: #94a3b8; }
+  .bible-top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .bible-btn-pri {
+    display: inline-flex; align-items: center; gap: 6px; padding: 8px 15px; border-radius: 999px;
+    border: 0; background: linear-gradient(135deg, #6366f1, #4f46e5); color: #fff;
+    font-size: 13px; font-weight: 700; cursor: pointer; text-decoration: none;
+    box-shadow: 0 4px 14px rgba(79, 70, 229, 0.4);
+  }
+  .bible-btn-ghost {
+    display: inline-flex; align-items: center; gap: 5px; padding: 8px 13px; border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.25); background: #1a233a; color: #e2e8f0;
+    font-size: 13px; font-weight: 700; cursor: pointer; text-decoration: none;
+  }
+  .bible-body {
+    flex: 1; display: flex; align-items: stretch; min-height: 0;
+  }
+  .bible-sidebar {
+    width: 215px; flex: none; padding: 16px 12px;
+    background: #141c33; border-right: 1px solid rgba(148, 163, 184, 0.12);
+    display: flex; flex-direction: column; gap: 6px;
+    position: sticky; top: 55px; height: calc(100vh - 55px); overflow-y: auto;
+  }
+  .bible-nav-item {
+    display: flex; align-items: center; gap: 10px; padding: 10px 13px; border-radius: 12px;
+    color: #94a3b8; text-decoration: none; font-size: 13.5px; font-weight: 700;
+    transition: background .15s ease, color .15s ease;
+  }
+  .bible-nav-item:hover { background: rgba(99, 102, 241, 0.16); color: #f1f5f9; }
+  .bible-nav-item.is-active {
+    background: linear-gradient(135deg, #6366f1, #4f46e5); color: #ffffff;
+    box-shadow: 0 6px 18px rgba(79, 70, 229, 0.35);
+  }
+  .bible-sidebar-card {
+    margin-top: auto; padding: 12px; border-radius: 12px;
+    background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(148, 163, 184, 0.16);
+    color: #cbd5e1; font-size: 12px; line-height: 1.55;
+  }
+  .bible-main {
+    flex: 1; min-width: 0; padding: 16px 20px 48px;
+  }
+  .bible-canvas {
+    max-width: 1120px; margin: 0 auto;
+    background: #f7f4ee; border-radius: 22px; padding: 20px 22px 32px;
+    box-shadow: 0 18px 46px rgba(2, 6, 23, 0.45);
+  }
+  /* ── 칠판 히어로 배너 ── */
+  .chalk-hero {
+    position: relative; overflow: hidden;
+    border-radius: 16px; padding: 28px 30px; margin-bottom: 18px;
+    background: radial-gradient(circle at 30% 35%, #23533f 0%, #173a2c 65%, #112c22 100%);
+    border: 10px solid #b87b45;
+    box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.42), 0 10px 26px rgba(15, 23, 42, 0.18);
+    display: flex; align-items: center; justify-content: space-between; gap: 18px;
+  }
+  .chalk-hero::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 8px;
+    background: linear-gradient(90deg, #9a6334, #c98c53, #9a6334);
+  }
+  .chalk-hero-copy { flex: 1; text-align: center; z-index: 1; }
+  .chalk-hero-title {
+    margin: 0; font-size: clamp(26px, 4vw, 40px); font-weight: 900; letter-spacing: -0.02em;
+    color: #ffffff; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  }
+  .chalk-hero-title span { color: #fde047; }
+  .chalk-hero-sub {
+    margin: 8px 0 0; font-size: clamp(14px, 1.8vw, 18px); font-weight: 700;
+    color: #e2f5ea; opacity: 0.95;
+  }
+  .chalk-underline {
+    width: 240px; height: 4px; margin: 10px auto 0; border-radius: 999px;
+    background: linear-gradient(90deg, transparent, #fde047, transparent);
+  }
+  .chalk-decor-left, .chalk-decor-right { flex: none; z-index: 1; display: flex; align-items: flex-end; }
+  /* ── 6개 파스텔 벤토 카드 ── */
+  .bento-6 {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px;
+  }
+  .bento-card {
+    position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 18px 18px; border-radius: 16px; text-decoration: none; color: #0f172a;
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
+    transition: transform .16s ease, box-shadow .16s ease;
+  }
+  .bento-card:hover { transform: translateY(-3px); box-shadow: 0 12px 26px rgba(15, 23, 42, 0.12); }
+  .bento-card--1 { background: linear-gradient(135deg, #f3efff, #e5dcff); }
+  .bento-card--2 { background: linear-gradient(135deg, #edf5ff, #d6e9ff); }
+  .bento-card--3 { background: linear-gradient(135deg, #ecfdf3, #d1fae5); }
+  .bento-card--4 { background: linear-gradient(135deg, #fff5eb, #fed7aa); }
+  .bento-card--5 { background: linear-gradient(135deg, #ebfbfb, #bae6fd); }
+  .bento-card--6 { background: linear-gradient(135deg, #f2fce9, #d9f99d); }
+  .bento-num {
+    display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+    color: #fff; font-size: 13px; font-weight: 900; margin-right: 6px; vertical-align: middle;
+  }
+  .bento-card--1 .bento-num { background: #6366f1; }
+  .bento-card--2 .bento-num { background: #3b82f6; }
+  .bento-card--3 .bento-num { background: #22c55e; }
+  .bento-card--4 .bento-num { background: #f59e0b; }
+  .bento-card--5 .bento-num { background: #06b6d4; }
+  .bento-card--6 .bento-num { background: #16a34a; }
+  .bento-title { font-size: 17px; font-weight: 900; color: #0f172a; display: flex; align-items: center; }
+  .bento-desc { font-size: 13px; color: #475569; margin-top: 6px; font-weight: 600; }
+  .bento-emoji { font-size: 42px; line-height: 1; filter: drop-shadow(0 6px 10px rgba(15, 23, 42, 0.15)); }
+  .bento-arrow {
+    position: absolute; right: 12px; bottom: 10px; width: 24px; height: 24px; border-radius: 50%;
+    display: grid; place-items: center; font-size: 13px; font-weight: 900; color: #fff;
+    background: rgba(15, 23, 42, 0.28);
+  }
+  /* ── 하단 시작 CTA 배너 ── */
+  .bible-cta {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+    padding: 14px 18px; border-radius: 16px; margin-bottom: 24px;
+    background: linear-gradient(135deg, #ede9fe, #e0e7ff); border: 1px solid #c7d2fe;
+  }
+  .bible-cta-left { display: flex; align-items: center; gap: 12px; }
+  .bible-cta-title { font-size: 15.5px; font-weight: 900; color: #1e1b4b; }
+  .bible-cta-sub { font-size: 12.5px; color: #4338ca; margin-top: 2px; }
+  .bible-canvas .container { max-width: none !important; padding: 0 !important; margin: 0 !important; }
+  @media (max-width: 960px) {
+    .bible-sidebar { display: none; }
+    .bento-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .chalk-decor-left { display: none; }
+  }
+  @media (max-width: 600px) {
+    .bento-6 { grid-template-columns: 1fr; }
+    .bible-canvas { padding: 14px; border-radius: 14px; }
+    .chalk-decor-right { display: none; }
+  }
+  @media print {
+    body { background: #fff !important; }
+    .bible-topbar, .bible-sidebar { display: none !important; }
+    .bible-main { padding: 0 !important; }
+    .bible-canvas { box-shadow: none !important; background: #fff !important; padding: 0 !important; }
+  }
+
 </style>
 </head>
 <body>
 
-<div class="top-nav-bar no-print">
-  <div class="top-nav-left">
-    <a href="/" class="top-nav-brand">
-      <span>📘</span>
+<div class="bible-shell">
+  <header class="bible-topbar no-print">
+    <a href="/ai_guide/" class="bible-brand">
+      <span class="bible-brand-ico">🎓</span>
       <span>AI 실생활 활용 바이블</span>
     </a>
-    <span class="top-nav-badge">스마트폰 & PC 실습 교재</span>
-  </div>
-  <div class="top-nav-links">
-    <a href="#level-1" class="nav-chip">📸 Level 1. 카메라</a>
-    <a href="#level-2" class="nav-chip">🎙️ Level 2. 음성코칭</a>
-    <a href="#level-3" class="nav-chip">🤖 Level 3. Gems 비서</a>
-    <a href="#level-4" class="nav-chip">📚 Level 4. NotebookLM</a>
-    <a href="#level-5" class="nav-chip">💻 Level 5. 미니툴</a>
-  </div>
-  <div class="top-nav-actions">
-    <button class="btn-print" onclick="window.print()" title="A4 PDF 저장 또는 종이 출력">
-      <span>🖨️</span>
-      <span>매뉴얼 인쇄 / PDF 저장</span>
-    </button>
-    <a href="/" class="btn-portal" title="MQnet 통합 포털 홈으로 이동">
-      <span>🏠</span>
-      <span>포털 홈</span>
-    </a>
-  </div>
-</div>
+    <div class="bible-search-wrap">
+      <span>🔍</span>
+      <input id="bibleSearchInput" class="bible-search-input" type="search" placeholder="무엇을 배우고 싶으신가요? (예: 냉장고, 음성, 여행, 건강검진, 가계부)">
+    </div>
+    <div class="bible-top-actions">
+      <button type="button" class="bible-btn-pri" onclick="window.print()">🖨️ 인쇄 / PDF</button>
+      <a href="/" class="bible-btn-ghost">🏠 포털 홈</a>
+    </div>
+  </header>
 
+  <div class="bible-body">
+    <aside class="bible-sidebar no-print">
+      <a href="#bible-top" class="bible-nav-item is-active" data-nav="home"><span>🏠</span><span>홈</span></a>
+      <a href="#level-1" class="bible-nav-item" data-nav="l1"><span>📸</span><span>1. 카메라 AI</span></a>
+      <a href="#level-2" class="bible-nav-item" data-nav="l2"><span>🎙️</span><span>2. 음성코칭</span></a>
+      <a href="#level-3" class="bible-nav-item" data-nav="l3"><span>🤖</span><span>3. 스마트폰·Gems</span></a>
+      <a href="#level-4" class="bible-nav-item" data-nav="l4"><span>📚</span><span>4. 문서 &amp; 노트</span></a>
+      <a href="#level-5" class="bible-nav-item" data-nav="l5"><span>💻</span><span>5. 미니툴 · 데이터</span></a>
+      <a href="/photos/" class="bible-nav-item"><span>🖼️</span><span>이미지 편집 (Photos)</span></a>
+      <div class="bible-sidebar-card">
+        <div style="font-weight:800;color:#f8fafc;margin-bottom:4px;">📘 18가지 실전 루틴</div>
+        스마트폰(모바일 제미나이) &amp; PC 실습 교재 · 프롬프트 1클릭 복사 지원
+      </div>
+    </aside>
+
+    <main class="bible-main" id="bible-top">
+      <div class="bible-canvas">
+        <!-- 칠판 히어로 배너 -->
+        <section class="chalk-hero">
+          <div class="chalk-decor-left" aria-hidden="true" style="font-size:48px;line-height:1;">🪴📚</div>
+          <div class="chalk-hero-copy">
+            <h1 class="chalk-hero-title"><span>AI</span> 실생활 활용 바이블</h1>
+            <p class="chalk-hero-sub">쉽고 재미있게, 일상에서 바로 쓰는 AI!</p>
+            <div class="chalk-underline"></div>
+          </div>
+          <div class="chalk-decor-right" aria-hidden="true" style="font-size:56px;line-height:1;">🤖🎓</div>
+        </section>
+
+        <!-- 6개 파스텔 핵심 카테고리 카드 -->
+        <section class="bento-6 no-print">
+          <a href="#level-1" class="bento-card bento-card--1">
+            <div>
+              <div class="bento-title"><span class="bento-num">1</span>카메라</div>
+              <div class="bento-desc">사진을 더 스마트하게</div>
+            </div>
+            <div class="bento-emoji">📷</div>
+            <span class="bento-arrow">→</span>
+          </a>
+          <a href="#level-2" class="bento-card bento-card--2">
+            <div>
+              <div class="bento-title"><span class="bento-num">2</span>음성코칭</div>
+              <div class="bento-desc">AI와 대화하며 학습</div>
+            </div>
+            <div class="bento-emoji">🎙️</div>
+            <span class="bento-arrow">→</span>
+          </a>
+          <a href="#level-3" class="bento-card bento-card--3">
+            <div>
+              <div class="bento-title"><span class="bento-num">3</span>스마트폰 활용</div>
+              <div class="bento-desc">일상이 더 편리하게</div>
+            </div>
+            <div class="bento-emoji">📱</div>
+            <span class="bento-arrow">→</span>
+          </a>
+          <a href="#level-4" class="bento-card bento-card--4">
+            <div>
+              <div class="bento-title"><span class="bento-num">4</span>문서 &amp; 노트</div>
+              <div class="bento-desc">업무와 공부를 쉽게</div>
+            </div>
+            <div class="bento-emoji">📝</div>
+            <span class="bento-arrow">→</span>
+          </a>
+          <a href="/photos/" class="bento-card bento-card--5">
+            <div>
+              <div class="bento-title"><span class="bento-num">5</span>이미지 편집</div>
+              <div class="bento-desc">사진을 멋지게</div>
+            </div>
+            <div class="bento-emoji">🖼️</div>
+            <span class="bento-arrow">→</span>
+          </a>
+          <a href="#level-5" class="bento-card bento-card--6">
+            <div>
+              <div class="bento-title"><span class="bento-num">6</span>엑셀 &amp; 데이터</div>
+              <div class="bento-desc">데이터를 똑똑하게</div>
+            </div>
+            <div class="bento-emoji">📊</div>
+            <span class="bento-arrow">→</span>
+          </a>
+        </section>
+
+        <!-- 하단 시작 CTA 배너 -->
+        <section class="bible-cta no-print">
+          <div class="bible-cta-left">
+            <span style="font-size:30px;">📚💡</span>
+            <div>
+              <div class="bible-cta-title">지금 바로 시작해 보세요!</div>
+              <div class="bible-cta-sub">AI가 만드는 더 스마트한 일상 — 18가지 실전 프롬프트 1클릭 복사</div>
+            </div>
+          </div>
+          <a href="#level-1" class="bible-btn-pri">▶ 튜토리얼 시작하기</a>
+        </section>
 
 <div class="container">
-
-  <!-- Cover & Hero -->
-  <div class="hero-card">
-    <div class="hero-badge">📱 실전 학습 & PC 실습 교재</div>
-    <h1 class="hero-title">일상을 바꾸는 AI 실생활 활용 바이블</h1>
-    <p class="hero-subtitle">
-      코딩 도구를 넘어 24시간 나를 밀착 케어하는 퍼스널 라이프 코치로!<br>
-      가장 쉬운 스마트폰 사진 1장 루틴부터 나만을 위한 미니 웹도구 자동화까지 18가지 핵심 실천법
-    </p>
-    <div class="hero-meta">
-      <span>🎯 <strong>학습 목표:</strong> 일상 의사결정 스트레스 해소 및 개인 시간 하루 2시간 확보</span>
-      <span>📱 <strong>실습 환경:</strong> 스마트폰(모바일 제미나이 앱) & PC(웹/데스크톱)</span>
-      <span>⭐ <strong>난이도:</strong> 초급(Level 1) ~ 마스터(Level 5)</span>
-    </div>
-  </div>
 
   <!-- Roadmap Card -->
   <div class="roadmap-card">
@@ -1329,7 +1566,10 @@
   </div>
 
 </div>
-
+      </div><!-- /.bible-canvas -->
+    </main>
+  </div><!-- /.bible-body -->
+</div><!-- /.bible-shell -->
 
 <script class="no-print">
 function copyPrompt(btn) {
@@ -1350,6 +1590,26 @@ function copyPrompt(btn) {
     console.error('클립보드 복사 실패:', err);
   });
 }
+
+(function initBibleSearchAndNav() {
+  const inp = document.getElementById('bibleSearchInput');
+  const cards = Array.from(document.querySelectorAll('.item-card'));
+  if (inp) {
+    inp.addEventListener('input', () => {
+      const q = inp.value.trim().toLowerCase();
+      cards.forEach((c) => {
+        c.style.display = !q || (c.textContent || '').toLowerCase().includes(q) ? '' : 'none';
+      });
+    });
+  }
+  const navLinks = Array.from(document.querySelectorAll('.bible-nav-item[data-nav]'));
+  navLinks.forEach((link) => {
+    link.addEventListener('click', () => {
+      navLinks.forEach((x) => x.classList.remove('is-active'));
+      link.classList.add('is-active');
+    });
+  });
+})();
 </script>
 </body>
 
