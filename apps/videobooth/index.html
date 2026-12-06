@@ -230,6 +230,46 @@
             border-top-left-radius: 5px;
         }
 
+        .video-actions {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            display: flex;
+            gap: 6px;
+            z-index: 6;
+        }
+        .video-action-btn {
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            background: rgba(0, 0, 0, 0.72);
+            color: #fff;
+            border-radius: 8px;
+            padding: 5px 8px;
+            font-size: 13px;
+            cursor: pointer;
+            transition: transform 0.12s, background 0.15s;
+        }
+        .video-action-btn:hover {
+            background: rgba(57, 255, 20, 0.25);
+            border-color: var(--neon-green);
+            transform: scale(1.06);
+        }
+        .video-action-btn.delete:hover {
+            background: rgba(255, 61, 0, 0.35);
+            border-color: #ff3d00;
+        }
+        .local-badge {
+            display: inline-block;
+            margin-left: 10px;
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--neon-green);
+            background: rgba(57, 255, 20, 0.12);
+            border: 1px solid rgba(57, 255, 20, 0.35);
+            vertical-align: middle;
+        }
+
         #central-overlay { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 200px; color: var(--neon-green); text-shadow: 0 0 40px var(--neon-green); font-weight: bold; z-index: 10; pointer-events: none; display: none; }
 
     </style>
@@ -264,7 +304,7 @@
                     <li>🎥 카메라는 항상 켜져 있습니다.</li>
                     <li>🔴 <strong>[촬영 시작]</strong> 버튼을 누르면 <strong>3, 2, 1</strong> 후 녹화가 시작됩니다.</li>
                     <li>⏱️ TV 다이얼이 <strong>10초</strong>를 카운트합니다.</li>
-                    <li>💾 <strong>[정지 및 저장]</strong> 누르면 즉시 저장됩니다.</li>
+                    <li>💾 <strong>[정지 및 저장]</strong> 누르면 <strong>내 PC·스마트폰에 바로 저장</strong>됩니다. (서버 미전송)</li>
                 </ul>
             </div>
             <div class="btn-group">
@@ -274,7 +314,10 @@
         </div>
 
         <div class="gallery-section">
-            <div class="gallery-header">📼 VIDEO ARCHIVE</div>
+            <div class="gallery-header">
+                📼 MY LOCAL VIDEO ARCHIVE
+                <span class="local-badge">🔒 내 기기 전용 저장</span>
+            </div>
             <div class="gallery-grid" id="gallery-list">
                 <div style="grid-column: 1 / -1; text-align: center; color: #777; padding: 30px;">
                     로딩 중...
@@ -376,37 +419,126 @@
             }
         }
 
+        let activeObjectUrls = [];
+        const DB_NAME = 'mqnet_videobooth_local';
+        const STORE_NAME = 'clips';
+
+        function openVideoDB() {
+            return new Promise((resolve, reject) => {
+                const req = indexedDB.open(DB_NAME, 1);
+                req.onupgradeneeded = () => {
+                    const db = req.result;
+                    if (!db.objectStoreNames.contains(STORE_NAME)) {
+                        db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+                    }
+                };
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+            });
+        }
+
+        async function saveClipToDB(clip) {
+            const db = await openVideoDB();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(STORE_NAME, 'readwrite');
+                tx.objectStore(STORE_NAME).put(clip);
+                tx.oncomplete = () => { db.close(); resolve(); };
+                tx.onerror = () => { db.close(); reject(tx.error); };
+            });
+        }
+
+        async function listClipsFromDB() {
+            const db = await openVideoDB();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(STORE_NAME, 'readonly');
+                const req = tx.objectStore(STORE_NAME).getAll();
+                req.onsuccess = () => {
+                    db.close();
+                    const items = (req.result || []).sort((a, b) => b.createdAt - a.createdAt);
+                    resolve(items);
+                };
+                req.onerror = () => { db.close(); reject(req.error); };
+            });
+        }
+
+        async function deleteClipFromDB(id) {
+            const db = await openVideoDB();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(STORE_NAME, 'readwrite');
+                tx.objectStore(STORE_NAME).delete(id);
+                tx.oncomplete = () => { db.close(); resolve(); };
+                tx.onerror = () => { db.close(); reject(tx.error); };
+            });
+        }
+
+        function triggerDownload(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 5000);
+        }
+
+        function formatTimestampName(dateObj, ext) {
+            const pad = (n) => String(n).padStart(2, '0');
+            const y = dateObj.getFullYear();
+            const m = pad(dateObj.getMonth() + 1);
+            const d = pad(dateObj.getDate());
+            const hh = pad(dateObj.getHours());
+            const mm = pad(dateObj.getMinutes());
+            const ss = pad(dateObj.getSeconds());
+            return `videobooth_${y}${m}${d}_${hh}${mm}${ss}.${ext}`;
+        }
+
+        function pickRecorderMimeType() {
+            const candidates = [
+                'video/webm;codecs=vp9,opus',
+                'video/webm;codecs=vp8,opus',
+                'video/webm',
+                'video/mp4',
+            ];
+            if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported) {
+                for (const mime of candidates) {
+                    if (MediaRecorder.isTypeSupported(mime)) return mime;
+                }
+            }
+            return '';
+        }
+
         async function loadGallery() {
             try {
-                const basePath = window.location.pathname.replace(/\/$/, '');
-                let response = await fetch('/api/videobooth/list');
-                if (!response.ok) {
-                    response = await fetch(`${basePath}/list`);
-                }
-                if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                const files = await response.json();
-                
+                activeObjectUrls.forEach(u => URL.revokeObjectURL(u));
+                activeObjectUrls = [];
+
+                const clips = await listClipsFromDB();
                 galleryList.innerHTML = '';
 
-                if(!Array.isArray(files) || files.length === 0) {
-                    galleryList.innerHTML = '<div style="grid-column: 1 / -1; text-align: center; color: #777; padding: 30px;">저장된 영상이 없습니다.</div>';
+                if (!clips || clips.length === 0) {
+                    galleryList.innerHTML = '<div style="grid-column: 1 / -1; text-align: center; color: #777; padding: 30px;">이 기기에 저장된 영상이 없습니다. 촬영하면 PC·스마트폰에 바로 저장됩니다.</div>';
                     return;
                 }
 
-                // 최신 4개만 보여주기
-                const recentFiles = files.slice(0, 4);
+                // 최신 8개까지 표시
+                const recentClips = clips.slice(0, 8);
 
-                recentFiles.forEach(file => {
+                recentClips.forEach(clip => {
                     const itemDiv = document.createElement('div');
                     itemDiv.className = 'video-item';
-                    const datePart = file.replace('guestbook_', '').replace('.webm', '');
-                    const formattedDate = `${datePart.slice(4,6)}/${datePart.slice(6,8)} ${datePart.slice(9,11)}:${datePart.slice(11,13)}`;
+
+                    const dt = new Date(clip.createdAt);
+                    const pad = (n) => String(n).padStart(2, '0');
+                    const formattedDate = `${pad(dt.getMonth() + 1)}/${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+
+                    const objUrl = URL.createObjectURL(clip.blob);
+                    activeObjectUrls.push(objUrl);
 
                     const videoEl = document.createElement('video');
-                    videoEl.src = `/api/videobooth/data/${encodeURIComponent(file)}`;
+                    videoEl.src = objUrl;
                     videoEl.setAttribute('playsinline', '');
 
-                    
                     const dateDiv = document.createElement('div');
                     dateDiv.className = 'video-date';
                     dateDiv.innerText = formattedDate;
@@ -414,6 +546,32 @@
                     const playIcon = document.createElement('div');
                     playIcon.className = 'play-icon';
                     playIcon.innerText = '▶';
+
+                    const actionsDiv = document.createElement('div');
+                    actionsDiv.className = 'video-actions';
+
+                    const dlBtn = document.createElement('button');
+                    dlBtn.className = 'video-action-btn';
+                    dlBtn.title = '내 기기로 다시 저장';
+                    dlBtn.innerText = '💾';
+                    dlBtn.onclick = (e) => {
+                        e.stopPropagation();
+                        triggerDownload(clip.blob, clip.filename);
+                    };
+
+                    const delBtn = document.createElement('button');
+                    delBtn.className = 'video-action-btn delete';
+                    delBtn.title = '이 기기 아카이브에서 삭제';
+                    delBtn.innerText = '🗑️';
+                    delBtn.onclick = async (e) => {
+                        e.stopPropagation();
+                        if (!confirm('이 영상을 기기 보관함에서 삭제할까요?')) return;
+                        await deleteClipFromDB(clip.id);
+                        loadGallery();
+                    };
+
+                    actionsDiv.appendChild(dlBtn);
+                    actionsDiv.appendChild(delBtn);
 
                     itemDiv.onclick = () => {
                         if (videoEl.paused) {
@@ -435,6 +593,7 @@
 
                     itemDiv.appendChild(videoEl);
                     itemDiv.appendChild(playIcon);
+                    itemDiv.appendChild(actionsDiv);
                     itemDiv.appendChild(dateDiv);
                     galleryList.appendChild(itemDiv);
                 });
@@ -442,7 +601,7 @@
                 updateRotation();
 
             } catch (err) {
-                console.error("갤러리 로드 실패", err);
+                console.error("로컬 갤러리 로드 실패", err);
             }
         }
 
@@ -481,7 +640,10 @@
 
         function startRecording() {
             recordedChunks = [];
-            mediaRecorder = new MediaRecorder(globalStream);
+            const mimeType = pickRecorderMimeType();
+            mediaRecorder = mimeType
+                ? new MediaRecorder(globalStream, { mimeType })
+                : new MediaRecorder(globalStream);
             
             mediaRecorder.ondataavailable = (e) => {
                 if (e.data.size > 0) recordedChunks.push(e.data);
@@ -518,33 +680,34 @@
         }
 
         async function saveVideo() {
-            saveBtn.innerText = "저장 중...";
+            saveBtn.innerText = "내 기기에 저장 중...";
             saveBtn.disabled = true;
 
-            const blob = new Blob(recordedChunks, { type: 'video/webm' });
-            const formData = new FormData();
-            formData.append('video', blob, 'guestbook.webm');
+            const mimeType = (mediaRecorder && mediaRecorder.mimeType) || 'video/webm';
+            const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
+            const blob = new Blob(recordedChunks, { type: mimeType });
+            const now = new Date();
+            const filename = formatTimestampName(now, ext);
 
             try {
-                const fallbackUrl = window.location.pathname.replace(/\/$/, '') + '/upload';
-                let response = await fetch('/api/videobooth/upload', { method: 'POST', body: formData });
-                if (!response.ok) {
-                    const alt = await fetch(fallbackUrl, { method: 'POST', body: formData });
-                    if (alt.ok) response = alt;
-                }
-                const result = await response.json();
+                // 1) 내 기기(PC/스마트폰)로 바로 파일 다운로드
+                triggerDownload(blob, filename);
 
-                if (response.ok && result.success) {
-                    alert("✅ 저장 완료!");
-                    saveBtn.style.display = 'none';
-                    loadGallery();
-                } else {
-                    alert("저장 실패: " + (result.detail || result.message || `HTTP ${response.status}`));
-                    saveBtn.disabled = false;
-                    saveBtn.innerText = "다시 저장";
-                }
+                // 2) 이 기기 브라우저(IndexedDB) 개인 보관함에도 저장 (서버 전송 없음)
+                await saveClipToDB({
+                    id: `${now.getTime()}_${Math.random().toString(36).slice(2, 8)}`,
+                    filename,
+                    mimeType,
+                    createdAt: now.getTime(),
+                    blob,
+                });
+
+                alert(`✅ 내 기기에 저장 완료!\n파일명: ${filename}\n(영상은 서버로 전송되지 않습니다)`);
+                saveBtn.style.display = 'none';
+                loadGallery();
             } catch (err) {
-                alert("서버 연결 오류");
+                console.error('로컬 저장 오류:', err);
+                alert("기기 저장 중 오류가 발생했습니다: " + (err?.message || err));
                 saveBtn.disabled = false;
                 saveBtn.innerText = "다시 저장";
             }
