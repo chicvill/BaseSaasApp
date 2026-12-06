@@ -11,6 +11,13 @@
 **/
 
 let video, model, d, lh, rh, handImageLeft, handImageRight, startSound, successSound, failureSound, interval;
+let ironmanBg = null;
+let segCanvas = null;
+let segCtx = null;
+let selfieSegmentation = null;
+let segReady = false;
+let segSending = false;
+let cutoutEnabled = true;
 
 let stats = false;
 let timerStarted = false;
@@ -30,6 +37,7 @@ function preload() {
   soundFormats('mp3');
 
   img = loadImage('sig.png');
+  ironmanBg = loadImage('ironman_ad_bg.jpg', () => {}, () => { ironmanBg = null; });
   handImageLeft = loadImage('hand_icon_left.png'); // 왼손 이미지
   handImageRight = loadImage('hand_icon_right.png'); // 오른손 이미지
 
@@ -51,6 +59,7 @@ function setup() {
   frameRate(60);
   video = createCapture(VIDEO, () => {
     handsfree.start();
+    initSelfieSegmentation();
   });
   // video.size(640,480);
   video.hide();
@@ -73,13 +82,147 @@ function setup() {
   }
 }
 
-function mydrawCaptureCameraEffect() {
-  //Draw camera centered with a semi transparect rect over
+function initSelfieSegmentation() {
+  segCanvas = document.createElement('canvas');
+  segCanvas.width = 640;
+  segCanvas.height = 480;
+  segCtx = segCanvas.getContext('2d');
+
+  const badge = document.getElementById('segStatusBadge');
+  const btn = document.getElementById('btnToggleCutout');
+  if (btn) {
+    btn.addEventListener('click', () => {
+      cutoutEnabled = !cutoutEnabled;
+      btn.textContent = cutoutEnabled ? '🎭 배경 제거: ON' : '📷 배경 제거: OFF';
+    });
+  }
+
+  if (typeof SelfieSegmentation === 'undefined') {
+    if (badge) badge.textContent = '📷 기본 카메라 모드';
+    return;
+  }
+
+  try {
+    selfieSegmentation = new SelfieSegmentation({
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/${file}`,
+    });
+    selfieSegmentation.setOptions({ modelSelection: 1, selfieMode: false });
+    selfieSegmentation.onResults((results) => {
+      if (!segCtx || !results || !results.segmentationMask || !results.image) return;
+      const cw = segCanvas.width;
+      const ch = segCanvas.height;
+      segCtx.save();
+      segCtx.clearRect(0, 0, cw, ch);
+      // 부드러운 인물 경계 마스크 적용
+      segCtx.filter = 'blur(2px)';
+      segCtx.drawImage(results.segmentationMask, 0, 0, cw, ch);
+      segCtx.filter = 'none';
+      segCtx.globalCompositeOperation = 'source-in';
+      segCtx.drawImage(results.image, 0, 0, cw, ch);
+      segCtx.restore();
+      if (!segReady) {
+        segReady = true;
+        if (badge) {
+          badge.textContent = '✅ 인물 분리 활성 (아이언맨 배경)';
+          badge.classList.add('is-ready');
+        }
+      }
+    });
+
+    const pump = async () => {
+      if (
+        cutoutEnabled &&
+        selfieSegmentation &&
+        video &&
+        video.elt &&
+        video.elt.readyState >= 2 &&
+        !segSending
+      ) {
+        segSending = true;
+        try {
+          await selfieSegmentation.send({ image: video.elt });
+        } catch (_) {}
+        segSending = false;
+      }
+      requestAnimationFrame(pump);
+    };
+    requestAnimationFrame(pump);
+  } catch (err) {
+    console.warn('SelfieSegmentation init error:', err);
+    if (badge) badge.textContent = '📷 기본 카메라 모드';
+  }
+}
+
+function drawIronManAdBackdrop() {
+  // 1) 영화 아이언맨 포스터 스타일 배경 이미지
+  if (ironmanBg && ironmanBg.width > 0) {
+    push();
+    imageMode(CORNER);
+    image(ironmanBg, 0, 0, width, height);
+    pop();
+  } else {
+    background(12, 10, 18);
+  }
+
+  // 2) 움직이는 J.A.R.V.I.S. 홀로그램 아크 리액터 링 & 영화 광고 HUD 오버레이
   push();
-  imageMode(CENTER);
+  const cx = width * 0.5;
+  const cy = height * 0.48;
+  noFill();
+  stroke(56, 189, 248, 85);
+  strokeWeight(2);
+  ellipse(cx, cy, 460, 460);
+
+  push();
+  translate(cx, cy);
+  rotate(frameCount * 0.008);
+  stroke(56, 189, 248, 130);
+  strokeWeight(4);
+  arc(0, 0, 520, 520, 0, PI * 0.65);
+  arc(0, 0, 520, 520, PI, PI * 1.65);
+  rotate(-frameCount * 0.018);
+  stroke(251, 191, 36, 110);
+  strokeWeight(3);
+  arc(0, 0, 390, 390, 0.3, PI * 0.9);
+  arc(0, 0, 390, 390, PI + 0.3, TWO_PI - 0.2);
+  pop();
+
+  // 상단 영화 포스터 타이포그래피 배너
+  noStroke();
+  fill(251, 191, 36, 220);
+  textAlign(LEFT, TOP);
+  textSize(14);
+  text('STARK INDUSTRIES // MARK LXXXV', 28, 22);
+
+  fill(56, 189, 248, 210);
+  textAlign(RIGHT, TOP);
+  text('J.A.R.V.I.S. HUD · LIVE AR', width - 28, 22);
+
+  // 코너 타깃 브래킷
+  stroke(56, 189, 248, 160);
+  strokeWeight(3);
+  const b = 26;
+  line(18, 18, 18 + b, 18); line(18, 18, 18, 18 + b);
+  line(width - 18, 18, width - 18 - b, 18); line(width - 18, 18, width - 18, 18 + b);
+  line(18, height - 18, 18 + b, height - 18); line(18, height - 18, 18, height - 18 - b);
+  line(width - 18, height - 18, width - 18 - b, height - 18); line(width - 18, height - 18, width - 18, height - 18 - b);
+  pop();
+}
+
+function mydrawCaptureCameraEffect() {
+  // 1) 아이언맨 영화 광고 배경 + 홀로그램 HUD 먼저 그리기
+  drawIronManAdBackdrop();
+
+  // 2) 카메라 인물만 앞쪽에 합성 (배경 제거 활성 + 준비 완료 시 segCanvas 사용)
+  push();
   translate(width, 0);
   scale(-1, 1);
-  image(video, width * 0.5, height * 0.5, width, height);
+  if (cutoutEnabled && segReady && segCanvas) {
+    drawingContext.drawImage(segCanvas, 0, 0, width, height);
+  } else {
+    imageMode(CENTER);
+    image(video, width * 0.5, height * 0.5, width, height);
+  }
   pop();
 }
 
