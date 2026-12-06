@@ -24,6 +24,10 @@ INSTALL_DIR="${INSTALL_DIR:-${RUN_HOME}/BaseSaasApp}"
 REPO_URL="${REPO_URL:-https://github.com/chicvill/BaseSaasApp.git}"
 PHOTOS_DIR="${PHOTOS_DIR:-${RUN_HOME}/Pictures}"
 FILES_DIR="${FILES_DIR:-${RUN_HOME}/Documents}"
+RENT3_BACKUP_DIR="${RENT3_BACKUP_DIR:-${RUN_HOME}/rent3_backup}"
+RENT3_REMOTE_URL="${RENT3_REMOTE_URL:-https://saas.34.31.10.12.sslip.io}"
+RENT3_BACKUP_KEY="${RENT3_BACKUP_KEY:-}"
+RENT3_BACKUP_KEEP="${RENT3_BACKUP_KEEP:-90}"
 BRIDGE_PORT="${BRIDGE_PORT:-8006}"
 BRIDGE_TOKEN="${PHOTOS_PC_BRIDGE_TOKEN:-}"
 TUNNEL_TOKEN="${CLOUDFLARE_PHOTOS_TUNNEL_TOKEN:-}"
@@ -42,6 +46,7 @@ echo " - 실행 사용자  : ${RUN_USER}"
 echo " - 설치 경로    : ${INSTALL_DIR}"
 echo " - 사진 저장소  : ${PHOTOS_DIR}"
 echo " - 파일 저장소  : ${FILES_DIR}"
+echo " - Rent3 백업   : ${RENT3_BACKUP_DIR} (매일 12:00 자동)"
 echo " - 로컬 포트    : ${BRIDGE_PORT}"
 if [[ -n "${TUNNEL_TOKEN}" ]]; then
   echo " - 터널 방식    : Cloudflare 고정 터널 (Named Tunnel)"
@@ -85,8 +90,8 @@ else
   git clone --depth 1 "${REPO_URL}" "${INSTALL_DIR}"
 fi
 
-# 저장소 폴더 생성
-mkdir -p "${PHOTOS_DIR}" "${FILES_DIR}" "$(dirname "${ENV_FILE}")"
+# 저장소 폴더 생성 (사진 / 파일 / Rent3 백업 전용 폴더 분리)
+mkdir -p "${PHOTOS_DIR}" "${FILES_DIR}" "${RENT3_BACKUP_DIR}" "$(dirname "${ENV_FILE}")"
 
 # 4) Python 가상환경 및 의존성 설치
 echo "[4/6] Python 가상환경(.venv) 및 패키지 설치 중..."
@@ -101,7 +106,7 @@ else
 fi
 
 # 실행 권한 부여
-chmod +x "${INSTALL_DIR}/scripts/ubuntu_bridge_"*.sh 2>/dev/null || true
+chmod +x "${INSTALL_DIR}/scripts/ubuntu_bridge_"*.sh "${INSTALL_DIR}/scripts/ubuntu_rent3_backup.sh" 2>/dev/null || true
 
 # 5) 브릿지 환경변수 파일 생성
 echo "[5/6] 환경설정 파일 생성 (${ENV_FILE})..."
@@ -116,10 +121,14 @@ FILES_PC_DISPLAY_PATH=${HOST_LABEL}:${FILES_DIR}
 FILES_PC_ONLY_MODE=0
 PHOTOS_PC_BRIDGE_TOKEN=${BRIDGE_TOKEN}
 CLOUDFLARE_PHOTOS_TUNNEL_TOKEN=${TUNNEL_TOKEN}
+RENT3_BACKUP_DIR=${RENT3_BACKUP_DIR}
+RENT3_BACKUP_KEEP=${RENT3_BACKUP_KEEP}
+RENT3_REMOTE_URL=${RENT3_REMOTE_URL}
+RENT3_BACKUP_KEY=${RENT3_BACKUP_KEY}
 EOF
 chmod 600 "${ENV_FILE}"
 # sudo bash로 실행한 경우에도 RUN_USER가 파일/폴더를 안전하게 읽고 쓸 수 있도록 소유권 정리
-${SUDO} chown -R "${RUN_USER}:${RUN_USER}" "${INSTALL_DIR}" "${PHOTOS_DIR}" "${FILES_DIR}" "$(dirname "${ENV_FILE}")" 2>/dev/null || true
+${SUDO} chown -R "${RUN_USER}:${RUN_USER}" "${INSTALL_DIR}" "${PHOTOS_DIR}" "${FILES_DIR}" "${RENT3_BACKUP_DIR}" "$(dirname "${ENV_FILE}")" 2>/dev/null || true
 
 # 6) systemd 서비스 2종 등록 (서버 + Cloudflare Tunnel)
 echo "[6/6] systemd 서비스 등록 및 자동 시작 설정..."
@@ -168,9 +177,37 @@ RestartSec=20
 WantedBy=multi-user.target
 EOF
 
+${SUDO} tee /etc/systemd/system/basesaasapp-rent3-backup.service >/dev/null <<EOF
+[Unit]
+Description=BaseSaasApp Rent3 Daily Remote Backup
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=${RUN_USER}
+WorkingDirectory=${INSTALL_DIR}
+EnvironmentFile=${ENV_FILE}
+ExecStart=/usr/bin/env bash ${INSTALL_DIR}/scripts/ubuntu_rent3_backup.sh
+EOF
+
+${SUDO} tee /etc/systemd/system/basesaasapp-rent3-backup.timer >/dev/null <<EOF
+[Unit]
+Description=Run BaseSaasApp Rent3 Backup daily at 12:00
+
+[Timer]
+OnCalendar=*-*-* 12:00:00
+Persistent=true
+Unit=basesaasapp-rent3-backup.service
+
+[Install]
+WantedBy=timers.target
+EOF
+
 ${SUDO} systemctl daemon-reload
 ${SUDO} systemctl enable --now basesaasapp-bridge.service
 ${SUDO} systemctl enable --now basesaasapp-tunnel.service
+${SUDO} systemctl enable --now basesaasapp-rent3-backup.timer
 
 echo ""
 echo "⏳ 서비스 부팅 및 터널 연결 확인 중 (최대 15초)..."
