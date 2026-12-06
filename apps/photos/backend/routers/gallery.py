@@ -867,6 +867,74 @@ async def delete_item(request: Request, path: str = Form(...)):
     return JSONResponse({"success": True, "path": path})
 
 
+@router.post("/edit-save")
+async def save_edited_photo(
+    request: Request,
+    path: str = Form(...),
+    mode: str = Form("copy"),
+    file: UploadFile = File(...),
+):
+    """편집된 사진(회전·반전·색감·크롭)을 내 PC 사진 폴더에 사본 저장 또는 원본 덮어쓰기한다."""
+    fwd = await pc_bridge.forward_or_guard(request, "edit-save")
+    if fwd is not None:
+        return fwd
+
+    uid = _extract_user_id(request)
+    abs_orig = safe_path(path, uid)
+    if not abs_orig or not abs_orig.exists() or not abs_orig.is_file():
+        raise HTTPException(status_code=404, detail="원본 사진 파일을 찾을 수 없습니다.")
+
+    data = await file.read()
+    if not data:
+        raise HTTPException(status_code=400, detail="저장할 이미지 데이터가 비어 있습니다.")
+
+    media_root = get_media_root(uid)
+    if mode == "overwrite":
+        target = abs_orig
+        try:
+            os.chmod(str(target), 0o666)
+        except OSError:
+            pass
+    else:
+        stem = abs_orig.stem
+        ext = abs_orig.suffix.lower() if abs_orig.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp") else ".jpg"
+        candidate = abs_orig.parent / f"{stem}_edited{ext}"
+        idx = 1
+        while candidate.exists():
+            candidate = abs_orig.parent / f"{stem}_edited({idx}){ext}"
+            idx += 1
+        target = candidate
+
+    tmp = target.parent / f".{target.name}.{os.getpid()}.tmp"
+    try:
+        tmp.write_bytes(data)
+        os.replace(str(tmp), str(target))
+    except Exception as exc:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+        raise HTTPException(status_code=500, detail=f"편집 사진 저장 실패: {exc}")
+
+    # 썸네일 캐시 무효화
+    cache = thumb_cache_path(target)
+    if cache.exists():
+        try:
+            cache.unlink()
+        except OSError:
+            pass
+
+    rel_saved = str(target.relative_to(media_root)).replace("\\", "/")
+    return JSONResponse({
+        "success": True,
+        "path": rel_saved,
+        "name": target.name,
+        "mode": mode,
+        "message": "원본 사진을 덮어써 저장했습니다." if mode == "overwrite" else f"사본 '{target.name}'(으)로 저장했습니다.",
+    })
+
+
 @router.post("/batch_delete")
 async def batch_delete_items(request: Request, paths: List[str] = Form(...)):
     if request is not None:

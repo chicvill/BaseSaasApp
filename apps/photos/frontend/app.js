@@ -12,6 +12,7 @@ import {
 } from './js/modals.js?v=8.3';
 import { MQnetAuth } from './js/auth_compat.js?v=8.3';
 import { createFileExplorerController, createSmartGalleryController } from './js/services_view.js?v=8.4';
+import { openPhotoEditor } from './js/photo_editor.js?v=8.7';
 
 // ── 500KB 스토리지 쿼터 위젯 갱신 ─────────────────────────────
 async function refreshQuota() {
@@ -83,6 +84,16 @@ function openCardContextMenu(e, item, mediaItems) {
   ];
 
   if (!isFolder && rawUrl) {
+    if (item.type === 'image') {
+      actions.push({
+        id: 'edit',
+        label: '🎨 사진 편집',
+        run: () => openPhotoEditor(item, {
+          onToast: showToast,
+          onSaved: () => navigateTo(state.currentFolder),
+        }),
+      });
+    }
     actions.push({
       id: 'download',
       label: '⬇️ 원본 다운로드',
@@ -962,6 +973,23 @@ function initEvents() {
       } catch (err) {
         alert(`삭제 중 오류가 발생했습니다: ${err.message}`);
       }
+    });
+  }
+
+  const lbEditBtn = $('lbEditBtn');
+  if (lbEditBtn) {
+    lbEditBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const item = state.mediaItems[state.lightboxIdx];
+      if (!item || item.type !== 'image') {
+        showToast('이미지 파일만 편집할 수 있습니다.', 'ℹ️');
+        return;
+      }
+      closeLightbox();
+      openPhotoEditor(item, {
+        onToast: showToast,
+        onSaved: () => navigateTo(state.currentFolder),
+      });
     });
   }
 
