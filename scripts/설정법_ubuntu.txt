@@ -1,0 +1,128 @@
+======================================================================
+  BaseSaasApp (Photos / Files) — 원격 Ubuntu PC 스토리지 브릿지 설정법
+======================================================================
+
+[개요]
+- 클라우드 서버(Coolify: https://saas.34.31.10.12.sslip.io)에는 사진·문서를
+  저장하지 않고, 원격 Ubuntu PC의 디스크에 실시간으로 조회·저장합니다.
+- Ubuntu PC가 꺼지거나 브릿지를 중지하면 Coolify 화면에 자동으로
+  '내 PC가 현재 꺼져 있습니다' 안내가 표시됩니다.
+- systemd 서비스로 등록되므로 Ubuntu PC가 재부팅되어도 자동 실행됩니다.
+
+
+----------------------------------------------------------------------
+1. 원격 Ubuntu PC에서 원샷 자동 설치 (SSH 접속 후 1줄 실행)
+----------------------------------------------------------------------
+
+(1) 기본 설치 (사진: ~/Pictures, 파일: ~/Documents, 무료 임시 터널)
+curl -fsSL https://raw.githubusercontent.com/chicvill/BaseSaasApp/main/scripts/ubuntu_bridge_install.sh | bash
+
+(2) 저장 폴더를 직접 지정해서 설치 (예: 홈 전체 /home/user 또는 외장하드 /mnt/data)
+PHOTOS_DIR=/mnt/data/photos FILES_DIR=/mnt/data/files \
+curl -fsSL https://raw.githubusercontent.com/chicvill/BaseSaasApp/main/scripts/ubuntu_bridge_install.sh | bash
+
+(3) Cloudflare 무료 고정 터널 토큰으로 설치 (원격 서버 강력 추천 — 재부팅해도 주소 불변)
+CLOUDFLARE_PHOTOS_TUNNEL_TOKEN="여기에_발급받은_토큰" \
+PHOTOS_DIR=/home/$USER FILES_DIR=/home/$USER \
+curl -fsSL https://raw.githubusercontent.com/chicvill/BaseSaasApp/main/scripts/ubuntu_bridge_install.sh | bash
+
+* 위 명령어 하나로 다음이 모두 자동 설치·설정됩니다:
+  - git, curl, python3, python3-venv, ffmpeg
+  - cloudflared (amd64 / arm64 자동 감지)
+  - ~/BaseSaasApp 클론 및 Python 가상환경(.venv) 패키지 설치
+  - ~/.config/basesaasapp-bridge.env 환경설정 파일 생성
+  - systemd 서비스 2종 등록 및 자동 시작:
+      * basesaasapp-bridge.service (포트 8006)
+      * basesaasapp-tunnel.service (Cloudflare Tunnel)
+
+
+----------------------------------------------------------------------
+2. Coolify 환경변수 연결 (1회)
+----------------------------------------------------------------------
+설치가 끝나면 화면 맨 아래에 아래처럼 터널 주소가 출력됩니다:
+  PHOTOS_PC_BRIDGE_URL=https://xxxx.trycloudflare.com
+
+(1) Coolify 관리자 화면 -> BaseSaasApp -> Environment Variables 이동
+(2) PHOTOS_PC_BRIDGE_URL 항목의 Value(값)에 위 주소를 붙여넣기
+    - Name  : PHOTOS_PC_BRIDGE_URL
+    - Value : https://xxxx.trycloudflare.com  (또는 고정 터널 도메인)
+    - Build time : Not available during build (권장 — Restart만으로 즉시 반영)
+    - Runtime    : Available in the container
+    * 참고: FILES_PC_BRIDGE_URL은 따로 넣지 않아도 PHOTOS_PC_BRIDGE_URL을
+            /photos/와 /files/ 두 앱이 공용으로 자동 사용합니다.
+(3) Coolify 상단의 [Restart] 버튼 클릭
+(4) 브라우저에서 확인:
+    - 사진 갤러리 : https://saas.34.31.10.12.sslip.io/photos/
+    - 파일 탐색기 : https://saas.34.31.10.12.sslip.io/files/
+
+
+----------------------------------------------------------------------
+3. 평소 Ubuntu 관리 명령어 (SSH)
+----------------------------------------------------------------------
+- 현재 상태 및 터널 주소 다시 보기:
+  bash ~/BaseSaasApp/scripts/ubuntu_bridge_status.sh
+
+- 브릿지 + 터널 시작:
+  bash ~/BaseSaasApp/scripts/ubuntu_bridge_start.sh
+
+- 브릿지 + 터널 중지 (Coolify에 '내 PC 꺼짐' 표시됨):
+  bash ~/BaseSaasApp/scripts/ubuntu_bridge_stop.sh
+
+- 저장 폴더 경로 / 토큰 등 설정 수정:
+  nano ~/.config/basesaasapp-bridge.env
+  sudo systemctl restart basesaasapp-bridge basesaasapp-tunnel
+
+- 실시간 로그 확인:
+  journalctl -u basesaasapp-bridge -f
+  journalctl -u basesaasapp-tunnel -f
+
+
+----------------------------------------------------------------------
+4. 재부팅 시 동작 안내
+----------------------------------------------------------------------
+- 무료 임시 터널(trycloudflare.com) 사용 시:
+  Ubuntu 재부팅 후 서비스는 자동 실행되지만 터널 주소가 새로 발급됩니다.
+  SSH에서 아래 명령으로 새 주소를 확인해 Coolify의 PHOTOS_PC_BRIDGE_URL만
+  바꿔 넣고 Restart 하세요.
+    bash ~/BaseSaasApp/scripts/ubuntu_bridge_status.sh
+
+- Cloudflare 무료 고정 터널(Named Tunnel) 사용 시 (권장):
+  1) Cloudflare Zero Trust -> Networks -> Tunnels -> Create a tunnel (Cloudflared)
+  2) Public Hostname에 http://127.0.0.1:8006 연결 (예: home-nas.내도메인)
+  3) 발급된 토큰을 ~/.config/basesaasapp-bridge.env 의
+     CLOUDFLARE_PHOTOS_TUNNEL_TOKEN=... 에 넣고 서비스 재시작
+  4) Coolify의 PHOTOS_PC_BRIDGE_URL=https://home-nas.내도메인 1회 설정 완료
+  -> 이후 Ubuntu가 재부팅되어도 주소가 절대 바뀌지 않아 다시 설정할 필요가 없습니다.
+
+
+----------------------------------------------------------------------
+5. 스크립트 원본 위치
+----------------------------------------------------------------------
+- Windows PC : C:\Users\USER\Desktop\Workstation\BaseSaasApp\scripts\
+  * ubuntu_bridge_install.sh
+  * ubuntu_bridge_start.sh
+  * ubuntu_bridge_stop.sh
+  * ubuntu_bridge_status.sh
+- GitHub     : https://github.com/chicvill/BaseSaasApp/tree/main/scripts
+======================================================================
+
+
+----------------------------------------------------------------------
+6. 매일 12:00 Rent3 자동 백업 설정 (이미 타이머 자동 등록됨!)
+----------------------------------------------------------------------
+- 원샷 설치 시 전용 폴더(~/rent3_backup)와 systemd 타이머가 자동 생성됩니다:
+  * 실행 시각 : 매일 낮 12:00 (PC가 꺼져 있었으면 켜지자마자 자동 실행)
+  * 보관 개수 : 최근 90개 자동 유지 (오래된 백업 자동 정리)
+  * 무결성 검증 : 다운로드 직후 자동 검증 후 저장
+
+- 활성화 방법 (1회):
+  1) Coolify 환경변수에 설정된 RENT3_BACKUP_KEY 값을 확인
+  2) Ubuntu에서 설정 파일에 입력:
+     nano ~/.config/basesaasapp-bridge.env
+     -> RENT3_BACKUP_KEY=여기에_백업키 입력 후 저장
+  3) 즉시 수동 1회 테스트 실행:
+     bash ~/BaseSaasApp/scripts/ubuntu_rent3_backup.sh
+  4) 백업 파일 및 로그 확인:
+     ls -lh ~/rent3_backup/
+     tail -n 20 ~/rent3_backup/backup.log
+======================================================================

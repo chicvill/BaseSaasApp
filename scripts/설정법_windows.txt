@@ -1,0 +1,67 @@
+======================================================================
+  BaseSaasApp (Photos / Files) — Windows PC 스토리지 브릿지 설정법
+======================================================================
+
+[스크립트 위치]
+- C:\Users\USER\Desktop\Workstation\BaseSaasApp\scripts\
+  * START_PC_PHOTOS_BRIDGE.bat  (브릿지 서버 + Cloudflare 터널 시작)
+  * STOP_PC_PHOTOS_BRIDGE.bat   (브릿지 서버 + Cloudflare 터널 종료)
+
+
+----------------------------------------------------------------------
+1. 최초 실행 및 Coolify 연결 (3단계)
+----------------------------------------------------------------------
+(1) scripts\START_PC_PHOTOS_BRIDGE.bat 더블클릭 실행
+    - 포트 8006 로컬 브릿지 서버 창(이미 8080 실행 중이면 8080 재사용)과
+      Cloudflare 터널 창이 자동으로 열립니다.
+    - 터널 창의 +----+ 네모 박스 안에 출력되는 주소를 복사합니다:
+      예) https://xxxx-xxxx.trycloudflare.com
+    - 참고: 일시적 429 제한이 걸리면 20초마다 자동으로 재시도합니다.
+
+(2) Coolify 환경변수에 주소 입력
+    - Coolify 관리자 화면 -> BaseSaasApp -> Environment Variables 이동
+    - Name  : PHOTOS_PC_BRIDGE_URL
+    - Value : https://xxxx-xxxx.trycloudflare.com  (복사한 주소)
+    - Build time : Not available during build (권장 — 5초 Restart로 반영)
+    - Runtime    : Available in the container
+    * FILES_PC_BRIDGE_URL은 따로 넣지 않아도 /photos/와 /files/가 공용 사용합니다.
+
+(3) Coolify 상단의 [Restart] 클릭 후 브라우저에서 확인
+    - 사진 갤러리 : https://saas.34.31.10.12.sslip.io/photos/
+    - 파일 탐색기 : https://saas.34.31.10.12.sslip.io/files/
+
+
+----------------------------------------------------------------------
+2. 종료 방법
+----------------------------------------------------------------------
+- scripts\STOP_PC_PHOTOS_BRIDGE.bat 더블클릭 실행
+  -> 8006 서버와 Cloudflare 터널이 즉시 종료되며,
+     Coolify 화면에 '내 PC가 현재 꺼져 있습니다' 안내가 표시됩니다.
+
+
+----------------------------------------------------------------------
+3. Windows PC 재부팅 시 다시 연결 방법
+----------------------------------------------------------------------
+(A) 무료 임시 터널(trycloudflare.com) 사용 시:
+    1) START_PC_PHOTOS_BRIDGE.bat 더블클릭 실행
+    2) 새로 발급된 https://xxxx.trycloudflare.com 주소 복사
+    3) Coolify 환경변수 PHOTOS_PC_BRIDGE_URL의 Value만 교체 후 [Restart]
+
+(B) 재부팅해도 손대지 않는 영구 자동화 (추천):
+    1) Cloudflare Zero Trust(무료) -> Networks -> Tunnels -> Cloudflared
+       에서 터널 생성 후 http://127.0.0.1:8006 연결 (고정 도메인 지정)
+    2) 발급된 토큰 1줄을 아래 파일에 저장:
+       C:\Users\USER\Desktop\Workstation\BaseSaasApp\scripts\.tunnel_token
+    3) Coolify의 PHOTOS_PC_BRIDGE_URL에 고정 도메인을 1회만 입력
+    4) Win + R -> shell:startup 입력 -> 열린 폴더에
+       START_PC_PHOTOS_BRIDGE.bat 의 바로가기 추가
+    -> 이후 PC를 켤 때마다 자동 연결되며 Coolify를 다시 건드릴 필요가 없습니다.
+
+
+----------------------------------------------------------------------
+4. 기본 저장 루트 경로
+----------------------------------------------------------------------
+- 현재 Windows 기본 루트: C:\ (전체 드라이브 탐색)
+- 필요 시 START_PC_PHOTOS_BRIDGE.bat 상단의 PHOTOS_DIR / FILES_DIR 값을
+  원하는 폴더(예: D:\Data)로 바꿔서 사용할 수 있습니다.
+======================================================================
