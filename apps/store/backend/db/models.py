@@ -34,10 +34,12 @@ class Order(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     order_number = Column(String(50), unique=True, index=True, nullable=False)
+    table_name = Column(String(40), default="테이블 1")
     store_id = Column(Integer, ForeignKey("stores.id"), nullable=True)
     total_amount = Column(Float, nullable=False)
-    payment_method = Column(String(20), default="CARD") # CARD, CASH, KIOSK
-    status = Column(String(20), default="COMPLETED") # PENDING, COMPLETED, CANCELLED
+    payment_method = Column(String(20), default="CARD") # CARD, CASH, EASY_PAY
+    payment_status = Column(String(20), default="UNPAID") # UNPAID, PAID
+    status = Column(String(20), default="WAITING") # WAITING, COOKING, READY, PICKED_UP
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
     store = relationship("Store", back_populates="orders")

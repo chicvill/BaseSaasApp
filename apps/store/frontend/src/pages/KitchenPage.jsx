@@ -179,11 +179,23 @@ export default function KitchenPage({ isDedicated = false }) {
               >
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <span style={{ fontSize: '1.2rem', fontWeight: 900, color: '#fbbf24' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: '1.15rem', fontWeight: 900, color: '#fbbf24' }}>
                         #{shortCallNo(order.order_number)}
                       </span>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{order.order_number}</span>
+                      <span
+                        style={{
+                          padding: '2px 8px',
+                          borderRadius: '6px',
+                          fontSize: '0.78rem',
+                          fontWeight: 800,
+                          background: 'rgba(56, 189, 248, 0.2)',
+                          border: '1px solid rgba(56, 189, 248, 0.45)',
+                          color: '#e0f2fe',
+                        }}
+                      >
+                        {order.table_name || '테이블 1'}
+                      </span>
                     </div>
                   </div>
 

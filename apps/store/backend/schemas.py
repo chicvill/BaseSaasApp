@@ -23,17 +23,34 @@ class OrderItemCreate(BaseModel):
     quantity: int
     price: float
 
+
+class OrderItemResponse(BaseModel):
+    id: int
+    product_name: str
+    quantity: int
+    price: float
+
+    class Config:
+        from_attributes = True
+
+
 class OrderCreate(BaseModel):
     items: List[OrderItemCreate]
+    table_name: str = "테이블 1"
     payment_method: str = "CARD"
+    payment_status: str = "UNPAID"
+
 
 class OrderResponse(BaseModel):
     id: int
     order_number: str
+    table_name: Optional[str] = "테이블 1"
     total_amount: float
     payment_method: str
+    payment_status: Optional[str] = "UNPAID"
     status: str
     created_at: datetime.datetime
+    items: List[OrderItemResponse] = []
 
     class Config:
         from_attributes = True

@@ -219,7 +219,7 @@ export default function BoardPage() {
                   }}
                 >
                   <div style={{ fontSize: '0.85rem', fontWeight: 700, opacity: 0.9, marginBottom: '4px' }}>
-                    픽업 번호
+                    {o.table_name ? `${o.table_name} · 픽업 번호` : '픽업 번호'}
                   </div>
                   <div style={{ fontSize: '3.2rem', fontWeight: 900, letterSpacing: '0.05em', lineHeight: 1.1 }}>
                     {shortCallNo(o.order_number)}
