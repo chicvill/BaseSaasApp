@@ -78,6 +78,34 @@ async def get_pc_status(request: Request, force: int = 0):
 
 
 # ─── 스토리지 사용량 쿼터 및 카테고리별 분석 조회 ───
+def _is_drive_root(p: Path) -> bool:
+    try:
+        return len(p.resolve().parts) <= 1
+    except Exception:
+        return False
+
+
+def _fast_drive_quota(root: Path, uid: str) -> StorageQuotaResponse:
+    """드라이브 루트(C:\\ 등)는 전체 os.walk 대신 shutil.disk_usage로 즉시 응답"""
+    try:
+        total, used, _free = shutil.disk_usage(root)
+    except Exception:
+        total, used = 1, 0
+    pct = round((used / total) * 100, 1) if total > 0 else 0.0
+    return StorageQuotaResponse(
+        user_id=uid,
+        plan_tier="pro",
+        plan_name=f"내 PC 드라이브 ({root})",
+        max_quota_bytes=total,
+        max_quota_formatted=format_size(total),
+        total_used_bytes=used,
+        total_used_formatted=format_size(used),
+        usage_percentage=pct,
+        is_exceeded=False,
+        breakdown=[],
+    )
+
+
 @router.get("/quota", response_model=StorageQuotaResponse)
 async def get_storage_quota(
     request: Request,
@@ -89,6 +117,8 @@ async def get_storage_quota(
         return fwd
     uid = user_id or _extract_user_id(request) or "demo_user"
     root = get_storage_root(scope, uid)
+    if _is_drive_root(root):
+        return _fast_drive_quota(root, uid)
     loop = asyncio.get_running_loop()
     return await loop.run_in_executor(None, calculate_storage_quota, root, uid)
 
@@ -236,17 +266,18 @@ async def upload_files(
         file_buffers.append((upload.filename, content))
 
     root = get_storage_root(scope, uid)
-    quota_check = check_upload_quota(root, total_incoming_bytes, uid)
-    if quota_check["exceeded"]:
-        # 쿼터 초과 시 403 반환하여 클라이언트에서 유료 전환 안내 모달을 띄우도록 함
-        raise HTTPException(
-            status_code=403,
-            detail={
-                "error": "QUOTA_EXCEEDED",
-                "message": quota_check["message"],
-                "quota_info": quota_check
-            }
-        )
+    if not _is_drive_root(root):
+        quota_check = check_upload_quota(root, total_incoming_bytes, uid)
+        if quota_check["exceeded"]:
+            # 쿼터 초과 시 403 반환하여 클라이언트에서 유료 전환 안내 모달을 띄우도록 함
+            raise HTTPException(
+                status_code=403,
+                detail={
+                    "error": "QUOTA_EXCEEDED",
+                    "message": quota_check["message"],
+                    "quota_info": quota_check
+                }
+            )
 
     # 2. 파일 저장
     saved_files = []
@@ -420,16 +451,17 @@ async def copy_items(req: BatchTransferRequest, request: Request, scope: str = Q
         raise HTTPException(status_code=404, detail="복사할 유효한 원본 항목을 찾을 수 없습니다.")
 
     root = get_storage_root(scope, uid)
-    quota_check = check_upload_quota(root, total_copy_bytes, uid)
-    if quota_check["exceeded"]:
-        raise HTTPException(
-            status_code=403,
-            detail={
-                "error": "QUOTA_EXCEEDED",
-                "message": quota_check["message"],
-                "quota_info": quota_check
-            }
-        )
+    if not _is_drive_root(root):
+        quota_check = check_upload_quota(root, total_copy_bytes, uid)
+        if quota_check["exceeded"]:
+            raise HTTPException(
+                status_code=403,
+                detail={
+                    "error": "QUOTA_EXCEEDED",
+                    "message": quota_check["message"],
+                    "quota_info": quota_check
+                }
+            )
 
     # 2. 복사 수행
     copied = []

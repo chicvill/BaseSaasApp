@@ -155,7 +155,7 @@ async def forward_or_guard(request: Request, sub_path: str) -> Optional[Response
             fwd_headers[hk] = hv
 
     body = await request.body() if request.method.upper() in ("POST", "PUT", "PATCH", "DELETE") else None
-    timeout = 30.0 if request.method.upper() == "POST" else 8.0
+    timeout = 30.0 if request.method.upper() == "POST" else 20.0
     try:
         req = urllib.request.Request(target_url, data=body, headers=fwd_headers, method=request.method.upper())
         with urllib.request.urlopen(req, timeout=timeout) as resp:
