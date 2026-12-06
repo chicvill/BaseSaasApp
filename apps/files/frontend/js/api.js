@@ -209,3 +209,12 @@ export function getRawUrl(path, scope = '') {
   return `${BASE()}/raw?${p.toString()}`;
 }
 
+
+
+// ── 내 PC 기본 연결 앱으로 파일 열기 (Word, Excel, 한글 등) ───
+export async function openFileInDefaultApp(path, scope = '') {
+  const params = new URLSearchParams({ path });
+  if (scope) params.append('scope', scope);
+  const res = await request(`/open-local?${params.toString()}`, { method: 'POST' });
+  return res.json();
+}

@@ -274,16 +274,21 @@ export function renderFileGrid(container, files, onFileClick, onToggleSelect, on
     });
 
 
-    // 한 번 클릭: Windows 파일 탐색기 방식 선택
+    // 한 번 클릭: 일반 클릭 시 기본 앱으로 열기 (Ctrl/Shift 클릭 또는 체크박스는 다중 선택)
     el.addEventListener('click', (e) => {
       if (e.target.closest('.item-checkbox')) return;
-      handleItemSelection(e, path);
+      if (e.ctrlKey || e.metaKey || e.shiftKey) {
+        handleItemSelection(e, path);
+        return;
+      }
+      state.setSingleSelect(path);
+      syncSelectionUI();
+      if (onFileClick) onFileClick(file);
     });
 
-    // 더블 클릭: 미리보기 또는 열기
+    // 더블 클릭: 중복 실행 방지 (일반 클릭에서 이미 실행됨)
     el.addEventListener('dblclick', (e) => {
       e.stopPropagation();
-      if (onFileClick) onFileClick(file);
     });
 
     // 엔터 키: 열기
@@ -381,12 +386,17 @@ export function renderFileList(container, files, onFileClick, onToggleSelect, on
 
     el.addEventListener('click', (e) => {
       if (e.target.closest('.card-actions') || e.target.closest('.item-checkbox')) return;
-      handleItemSelection(e, path);
+      if (e.ctrlKey || e.metaKey || e.shiftKey) {
+        handleItemSelection(e, path);
+        return;
+      }
+      state.setSingleSelect(path);
+      syncSelectionUI();
+      if (onFileClick) onFileClick(file);
     });
 
     el.addEventListener('dblclick', (e) => {
-      if (e.target.closest('.card-actions')) return;
-      if (onFileClick) onFileClick(file);
+      e.stopPropagation();
     });
 
     if (onContextMenu) {

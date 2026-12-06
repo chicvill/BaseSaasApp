@@ -2,14 +2,14 @@ import { state } from './js/state.js?v=2.0';
 import { MQnetAuth } from './js/auth_compat.js?v=2.0';
 import {
   fetchList, searchFiles, uploadFiles, deleteItems, copyItems, moveItems,
-  getDownloadUrl, fetchSystemStatus, fetchQuota, upgradePlan
-} from './js/api.js?v=2.0';
+  getDownloadUrl, openFileInDefaultApp, fetchSystemStatus, fetchQuota, upgradePlan
+} from './js/api.js?v=2.1';
 import {
   renderBreadcrumbs, renderFolderGrid, renderFileGrid, renderFileList,
   showLoading, showEmpty, showToast, updateStatusBar, updateSelectionToolbar,
   renderStorageQuotaWidget, setupDragDropOverlay, escHtml,
   syncSelectionUI, setupMarqueeSelection
-} from './js/ui.js?v=2.1';
+} from './js/ui.js?v=2.2';
 import {
   openPreviewModal, closePreviewModal,
   openTextEditModal, submitTextEditModal,
@@ -184,18 +184,33 @@ function onToggleSelect(path) {
   updateSelectionToolbar();
 }
 
-// ── 파일 클릭 / 더블클릭 핸들러 ───────────────────────────
+// ── 파일 클릭 핸들러 (기본 앱으로 바로 열기, 실패/모바일 시 미리보기·다운로드) ──
 async function onFileClick(file) {
   if (!file) return;
 
-  // 텍스트/코드/문서 파일인 경우
-  if (file.category === 'code' || file.extension in { '.txt': 1, '.md': 1, '.json': 1, '.js': 1, '.html': 1, '.css': 1, '.py': 1, '.yml': 1, '.yaml': 1 }) {
-    await openPreviewModal(file);
-    return;
+  const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+
+  // 데스크톱 환경에서는 PC 기본 연결 앱(Word, Excel, 한글, PDF 뷰어 등)으로 즉시 열기
+  if (!isMobile) {
+    try {
+      const res = await openFileInDefaultApp(file.path, state.scope);
+      showToast(`🚀 ${res?.message || `'${file.name}' 기본 앱으로 열었습니다.`}`, 'success');
+      return;
+    } catch (err) {
+      console.warn('기본 앱 열기 실패, 웹 미리보기/다운로드로 전환:', err);
+    }
   }
 
-  // 이미지, 비디오, 오디오, PDF 미리보기
-  if (file.can_preview || file.category === 'image' || file.category === 'video' || file.category === 'audio' || file.mime_type === 'application/pdf') {
+  // 모바일 또는 기본 앱 열기 불가 시: 미리보기 가능한 파일은 웹 미리보기
+  if (
+    file.can_preview ||
+    file.category === 'code' ||
+    file.category === 'image' ||
+    file.category === 'video' ||
+    file.category === 'audio' ||
+    file.mime_type === 'application/pdf' ||
+    file.extension in { '.txt': 1, '.md': 1, '.json': 1, '.js': 1, '.html': 1, '.css': 1, '.py': 1, '.yml': 1, '.yaml': 1 }
+  ) {
     await openPreviewModal(file);
     return;
   }
@@ -263,20 +278,20 @@ function buildContextMenuActions(item) {
   const selectedCount = state.selectedPaths.size;
 
   if (item && !item.is_dir) {
-    actions.push({ icon: '👁', label: '미리보기', action: onFileClick });
-    
-    // 텍스트/코드 파일인 경우 직접 편집 액션 제공
-    const isText = item.category === 'code' || item.extension in { '.txt': 1, '.md': 1, '.json': 1, '.js': 1, '.html': 1, '.css': 1, '.py': 1, '.yml': 1, '.yaml': 1 };
-    if (isText) {
-      actions.push({ icon: '📝', label: '내용 편집', action: (f) => openTextEditModal(f) });
-    }
-
+    actions.push({ icon: '🚀', label: '기본 앱으로 열기', action: onFileClick });
     actions.push({ icon: '⬇', label: '다운로드', action: (f) => {
       const a = document.createElement('a');
       a.href = getDownloadUrl(f.path, state.scope);
       a.download = f.name;
       a.click();
     }});
+    actions.push({ icon: '👁', label: '웹에서 미리보기', action: (f) => openPreviewModal(f) });
+    
+    // 텍스트/코드 파일인 경우 직접 편집 액션 제공
+    const isText = item.category === 'code' || item.extension in { '.txt': 1, '.md': 1, '.json': 1, '.js': 1, '.html': 1, '.css': 1, '.py': 1, '.yml': 1, '.yaml': 1 };
+    if (isText) {
+      actions.push({ icon: '📝', label: '내용 편집', action: (f) => openTextEditModal(f) });
+    }
     actions.push({ divider: true });
   }
 

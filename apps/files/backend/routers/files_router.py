@@ -186,6 +186,35 @@ async def download_file(
     return safe_file_response(str(target), filename=target.name, as_attachment=True)
 
 
+# ─── 내 PC 기본 앱으로 파일 열기 (os.startfile / xdg-open) ───
+@router.post("/open-local", response_model=OperationResponse)
+async def open_file_in_default_app(
+    request: Request,
+    path: str = Query(..., description="파일 상대 경로"),
+    scope: str = Query("")
+):
+    fwd = await pc_bridge.forward_or_guard(request, "open-local")
+    if fwd is not None:
+        return fwd
+    uid = _extract_user_id(request)
+    target = safe_resolve_path(path, scope, uid)
+    if not target.exists() or not target.is_file():
+        raise HTTPException(status_code=404, detail="열려는 파일을 찾을 수 없습니다.")
+    try:
+        if os.name == "nt":
+            os.startfile(str(target))
+        else:
+            import subprocess
+            subprocess.Popen(["xdg-open", str(target)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return OperationResponse(
+            success=True,
+            message=f"'{target.name}' 파일을 기본 앱으로 열었습니다.",
+            data={"path": path, "name": target.name}
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"기본 앱 실행 실패: {str(e)}")
+
+
 # ─── 파일 인라인 스트리밍 / 미리보기 (이미지, 영상, 오디오, PDF) ───
 @router.get("/raw")
 async def preview_raw_file(
