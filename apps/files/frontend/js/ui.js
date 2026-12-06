@@ -89,6 +89,23 @@ export function renderBreadcrumbs(container, breadcrumbs, onNavigate) {
     backEl.addEventListener('click', () => onNavigate(backEl.dataset.parent || ''));
   }
 
+  const rootBasePaths = {
+    files: 'C:\\',
+    all: 'C:\\',
+    photos: 'C:\\Users\\USER\\Pictures',
+    downloads: 'C:\\Users\\USER\\Downloads'
+  };
+  const basePath = rootBasePaths[state.scope] || 'C:\\';
+  const relWin = (state.currentPath || '').replace(/\//g, '\\').replace(/^\\+/, '');
+  const fullPathDisplay = relWin
+    ? (basePath.endsWith('\\') ? `${basePath}${relWin}` : `${basePath}\\${relWin}`)
+    : basePath;
+  const folderTitleEl = document.getElementById('folderSectionTitle');
+  if (folderTitleEl) {
+    const fCount = Array.isArray(state.folders) ? state.folders.length : 0;
+    folderTitleEl.innerHTML = `📁 <span style="color:#38bdf8">${escHtml(fullPathDisplay)}</span> <span style="color:#94a3b8;font-size:0.85em;font-weight:600">(폴더 ${fCount})</span>`;
+  }
+
   // 클릭 이벤트
   container.querySelectorAll('.breadcrumb-item:not(.active)').forEach(el => {
     el.addEventListener('click', () => onNavigate(el.dataset.path));
