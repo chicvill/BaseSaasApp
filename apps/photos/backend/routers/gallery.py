@@ -300,7 +300,19 @@ async def list_albums(request: Request, folder: str = "", user_id: str = Query("
 
         if entry_path.is_dir():
             cover_url = "/assets/folder-placeholder.svg"
+            subfolder_count = 0
+            direct_file_count = 0
             try:
+                direct_names = sorted(os.listdir(entry_path))
+                for dn in direct_names:
+                    if dn.startswith("."):
+                        continue
+                    dp = entry_path / dn
+                    if dp.is_dir():
+                        subfolder_count += 1
+                    elif dp.is_file():
+                        direct_file_count += 1
+
                 def _find_first_image(base: Path, max_depth: int = 3) -> Optional[str]:
                     queue = [(base, "", 0)]
                     while queue:
@@ -334,6 +346,8 @@ async def list_albums(request: Request, folder: str = "", user_id: str = Query("
                 "name": entry,
                 "path": rel,
                 "cover_url": cover_url,
+                "subfolder_count": subfolder_count,
+                "has_only_subfolders": direct_file_count == 0 and subfolder_count > 0,
                 "mtime": mtime,
                 "size": size,
             })

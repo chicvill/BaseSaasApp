@@ -302,3 +302,27 @@ body {
   background: rgba(239, 68, 68, 0.2);
   color: #fecaca;
 }
+
+
+/* 중첩(하위) 폴더 배지 스타일 */
+.nested-folder-badge {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 4;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #e0e7ff;
+  background: rgba(79, 70, 229, 0.88);
+  border: 1px solid rgba(199, 210, 254, 0.45);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+.nested-folder-badge.subtle {
+  background: rgba(15, 23, 42, 0.72);
+  color: #cbd5e1;
+  border-color: rgba(148, 163, 184, 0.35);
+}

@@ -113,17 +113,32 @@ export function makeCard(item, mediaItems, handlers) {
   card.className = `card ${item.type} ${isSelected ? 'selected' : ''} ${isFav ? 'is-fav' : ''}`;
 
 const FOLDER_PLACEHOLDER = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%236366f1' width='48' height='48'><path d='M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z'/></svg>";
+const NESTED_FOLDER_PLACEHOLDER = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' width='64' height='64'><rect x='6' y='10' width='36' height='28' rx='4' fill='%234f46e5' opacity='0.45'/><path d='M18 10H10c-2.2 0-4 1.8-4 4v20c0 2.2 1.8 4 4 4h28c2.2 0 4-1.8 4-4V18c0-2.2-1.8-4-4-4H22l-4-4z' fill='%236366f1'/><path d='M22 21h-5c-1.1 0-2 .9-2 2v9c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2v-7c0-1.1-.9-2-2-2h-7l-2-2z' fill='%23e0e7ff'/></svg>";
 
   let contentHtml = '';
   if (item.type === 'folder') {
+    const subCount = Number(item.subfolder_count || 0);
+    const isNestedOnly = !!item.has_only_subfolders;
+    const placeholderSrc = isNestedOnly ? NESTED_FOLDER_PLACEHOLDER : FOLDER_PLACEHOLDER;
+    const nestedBadgeHtml = isNestedOnly
+      ? `<div class="nested-folder-badge" title="하위 폴더 ${subCount}개">📂 하위 폴더 ${subCount}</div>`
+      : subCount > 0
+      ? `<div class="nested-folder-badge subtle" title="하위 폴더 ${subCount}개 포함">📂 +${subCount}</div>`
+      : '';
+    const folderMeta = isNestedOnly
+      ? `하위 폴더 ${subCount}개`
+      : subCount > 0
+      ? `폴더 · 하위 ${subCount}개`
+      : '폴더';
     contentHtml = `
-      <div class="card-thumb">
-        <img data-src="${item.cover_url}" src="${FOLDER_PLACEHOLDER}" alt="${item.name}" loading="lazy">
-        <div class="folder-icon-overlay">📁 ${item.name}</div>
+      <div class="card-thumb ${isNestedOnly ? 'is-nested-folder' : ''}">
+        <img data-src="${item.cover_url}" src="${placeholderSrc}" alt="${item.name}" loading="lazy">
+        ${nestedBadgeHtml}
+        <div class="folder-icon-overlay">${isNestedOnly ? '📂' : '📁'} ${item.name}</div>
       </div>
       <div class="card-label">
         <span class="card-name">${item.name}</span>
-        <span class="card-meta">폴더</span>
+        <span class="card-meta">${folderMeta}</span>
       </div>`;
 
   } else if (item.type === 'document') {
