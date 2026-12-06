@@ -20,23 +20,53 @@
     return hay.includes(state.query);
   }
 
-  const RENT3_ORDER = ["rent3", "rent3_contract", "rent3_lessor", "rent3_tenant", "rent3_admin"];
-  const RENT3_LABELS = {
-    rent3: "직거래 포털",
-    rent3_contract: "공동 임대계약",
-    rent3_lessor: "임대인 자산수납",
-    rent3_tenant: "임차인 마이홈",
-    rent3_admin: "총괄 관리인",
-  };
-  const isRent3App = (a) => a && (a.app_id === "rent3" || String(a.app_id || "").startsWith("rent3_"));
+  const SUITES = [
+    {
+      id: "rent3-suite",
+      icon: "🏡",
+      title: "OpenRent · Rent3 통합 플랫폼",
+      meta: "비즈니스 · <code>5대 분리 앱 통합</code> · 실시간 JSON Data Pool",
+      description: "복비 0원 직거래 포털부터 13단계 채팅 전자계약, 임대인 수납장부, 임차인 마이홈, 본사 총괄 관리인까지 하나로 묶은 차세대 스마트 임대차 스위트입니다.",
+      mainId: "rent3",
+      mainCta: "직거래 포털 열기 →",
+      order: ["rent3", "rent3_contract", "rent3_lessor", "rent3_tenant", "rent3_admin"],
+      labels: {
+        rent3: "직거래 포털",
+        rent3_contract: "공동 임대계약",
+        rent3_lessor: "임대인 자산수납",
+        rent3_tenant: "임차인 마이홈",
+        rent3_admin: "총괄 관리인",
+      },
+      match: (a) => a && (a.app_id === "rent3" || String(a.app_id || "").startsWith("rent3_")),
+    },
+    {
+      id: "study-suite",
+      icon: "📚",
+      title: "스마트 스터디카페 · 셀프스터디 통합",
+      meta: "비즈니스 · 교육 · <code>4개 학습공간 앱 통합</code>",
+      description: "스터디카페 좌석·이용권·바코드 관제(v1/v2)와 셀프스터디·자기주도 학습 관리(v1/v2)를 하나의 통합 카드로 묶었습니다.",
+      mainId: "studycafe2",
+      mainCta: "스터디카페 v2 열기 →",
+      order: ["studycafe2", "studycafe", "selfstudy2", "selfstudy"],
+      labels: {
+        studycafe2: "스터디카페 v2",
+        studycafe: "스터디카페 v1",
+        selfstudy2: "셀프스터디 v2",
+        selfstudy: "셀프스터디 v1",
+      },
+      match: (a) => a && /^(studycafe|selfstudy)/.test(String(a.app_id || "")),
+    },
+  ];
 
-  function renderRent3SuiteCard(rent3Apps, idx) {
-    const sorted = [...rent3Apps].sort((a, b) => {
-      const ia = RENT3_ORDER.indexOf(a.app_id);
-      const ib = RENT3_ORDER.indexOf(b.app_id);
+  const findSuite = (a) => SUITES.find((s) => s.match(a)) || null;
+
+  function renderSuiteCard(suite, suiteApps, idx) {
+    const sorted = [...suiteApps].sort((a, b) => {
+      const ia = suite.order.indexOf(a.app_id);
+      const ib = suite.order.indexOf(b.app_id);
       return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
     });
-    const mainApp = sorted.find((a) => a.app_id === "rent3") || sorted[0];
+    const mainApp = sorted.find((a) => a.app_id === suite.mainId) || sorted[0];
     const healthyCnt = sorted.filter((a) => (state.health[a.app_id] || {}).status === "HEALTHY").length;
     const allOk = healthyCnt === sorted.length;
     const badge = allOk
@@ -44,30 +74,30 @@
       : `<span class="bass-badge bass-badge--warn">점검 (${healthyCnt}/${sorted.length})</span>`;
 
     const subLinks = sorted.map((a) => {
-      const label = RENT3_LABELS[a.app_id] || a.app_name;
+      const label = suite.labels[a.app_id] || a.app_name;
       const href = a.route_path || `/${a.app_id}/`;
       const ok = (state.health[a.app_id] || {}).status === "HEALTHY";
       return `<a class="suite-link" href="${esc(href)}" id="open-${esc(a.app_id)}" title="${esc(a.app_name)}">
-        <span class="suite-link__ico">${esc(a.icon || "🏠")}</span>
+        <span class="suite-link__ico">${esc(a.icon || suite.icon)}</span>
         <span class="suite-link__txt">${esc(label)}</span>
         <span class="suite-link__dot ${ok ? "is-ok" : "is-warn"}"></span>
       </a>`;
     }).join("");
 
     return `
-      <article class="bass-card is-interactive app-card app-card--suite bass-reveal" style="animation-delay:${idx * 50}ms" id="app-card-rent3-suite">
+      <article class="bass-card is-interactive app-card app-card--suite bass-reveal" style="animation-delay:${idx * 50}ms" id="app-card-${esc(suite.id)}">
         <div class="app-card__top">
-          <div class="app-card__icon">🏡</div>
+          <div class="app-card__icon">${esc(suite.icon)}</div>
           ${badge}
         </div>
         <div>
-          <h3>OpenRent · Rent3 통합 플랫폼</h3>
-          <div class="app-card__meta">비즈니스 · <code>5대 분리 앱 통합</code> · 실시간 JSON Data Pool</div>
+          <h3>${esc(suite.title)}</h3>
+          <div class="app-card__meta">${suite.meta}</div>
         </div>
-        <p>복비 0원 직거래 포털부터 13단계 채팅 전자계약, 임대인 수납장부, 임차인 마이홈, 본사 총괄 관리인까지 하나로 묶은 차세대 스마트 임대차 스위트입니다.</p>
+        <p>${esc(suite.description)}</p>
         <div class="suite-links">${subLinks}</div>
         <div class="bass-row">
-          <a class="bass-btn bass-btn--primary" href="${esc(mainApp.route_path || "/rent3/")}">직거래 포털 열기 →</a>
+          <a class="bass-btn bass-btn--primary" href="${esc(mainApp.route_path || `/${mainApp.app_id}/`)}">${esc(suite.mainCta)}</a>
           ${mainApp.manual_path ? `<a class="bass-btn bass-btn--ghost" href="${esc(mainApp.manual_path)}">📘 매뉴얼</a>` : ""}
         </div>
       </article>`;
@@ -75,21 +105,19 @@
 
   function renderApps() {
     const filtered = state.apps.filter(matches);
-    const rent3Matched = filtered.filter(isRent3App);
-    const others = filtered.filter((a) => !isRent3App(a));
-
     const cards = [];
-    let rent3Inserted = false;
+    const insertedSuites = new Set();
     let cardIdx = 0;
 
-    // 원래 Rent3가 등장하던 위치(또는 첫 비즈니스 앱 자리)에 통합 카드 1장으로 배치
     for (const a of filtered) {
-      if (isRent3App(a)) {
-        if (!rent3Inserted && rent3Matched.length > 0) {
-          // 검색어가 없을 때는 전체 Rent3 5개 앱을 항상 함께 표시
-          const suiteItems = state.query ? rent3Matched : state.apps.filter(isRent3App);
-          cards.push(renderRent3SuiteCard(suiteItems, cardIdx++));
-          rent3Inserted = true;
+      const suite = findSuite(a);
+      if (suite) {
+        if (!insertedSuites.has(suite.id)) {
+          const suiteItems = state.query ? filtered.filter(suite.match) : state.apps.filter(suite.match);
+          if (suiteItems.length > 0) {
+            cards.push(renderSuiteCard(suite, suiteItems, cardIdx++));
+            insertedSuites.add(suite.id);
+          }
         }
         continue;
       }
