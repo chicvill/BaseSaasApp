@@ -509,9 +509,28 @@ export default function App() {
                         입니다!
                       </h2>
 
-                      <p className="text-gray-600 leading-relaxed mb-8 text-lg">
+                      <p className="text-gray-600 leading-relaxed mb-6 text-lg">
                         {result.description}
                       </p>
+
+                      {typeof result.tetoScore === 'number' && typeof result.egenScore === 'number' && (
+                        <div className="mb-6 p-4 bg-white/75 rounded-2xl border border-white/60 shadow-sm">
+                          <div className="flex items-center justify-between text-xs font-bold mb-2">
+                            <span className="text-indigo-600">테토상 {result.tetoScore}%</span>
+                            <span className="text-emerald-600">에겐상 {result.egenScore}%</span>
+                          </div>
+                          <div className="w-full h-2.5 rounded-full bg-emerald-100 overflow-hidden flex">
+                            <div
+                              className="h-full bg-indigo-600 transition-all duration-700"
+                              style={{ width: `${result.tetoScore}%` }}
+                            />
+                            <div
+                              className="h-full bg-emerald-500 transition-all duration-700"
+                              style={{ width: `${result.egenScore}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
 
                       <div className="grid grid-cols-1 gap-3 mb-4">
                         {result.traits.map((trait, idx) => (

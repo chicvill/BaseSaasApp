@@ -40,6 +40,8 @@ def get_dynamic_fallback(image_str: str) -> Dict[str, Any]:
         return {
             "type": "TETO",
             "confidence": confidence,
+            "tetoScore": confidence,
+            "egenScore": 100 - confidence,
             "description": "눈매가 또렷하고 전체적인 윤곽이 깔끔해 시크하고 세련된 인상을 주는 테토상입니다. 도시적이면서도 깔끔한 분위기가 잘 어울립니다.",
             "traits": [
                 {"label": "눈매", "value": "또렷하고 깔끔하게 뻗은 시크한 눈매"},
@@ -56,6 +58,8 @@ def get_dynamic_fallback(image_str: str) -> Dict[str, Any]:
     return {
         "type": "EGEN",
         "confidence": confidence,
+        "tetoScore": 100 - confidence,
+        "egenScore": confidence,
         "description": "눈매가 부드럽고 전체적인 선이 둥글어 따뜻하고 친근한 인상을 주는 에겐상입니다. 편안하고 다정한 분위기가 돋보입니다.",
         "traits": [
             {"label": "눈매", "value": "둥글고 순하게 웃는 듯한 부드러운 눈매"},
@@ -97,30 +101,45 @@ async def analyze_face_type(request: Request, payload: AnalyzeRequest):
     client = GeminiClient(api_key=api_key, model="gemini-3-flash-preview")
 
     system_instruction = (
-        "당신은 관상학 및 얼굴 분석 전문가입니다. 사용자의 얼굴 사진을 보고 '테토상(Teto)'과 '에겐상(Egen)' 중 어느 쪽에 더 가까운지 분석합니다.\n\n"
-        "- 테토상 (Teto): 눈매가 날카롭거나 시크한 느낌, 세련되고 도시적인 이미지, 고양이상이나 여우상에 가까운 특징.\n"
-        "- 에겐상 (Egen): 눈매가 둥글고 부드러운 느낌, 친근하고 따뜻한 이미지, 강아지상이나 토끼상에 가까운 특징.\n\n"
+        "당신은 객관적이고 균형 잡힌 관상학 및 퍼스널 이미지 분석 전문가입니다.\n"
+        "사용자의 얼굴 사진을 보고 '테토상(TETO)'과 '에겐상(EGEN)' 중 어느 쪽에 더 가까운지 정밀하게 분석합니다.\n\n"
+        "[중요 — 편향 방지 원칙]\n"
+        "- 절대로 예의 바르게 칭찬하려다가 모든 사람을 '에겐상(부드럽고 친근함)'으로 치우쳐 판정하지 마세요!\n"
+        "- 테토상과 에겐상은 우열이 없는 서로 다른 매력 유형이며, 실제 인구 분포처럼 약 50:50의 균형 잡힌 기준으로 판별해야 합니다.\n"
+        "- 아래 5가지 얼굴 지표를 각각 관찰해 직선·선명·입체 요소(TETO)와 곡선·둥근선·부드러움 요소(EGEN)를 공정하게 채점하세요:\n"
+        "  1) T존(눈썹·미간·콧대): 눈썹이 진하거나 직선형이고 콧대·골격 윤곽이 뚜렷하면 TETO / 연하고 둥근 눈썹·부드러운 콧대면 EGEN\n"
+        "  2) 눈매: 가로로 시원하게 뻗거나 눈빛이 또렷·선명·지적이면 TETO / 동글동글하고 눈꼬리가 순하게 내려가면 EGEN\n"
+        "  3) 턱선 & 하관: 각지거나 직선적·샤프한 턱선, 또렷한 광대·골격감이면 TETO / 둥글고 부드러운 U라인·볼살이 도톰하면 EGEN\n"
+        "  4) 전체 분위기: 당당함·카리스마·지적임·도시적·활기·신뢰감·시크함(고양이상·여우상·늑대상·호랑이상·공룡상)이면 TETO / "
+        "온화함·포근함·순수함·귀여움·동안(강아지상·토끼상·사슴상·햄스터상)이면 EGEN\n"
+        "  5) 안경·헤어·표정 포함 첫인상: 선명하고 단정한 에너지는 TETO, 몽글몽글하고 부드러운 에너지는 EGEN\n\n"
+        "[출력 규칙]\n"
+        "- tetoScore(0~100 정수)와 egenScore(0~100 정수)의 합은 반드시 100이어야 합니다.\n"
+        "- tetoScore >= egenScore 이면 type은 반드시 'TETO', egenScore > tetoScore 이면 type은 반드시 'EGEN'으로 지정하세요.\n"
+        "- confidence는 우세한 쪽 점수(예: max(tetoScore, egenScore))와 일관되게 55~96 사이의 정수로 지정하세요.\n"
+        "- 말투는 어떤 유형이 나오든 긍정적이고 친절하며 예의 바른 한국어를 사용하세요.\n\n"
         "분석 결과는 반드시 아래 JSON 형식으로만 반환해야 합니다:\n"
         "{\n"
         '  "type": "TETO" 또는 "EGEN",\n'
-        '  "confidence": 0에서 100 사이의 숫자 (확신도),\n'
-        '  "description": "왜 그렇게 분석했는지에 대한 상세한 설명 (한국어)",\n'
+        '  "confidence": 55~96 정수,\n'
+        '  "tetoScore": 0~100 정수,\n'
+        '  "egenScore": 0~100 정수,\n'
+        '  "description": "이 사람의 실제 이목구비 특징을 근거로 왜 해당 유형인지 설명 (한국어 2~3문장)",\n'
         '  "traits": [\n'
-        '    {"label": "특징 부위1", "value": "특징 내용1"},\n'
-        '    {"label": "특징 부위2", "value": "특징 내용2"},\n'
-        '    {"label": "특징 부위3", "value": "특징 내용3"}\n'
+        '    {"label": "눈매 & T존", "value": "구체적 관찰 내용"},\n'
+        '    {"label": "얼굴 윤곽 & 턱선", "value": "구체적 관찰 내용"},\n'
+        '    {"label": "전체 분위기", "value": "구체적 관찰 내용"}\n'
         "  ],\n"
         '  "stylingAdvice": {\n'
         '    "fashion": "추천 패션 스타일",\n'
-        '    "makeup": "추천 메이크업 포인트",\n'
+        '    "makeup": "추천 메이크업/그루밍 포인트",\n'
         '    "hair": "추천 헤어스타일",\n'
         '    "vibe": "전체적인 분위기 연출 팁"\n'
         "  }\n"
-        "}\n\n"
-        "사용자는 만 12세 이하의 학생일 수도 있으므로 친절하고 예의 바른 용어를 사용하세요."
+        "}"
     )
 
-    prompt = f"{system_instruction}\n\n이 얼굴 사진을 분석해서 테토상인지 에겐상인지 알려주세요."
+    prompt = f"{system_instruction}\n\n이 사진 속 인물의 이목구비 5가지 지표를 객관적으로 채점해 테토상(TETO)과 에겐상(EGEN) 비율을 계산하고 JSON으로 반환해주세요."
     fallback = get_dynamic_fallback(payload.image)
 
     result = await client.generate_structured_with_image(
@@ -132,6 +151,31 @@ async def analyze_face_type(request: Request, payload: AnalyzeRequest):
     if not isinstance(result, dict) or result.get("type") not in ("TETO", "EGEN"):
         logger.warning(f"Gemini 응답 규격 불일치, 동적 fallback 적용: {result}")
         result = fallback
+
+    # tetoScore / egenScore / type 일관성 보정
+    try:
+        t_score = int(result.get("tetoScore", -1))
+        e_score = int(result.get("egenScore", -1))
+    except Exception:
+        t_score, e_score = -1, -1
+
+    if 0 <= t_score <= 100 and 0 <= e_score <= 100 and (t_score + e_score) > 0:
+        t_score = round(t_score * 100 / (t_score + e_score))
+        e_score = 100 - t_score
+        result["tetoScore"] = t_score
+        result["egenScore"] = e_score
+        result["type"] = "TETO" if t_score >= e_score else "EGEN"
+        if not isinstance(result.get("confidence"), (int, float)):
+            result["confidence"] = max(t_score, e_score)
+    else:
+        conf = int(result.get("confidence", 75) or 75)
+        conf = max(55, min(96, conf))
+        if result["type"] == "TETO":
+            result["tetoScore"] = conf
+            result["egenScore"] = 100 - conf
+        else:
+            result["egenScore"] = conf
+            result["tetoScore"] = 100 - conf
 
     if not isinstance(result.get("traits"), list) or len(result["traits"]) == 0:
         result["traits"] = fallback["traits"]

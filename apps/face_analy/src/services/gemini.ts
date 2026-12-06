@@ -1,6 +1,8 @@
 export interface AnalysisResult {
   type: 'TETO' | 'EGEN';
   confidence: number;
+  tetoScore?: number;
+  egenScore?: number;
   description: string;
   traits: {
     label: string;
