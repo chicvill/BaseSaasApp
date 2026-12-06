@@ -10,14 +10,10 @@
 아이디어 색깔 다른 ball로 2인용 게임 만들기
 **/
 
-let video, model, d, lh, rh, handImageLeft, handImageRight, startSound, successSound, failureSound, interval;
+let video, d, lh, rh, handImageLeft, handImageRight, startSound, successSound, failureSound, interval;
 let ironmanBg = null;
-let segCanvas = null;
-let segCtx = null;
-let selfieSegmentation = null;
-let segReady = false;
-let segSending = false;
 let cutoutEnabled = true;
+let visionBootStarted = false;
 
 let stats = false;
 let timerStarted = false;
@@ -56,21 +52,20 @@ function setup() {
   canvas.parent('canvas-container');
   frameRate(60);
   video = createCapture(VIDEO, () => {
-    handsfree.start();
-    initSelfieSegmentation();
+    tryStartVisionEngine();
   });
-  // video.size(640,480);
   video.hide();
-  handsfree = new Handsfree({
-    showDebug: false, // Comment this out to hide the default webcam feed with landmarks
-    hands: true,
-    maxNumHands: 2,
-    setup: {
-      video: {
-        $el: video.elt,
-      },
-    },
-  });
+
+  const btn = document.getElementById('btnToggleCutout');
+  if (btn) {
+    btn.addEventListener('click', () => {
+      cutoutEnabled = !cutoutEnabled;
+      if (window.IronManVision) {
+        window.IronManVision.setCutoutEnabled(cutoutEnabled);
+      }
+      btn.textContent = cutoutEnabled ? '🎭 배경 제거: ON' : '📷 배경 제거: OFF';
+    });
+  }
 
   // ball 생성할때 안겹치는 x, y 지정해서 생성
   for (let i = 0; i < ball_num; i++) {
@@ -80,75 +75,21 @@ function setup() {
   }
 }
 
-function initSelfieSegmentation() {
-  segCanvas = document.createElement('canvas');
-  segCanvas.width = 640;
-  segCanvas.height = 480;
-  segCtx = segCanvas.getContext('2d');
-
-  const badge = document.getElementById('segStatusBadge');
-  const btn = document.getElementById('btnToggleCutout');
-  if (btn) {
-    btn.addEventListener('click', () => {
-      cutoutEnabled = !cutoutEnabled;
-      btn.textContent = cutoutEnabled ? '🎭 배경 제거: ON' : '📷 배경 제거: OFF';
-    });
-  }
-
-  if (typeof SelfieSegmentation === 'undefined') {
-    if (badge) badge.textContent = '📷 기본 카메라 모드';
+function tryStartVisionEngine() {
+  if (visionBootStarted || !video || !video.elt) return;
+  if (!window.IronManVision) {
+    setTimeout(tryStartVisionEngine, 150);
     return;
   }
-
-  try {
-    selfieSegmentation = new SelfieSegmentation({
-      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/${file}`,
-    });
-    selfieSegmentation.setOptions({ modelSelection: 1, selfieMode: false });
-    selfieSegmentation.onResults((results) => {
-      if (!segCtx || !results || !results.segmentationMask || !results.image) return;
-      const cw = segCanvas.width;
-      const ch = segCanvas.height;
-      segCtx.save();
-      segCtx.clearRect(0, 0, cw, ch);
-      // 부드러운 인물 경계 마스크 적용
-      segCtx.filter = 'blur(2px)';
-      segCtx.drawImage(results.segmentationMask, 0, 0, cw, ch);
-      segCtx.filter = 'none';
-      segCtx.globalCompositeOperation = 'source-in';
-      segCtx.drawImage(results.image, 0, 0, cw, ch);
-      segCtx.restore();
-      if (!segReady) {
-        segReady = true;
-        if (badge) {
-          badge.textContent = '✅ 인물 분리 활성 (아이언맨 배경)';
-          badge.classList.add('is-ready');
-        }
-      }
-    });
-
-    const pump = async () => {
-      if (
-        cutoutEnabled &&
-        selfieSegmentation &&
-        video &&
-        video.elt &&
-        video.elt.readyState >= 2 &&
-        !segSending
-      ) {
-        segSending = true;
-        try {
-          await selfieSegmentation.send({ image: video.elt });
-        } catch (_) {}
-        segSending = false;
-      }
-      requestAnimationFrame(pump);
-    };
-    requestAnimationFrame(pump);
-  } catch (err) {
-    console.warn('SelfieSegmentation init error:', err);
-    if (badge) badge.textContent = '📷 기본 카메라 모드';
-  }
+  visionBootStarted = true;
+  const badge = document.getElementById('segStatusBadge');
+  window.IronManVision.init(video.elt, {
+    onStatus(text, isReady) {
+      if (!badge) return;
+      badge.textContent = text;
+      badge.classList.toggle('is-ready', !!isReady);
+    },
+  });
 }
 
 function drawIronManAdBackdrop() {
@@ -212,11 +153,12 @@ function mydrawCaptureCameraEffect() {
   drawIronManAdBackdrop();
 
   // 2) 카메라 인물만 앞쪽에 합성 (배경 제거 활성 + 준비 완료 시 segCanvas 사용)
+  const vState = window.IronManVision ? window.IronManVision.state : null;
   push();
   translate(width, 0);
   scale(-1, 1);
-  if (cutoutEnabled && segReady && segCanvas) {
-    drawingContext.drawImage(segCanvas, 0, 0, width, height);
+  if (cutoutEnabled && vState && vState.segReady && vState.segCanvas) {
+    drawingContext.drawImage(vState.segCanvas, 0, 0, width, height);
   } else {
     imageMode(CENTER);
     image(video, width * 0.5, height * 0.5, width, height);
@@ -226,42 +168,71 @@ function mydrawCaptureCameraEffect() {
 
 function draw() {
   background(0);
-  if (frameCount < 180) {
+  const vState = window.IronManVision ? window.IronManVision.state : null;
+  if (!visionBootStarted && video && video.elt && video.elt.readyState >= 2) {
+    tryStartVisionEngine();
+  }
+  if (!vState || !vState.handsReady) {
+    drawIronManAdBackdrop();
     push();
-    fill('white');
-    textSize(45);
+    fill(224, 242, 254);
+    textSize(36);
+    textStyle(BOLD);
     textAlign(CENTER, CENTER);
-    text('모델을 불러오고 있습니다.', width / 2, height / 2);
+    text('LOADING AI HAND TRACKING...', width / 2, height / 2);
     pop();
     return;
   }
 
   mydrawCaptureCameraEffect();
-  var hand = drawHands();
-  if (hand) {
-    var hands = hand[0];
-  }
-  if (hand && stats == false) {
-    var r_hands = hand[1];
-    var l_hands = hand[2];
-    if (l_hands.every((h) => dist(width / 2 - 150, height / 2, h.x, h.y) < 150) && r_hands.every((h) => dist(width / 2 + 150, height / 2, h.x, h.y) < 150)) {
-      console.log('start!!');
-      if (!startSound.isPlaying()) {
-        // 사운드가 이미 재생 중이 아니라면
-        startSound.play(); // 시작 효과음 재생
-      }
+  const hands = drawHands();
+  const lx = width / 2 - 150;
+  const rx = width / 2 + 150;
+  const ay = height / 2;
 
+  let leftLocked = false;
+  let rightLocked = false;
+
+  if (!stats && hands.length > 0) {
+    let leftIdx = -1;
+    let rightIdx = -1;
+    for (let i = 0; i < hands.length; i++) {
+      if (leftIdx === -1 && dist(lx, ay, hands[i].x, hands[i].y) < 130) {
+        leftIdx = i;
+      } else if (rightIdx === -1 && dist(rx, ay, hands[i].x, hands[i].y) < 130) {
+        rightIdx = i;
+      }
+    }
+    leftLocked = leftIdx !== -1;
+    rightLocked = rightIdx !== -1;
+
+    if (leftLocked && rightLocked) {
+      console.log('start!!');
+      if (startSound && !startSound.isPlaying()) {
+        startSound.play();
+      }
       stats = true;
     }
   }
 
   if (!stats) {
     imageMode(CENTER);
-    const lx = width / 2 - 150;
-    const rx = width / 2 + 150;
-    const ay = height / 2;
     image(handImageLeft, lx, ay, 100, 100);
     image(handImageRight, rx, ay, 100, 100);
+
+    // 손이 아크 안에 들어오면 잠금 링 표시
+    push();
+    noFill();
+    strokeWeight(4);
+    if (leftLocked) {
+      stroke(56, 189, 248, 240);
+      circle(lx, ay, 126);
+    }
+    if (rightLocked) {
+      stroke(251, 191, 36, 240);
+      circle(rx, ay, 126);
+    }
+    pop();
 
     // 각 아크 아래 깜박이는 작은 위쪽 화살표 애니메이션
     const pulse = (sin(frameCount * 0.14) + 1) * 0.5; // 0 ~ 1
@@ -287,13 +258,13 @@ function draw() {
     text('PLACE BOTH HANDS INSIDE THE ARCS', width / 2, height - 96);
     pop();
   } else if (stats) {
-    if (hands && hands[0]) {
-      // console.log(hands);
-      image(handImageLeft, hands[0].x, hands[0].y, 100, 100);
+    imageMode(CENTER);
+    const sortedHands = [...hands].sort((a, b) => a.x - b.x);
+    if (sortedHands[0]) {
+      image(handImageLeft, sortedHands[0].x, sortedHands[0].y, 100, 100);
     }
-    if (hands && hands[1]) {
-      // console.log(hands);
-      image(handImageRight, hands[1].x, hands[1].y, 100, 100);
+    if (sortedHands[1]) {
+      image(handImageRight, sortedHands[1].x, sortedHands[1].y, 100, 100);
     }
   }
 
@@ -357,7 +328,7 @@ function draw() {
     scores.sort((a, b) => b - a);
     console.log(scores);
     if (currentScore > scores[0] || scores.length === 0) {
-      console.log(currentScore, score[0]);
+      console.log(currentScore, scores[0]);
       captureImage();
     }
     saveScore(currentScore);
@@ -433,34 +404,50 @@ function saveScore(score) {
 }
 
 function drawHands() {
-  fill(0);
-  noStroke();
+  const palms = [];
+  const landmarksList =
+    window.IronManVision && window.IronManVision.state
+      ? window.IronManVision.state.landmarks
+      : [];
 
-  if (handsfree.data.hands) {
-    if (handsfree.data.hands.multiHandLandmarks) {
-      var landmarks = handsfree.data.hands.multiHandLandmarks;
-      var nHands = landmarks.length;
-
-      var arr = [];
-      var arr_r = [];
-      var arr_l = [];
-      for (var h = 0; h < nHands; h++) {
-        for (var i = 0; i <= 21; i++) {
-          var px = landmarks[h][i].x;
-          var py = landmarks[h][i].y;
-          px = map(px, 0, 1, width, 0);
-          py = map(py, 0, 1, 0, height);
-          if (h == 0) arr_r.push({ x: px, y: py });
-          if (h == 1) arr_l.push({ x: px, y: py });
-          if (i == 21) arr.push({ x: px, y: py });
-          fill('white');
-          circle(px, py, 10);
-        }
-      }
-      // console.log(arr);
-      return [arr, arr_r, arr_l];
-    }
+  if (!landmarksList || landmarksList.length === 0) {
+    return palms;
   }
+
+  push();
+  noStroke();
+  const palmIndices = [0, 5, 9, 13, 17];
+  for (let h = 0; h < landmarksList.length; h++) {
+    const lm = landmarksList[h];
+    if (!lm || lm.length < 21) continue;
+
+    // 21개 손 랜드마크 점 표시
+    fill(224, 242, 254, 220);
+    for (let i = 0; i < lm.length; i++) {
+      const px = map(lm[i].x, 0, 1, width, 0);
+      const py = map(lm[i].y, 0, 1, 0, height);
+      circle(px, py, 8);
+    }
+
+    // 손바닥 중심 좌표 계산 (손목 + 손가락 뿌리 5점 평균)
+    let sx = 0;
+    let sy = 0;
+    for (let k = 0; k < palmIndices.length; k++) {
+      const pt = lm[palmIndices[k]];
+      sx += map(pt.x, 0, 1, width, 0);
+      sy += map(pt.y, 0, 1, 0, height);
+    }
+    const cx = sx / palmIndices.length;
+    const cy = sy / palmIndices.length;
+    palms.push({ x: cx, y: cy });
+
+    // 손바닥 중심 아크 포인터 표시
+    fill(56, 189, 248, 230);
+    circle(cx, cy, 16);
+  }
+  pop();
+
+  return palms;
 }
 
 function get_pos(ball) {
