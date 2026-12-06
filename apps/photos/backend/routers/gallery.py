@@ -11,15 +11,15 @@ import mimetypes
 import unicodedata
 import urllib.parse
 from pathlib import Path
-from typing import Optional, List
+from typing import Any, Dict, Optional, List, cast
 from datetime import datetime
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
 from fastapi import APIRouter, HTTPException, Request, Response, UploadFile, File, Form, Query
 from fastapi.responses import JSONResponse, StreamingResponse
-import aiofiles
-import aiofiles.os
+import aiofiles  # type: ignore[import-untyped]
+import aiofiles.os  # type: ignore[import-untyped]
 
 from apps.photos.backend.config import settings
 from apps.photos.backend.services import pc_bridge
@@ -61,13 +61,13 @@ def get_photos_session(
     authorization: Optional[str] = Header(None, alias="Authorization"),
 ) -> PhotosAuthSession:
     """Photos 전용 확장 세션 객체 의존성 주입"""
-    return resolve_session_user(
+    return cast(PhotosAuthSession, resolve_session_user(
         request=request,
         app_id="photos",
         session_cls=PhotosAuthSession,
         x_session_id=x_session_id,
         authorization=authorization,
-    )
+    ))
 
 
 def _extract_user_id(request: Optional[Request]) -> str:
@@ -202,7 +202,7 @@ def make_thumbnail(abs_path: Path) -> Optional[bytes]:
     try:
         with Image.open(abs_path) as img:
             try:
-                exif = img._getexif()
+                exif = img.getexif()
                 if exif:
                     for tag, value in exif.items():
                         if ExifTags and ExifTags.TAGS.get(tag) == "Orientation":
@@ -215,7 +215,7 @@ def make_thumbnail(abs_path: Path) -> Optional[bytes]:
             if img.mode not in ("RGB", "L"):
                 img = img.convert("RGB")
 
-            img.thumbnail(THUMB_SIZE, Image.LANCZOS)
+            img.thumbnail(THUMB_SIZE, Image.Resampling.LANCZOS)
             buf = io.BytesIO()
             img.save(buf, format="JPEG", quality=THUMB_QUALITY, optimize=True)
             return buf.getvalue()
@@ -257,7 +257,7 @@ async def get_pc_status(request: Request, force: int = 0):
 # ─── API: Album & File listing ────────────────────────────────────────────────
 @router.get("/albums")
 @router.get("/list")
-async def list_albums(folder: str = "", request: Request = None, user_id: str = Query("")):
+async def list_albums(folder: str = "", request: Optional[Request] = None, user_id: str = Query("")):
     if request is not None:
         fwd = await pc_bridge.forward_or_guard(request, "list")
         if fwd is not None:
@@ -363,7 +363,7 @@ async def list_albums(folder: str = "", request: Request = None, user_id: str = 
 
 # ─── API: Thumbnail ──────────────────────────────────────────────────────────
 @router.get("/thumb/{file_path:path}")
-async def get_thumbnail(file_path: str, request: Request = None, user_id: str = Query("")):
+async def get_thumbnail(file_path: str, request: Optional[Request] = None, user_id: str = Query("")):
     if request is not None:
         fwd = await pc_bridge.forward_or_guard(request, f"thumb/{file_path}")
         if fwd is not None:
@@ -494,7 +494,7 @@ async def upload_files(request: Request):
             raise HTTPException(status_code=404, detail="Target folder not found")
 
     # Extract all uploaded files flexibly from form_data
-    upload_list: List[UploadFile] = []
+    upload_list: List[Any] = []
     for key in ("files", "file", "upload"):
         items = [item for item in form_data.getlist(key) if hasattr(item, "filename") and item.filename]
         if items:
@@ -587,7 +587,7 @@ async def upload_files(request: Request):
 
 # ─── API: Download Folder as ZIP ──────────────────────────────────────────────
 @router.get("/download_folder")
-async def download_folder_zip(folder: str = Query(""), request: Request = None, user_id: str = Query("")):
+async def download_folder_zip(folder: str = Query(""), request: Optional[Request] = None, user_id: str = Query("")):
     import zipfile
     uid = _extract_user_id(request) or user_id
     abs_folder = safe_path(folder, uid)
@@ -636,7 +636,7 @@ async def upgrade_photos_plan(request: Request):
 
 # ─── API: Storage Usage ──────────────────────────────────────────────────────
 @router.get("/storage")
-async def get_storage_info(request: Request = None, user_id: str = Query("")):
+async def get_storage_info(request: Optional[Request] = None, user_id: str = Query("")):
     if request is not None:
         fwd = await pc_bridge.forward_or_guard(request, "storage")
         if fwd is not None:
@@ -687,7 +687,7 @@ def _is_subpath(child: Path, parent: Path) -> bool:
 
 
 @router.get("/folders")
-async def list_all_folders(request: Request = None, user_id: str = Query("")):
+async def list_all_folders(request: Optional[Request] = None, user_id: str = Query("")):
     if request is not None:
         fwd = await pc_bridge.forward_or_guard(request, "folders")
         if fwd is not None:
@@ -718,7 +718,7 @@ async def list_all_folders(request: Request = None, user_id: str = Query("")):
 
 
 @router.post("/move")
-async def move_item(src: str = Form(...), dest_folder: str = Form(""), request: Request = None):
+async def move_item(src: str = Form(...), dest_folder: str = Form(""), request: Optional[Request] = None):
     uid = _extract_user_id(request)
     abs_src = safe_path(src, uid)
     abs_dest = safe_path(dest_folder, uid)
@@ -749,7 +749,7 @@ async def move_item(src: str = Form(...), dest_folder: str = Form(""), request: 
 
 
 @router.post("/batch_move")
-async def batch_move_items(paths: List[str] = Form(...), dest_folder: str = Form(""), request: Request = None):
+async def batch_move_items(paths: List[str] = Form(...), dest_folder: str = Form(""), request: Optional[Request] = None):
     uid = _extract_user_id(request)
     abs_dest = safe_path(dest_folder, uid)
     if not abs_dest or not abs_dest.exists() or not abs_dest.is_dir():
@@ -789,7 +789,7 @@ async def batch_move_items(paths: List[str] = Form(...), dest_folder: str = Form
 
 
 @router.post("/copy")
-async def copy_item(src: str = Form(...), dest_folder: str = Form(""), request: Request = None):
+async def copy_item(src: str = Form(...), dest_folder: str = Form(""), request: Optional[Request] = None):
     uid = _extract_user_id(request)
     abs_src = safe_path(src, uid)
     abs_dest = safe_path(dest_folder, uid)
@@ -807,7 +807,7 @@ async def copy_item(src: str = Form(...), dest_folder: str = Form(""), request: 
 
 
 @router.post("/delete")
-async def delete_item(path: str = Form(...), request: Request = None):
+async def delete_item(path: str = Form(...), request: Optional[Request] = None):
     if request is not None:
         fwd = await pc_bridge.forward_or_guard(request, "delete")
         if fwd is not None:
@@ -830,7 +830,7 @@ async def delete_item(path: str = Form(...), request: Request = None):
 
 
 @router.post("/batch_delete")
-async def batch_delete_items(paths: List[str] = Form(...), request: Request = None):
+async def batch_delete_items(paths: List[str] = Form(...), request: Optional[Request] = None):
     if request is not None:
         fwd = await pc_bridge.forward_or_guard(request, "batch_delete")
         if fwd is not None:
@@ -857,7 +857,7 @@ async def batch_delete_items(paths: List[str] = Form(...), request: Request = No
 
 
 @router.post("/mkdir")
-async def create_directory(folder: str = Form(""), name: str = Form(...), request: Request = None):
+async def create_directory(folder: str = Form(""), name: str = Form(...), request: Optional[Request] = None):
     if request is not None:
         fwd = await pc_bridge.forward_or_guard(request, "mkdir")
         if fwd is not None:
@@ -953,7 +953,7 @@ def _fast_compute_dhash(args):
                     pass
             # Downsample to 9x8 with fast BOX filter
             img = img.convert("L").resize((9, 8), Image.Resampling.BOX)
-            pixels = list(img.getdata())
+            pixels: List[int] = list(cast(Any, img.getdata()))
             val = 0
             for row in range(8):
                 rs = row * 9
@@ -973,7 +973,7 @@ async def find_duplicates(
     mode: str = Query("all", description="Detection mode: 'all', 'exact' or 'visual'"),
     include_videos: bool = Query(True, description="Include video duplicates"),
     limit: int = Query(150, description="Max duplicate groups"),
-    request: Request = None,
+    request: Optional[Request] = None,
     user_id: str = Query(""),
 ):
     uid = _extract_user_id(request) or user_id
@@ -1093,7 +1093,7 @@ async def find_duplicates(
         for i, it in enumerate(items_info):
             it["is_suggested_original"] = (i == 0)
 
-        file_size = items_info[0]["size"] if items_info else 0
+        file_size = int(items_info[0]["size"]) if items_info else 0
         wasted = file_size * (len(items_info) - 1)
         groups.append({
             "group_id": f"exact_{fhash[:12]}",
@@ -1191,27 +1191,28 @@ async def find_duplicates(
                 for idx, it in enumerate(items_info):
                     it["is_suggested_original"] = (idx == 0)
 
-                total_sz = sum(it["size"] for it in items_info[1:])
+                total_sz = sum(int(it["size"]) for it in items_info[1:])
+                first_sz = int(items_info[0]["size"]) if items_info else 0
                 sim_pct = max(88, round((1.0 - (min_dist / 64.0)) * 100))
                 groups.append({
                     "group_id": f"visual_{i}",
                     "type": "visual",
                     "type_label": f"📷 유사 사진 ({sim_pct}% 유사)",
                     "similarity": sim_pct,
-                    "file_size": items_info[0]["size"] if items_info else 0,
-                    "formatted_size": format_size(items_info[0]["size"]) if items_info else "0 B",
+                    "file_size": first_sz,
+                    "formatted_size": format_size(first_sz) if items_info else "0 B",
                     "wasted_size": total_sz,
                     "formatted_wasted_size": format_size(total_sz),
                     "items": items_info
                 })
 
     # Sort groups by wasted size descending so largest space savings come first
-    groups.sort(key=lambda g: g["wasted_size"], reverse=True)
+    groups.sort(key=lambda g: int(g["wasted_size"]), reverse=True)
     if limit and len(groups) > limit:
         groups = groups[:limit]
 
-    total_wasted = sum(g["wasted_size"] for g in groups)
-    total_dup_files = sum(len(g["items"]) - 1 for g in groups)
+    total_wasted = sum(int(g["wasted_size"]) for g in groups)
+    total_dup_files = sum(len(cast(List[Any], g["items"])) - 1 for g in groups)
 
     return JSONResponse({
         "total_files_scanned": len(candidates),
