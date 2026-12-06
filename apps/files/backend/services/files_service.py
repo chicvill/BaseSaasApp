@@ -190,7 +190,17 @@ def list_directory_sync(rel_path: str = "", scope: str = "", user_id: str = "") 
         with os.scandir(target) as it:
             for entry in it:
                 name = entry.name
-                if name.lower() in EXCLUDE_NAMES or name.startswith("._"):
+                low_name = name.lower()
+                if (
+                    low_name in EXCLUDE_NAMES
+                    or name.startswith("._")
+                    or name.startswith("$")
+                    or low_name in {
+                        "system volume information", "config.msi", "documents and settings",
+                        "recovery", "perflogs", "msocache", "pagefile.sys",
+                        "hiberfil.sys", "swapfile.sys", "dumpstack.log.tmp", "bootmgr", "bootnxt"
+                    }
+                ):
                     continue
 
                 rel_item_path = f"{norm_rel}/{name}".lstrip("/") if norm_rel else name

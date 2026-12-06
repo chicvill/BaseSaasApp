@@ -69,13 +69,32 @@ export function renderBreadcrumb(folder, onNavigate, handlers) {
     return btn;
   };
 
-  const homeBtn = makeBtn('C:\\Users\\USER\\Pictures', '', true);
+  // 상위 폴더로 돌아가는 [⬅ 이전] 버튼 (하위 폴더 진입 시 활성)
+  const parts = folder ? folder.split('/').filter(Boolean) : [];
+  const backBtn = document.createElement('button');
+  backBtn.type = 'button';
+  backBtn.className = 'crumb-back-btn';
+  backBtn.innerHTML = '⬅ 이전';
+  backBtn.title = parts.length > 0 ? '상위 폴더로 이동' : '최상위(C:\\)입니다';
+  if (parts.length === 0) {
+    backBtn.disabled = true;
+  } else {
+    const parentPath = parts.slice(0, -1).join('/');
+    backBtn.addEventListener('click', () => onNavigate(parentPath));
+  }
+  breadcrumb.appendChild(backBtn);
+
+  const homeBtn = makeBtn('C:\\', '', true);
   if (!folder) homeBtn.classList.add('active');
   breadcrumb.appendChild(homeBtn);
 
-  if (folder) {
-    const parts = folder.split('/');
+  if (parts.length > 0) {
     parts.forEach((part, i) => {
+      const sep = document.createElement('span');
+      sep.className = 'crumb-sep';
+      sep.textContent = '›';
+      breadcrumb.appendChild(sep);
+
       const partPath = parts.slice(0, i + 1).join('/');
       const btn = makeBtn(part, partPath, false);
       if (i === parts.length - 1) btn.classList.add('active');

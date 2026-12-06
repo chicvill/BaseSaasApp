@@ -326,3 +326,65 @@ body {
   color: #cbd5e1;
   border-color: rgba(148, 163, 184, 0.35);
 }
+
+
+/* 경로 브레드크럼 고대비 가독성 + [⬅ 이전] 버튼 */
+#breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.crumb-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  background: rgba(56, 189, 248, 0.16);
+  color: #e0f2fe;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.12s;
+}
+.crumb-back-btn:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.32);
+  border-color: #38bdf8;
+  color: #ffffff;
+}
+.crumb-back-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+  border-color: rgba(148, 163, 184, 0.25);
+  background: rgba(30, 41, 59, 0.5);
+  color: #94a3b8;
+}
+#breadcrumb .crumb {
+  color: #e2e8f0 !important;
+  font-weight: 600;
+  font-size: 13.5px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgba(30, 41, 59, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  cursor: pointer;
+}
+#breadcrumb .crumb:hover {
+  color: #ffffff !important;
+  background: rgba(56, 189, 248, 0.22);
+  border-color: rgba(56, 189, 248, 0.55);
+}
+#breadcrumb .crumb.active {
+  color: #38bdf8 !important;
+  background: rgba(15, 23, 42, 0.9);
+  border-color: rgba(56, 189, 248, 0.5);
+  font-weight: 700;
+}
+#breadcrumb .crumb-sep {
+  color: #94a3b8;
+  font-weight: 700;
+  font-size: 15px;
+  user-select: none;
+}

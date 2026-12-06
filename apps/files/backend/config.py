@@ -14,10 +14,10 @@ from shared.core.base_config import BaseConfig
 
 
 def _default_windows_docs_dir() -> str:
-    explicit = Path(r"C:\Users\USER\Documents")
-    if explicit.exists():
-        return str(explicit)
-    return str(Path.home() / "Documents")
+    root_c = Path("C:\\")
+    if root_c.exists():
+        return "C:\\"
+    return str(Path.home())
 
 
 class FilesConfig(BaseConfig):
@@ -34,7 +34,7 @@ class FilesConfig(BaseConfig):
     MAX_TEXT_PREVIEW_SIZE: int = 5 * 1024 * 1024
 
     # 내 PC 전용 문서 보관함 연동 설정 (PHOTOS_PC_BRIDGE_URL과 같은 Cloudflare Tunnel 공용 지원)
-    PC_DOCS_DISPLAY_PATH: str = os.getenv("FILES_PC_DISPLAY_PATH", r"C:\Users\USER\Documents")
+    PC_DOCS_DISPLAY_PATH: str = os.getenv("FILES_PC_DISPLAY_PATH", "C:\\")
     PC_BRIDGE_URL: str = (
         os.getenv("FILES_PC_BRIDGE_URL") or os.getenv("PHOTOS_PC_BRIDGE_URL") or ""
     ).strip().rstrip("/")

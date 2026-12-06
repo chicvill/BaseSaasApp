@@ -13,11 +13,10 @@ from shared.core.base_config import BaseConfig
 
 
 def _default_windows_pictures_dir() -> str:
-    explicit = Path(r"C:\Users\USER\Pictures")
-    if explicit.exists():
-        return str(explicit)
-    home_pics = Path.home() / "Pictures"
-    return str(home_pics)
+    root_c = Path("C:\\")
+    if root_c.exists():
+        return "C:\\"
+    return str(Path.home())
 
 
 class PhotosConfig(BaseConfig):
@@ -32,7 +31,7 @@ class PhotosConfig(BaseConfig):
     DATABASE_URL: str = os.getenv("DATABASE_URL", "sqlite:///./integrat.db")
 
     # 내 PC 전용 사진 보관함 연동 설정
-    PC_PICTURES_DISPLAY_PATH: str = os.getenv("PHOTOS_PC_DISPLAY_PATH", r"C:\Users\USER\Pictures")
+    PC_PICTURES_DISPLAY_PATH: str = os.getenv("PHOTOS_PC_DISPLAY_PATH", "C:\\")
     PC_BRIDGE_URL: str = os.getenv("PHOTOS_PC_BRIDGE_URL", "").strip().rstrip("/")
     PC_BRIDGE_TOKEN: str = os.getenv("PHOTOS_PC_BRIDGE_TOKEN", "").strip()
     # 클라우드(Linux) 환경에서는 기본값 True: 내 PC 브릿지가 켜져 있을 때만 조회·저장 허용

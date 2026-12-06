@@ -53,15 +53,19 @@ export function showEmpty(container, icon = '📂', title = '항목이 없습니
 // ── 브레드크럼 네비게이션 렌더링 ─────────────────────────
 export function renderBreadcrumbs(container, breadcrumbs, onNavigate) {
   const scopeLabels = {
-    files: '📁 C:\\Users\\USER\\Documents',
-    all: '📁 C:\\Users\\USER\\Documents',
+    files: '💻 C:\\',
+    all: '💻 C:\\',
     photos: '🖼️ C:\\Users\\USER\\Pictures',
     downloads: '📥 C:\\Users\\USER\\Downloads'
   };
-  const rootLabel = scopeLabels[state.scope] || '📁 C:\\Users\\USER\\Documents';
+  const rootLabel = scopeLabels[state.scope] || '💻 C:\\';
+
+  const hasParent = Array.isArray(breadcrumbs) && breadcrumbs.length > 1;
+  const parentPath = hasParent ? breadcrumbs[breadcrumbs.length - 2].path : '';
+  const backBtnHtml = `<button type="button" class="breadcrumb-back-btn" ${hasParent ? `data-parent="${escHtml(parentPath)}"` : 'disabled'} title="${hasParent ? '상위 폴더로 이동' : '최상위 경로입니다'}">⬅ 이전</button>`;
 
   if (!breadcrumbs || !breadcrumbs.length) {
-    container.innerHTML = `<span class="breadcrumb-item active">${rootLabel}</span>`;
+    container.innerHTML = `${backBtnHtml}<span class="breadcrumb-item active">${rootLabel}</span>`;
     return;
   }
 
@@ -78,7 +82,12 @@ export function renderBreadcrumbs(container, breadcrumbs, onNavigate) {
       <span class="breadcrumb-sep">›</span>`;
   }).join('');
 
-  container.innerHTML = items;
+  container.innerHTML = backBtnHtml + items;
+
+  const backEl = container.querySelector('.breadcrumb-back-btn:not(:disabled)');
+  if (backEl) {
+    backEl.addEventListener('click', () => onNavigate(backEl.dataset.parent || ''));
+  }
 
   // 클릭 이벤트
   container.querySelectorAll('.breadcrumb-item:not(.active)').forEach(el => {

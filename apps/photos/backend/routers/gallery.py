@@ -281,8 +281,16 @@ async def list_albums(request: Request, folder: str = "", user_id: str = Query("
     folders, files = [], []
     q_suffix = f"?user_id={uid}" if uid else ""
 
+    _win_sys_skip = {
+        "system volume information", "$recycle.bin", "$winreagent", "config.msi",
+        "documents and settings", "recovery", "perflogs", "msocache",
+        "pagefile.sys", "hiberfil.sys", "swapfile.sys", "dumpstack.log.tmp",
+        "bootmgr", "bootnxt", "onedrivetemp",
+    }
+    _heavy_sys_dirs = {"windows", "program files", "program files (x86)", "programdata", "node_modules"}
+
     for entry in entries:
-        if not is_valid_entry(entry):
+        if not is_valid_entry(entry) or entry.startswith("$") or entry.lower() in _win_sys_skip:
             continue
 
         rel = (f"{folder}/{entry}".lstrip("/")) if folder else entry
@@ -295,49 +303,55 @@ async def list_albums(request: Request, folder: str = "", user_id: str = Query("
             mtime = int(stat.st_mtime)
             size = stat.st_size
         except Exception:
-            mtime = 0
-            size = 0
+            continue
 
         if entry_path.is_dir():
             cover_url = "/assets/folder-placeholder.svg"
             subfolder_count = 0
             direct_file_count = 0
+            is_heavy_sys = entry.lower() in _heavy_sys_dirs
             try:
-                direct_names = sorted(os.listdir(entry_path))
-                for dn in direct_names:
-                    if dn.startswith("."):
-                        continue
-                    dp = entry_path / dn
-                    if dp.is_dir():
-                        subfolder_count += 1
-                    elif dp.is_file():
-                        direct_file_count += 1
-
-                def _find_first_image(base: Path, max_depth: int = 3) -> Optional[str]:
-                    queue = [(base, "", 0)]
-                    while queue:
-                        cur_dir, cur_rel, depth = queue.pop(0)
-                        try:
-                            names = sorted(os.listdir(cur_dir))
-                        except OSError:
+                if not is_heavy_sys:
+                    direct_names = sorted(os.listdir(entry_path))
+                    for dn in direct_names:
+                        if dn.startswith(".") or dn.startswith("$"):
                             continue
-                        sub_dirs = []
-                        for name in names:
-                            if name.startswith("."):
-                                continue
-                            child = cur_dir / name
-                            child_rel = f"{cur_rel}/{name}" if cur_rel else name
-                            if child.is_file() and child.suffix.lower() in IMAGE_EXTENSIONS:
-                                return child_rel
-                            if depth < max_depth and child.is_dir():
-                                sub_dirs.append((child, child_rel, depth + 1))
-                        queue.extend(sub_dirs)
-                    return None
+                        dp = entry_path / dn
+                        if dp.is_dir():
+                            subfolder_count += 1
+                        elif dp.is_file():
+                            direct_file_count += 1
 
-                found_rel = _find_first_image(entry_path, max_depth=3)
-                if found_rel:
-                    cover_rel = urllib.parse.quote(f"{rel}/{found_rel}", safe="/")
-                    cover_url = f"{prefix}/thumb/{cover_rel}{q_suffix}"
+                    def _find_first_image(base: Path, max_depth: int = 3, max_dirs: int = 25) -> Optional[str]:
+                        queue = [(base, "", 0)]
+                        visited = 0
+                        while queue and visited < max_dirs:
+                            cur_dir, cur_rel, depth = queue.pop(0)
+                            visited += 1
+                            try:
+                                names = sorted(os.listdir(cur_dir))
+                            except OSError:
+                                continue
+                            sub_dirs = []
+                            for name in names:
+                                if name.startswith(".") or name.startswith("$") or name.lower() in _heavy_sys_dirs:
+                                    continue
+                                child = cur_dir / name
+                                child_rel = f"{cur_rel}/{name}" if cur_rel else name
+                                try:
+                                    if child.is_file() and child.suffix.lower() in IMAGE_EXTENSIONS:
+                                        return child_rel
+                                    if depth < max_depth and child.is_dir():
+                                        sub_dirs.append((child, child_rel, depth + 1))
+                                except OSError:
+                                    continue
+                            queue.extend(sub_dirs)
+                        return None
+
+                    found_rel = _find_first_image(entry_path, max_depth=3)
+                    if found_rel:
+                        cover_rel = urllib.parse.quote(f"{rel}/{found_rel}", safe="/")
+                        cover_url = f"{prefix}/thumb/{cover_rel}{q_suffix}"
             except Exception:
                 pass
 

@@ -2,10 +2,10 @@
 setlocal
 cd /d "%~dp0..\.."
 
-set "PHOTOS_DIR=C:\Users\USER\Pictures"
-set "PHOTOS_PC_DISPLAY_PATH=C:\Users\USER\Pictures"
-set "FILES_DIR=C:\Users\USER\Documents"
-set "FILES_PC_DISPLAY_PATH=C:\Users\USER\Documents"
+set "PHOTOS_DIR=C:\"
+set "PHOTOS_PC_DISPLAY_PATH=C:\"
+set "FILES_DIR=C:\"
+set "FILES_PC_DISPLAY_PATH=C:\"
 set "PORT=8006"
 
 netstat -ano | findstr ":8080 " | findstr "LISTENING" >nul 2>&1
