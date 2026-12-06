@@ -20,10 +20,81 @@
     return hay.includes(state.query);
   }
 
+  const RENT3_ORDER = ["rent3", "rent3_contract", "rent3_lessor", "rent3_tenant", "rent3_admin"];
+  const RENT3_LABELS = {
+    rent3: "직거래 포털",
+    rent3_contract: "공동 임대계약",
+    rent3_lessor: "임대인 자산수납",
+    rent3_tenant: "임차인 마이홈",
+    rent3_admin: "총괄 관리인",
+  };
+  const isRent3App = (a) => a && (a.app_id === "rent3" || String(a.app_id || "").startsWith("rent3_"));
+
+  function renderRent3SuiteCard(rent3Apps, idx) {
+    const sorted = [...rent3Apps].sort((a, b) => {
+      const ia = RENT3_ORDER.indexOf(a.app_id);
+      const ib = RENT3_ORDER.indexOf(b.app_id);
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    });
+    const mainApp = sorted.find((a) => a.app_id === "rent3") || sorted[0];
+    const healthyCnt = sorted.filter((a) => (state.health[a.app_id] || {}).status === "HEALTHY").length;
+    const allOk = healthyCnt === sorted.length;
+    const badge = allOk
+      ? `<span class="bass-badge bass-badge--ok">정상 (${healthyCnt}/${sorted.length})</span>`
+      : `<span class="bass-badge bass-badge--warn">점검 (${healthyCnt}/${sorted.length})</span>`;
+
+    const subLinks = sorted.map((a) => {
+      const label = RENT3_LABELS[a.app_id] || a.app_name;
+      const href = a.route_path || `/${a.app_id}/`;
+      const ok = (state.health[a.app_id] || {}).status === "HEALTHY";
+      return `<a class="suite-link" href="${esc(href)}" id="open-${esc(a.app_id)}" title="${esc(a.app_name)}">
+        <span class="suite-link__ico">${esc(a.icon || "🏠")}</span>
+        <span class="suite-link__txt">${esc(label)}</span>
+        <span class="suite-link__dot ${ok ? "is-ok" : "is-warn"}"></span>
+      </a>`;
+    }).join("");
+
+    return `
+      <article class="bass-card is-interactive app-card app-card--suite bass-reveal" style="animation-delay:${idx * 50}ms" id="app-card-rent3-suite">
+        <div class="app-card__top">
+          <div class="app-card__icon">🏡</div>
+          ${badge}
+        </div>
+        <div>
+          <h3>OpenRent · Rent3 통합 플랫폼</h3>
+          <div class="app-card__meta">비즈니스 · <code>5대 분리 앱 통합</code> · 실시간 JSON Data Pool</div>
+        </div>
+        <p>복비 0원 직거래 포털부터 13단계 채팅 전자계약, 임대인 수납장부, 임차인 마이홈, 본사 총괄 관리인까지 하나로 묶은 차세대 스마트 임대차 스위트입니다.</p>
+        <div class="suite-links">${subLinks}</div>
+        <div class="bass-row">
+          <a class="bass-btn bass-btn--primary" href="${esc(mainApp.route_path || "/rent3/")}">직거래 포털 열기 →</a>
+          ${mainApp.manual_path ? `<a class="bass-btn bass-btn--ghost" href="${esc(mainApp.manual_path)}">📘 매뉴얼</a>` : ""}
+        </div>
+      </article>`;
+  }
+
   function renderApps() {
-    const list = state.apps.filter(matches);
-    $("app-grid").innerHTML = list.map((a, i) => `
-      <article class="bass-card is-interactive app-card bass-reveal" style="animation-delay:${i * 50}ms" id="app-card-${esc(a.app_id)}">
+    const filtered = state.apps.filter(matches);
+    const rent3Matched = filtered.filter(isRent3App);
+    const others = filtered.filter((a) => !isRent3App(a));
+
+    const cards = [];
+    let rent3Inserted = false;
+    let cardIdx = 0;
+
+    // 원래 Rent3가 등장하던 위치(또는 첫 비즈니스 앱 자리)에 통합 카드 1장으로 배치
+    for (const a of filtered) {
+      if (isRent3App(a)) {
+        if (!rent3Inserted && rent3Matched.length > 0) {
+          // 검색어가 없을 때는 전체 Rent3 5개 앱을 항상 함께 표시
+          const suiteItems = state.query ? rent3Matched : state.apps.filter(isRent3App);
+          cards.push(renderRent3SuiteCard(suiteItems, cardIdx++));
+          rent3Inserted = true;
+        }
+        continue;
+      }
+      cards.push(`
+      <article class="bass-card is-interactive app-card bass-reveal" style="animation-delay:${cardIdx++ * 50}ms" id="app-card-${esc(a.app_id)}">
         <div class="app-card__top"><div class="app-card__icon">${esc(a.icon)}</div>${healthBadge(a.app_id)}</div>
         <div><h3>${esc(a.app_name)}</h3>
           <div class="app-card__meta">${esc(CATEGORY_LABEL[a.category] || a.category)} · <code>${esc(a.api_path)}</code> · v${esc(a.version)}</div></div>
@@ -33,8 +104,11 @@
           ${a.route_path ? `<a class="bass-btn bass-btn--primary" href="${esc(a.route_path)}" id="open-${esc(a.app_id)}">열기 →</a>` : `<span class="bass-muted">API 전용 앱</span>`}
           ${a.manual_path ? `<a class="bass-btn bass-btn--ghost" href="${esc(a.manual_path)}">📘 매뉴얼</a>` : ""}
         </div>
-      </article>`).join("");
-    $("empty-state").hidden = list.length > 0;
+      </article>`);
+    }
+
+    $("app-grid").innerHTML = cards.join("");
+    $("empty-state").hidden = cards.length > 0;
   }
 
   function renderChips() {

@@ -36,6 +36,19 @@
 .app-card__meta { font-size: 12px; color: var(--muted); }
 .features { display: flex; flex-wrap: wrap; gap: 6px; }
 .feature { font-size: 11.5px; padding: 4px 9px; border-radius: 8px; background: hsl(232 30% 26% / .7); color: hsl(226 40% 85%); }
+
+.app-card--suite { border-color: hsl(220 90% 62% / .45); background: linear-gradient(160deg, hsl(232 45% 15% / .92), hsl(245 40% 12% / .9)); }
+.suite-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.suite-link {
+  display: flex; align-items: center; gap: 7px; padding: 8px 10px; border-radius: 10px;
+  background: hsl(232 32% 20% / .82); border: 1px solid var(--border); color: var(--text);
+  font-size: 12.5px; font-weight: 700; text-decoration: none; transition: all .16s var(--ease);
+}
+.suite-link:hover { border-color: var(--primary); background: hsl(232 42% 26% / .95); transform: translateY(-1px); }
+.suite-link__ico { font-size: 15px; flex: none; }
+.suite-link__txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.suite-link__dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--ok); }
+.suite-link__dot.is-warn { background: var(--warn); }
 .empty { text-align: center; padding: 30px; }
 
 .isolated { margin-top: 26px; border-color: hsl(356 85% 62% / .45); }
