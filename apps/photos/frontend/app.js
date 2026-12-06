@@ -186,7 +186,7 @@ const cardHandlers = {
 async function handleMoveItems(paths, destFolder) {
   if (!paths || paths.length === 0) return;
   try {
-    const destName = destFolder ? destFolder.split('/').pop() : 'C:\\Users\\USER\\Pictures (내 PC 사진)';
+    const destName = destFolder ? destFolder.split('/').pop() : 'C:\\ (최상위)';
     const res = await batchMoveApi(paths, destFolder);
     if (res && res.errors && res.errors.length > 0) {
       if (res.moved && res.moved.length === 0) {
@@ -207,7 +207,7 @@ async function handleMoveItems(paths, destFolder) {
 
 async function handleUploadToFolder(dataTransfer, targetFolder) {
   try {
-    const destName = targetFolder ? targetFolder.split('/').pop() : 'C:\\Users\\USER\\Pictures (내 PC 사진)';
+    const destName = targetFolder ? targetFolder.split('/').pop() : 'C:\\ (최상위)';
     showToast(`'${destName}' 폴더로 업로드를 시작합니다...`, '📤');
 
     const extracted = await extractDroppedFiles(dataTransfer);
@@ -260,7 +260,7 @@ async function navigateTo(folder) {
     console.error('navigateTo error:', err);
     if (galleryGrid) {
       if (err && err.pcOffline) {
-        const pcPath = err.pcPath || 'C:\\Users\\USER\\Pictures';
+        const pcPath = err.pcPath || 'C:\\';
         galleryGrid.innerHTML = `
           <div class="empty-state" style="padding: 52px 24px; text-align: center; max-width: 520px; margin: 24px auto; background: var(--bg-secondary, #f8fafc); border: 1px solid var(--border-color, #e2e8f0); border-radius: 18px;">
             <div class="empty-icon" style="font-size: 52px; margin-bottom: 14px;">🖥️💤</div>
@@ -419,7 +419,7 @@ async function uploadFiles(fileList, targetFolder) {
   let failCount = 0;
 
   const uploadFolder = (targetFolder !== undefined && targetFolder !== null) ? targetFolder : (state.currentFolder || '');
-  const destName = uploadFolder ? `C:\\Users\\USER\\Pictures\\${uploadFolder.replace(/\//g, '\\')}` : 'C:\\Users\\USER\\Pictures (내 PC 사진)';
+  const destName = uploadFolder ? `C:\\${uploadFolder.replace(/\//g, '\\')}` : 'C:\\ (최상위)';
 
   const uploadModal        = $('uploadModal');
   const uploadStatusTitle  = $('uploadStatusTitle');
@@ -600,7 +600,7 @@ function initEvents() {
       if (navFileBrowser) navFileBrowser.classList.add('active');
       if (embeddedServiceBadge) embeddedServiceBadge.textContent = '파일 탐색기';
       if (embeddedServiceTitle) embeddedServiceTitle.textContent = '내 PC 사진 탐색기 (폴더 · 업로드 · 다운로드 · 삭제)';
-      if (embeddedServiceUrl) embeddedServiceUrl.textContent = 'C:\\Users\\USER\\Pictures';
+      if (embeddedServiceUrl) embeddedServiceUrl.textContent = 'C:\\';
       if (embeddedIframe) { embeddedIframe.classList.add('hidden'); embeddedIframe.src = 'about:blank'; }
       if (nativeServiceBody) {
         nativeServiceBody.classList.remove('hidden');
@@ -612,7 +612,7 @@ function initEvents() {
       if (navImmich) navImmich.classList.add('active');
       if (embeddedServiceBadge) embeddedServiceBadge.textContent = '스마트 갤러리';
       if (embeddedServiceTitle) embeddedServiceTitle.textContent = 'AI 스마트 갤러리 (월별 타임라인 · 연도/앨범/키워드 검색)';
-      if (embeddedServiceUrl) embeddedServiceUrl.textContent = 'C:\\Users\\USER\\Pictures';
+      if (embeddedServiceUrl) embeddedServiceUrl.textContent = 'C:\\';
       if (embeddedIframe) { embeddedIframe.classList.add('hidden'); embeddedIframe.src = 'about:blank'; }
       if (nativeServiceBody) {
         nativeServiceBody.classList.remove('hidden');
@@ -1107,14 +1107,14 @@ function initEvents() {
 
       // Specification: "폴더 이외에 멈추면 상위 폴더로 이동하도록 수정"
       if (!state.currentFolder) {
-        showToast('이미 최상위 폴더(C:\\Users\\USER\\Pictures)에 위치해 있습니다.', 'ℹ️');
+        showToast('이미 최상위 폴더(C:\\)에 위치해 있습니다.', 'ℹ️');
         return;
       }
 
       const parts = state.currentFolder.split('/').filter(Boolean);
       parts.pop();
       const parentFolder = parts.join('/');
-      const parentName = parentFolder ? parentFolder.split('/').pop() : 'C:\\Users\\USER\\Pictures (최상위)';
+      const parentName = parentFolder ? parentFolder.split('/').pop() : 'C:\\ (최상위)';
 
       showToast(`${targets.length}개 항목을 상위 폴더 '${parentName}'(으)로 이동합니다.`, '🚚');
       await handleMoveItems(targets, parentFolder);

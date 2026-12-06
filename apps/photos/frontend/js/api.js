@@ -67,7 +67,7 @@ export async function fetchTimelineData({ q = '', year = '', folder = '', limit 
     if (det && det.pc_offline) {
       const offErr = new Error(det.message || '내 PC가 현재 꺼져 있습니다.');
       offErr.pcOffline = true;
-      offErr.pcPath = det.path || 'C:\\Users\\USER\\Pictures';
+      offErr.pcPath = det.path || 'C:\\';
       throw offErr;
     }
   }
@@ -96,7 +96,7 @@ export async function fetchFolderData(folderPath) {
         if (det && det.pc_offline) {
           const offErr = new Error(det.message || '내 PC가 현재 꺼져 있어 사진 보관함(C:\\Users\\USER\\Pictures)에 연결할 수 없습니다.');
           offErr.pcOffline = true;
-          offErr.pcPath = det.path || 'C:\\Users\\USER\\Pictures';
+          offErr.pcPath = det.path || 'C:\\';
           throw offErr;
         }
       }

@@ -17,7 +17,7 @@ function fmtDate(ts) {
 }
 
 function offlineHtml(err, onRetryId) {
-  const pcPath = (err && err.pcPath) || 'C:\\Users\\USER\\Pictures';
+  const pcPath = (err && err.pcPath) || 'C:\\';
   return `
     <div style="max-width:520px;margin:40px auto;padding:36px 24px;text-align:center;border-radius:16px;background:rgba(30,41,59,0.75);border:1px solid rgba(148,163,184,0.22);color:#e2e8f0;">
       <div style="font-size:48px;margin-bottom:12px;">🖥️💤</div>
@@ -42,7 +42,10 @@ export function createFileExplorerController(hostEl, { onToast } = {}) {
       const data = await fetchFolderData(curFolder);
       const items = Array.isArray(data.items) ? data.items : [];
       const parent = data.parent_folder ?? (curFolder.includes('/') ? curFolder.split('/').slice(0, -1).join('/') : '');
-      const fullDisplay = curFolder ? `C:\\Users\\USER\\Pictures\\${curFolder.replace(/\//g, '\\')}` : 'C:\\Users\\USER\\Pictures';
+      const baseRoot = data.storage_path || 'C:\\';
+      const sep = baseRoot.includes('/') && !baseRoot.includes('\\') ? '/' : '\\';
+      const normBase = baseRoot.endsWith(sep) ? baseRoot : `${baseRoot}${sep}`;
+      const fullDisplay = curFolder ? `${normBase}${curFolder.replace(/\//g, sep)}` : baseRoot;
 
       const rowsHtml = items.length === 0
         ? `<tr><td colspan="5" style="padding:36px;text-align:center;color:#94a3b8;">이 폴더는 비어 있습니다.</td></tr>`
@@ -238,7 +241,7 @@ export function createSmartGalleryController(hostEl) {
             </div>
             <div style="padding:12px 14px;border-radius:12px;background:rgba(30,41,59,0.75);border:1px solid rgba(148,163,184,0.2);">
               <div style="font-size:12px;color:#94a3b8;">🖥️ 연결된 PC 보관함</div>
-              <div style="font-size:12.5px;font-weight:700;color:#86efac;margin-top:6px;word-break:break-all;">${esc(data.storage_path || 'C:\\Users\\USER\\Pictures')}</div>
+              <div style="font-size:12.5px;font-weight:700;color:#86efac;margin-top:6px;word-break:break-all;">${esc(data.storage_path || 'C:\\')}</div>
             </div>
           </div>
 
