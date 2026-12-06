@@ -31,12 +31,10 @@ let b_ball = [];
 let ball_num = 6;
 let r = 300;
 let total_score = 0;
-let img;
 
 function preload() {
   soundFormats('mp3');
 
-  img = loadImage('sig.png');
   ironmanBg = loadImage('ironman_ad_bg.jpg', () => {}, () => { ironmanBg = null; });
   handImageLeft = loadImage('hand_icon_left.png'); // 왼손 이미지
   handImageRight = loadImage('hand_icon_right.png'); // 오른손 이미지
@@ -348,8 +346,6 @@ function draw() {
     noLoop();
     endGame();
   }
-
-  image(img, width / 2 - 50, height * 0.95, width / 1.5, height / 8);
 }
 
 function captureImage() {
