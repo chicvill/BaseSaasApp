@@ -2,8 +2,9 @@ import { state } from './js/state.js?v=2.0';
 import { MQnetAuth } from './js/auth_compat.js?v=2.0';
 import {
   fetchList, searchFiles, uploadFiles, deleteItems, copyItems, moveItems,
-  getDownloadUrl, getRawUrl, openFileInDefaultApp, fetchSystemStatus, fetchQuota, upgradePlan
-} from './js/api.js?v=2.1';
+  getDownloadUrl, getRawUrl, openFileInDefaultApp, revealInExplorer,
+  fetchSystemStatus, fetchQuota, upgradePlan
+} from './js/api.js?v=2.2';
 import {
   renderBreadcrumbs, renderFolderGrid, renderFileGrid, renderFileList,
   showLoading, showEmpty, showToast, updateStatusBar, updateSelectionToolbar,
@@ -54,6 +55,76 @@ const selectAllBtn      = document.getElementById('selectAllBtn');
 const toolbarPasteBtn   = document.getElementById('toolbarPasteBtn');
 
 
+const navBackBtn        = document.getElementById('navBackBtn');
+const navForwardBtn     = document.getElementById('navForwardBtn');
+const navUpBtn          = document.getElementById('navUpBtn');
+const navRefreshBtn     = document.getElementById('navRefreshBtn');
+const sortSelectEl      = document.getElementById('sortSelect');
+
+// Windows 탐색기 방식 방문 히스토리 스택
+const navHistory = [];
+let navIndex = -1;
+
+function updateNavButtons() {
+  if (navBackBtn) navBackBtn.disabled = navIndex <= 0;
+  if (navForwardBtn) navForwardBtn.disabled = navIndex < 0 || navIndex >= navHistory.length - 1;
+  if (navUpBtn) navUpBtn.disabled = !state.currentPath;
+}
+
+function getParentPath(p) {
+  const parts = (p || '').split('/').filter(Boolean);
+  if (parts.length === 0) return '';
+  return parts.slice(0, -1).join('/');
+}
+
+function getFullWinPath(relPath) {
+  const roots = {
+    files: 'C:\\',
+    all: 'C:\\',
+    photos: 'C:\\Users\\USER\\Pictures',
+    downloads: 'C:\\Users\\USER\\Downloads'
+  };
+  const base = roots[state.scope] || 'C:\\';
+  const rel = (relPath || '').replace(/\//g, '\\').replace(/^\\+/, '');
+  if (!rel) return base;
+  return base.endsWith('\\') ? `${base}${rel}` : `${base}\\${rel}`;
+}
+
+async function handleRevealInExplorer(relPath) {
+  try {
+    const res = await revealInExplorer(relPath || '', state.scope);
+    showToast(`📂 ${res?.message || 'Windows 탐색기에서 열었습니다.'}`, 'success');
+  } catch (err) {
+    showToast(`탐색기 열기 실패: ${err.message}`, 'error');
+  }
+}
+
+async function handleCopyFullPath(relPath) {
+  const full = getFullWinPath(relPath);
+  try {
+    await navigator.clipboard.writeText(full);
+    showToast(`🔗 경로 복사됨: ${full}`, 'success');
+  } catch (_) {
+    showToast(`경로: ${full}`, 'info');
+  }
+}
+
+function applySortMode(sortKey) {
+  const compareBy = {
+    name_asc: (a, b) => a.name.localeCompare(b.name, 'ko'),
+    modified_desc: (a, b) => (b.modified || 0) - (a.modified || 0),
+    size_desc: (a, b) => (b.size || 0) - (a.size || 0),
+    type_asc: (a, b) => (a.extension || '').localeCompare(b.extension || '') || a.name.localeCompare(b.name, 'ko'),
+  }[sortKey] || ((a, b) => a.name.localeCompare(b.name, 'ko'));
+
+  state.folders.sort((a, b) =>
+    sortKey === 'modified_desc'
+      ? (b.modified || 0) - (a.modified || 0)
+      : a.name.localeCompare(b.name, 'ko')
+  );
+  state.filteredFiles.sort(compareBy);
+}
+
 // 유료 전환 모달 버튼들
 const confirmUpgradeBtn = document.getElementById('confirmUpgradeBtn');
 const resetFreeBtn      = document.getElementById('resetFreeBtn');
@@ -70,7 +141,9 @@ async function refreshQuota() {
 }
 
 // ── 탐색 (Navigate) ───────────────────────────────────────
-async function navigate(path) {
+async function navigate(path, options = {}) {
+  const { pushHistory = true } = options;
+  const targetPath = path || '';
   state.isLoading = true;
   state.isSearchMode = false;
   state.searchQuery = '';
@@ -81,15 +154,28 @@ async function navigate(path) {
   showLoading(fileContainer, '폴더를 불러오는 중...');
 
   try {
-    const data = await fetchList(path, state.scope);
+    const data = await fetchList(targetPath, state.scope);
     state.setFolderData(data);
+    if (pushHistory) {
+      const entry = { path: state.currentPath, scope: state.scope };
+      const cur = navHistory[navIndex];
+      if (!cur || cur.path !== entry.path || cur.scope !== entry.scope) {
+        navHistory.splice(navIndex + 1);
+        navHistory.push(entry);
+        navIndex = navHistory.length - 1;
+      }
+    }
     if (state.filterCategory && state.filterCategory !== 'all') {
       state.filterCategory = 'all';
       document.querySelectorAll('.filter-pill').forEach((p) => {
         p.classList.toggle('active', p.dataset.category === 'all' || p.dataset.filter === 'all');
       });
     }
+    if (sortSelectEl && sortSelectEl.value) {
+      applySortMode(sortSelectEl.value);
+    }
     renderView();
+    updateNavButtons();
     updateStatusBar({ totalCount: state.totalCount, freeSpaceText: state.freeSpaceText });
 
     // 실시간 스토리지 쿼터 게이지 위젯 갱신
@@ -303,12 +389,19 @@ function buildContextMenuActions(item) {
       a.click();
     }});
     actions.push({ icon: '👁', label: '웹에서 미리보기', action: (f) => openPreviewModal(f) });
+    actions.push({ icon: '📂', label: 'Windows 탐색기에서 위치 열기', action: (f) => handleRevealInExplorer(f.path) });
+    actions.push({ icon: '🔗', label: '전체 경로 복사', action: (f) => handleCopyFullPath(f.path) });
     
     // 텍스트/코드 파일인 경우 직접 편집 액션 제공
     const isText = item.category === 'code' || item.extension in { '.txt': 1, '.md': 1, '.json': 1, '.js': 1, '.html': 1, '.css': 1, '.py': 1, '.yml': 1, '.yaml': 1 };
     if (isText) {
-      actions.push({ icon: '📝', label: '내용 편집', action: (f) => openTextEditModal(f) });
+      actions.push({ icon: '📝', label: '웹 텍스트 편집', action: (f) => openTextEditModal(f) });
     }
+    actions.push({ divider: true });
+  } else if (item && item.is_dir) {
+    actions.push({ icon: '📂', label: '폴더 열기', action: (f) => navigate(f.path) });
+    actions.push({ icon: '🖥️', label: 'Windows 탐색기에서 열기', action: (f) => handleRevealInExplorer(f.path) });
+    actions.push({ icon: '🔗', label: '전체 경로 복사', action: (f) => handleCopyFullPath(f.path) });
     actions.push({ divider: true });
   }
 
@@ -616,6 +709,12 @@ document.addEventListener('keydown', (e) => {
   // Ctrl / Cmd 조합 키
   if (e.ctrlKey || e.metaKey) {
     const key = e.key.toLowerCase();
+    if (e.shiftKey && key === 'n') {
+      // Ctrl + Shift + N: 새 폴더 (Windows 탐색기 표준)
+      e.preventDefault();
+      openMkdirModal();
+      return;
+    }
     if (key === 'a') {
       // Ctrl + A: 전체 선택
       e.preventDefault();
@@ -633,6 +732,43 @@ document.addEventListener('keydown', (e) => {
       // Ctrl + V: 붙여넣기
       e.preventDefault();
       handlePaste();
+    }
+    return;
+  }
+
+  // Alt + 화살표: Windows 탐색기 뒤로 / 앞으로 / 상위 폴더
+  if (e.altKey) {
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      navBackBtn?.click();
+      return;
+    }
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      navForwardBtn?.click();
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      navUpBtn?.click();
+      return;
+    }
+  }
+
+  // F2: 선택한 항목 이름 변경 (Windows 탐색기 표준)
+  if (e.key === 'F2') {
+    if (state.selectedPaths.size === 1) {
+      e.preventDefault();
+      selRenameBtn?.click();
+    }
+    return;
+  }
+
+  // Backspace: 상위 폴더로 이동
+  if (e.key === 'Backspace') {
+    if (state.currentPath) {
+      e.preventDefault();
+      navigate(getParentPath(state.currentPath));
     }
     return;
   }
@@ -683,8 +819,62 @@ mainViewport?.addEventListener('contextmenu', (e) => {
     });
   }
   bgActions.push({ divider: true });
+  bgActions.push({ icon: '🖥️', label: '현재 폴더를 Windows 탐색기에서 열기', action: () => handleRevealInExplorer(state.currentPath) });
+  bgActions.push({ icon: '🔗', label: '현재 폴더 경로 복사', action: () => handleCopyFullPath(state.currentPath) });
+  bgActions.push({ icon: '🔄', label: '새로고침', action: () => navigate(state.currentPath, { pushHistory: false }) });
   bgActions.push({ icon: '✓', label: '전체 선택 (Ctrl+A)', action: () => { state.selectAll(); syncSelectionUI(); } });
   showContextMenu(e, null, bgActions);
+});
+
+// ── Windows 탐색기 네비게이션 버튼 / 빠른 액세스 / 정렬 바인딩 ──
+navBackBtn?.addEventListener('click', () => {
+  if (navIndex > 0) {
+    navIndex -= 1;
+    const target = navHistory[navIndex];
+    if (target.scope !== state.scope) {
+      state.scope = target.scope;
+      if (scopeSelect) scopeSelect.value = target.scope;
+    }
+    navigate(target.path, { pushHistory: false });
+  }
+});
+
+navForwardBtn?.addEventListener('click', () => {
+  if (navIndex >= 0 && navIndex < navHistory.length - 1) {
+    navIndex += 1;
+    const target = navHistory[navIndex];
+    if (target.scope !== state.scope) {
+      state.scope = target.scope;
+      if (scopeSelect) scopeSelect.value = target.scope;
+    }
+    navigate(target.path, { pushHistory: false });
+  }
+});
+
+navUpBtn?.addEventListener('click', () => {
+  if (state.currentPath) {
+    navigate(getParentPath(state.currentPath));
+  }
+});
+
+navRefreshBtn?.addEventListener('click', () => {
+  navigate(state.currentPath, { pushHistory: false });
+});
+
+document.querySelectorAll('.quick-pill').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const qPath = btn.dataset.quickPath || '';
+    if (state.scope !== 'files') {
+      state.scope = 'files';
+      if (scopeSelect) scopeSelect.value = 'files';
+    }
+    navigate(qPath);
+  });
+});
+
+sortSelectEl?.addEventListener('change', () => {
+  applySortMode(sortSelectEl.value);
+  renderView();
 });
 
 // ── 마우스 드래그 선택 (Marquee) 초기화 ───────────────────

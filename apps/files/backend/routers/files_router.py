@@ -242,6 +242,41 @@ async def open_file_in_default_app(
         raise HTTPException(status_code=500, detail=f"기본 앱 실행 실패: {str(e)}")
 
 
+# ─── Windows 탐색기에서 해당 파일/폴더 위치 열기 ───
+@router.post("/reveal-local", response_model=OperationResponse)
+async def reveal_in_os_explorer(
+    request: Request,
+    path: str = Query("", description="파일 또는 폴더 상대 경로"),
+    scope: str = Query("")
+):
+    fwd = await pc_bridge.forward_or_guard(request, "reveal-local")
+    if fwd is not None:
+        return fwd
+    uid = _extract_user_id(request)
+    target = safe_resolve_path(path, scope, uid)
+    if not target.exists():
+        raise HTTPException(status_code=404, detail="대상을 찾을 수 없습니다.")
+
+    import subprocess
+    target_str = str(target)
+    try:
+        if os.name == "nt":
+            if target.is_file():
+                subprocess.Popen(["explorer.exe", f"/select,{target_str}"])
+            else:
+                subprocess.Popen(["explorer.exe", target_str])
+        else:
+            open_dir = target_str if target.is_dir() else str(target.parent)
+            subprocess.Popen(["xdg-open", open_dir], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return OperationResponse(
+            success=True,
+            message=f"'{target.name or target_str}' 위치를 탐색기에서 열었습니다.",
+            data={"path": path, "full_path": target_str}
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"탐색기 실행 실패: {str(e)}")
+
+
 # ─── 파일 인라인 스트리밍 / 미리보기 (이미지, 영상, 오디오, PDF) ───
 @router.get("/raw")
 async def preview_raw_file(

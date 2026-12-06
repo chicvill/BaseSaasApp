@@ -67,9 +67,17 @@
 
   <!-- ── Toolbar / Breadcrumbs ────────────────────────────── -->
   <div class="app-toolbar">
-    <nav class="breadcrumbs" id="breadcrumbsNav" aria-label="경로 탐색">
-      <span class="breadcrumb-item active">💻 C:\</span>
-    </nav>
+    <div class="explorer-nav-bar">
+      <div class="explorer-nav-btns" role="group" aria-label="탐색기 이동">
+        <button type="button" class="nav-ctrl-btn" id="navBackBtn" title="뒤로 (Alt+←)" disabled>⬅</button>
+        <button type="button" class="nav-ctrl-btn" id="navForwardBtn" title="앞으로 (Alt+→)" disabled>➡</button>
+        <button type="button" class="nav-ctrl-btn" id="navUpBtn" title="상위 폴더 (Alt+↑)" disabled>⬆</button>
+        <button type="button" class="nav-ctrl-btn" id="navRefreshBtn" title="새로고침 (F5)">🔄</button>
+      </div>
+      <nav class="breadcrumbs" id="breadcrumbsNav" aria-label="경로 탐색">
+        <span class="breadcrumb-item active">💻 C:\</span>
+      </nav>
+    </div>
 
     <!-- ★ 선택 작업 툴바 (파일/폴더 선택 시 노출) -->
     <div class="selection-toolbar hidden" id="selectionToolbar">
@@ -100,8 +108,16 @@
 
   </div>
 
-  <!-- ── Category Filter Bar ──────────────────────────────── -->
-  <div class="filter-bar" role="tablist" aria-label="파일 유형 필터">
+  <!-- ── Quick Access + Category Filter + Sort Bar ────────── -->
+  <div class="filter-bar explorer-subbar" role="tablist" aria-label="빠른 이동 및 파일 필터">
+    <div class="quick-access-group" aria-label="빠른 액세스">
+      <button type="button" class="quick-pill" data-quick-path="" title="C:\ 최상위">💻 C:\</button>
+      <button type="button" class="quick-pill" data-quick-path="Users/USER/Desktop" title="바탕화면">🖥️ 바탕화면</button>
+      <button type="button" class="quick-pill" data-quick-path="Users/USER/Documents" title="문서">📄 문서</button>
+      <button type="button" class="quick-pill" data-quick-path="Users/USER/Pictures" title="사진">🖼️ 사진</button>
+      <button type="button" class="quick-pill" data-quick-path="Users/USER/Downloads" title="다운로드">📥 다운로드</button>
+    </div>
+    <div class="filter-sep"></div>
     <button class="filter-pill active" data-filter="all" role="tab">🗂 전체</button>
     <button class="filter-pill" data-filter="image" role="tab">🖼️ 이미지</button>
     <button class="filter-pill" data-filter="video" role="tab">🎬 영상</button>
@@ -109,6 +125,12 @@
     <button class="filter-pill" data-filter="document" role="tab">📄 문서</button>
     <button class="filter-pill" data-filter="code" role="tab">💻 코드</button>
     <button class="filter-pill" data-filter="archive" role="tab">🗜️ 압축</button>
+    <select id="sortSelect" class="sort-select" title="정렬 기준">
+      <option value="name_asc" selected>정렬: 이름순 (A→Z)</option>
+      <option value="modified_desc">정렬: 최신 수정순</option>
+      <option value="size_desc">정렬: 크기 큰순</option>
+      <option value="type_asc">정렬: 유형별</option>
+    </select>
   </div>
 
   <!-- ── Main Viewport ─────────────────────────────────────── -->

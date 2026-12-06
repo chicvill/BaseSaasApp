@@ -219,3 +219,11 @@ export async function openFileInDefaultApp(path, scope = '', chooseApp = false) 
   const res = await request(`/open-local?${params.toString()}`, { method: 'POST' });
   return res.json();
 }
+
+// ── Windows 탐색기에서 위치 열기 ───────────────────────────
+export async function revealInExplorer(path = '', scope = '') {
+  const params = new URLSearchParams({ path });
+  if (scope) params.append('scope', scope);
+  const res = await request(`/reveal-local?${params.toString()}`, { method: 'POST' });
+  return res.json();
+}
