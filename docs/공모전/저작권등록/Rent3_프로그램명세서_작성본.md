@@ -2,7 +2,7 @@
 
 > **신청 사이트:** 한국저작권위원회 저작권등록시스템 ([www.cros.or.kr](https://www.cros.or.kr))  
 > **신청 메뉴:** `등록신청` → `저작권 등록` → `컴퓨터프로그램 저작물` → `신규 등록`  
-> **제출 복제물 파일:** `docs/공모전/저작권등록/OpenRent_Rent3_v1.0_source_for_cros.zip` _(988.6 KB · 순수 소스코드 183개 파일 · 59,073줄 · 비밀키/운영데이터/외부 라이브러리 제외 완료)_
+> **제출 복제물 파일:** `docs/공모전/저작권등록/OpenRent_Rent3_v1.0_source_for_cros.zip` _(1,014.0 KB · BaseSaasApp 코어 + Rent3 통합 순수 소스코드 195개 파일 · 60,576줄 · 비밀키/운영데이터/외부 라이브러리 제외 완료)_
 
 ---
 
@@ -19,7 +19,7 @@
 | **사용 기종** | 웹 서버(Linux/Windows x86_64) 및 웹 브라우저(PC · Android · iOS 모바일 PWA) |
 | **사용 OS** | Linux(Docker/Coolify), Windows 10/11, Android, iOS |
 | **사용 언어** | Python 3 (FastAPI, Pydantic, ReportLab), JavaScript (ES6+), HTML5, CSS3 |
-| **프로그램 규모** | 총 **183개 소스 파일 / 59,073라인** _(Python 114개 32,467줄 · JS 45개 21,291줄 · HTML 16개 3,171줄 · CSS 6개 2,080줄 · JSON 2개 64줄)_ |
+| **프로그램 규모** | 총 **195개 소스 파일 / 60,576라인** _(BaseSaasApp 코어 포함 · Python 126개 33,968줄 · JS 45개 21,291줄 · HTML 16개 3,173줄 · CSS 6개 2,080줄 · JSON 2개 64줄)_ |
 
 ---
 
@@ -50,6 +50,7 @@
 
 | 구분 | 경로 | 역할 |
 | :--- | :--- | :--- |
+| **BaseSaasApp 플랫폼 코어** | `core/`, `run.py` | 멀티테넌트 동적 라우팅, 통합 게이트웨이, 앱 레지스트리, 인증·에러 커널, 객체지향 마이크로 SaaS 템플릿 엔진 |
 | **공유 도메인 코어** | `apps/rent_dist/_rent3_core/` | 객체지향 통합 Data Pool(`PoolObj`, `JsonDataPool`), 13단계 전자계약(`cosign.py`, `balancecheck.py`), AI 등기부 분석, 계약서·매물 PDF 생성(`contract_pdf.py`, `listing_pdf.py`), FIFO 수납·SMS 파싱·세무(`billing.py`), 전출정산(`ops.py`), 국토부 공공데이터 연동(`public_data.py`), AES-256-GCM 필드 암호화(`fieldcrypto.py`), 원격 백업·복원(`backup.py`), 격리 체험 샌드박스(`demo_sandbox.py`) |
 | **직거래 포털 앱** | `apps/rent_dist/rent3/` | 공실 매물 탐색, 5단계 좌우 스크롤 매물 상세·건축물대장/실거래 확대 뷰어, 1클릭 무료 체험 투어, 로그인·가입·비밀번호 관리 |
 | **스마트 전자계약 앱** | `apps/rent_dist/rent3_contract/` | 채팅 개입형 13단계 계약 위저드, 4방향 스크롤 표준계약서, 잔금 영수 인라인 PDF 뷰어, 공개 QR 진위 확인(`verify.html`) |
@@ -63,7 +64,7 @@
 ## 4. 온라인 제출 전 최종 체크리스트
 
 - [x] 제출 ZIP에서 `.env`, `data/private/`, 실제 운영 데이터(`data/rent3_pool/`), 외부 라이브러리(`qrcode.min.js`) 완전 제외 확인
-- [x] 파일 크기 988.6 KB (`cros.or.kr` 업로드 제한 이내) 확인
+- [x] 파일 크기 1,014.0 KB (`cros.or.kr` 업로드 제한 이내) 및 BaseSaasApp 코어(`core/`, `run.py`) 통합 확인
 - [ ] `www.cros.or.kr` 로그인 → 권리자(개인 vs 법인) 선택 확인
 - [ ] 위 표와 특징 요약 복붙 → `OpenRent_Rent3_v1.0_source_for_cros.zip` 첨부 → 수수료(약 53,600원) 결제
 - [ ] 등록 완료(영업일 약 4일) 후 **프로그램 저작권 등록증(PDF)** 출력 → 공모전·K-Startup 증빙 폴더 보관
