@@ -1,6 +1,6 @@
 @echo off
 setlocal
-cd /d "%~dp0..\.."
+cd /d "%~dp0.."
 
 set "PHOTOS_DIR=C:\"
 set "PHOTOS_PC_DISPLAY_PATH=C:\"
@@ -13,6 +13,9 @@ if not errorlevel 1 set "PORT=8080"
 
 if "%CLOUDFLARE_PHOTOS_TUNNEL_TOKEN%"=="" if exist "%~dp0.tunnel_token" (
     set /p CLOUDFLARE_PHOTOS_TUNNEL_TOKEN=<"%~dp0.tunnel_token"
+)
+if "%CLOUDFLARE_PHOTOS_TUNNEL_TOKEN%"=="" if exist "apps\photos\.tunnel_token" (
+    set /p CLOUDFLARE_PHOTOS_TUNNEL_TOKEN=<"apps\photos\.tunnel_token"
 )
 
 echo ===================================================================
