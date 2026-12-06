@@ -1,6 +1,6 @@
-import { $, state, formatBytes, saveFavorites } from './js/state.js?v=7.1';
-import { fetchFolderData, uploadSingleFile, deleteItemApi, fetchStorageInfo, createFolderApi, batchMoveApi, fetchQuota, upgradePlan, fetchPcStatus } from './js/api.js?v=7.2';
-import { renderBreadcrumb, renderSidebarStats, renderGallery, copyLinkToClipboard, shareItem, cleanupDragState } from './js/ui.js?v=7.2';
+import { $, state, formatBytes, saveFavorites } from './js/state.js?v=8.3';
+import { fetchFolderData, uploadSingleFile, deleteItemApi, fetchStorageInfo, createFolderApi, batchMoveApi, fetchQuota, upgradePlan, fetchPcStatus } from './js/api.js?v=8.3';
+import { renderBreadcrumb, renderSidebarStats, renderGallery, copyLinkToClipboard, shareItem, cleanupDragState } from './js/ui.js?v=8.3';
 import {
   openLightbox, closeLightbox, renderLightboxItem, rotateLightboxImage, toggleSlideshow,
   openMkdirModal, closeMkdirModal, handleCreateFolder,
@@ -9,8 +9,8 @@ import {
   openMoveModal, closeMoveModal, handleConfirmMove, handleMoveModalNewFolder, showToast,
   openDuplicatesModal, closeDuplicatesModal, handleScanDuplicates, handleDeleteSelectedDuplicates, autoSelectDuplicateCopies, deselectAllDuplicates,
   closeDuplicatesComparison, openUpgradeModal, closeUpgradeModal, renderStorageQuotaWidget
-} from './js/modals.js?v=7.2';
-import { MQnetAuth } from '/shared/ui/auth.js?v=2.0';
+} from './js/modals.js?v=8.3';
+import { MQnetAuth } from './js/auth_compat.js?v=8.3';
 
 // ── 500KB 스토리지 쿼터 위젯 갱신 ─────────────────────────────
 async function refreshQuota() {

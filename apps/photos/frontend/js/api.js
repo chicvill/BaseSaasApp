@@ -1,5 +1,5 @@
-import { state } from './state.js?v=6.0';
-import { MQnetAuth } from '/shared/ui/auth.js?v=1.0';
+import { state } from './state.js?v=8.3';
+import { MQnetAuth } from './auth_compat.js?v=8.3';
 
 /**
  * Determine API base path adaptively:

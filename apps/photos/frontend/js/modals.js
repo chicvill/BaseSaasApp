@@ -1,6 +1,6 @@
-import { $, state, formatBytes, saveFavorites } from './state.js?v=6.0';
-import { createFolderApi, deleteItemApi, batchDeleteApi, batchMoveApi, moveItemApi, fetchFoldersApi, fetchDuplicatesApi } from './api.js?v=6.0';
-import { copyLinkToClipboard, renderGallery, shareItem } from './ui.js?v=6.0';
+import { $, state, formatBytes, saveFavorites } from './state.js?v=8.3';
+import { createFolderApi, deleteItemApi, batchDeleteApi, batchMoveApi, moveItemApi, fetchFoldersApi, fetchDuplicatesApi } from './api.js?v=8.3';
+import { copyLinkToClipboard, renderGallery, shareItem } from './ui.js?v=8.3';
 
 // ── Lightbox Controller ────────────────────────────────────────
 export function openLightbox(index) {

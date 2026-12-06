@@ -1,4 +1,4 @@
-import { $, DOC_ICONS, state, formatBytes, saveFavorites } from './state.js?v=6.0';
+import { $, DOC_ICONS, state, formatBytes, saveFavorites } from './state.js?v=8.3';
 
 export const lazyObserver = new IntersectionObserver((entries, obs) => {
   entries.forEach(entry => {
