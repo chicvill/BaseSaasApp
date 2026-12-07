@@ -8,11 +8,15 @@ import os
 from pathlib import Path
 from typing import Dict, Any, List
 
+# 무료 운영 기본 쿼터 (100 GB, 필요 시 FREE_STORAGE_QUOTA_BYTES 환경변수로 조정 가능)
+_DEFAULT_FREE_BYTES = int(os.getenv("FREE_STORAGE_QUOTA_BYTES", str(100 * 1024 * 1024 * 1024)))
+_DEFAULT_FREE_LABEL = "100 GB" if _DEFAULT_FREE_BYTES == 100 * 1024 * 1024 * 1024 else f"{_DEFAULT_FREE_BYTES // (1024 * 1024)} MB"
+
 # 요금제별 최대 허용 쿼터 정의
 PLAN_QUOTAS = {
-    "free":  {"name": "무료 플랜 (Free)",  "bytes": 500 * 1024,              "formatted": "500 KB"},
-    "basic": {"name": "베이직 플랜 (Basic)", "bytes": 50 * 1024 * 1024,         "formatted": "50 MB"},
-    "pro":   {"name": "프로 플랜 (Pro)",   "bytes": 10 * 1024 * 1024 * 1024, "formatted": "10 GB"},
+    "free":  {"name": "무료 플랜 (Free)",  "bytes": _DEFAULT_FREE_BYTES,       "formatted": _DEFAULT_FREE_LABEL},
+    "basic": {"name": "베이직 플랜 (Basic)", "bytes": 100 * 1024 * 1024 * 1024,  "formatted": "100 GB"},
+    "pro":   {"name": "프로 플랜 (Pro)",   "bytes": 500 * 1024 * 1024 * 1024,  "formatted": "500 GB"},
 }
 
 # 인메모리 유저 플랜 캐시

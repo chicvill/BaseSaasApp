@@ -87,8 +87,8 @@ class StorageQuotaResponse(BaseModel):
     user_id: str = "demo_user"
     plan_tier: str = "free"  # free (500KB) | pro (10GB)
     plan_name: str = "무료 플랜"
-    max_quota_bytes: int = 512000  # 기본 500 KB
-    max_quota_formatted: str = "500 KB"
+    max_quota_bytes: int = 100 * 1024 * 1024 * 1024  # 기본 무료 100 GB
+    max_quota_formatted: str = "100 GB"
     total_used_bytes: int = 0
     total_used_formatted: str = "0 B"
     usage_percentage: float = 0.0
