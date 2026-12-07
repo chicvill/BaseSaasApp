@@ -10,7 +10,7 @@ import {
   showLoading, showEmpty, showToast, updateStatusBar, updateSelectionToolbar,
   renderStorageQuotaWidget, setupDragDropOverlay, escHtml,
   syncSelectionUI, setupMarqueeSelection, formatStoragePath
-} from './js/ui.js?v=2.3';
+} from './js/ui.js?v=2.4';
 import {
   openPreviewModal, closePreviewModal,
   openTextEditModal, submitTextEditModal,
@@ -99,9 +99,13 @@ function syncStorageRootUI() {
   if (scopeSelect) {
     const curOpt = scopeSelect.querySelector(`option[value="${state.scope}"]`);
     if (curOpt) {
-      const icon = state.scope === 'photos' ? '🖼️' : state.scope === 'downloads' ? '📥' : (isPosix ? '🐧' : '💻');
-      const prefix = isPosix ? '원격 서버' : '내 PC';
-      curOpt.textContent = `${icon} ${prefix} (${rootPath})`;
+      if (state.scope === 'rent3_backup') {
+        curOpt.textContent = `🛡️ Rent3 백업 (${rootPath} · 읽기전용)`;
+      } else {
+        const icon = state.scope === 'photos' ? '🖼️' : state.scope === 'downloads' ? '📥' : (isPosix ? '🐧' : '💻');
+        const prefix = isPosix ? '원격 서버' : '내 PC';
+        curOpt.textContent = `${icon} ${prefix} (${rootPath})`;
+      }
     }
   }
 
@@ -115,14 +119,16 @@ function syncStorageRootUI() {
       <button type="button" class="quick-pill" data-quick-scope="files" data-quick-path="Users/USER/Desktop" title="바탕화면">🖥️ 바탕화면</button>
       <button type="button" class="quick-pill" data-quick-scope="files" data-quick-path="Users/USER/Documents" title="문서">📄 문서</button>
       <button type="button" class="quick-pill" data-quick-scope="files" data-quick-path="Users/USER/Pictures" title="사진">🖼️ 사진</button>
-      <button type="button" class="quick-pill" data-quick-scope="files" data-quick-path="Users/USER/Downloads" title="다운로드">📥 다운로드</button>`;
+      <button type="button" class="quick-pill" data-quick-scope="files" data-quick-path="Users/USER/Downloads" title="다운로드">📥 다운로드</button>
+      <button type="button" class="quick-pill" data-quick-scope="rent3_backup" data-quick-path="" title="Rent3 자동 백업 확인 (읽기전용)">🛡️ Rent3 백업</button>`;
   } else {
-    const rootIcon = state.scope === 'photos' ? '🖼️' : state.scope === 'downloads' ? '📥' : (isPosix ? '🐧' : '💻');
+    const rootIcon = state.scope === 'rent3_backup' ? '🛡️' : state.scope === 'photos' ? '🖼️' : state.scope === 'downloads' ? '📥' : (isPosix ? '🐧' : '💻');
     quickGroup.innerHTML = `
       <button type="button" class="quick-pill" data-quick-scope="${escHtml(state.scope)}" data-quick-path="" title="${escHtml(rootPath)} 최상위">${rootIcon} ${escHtml(rootPath)}</button>
       <button type="button" class="quick-pill" data-quick-scope="files" data-quick-path="" title="문서 보관함">📄 문서</button>
       <button type="button" class="quick-pill" data-quick-scope="photos" data-quick-path="" title="사진 보관함">🖼️ 사진</button>
-      <button type="button" class="quick-pill" data-quick-scope="downloads" data-quick-path="" title="다운로드">📥 다운로드</button>`;
+      <button type="button" class="quick-pill" data-quick-scope="downloads" data-quick-path="" title="다운로드">📥 다운로드</button>
+      <button type="button" class="quick-pill" data-quick-scope="rent3_backup" data-quick-path="" title="Rent3 자동 백업 확인 (읽기전용)">🛡️ Rent3 백업</button>`;
   }
 }
 

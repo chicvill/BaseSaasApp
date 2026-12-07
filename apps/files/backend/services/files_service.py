@@ -77,6 +77,9 @@ def get_storage_root(scope: str = "", user_id: str = "") -> Path:
                 p = Path(r"C:\Users\USER\Downloads")
             else:
                 p = Path.home() / "Downloads"
+        elif scope in ("rent3_backup", "rent3"):
+            env_rent3 = (os.getenv("RENT3_BACKUP_DIR") or "").strip()
+            p = Path(env_rent3) if env_rent3 else (Path.home() / "rent3_backup")
         else:
             p = Path(settings.STORAGE_ROOT)
         p = p.resolve()

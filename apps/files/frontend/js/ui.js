@@ -79,7 +79,8 @@ export function renderBreadcrumbs(container, breadcrumbs, onNavigate) {
     files: isPosix ? '🐧' : '💻',
     all: isPosix ? '🐧' : '💻',
     photos: '🖼️',
-    downloads: '📥'
+    downloads: '📥',
+    rent3_backup: '🛡️'
   };
   const rootIcon = scopeIcons[state.scope] || (isPosix ? '🐧' : '💻');
   const rootLabel = `${rootIcon} ${escHtml(basePath)}`;

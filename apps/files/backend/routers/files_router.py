@@ -312,11 +312,20 @@ async def preview_text_file(
 
 # ─── 텍스트 / 코드 파일 내용 저장 / 편집 ───
 @router.post("/save-text", response_model=OperationResponse)
+def _assert_writable_scope(scope: str) -> None:
+    if (scope or "").strip().lower() in ("rent3_backup", "rent3"):
+        raise HTTPException(
+            status_code=403,
+            detail="Rent3 백업 보관함은 데이터 보호를 위해 읽기 전용(열람·다운로드 전용)입니다."
+        )
+
+
 async def save_text_file(
     request: Request,
     req: SaveTextRequest,
     scope: str = Query("")
 ):
+    _assert_writable_scope(scope)
     fwd = await pc_bridge.forward_or_guard(request, "save-text")
     if fwd is not None:
         return fwd
@@ -339,6 +348,7 @@ async def upload_files(
     user_id: str = Form(""),
     files: List[UploadFile] = File(...)
 ):
+    _assert_writable_scope(scope)
     fwd = await pc_bridge.forward_or_guard(request, "upload")
     if fwd is not None:
         return fwd
@@ -398,6 +408,7 @@ async def upload_files(
 # ─── 새 폴더 생성 ───
 @router.post("/mkdir", response_model=OperationResponse)
 async def create_folder(req: MkdirRequest, request: Request, scope: str = Query("")):
+    _assert_writable_scope(scope)
     fwd = await pc_bridge.forward_or_guard(request, "mkdir")
     if fwd is not None:
         return fwd
@@ -423,6 +434,7 @@ async def create_folder(req: MkdirRequest, request: Request, scope: str = Query(
 # ─── 이름 변경 (파일 또는 폴더) ───
 @router.post("/rename", response_model=OperationResponse)
 async def rename_item(req: RenameRequest, request: Request, scope: str = Query("")):
+    _assert_writable_scope(scope)
     fwd = await pc_bridge.forward_or_guard(request, "rename")
     if fwd is not None:
         return fwd
@@ -450,6 +462,7 @@ async def rename_item(req: RenameRequest, request: Request, scope: str = Query("
 # ─── 삭제 (단일 및 다중 삭제 지원) ───
 @router.post("/delete", response_model=OperationResponse)
 async def delete_items(req: DeleteRequest, request: Request, scope: str = Query("")):
+    _assert_writable_scope(scope)
     fwd = await pc_bridge.forward_or_guard(request, "delete")
     if fwd is not None:
         return fwd
@@ -515,6 +528,7 @@ def _calc_path_size(p: Path) -> int:
 # ─── 복사 (다중 항목 복사 지원 & 쿼터 검증) ───
 @router.post("/copy", response_model=OperationResponse)
 async def copy_items(req: BatchTransferRequest, request: Request, scope: str = Query("")):
+    _assert_writable_scope(scope)
     fwd = await pc_bridge.forward_or_guard(request, "copy")
     if fwd is not None:
         return fwd
@@ -582,6 +596,7 @@ async def copy_items(req: BatchTransferRequest, request: Request, scope: str = Q
 # ─── 이동 (다중 항목 이동 지원 & 순환 참조 방지) ───
 @router.post("/move", response_model=OperationResponse)
 async def move_items(req: BatchTransferRequest, request: Request, scope: str = Query("")):
+    _assert_writable_scope(scope)
     fwd = await pc_bridge.forward_or_guard(request, "move")
     if fwd is not None:
         return fwd
