@@ -973,12 +973,14 @@
       const canAgree = !adminProxy && currentRole && S.chatSummary.open_count === 0;
       const agreedMine = currentRole === "lessor" ? s.step3_lessor_agreed : s.step3_tenant_agreed;
       extraInfo = isRen
-        ? `<div class="bass-muted" style="font-size:12px;margin-top:4px;">🔁 연장 계약은 표준계약서 확인 동의 → 서명 날인으로 바로 종료됩니다.</div>`
+        ? `<div class="bass-muted" style="font-size:12px;margin-top:4px;">🔁 <strong>연장 계약(2단계 완료)</strong>: ① 조건 확인·동의 (임대인 ${s.step3_lessor_agreed ? "✅" : "⏳"} · 임차인 ${s.step3_tenant_agreed ? "✅" : "⏳"}) → ② 서명 날인으로 즉시 체결 (도어락 유지)</div>`
         : `<div class="bass-muted" style="font-size:12px;margin-top:4px;">표준계약서 동의: 임대인 ${s.step3_lessor_agreed ? "✅" : "⏳"} · 임차인 ${s.step3_tenant_agreed ? "✅" : "⏳"}</div>`;
       btns = `
-        <button type="button" class="bass-btn bass-btn--sm ${agreedMine ? "" : "bass-btn--primary"} js-ws-step" data-step="3">📄 표준계약서 내용 확인 모달</button>
-        ${!adminProxy && currentRole ? `<button type="button" id="wsBtnAgree3" class="bass-btn bass-btn--sm" ${canAgree ? "" : "disabled"}>${agreedMine ? "✅ 동의 완료 (상대 대기)" : (isRen ? "✅ 연장 조건 동의" : "✅ 표준계약서 동의")}</button>` : ""}
-        ${!adminProxy && currentRole === "lessor" ? `<button type="button" id="wsBtnBundle" class="bass-btn bass-btn--sm">📋 조건 수정</button>` : ""}`;
+        ${!adminProxy && currentRole && isRen ? `<button type="button" id="wsBtnAgree3" class="bass-btn bass-btn--sm ${agreedMine ? "" : "bass-btn--primary"}" ${canAgree ? "" : "disabled"}>${agreedMine ? "✅ 연장 조건 동의 완료 (상대 대기)" : "✅ 연장 조건 확인 · 동의"}</button>` : ""}
+        <button type="button" class="bass-btn bass-btn--sm ${!isRen && !agreedMine ? "bass-btn--primary" : ""} js-ws-step" data-step="3">📄 표준계약서 내용 확인 모달</button>
+        ${!adminProxy && currentRole && !isRen ? `<button type="button" id="wsBtnAgree3" class="bass-btn bass-btn--sm" ${canAgree ? "" : "disabled"}>${agreedMine ? "✅ 동의 완료 (상대 대기)" : "✅ 표준계약서 동의"}</button>` : ""}
+        ${!adminProxy && currentRole === "lessor" ? `<button type="button" id="wsBtnBundle" class="bass-btn bass-btn--sm">📋 조건 수정</button>` : ""}
+        ${!adminProxy && currentRole === "lessor" && isRen ? `<button type="button" id="wsBtnRenewalSms" class="bass-btn bass-btn--sm">📩 임차인에게 연장계약방 문자 보내기</button>` : ""}`;
     } else if (step === 4) {
       const mySigDone = currentRole === "lessor" ? Boolean(s.lessor_signature) : Boolean(s.tenant_signature);
       extraInfo = `<div class="bass-muted" style="font-size:12px;margin-top:4px;">
@@ -986,7 +988,8 @@
       </div>`;
       btns = `
         <button type="button" class="bass-btn bass-btn--sm ${mySigDone ? "" : "bass-btn--primary"} js-ws-step" data-step="4">${mySigDone ? "✅ 서명 완료 (상대 대기)" : "✍️ 서명 날인하기"}</button>
-        ${!adminProxy && currentRole && s.status === "IN_PROGRESS" ? `<button type="button" id="wsBtnReopen" class="bass-btn bass-btn--sm">📋 서명 전 조건 수정</button>` : ""}`;
+        ${!adminProxy && currentRole && s.status === "IN_PROGRESS" ? `<button type="button" id="wsBtnReopen" class="bass-btn bass-btn--sm">📋 서명 전 조건 수정</button>` : ""}
+        ${!adminProxy && currentRole === "lessor" && isRen && !s.tenant_signature ? `<button type="button" id="wsBtnRenewalSms" class="bass-btn bass-btn--sm">📩 임차인에게 서명 안내 문자</button>` : ""}`;
     } else {
       extraInfo = `<div style="margin-top:6px;padding:8px 10px;border-radius:10px;background:#fffbeb;border:1px solid #fde68a;font-size:12.5px;line-height:1.6;">
         🏦 <strong>임대인 수납 계좌:</strong> ${acctLabel(s)}<br>
@@ -1063,6 +1066,28 @@
     }
     const btnBundle = document.getElementById("wsBtnBundle");
     if (btnBundle) btnBundle.addEventListener("click", () => openBundleDialog(s));
+    const btnRenSms = document.getElementById("wsBtnRenewalSms");
+    if (btnRenSms) {
+      btnRenSms.addEventListener("click", () => {
+        const joinUrl = `${window.location.origin}/rent3_contract/?session=${encodeURIComponent(s.id)}&role=tenant&chat=1`;
+        const smsBody = `[${s.building_name || "임대"} ${s.room_no || ""}호 연장 계약 안내]\n` +
+          `${s.tenant_name || "임차인"}님, 연장 재계약방이 열렸습니다.\n` +
+          `• 조건: 보증금 ${fmtWon(tm.deposit)} · 월세 ${fmtWon(tm.monthly_rent)} · 관리비 ${fmtWon(tm.maintenance_fee)} (${Number(tm.lease_term_months || 12)}개월)\n` +
+          `아래 링크로 접속해 조건 확인 후 서명해 주세요.\n👉 ${joinUrl}`;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(smsBody).catch(() => {});
+        }
+        const digits = String(s.tenant_phone || "").replace(/\D/g, "");
+        if (digits && /Android|iPhone|iPad/i.test(navigator.userAgent || "")) {
+          const a = document.createElement("a");
+          a.href = `sms:${digits}${/iPhone|iPad/i.test(navigator.userAgent || "") ? "&" : "?"}body=${encodeURIComponent(smsBody)}`;
+          a.click();
+          Bass.updateAppAlert("success", "임차인 문자 창을 열었습니다. 보내기를 눌러 주세요. (문구 자동 복사됨)");
+        } else {
+          Bass.updateAppAlert("success", "연장 계약방 안내 문구와 링크를 복사했습니다. 임차인에게 문자 또는 채팅으로 붙여넣어 보내세요.");
+        }
+      });
+    }
     const btnReopenWs = document.getElementById("wsBtnReopen");
     if (btnReopenWs) {
       btnReopenWs.addEventListener("click", function () {

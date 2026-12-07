@@ -159,14 +159,24 @@
     else if (dueSoonAmt > 0) todos.push({ icon: "🕒", text: `납부 예정 ${fmtWon(dueSoonAmt)} — 납입일까지 입금해 주세요`, label: "납부하기", go: "pay", hot: false });
     if (co && ["CALCULATED", "PAID"].includes(co.status)) todos.push({ icon: "🚪", text: co.status === "PAID" ? "보증금이 송금되었습니다 — 받으셨나요?" : "퇴실 정산서가 도착했습니다", label: co.status === "PAID" ? "수취 확인" : "확인·동의", go: "checkout", hot: true });
     if (ec && ec.status === "AWAITING_TENANT") todos.push({ icon: "📅", text: "만기 후 전출 계획을 알려 주세요", label: "답변하기", go: "expiry", hot: true });
-    else if (ec && ec.status === "RENEWAL_PREVIEWED") todos.push({ icon: "📝", text: "연장 재계약 예고가 도착했습니다", label: "확인하기", go: "expiry", hot: true });
+    else if (ec && (ec.status === "RENEWAL_PREVIEWED" || ec.status === "RENEWAL_ACKNOWLEDGED") && ec.cosign_session_id) {
+      todos.push({
+        icon: "🔁",
+        text: ec.status === "RENEWAL_ACKNOWLEDGED" ? "연장 계약방에서 서명을 완료해 주세요" : "연장 재계약방이 열렸습니다 — 조건 확인 후 서명",
+        label: "연장계약방 입장",
+        href: `/rent3_contract/?session=${encodeURIComponent(ec.cosign_session_id)}&role=tenant&chat=1`,
+        hot: true,
+      });
+    } else if (ec && ec.status === "RENEWAL_PREVIEWED") todos.push({ icon: "📝", text: "연장 재계약 예고가 도착했습니다", label: "확인하기", go: "expiry", hot: true });
     else if (ew && ew.in_6_to_2_months_window && !ec) todos.push({ icon: "📅", text: "만기가 다가옵니다. 전출 계획을 알릴 수 있습니다", label: "열기", go: "expiry", hot: false });
     if ((data.messages_unread || 0) > 0) todos.push({ icon: "✉️", text: `임대인 채팅 ${data.messages_unread}건이 있습니다`, label: "보기", go: "messages", hot: false });
     if (activeBns.some((x) => x.status !== "ACKNOWLEDGED")) todos.push({ icon: "🔔", text: "납입 안내가 도착했습니다", label: "보기", go: "notice", hot: false });
     return todos.length ? `<div class="bass-card no-print" style="margin-bottom:14px;padding:10px 12px;">${todos.slice(0, 2).map((x) => `
       <div class="bass-row" style="justify-content:space-between;align-items:center;gap:8px;padding:4px 0;">
         <span style="font-size:14px;${x.hot ? "font-weight:700;" : ""}">${x.icon} ${Bass.escapeHtml(x.text)}</span>
-        <button class="bass-btn bass-btn--sm ${x.hot ? "bass-btn--primary" : ""} btn-todo" data-go="${x.go}" type="button">${x.label}</button>
+        ${x.href
+          ? `<a class="bass-btn bass-btn--sm ${x.hot ? "bass-btn--primary" : ""}" href="${x.href}">${x.label}</a>`
+          : `<button class="bass-btn bass-btn--sm ${x.hot ? "bass-btn--primary" : ""} btn-todo" data-go="${x.go}" type="button">${x.label}</button>`}
       </div>`).join("")}</div>` : "";
   }
 
@@ -245,7 +255,7 @@
             </div>
             <div class="bass-row" style="margin-top:10px;flex-wrap:wrap;gap:8px;">
               ${ec.status !== "RENEWAL_ACKNOWLEDGED" ? `<button id="btnAckRenewal" class="bass-btn bass-btn--primary" type="button">✅ 연장 재계약 예고 조건 확인·동의</button>` : ""}
-              ${ec.cosign_session_id ? `<a class="bass-btn bass-btn--sm ${ec.status === "RENEWAL_ACKNOWLEDGED" ? "bass-btn--primary" : ""}" href="/rent3_contract/?session=${encodeURIComponent(ec.cosign_session_id)}&role=tenant">🤝 스마트 연장계약방 즉시 입장 (참여코드 ${Bass.escapeHtml(ec.cosign_session_code)})</a>` : ""}
+              ${ec.cosign_session_id ? `<a class="bass-btn bass-btn--sm ${ec.status === "RENEWAL_ACKNOWLEDGED" ? "bass-btn--primary" : ""}" href="/rent3_contract/?session=${encodeURIComponent(ec.cosign_session_id)}&role=tenant&chat=1">🤝 스마트 연장계약방 즉시 입장 (참여코드 ${Bass.escapeHtml(ec.cosign_session_code)})</a>` : ""}
             </div>
           </div>
         ` : ""}

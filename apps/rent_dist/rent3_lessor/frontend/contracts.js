@@ -295,10 +295,15 @@
         const maxRent = Math.round(curRent * 1.05);
         openModal(`🔁 ${Bass.escapeHtml(no)}호 연장 계약 (5% 상한 범위)`, `
           ${currentTermsSummaryHtml(hasNt)}
-          <div class="bass-muted" style="font-size:13px;margin-bottom:10px;line-height:1.6;">
+          <div class="bass-muted" style="font-size:13px;margin-bottom:8px;line-height:1.6;">
             현재 계약 조건이 먼저 표시됩니다. <strong>법정 5% 상한 이내에서 직접 수정</strong>해 <strong>다음 계약 조건 저장</strong>하거나 재계약 채팅방을 여세요.<br>
             만기 전까지는 현재 조건이 유지되고 연장 시작일부터 새 조건으로 대체 적용됩니다. (본인·등기부·옵션 확인 생략 → 조건 확인 체크 → 서명 날인)
           </div>
+          ${!hasRes ? `<div class="bass-row" style="gap:6px;margin-bottom:10px;flex-wrap:wrap;">
+            <button id="rnPresetSame" class="bass-btn bass-btn--sm" type="button" style="min-height:40px;">🔄 종전 동일조건 채우기</button>
+            ${curRent > 0 ? `<button id="rnPreset5Pct" class="bass-btn bass-btn--sm" type="button" style="min-height:40px;">📈 월세 5% 상한(${fmtWon(maxRent)}) 채우기</button>` : ""}
+          </div>` : ""}
+          <div id="rnDiffPreview" style="font-size:12.5px;padding:8px 10px;border-radius:10px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;margin-bottom:10px;line-height:1.55;"></div>
           <div class="r3-grid">
             <label class="r3-fld">보증금(원) <span class="bass-muted">5% 상한 ${fmtWon(maxDep)}</span><input id="rnDep" class="bass-input" type="number" min="0" value="${dep0}"></label>
             <label class="r3-fld">월세(원) <span class="bass-muted">5% 상한 ${fmtWon(maxRent)}</span><input id="rnRent" class="bass-input" type="number" min="0" value="${rent0}"></label>
@@ -317,6 +322,42 @@
             <button id="rnBack" class="bass-btn" type="button">← 돌아가기</button>
           </div>`);
         $m("rnBack").addEventListener("click", () => showContractModal(no));
+        const updateRnDiff = () => {
+          const box = $m("rnDiffPreview");
+          if (!box) return;
+          const dVal = Number($m("rnDep").value || 0);
+          const rVal = Number($m("rnRent").value || 0);
+          const fVal = Number($m("rnFee").value || 0);
+          const dPct = curDep > 0 ? Math.round(((dVal - curDep) / curDep) * 1000) / 10 : 0;
+          const rPct = curRent > 0 ? Math.round(((rVal - curRent) / curRent) * 1000) / 10 : 0;
+          const over = (curDep > 0 && dVal > maxDep) || (curRent > 0 && rVal > maxRent);
+          box.style.background = over ? "#fef2f2" : "#eff6ff";
+          box.style.borderColor = over ? "#fca5a5" : "#bfdbfe";
+          box.style.color = over ? "#991b1b" : "#1e3a8a";
+          box.innerHTML = (over ? "⚠️ <strong>법정 5% 상한 초과!</strong> " : "✅ ") +
+            `보증금 <strong>${fmtWon(dVal)}</strong> (${dPct >= 0 ? "+" : ""}${dPct}%) · 월세 <strong>${fmtWon(rVal)}</strong> (${rPct >= 0 ? "+" : ""}${rPct}%) · 관리비 <strong>${fmtWon(fVal)}</strong>`;
+        };
+        ["rnDep", "rnRent", "rnFee", "rnClean", "rnTerm"].forEach((id) => {
+          const el = $m(id);
+          if (el) el.addEventListener("input", updateRnDiff);
+        });
+        updateRnDiff();
+        const btnSame = $m("rnPresetSame");
+        if (btnSame) btnSame.addEventListener("click", () => {
+          $m("rnDep").value = curDep;
+          $m("rnRent").value = curRent;
+          $m("rnFee").value = curFee;
+          $m("rnClean").value = curClean;
+          updateRnDiff();
+        });
+        const btn5Pct = $m("rnPreset5Pct");
+        if (btn5Pct) btn5Pct.addEventListener("click", () => {
+          $m("rnDep").value = curDep;
+          $m("rnRent").value = maxRent;
+          $m("rnFee").value = curFee;
+          $m("rnClean").value = curClean;
+          updateRnDiff();
+        });
         const readRenewalInputs = () => {
           const pDep = Number($m("rnDep").value || 0);
           const pRent = Number($m("rnRent").value || 0);
