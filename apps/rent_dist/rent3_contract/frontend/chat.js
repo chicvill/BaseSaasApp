@@ -973,7 +973,10 @@
       const canAgree = !adminProxy && currentRole && S.chatSummary.open_count === 0;
       const agreedMine = currentRole === "lessor" ? s.step3_lessor_agreed : s.step3_tenant_agreed;
       extraInfo = isRen
-        ? `<div class="bass-muted" style="font-size:12px;margin-top:4px;">🔁 <strong>연장 계약(2단계 완료)</strong>: ① 조건 확인·동의 (임대인 ${s.step3_lessor_agreed ? "✅" : "⏳"} · 임차인 ${s.step3_tenant_agreed ? "✅" : "⏳"}) → ② 서명 날인으로 즉시 체결 (도어락 유지)</div>`
+        ? `<div style="margin-top:6px;padding:8px 10px;border-radius:10px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;font-size:12.5px;line-height:1.6;">
+            🔁 <strong>연장 계약 안내</strong>: 기존 종이 계약서를 바탕으로 진행되므로 <strong>신분 확인·등기부 열람·옵션 점검·계약금 절차를 생략</strong>하고, ① 조건 확인·동의(임대인 ${s.step3_lessor_agreed ? "✅" : "⏳"} · 임차인 ${s.step3_tenant_agreed ? "✅" : "⏳"}) → ② 서명 날인만으로 즉시 체결됩니다. (기존 도어락 유지)<br>
+            <span style="color:#475569;font-size:12px;">🔒 계약 체결·보관 및 연말정산 확인서 발급을 위해 개인정보 수집·이용 동의가 적용되며(<a href="/rent3/privacy.html" target="_blank" rel="noopener" style="color:#2563eb;font-weight:700;">처리방침</a>), 자세한 절차는 <a href="/rent3_tenant/manual.html" target="_blank" rel="noopener" style="color:#2563eb;font-weight:700;">사용자 매뉴얼</a>에서 확인하실 수 있습니다.</span>
+          </div>`
         : `<div class="bass-muted" style="font-size:12px;margin-top:4px;">표준계약서 동의: 임대인 ${s.step3_lessor_agreed ? "✅" : "⏳"} · 임차인 ${s.step3_tenant_agreed ? "✅" : "⏳"}</div>`;
       btns = `
         ${!adminProxy && currentRole && isRen ? `<button type="button" id="wsBtnAgree3" class="bass-btn bass-btn--sm ${agreedMine ? "" : "bass-btn--primary"}" ${canAgree ? "" : "disabled"}>${agreedMine ? "✅ 연장 조건 동의 완료 (상대 대기)" : "✅ 연장 조건 확인 · 동의"}</button>` : ""}

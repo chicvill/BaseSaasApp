@@ -320,7 +320,13 @@
       const todo = rows.filter((p) => !p.activated);
       const link = (p) => (batch && batch.links[p.room_no]) ? window.location.origin + batch.links[p.room_no] : "";
       const sent = (p) => batch && batch.sent && batch.sent[p.room_no];
-      const msgFor = (p) => `[${b.building_name || "건물"} 안내] ${p.tenant_name}님, 안녕하세요. ${b.building_name || "건물"} 관리자입니다.\n월세 납부 내역 확인, 수리(A/S) 요청, 연말정산 납부확인서 발행, 임대인과의 채팅, 재계약 안내 등 생활 편이를 위해 임차관리 앱을 제공합니다.\n아래 본인 전용 링크를 눌러 본인 확인 후 비밀번호·4자리 간편 비밀번호를 정하고 홈 화면에 앱을 설치하시면 바로 사용하실 수 있습니다. (7일 안에 한 번만 사용 가능, 다른 분께 전달하지 마세요).\n👉 ${link(p)}\n문의: ${l.phone || ""}`;
+      const msgFor = (p) => `안녕하십니까. ${b.building_name || "건물"} 관리실입니다.\n` +
+        `${p.tenant_name}님, 월세 납부 내역 확인 · 연말정산 확인서 발급 · 수리(A/S) 요청 · 임대인 1:1 채팅 · 비대면 연장 계약까지 휴대폰으로 간편하게 이용하실 수 있는 전용 임차관리 앱을 안내해 드립니다.\n\n` +
+        `아래 본인 전용 링크를 눌러 본인 확인 및 개인정보 수집·이용 동의 후 비밀번호(4자리 간편 비밀번호 포함)를 설정하시고, 휴대폰 번호로 로그인한 뒤 앱 설치에 동의해 주세요.\n` +
+        `접속 후 화면 위 알림(🔔)과 사용자 매뉴얼을 통해 자세한 이용 방법을 안내해 드리겠습니다.\n` +
+        `👉 ${link(p)}\n` +
+        `(7일 이내 1회 사용 가능한 본인 전용 링크입니다. 타인에게 전달하지 말아 주세요.)\n` +
+        `문의: ${l.phone || ""}`;
       const sendable = todo.filter((p) => p.phone && link(p) && !sent(p));
       const done = rows.length - todo.length;
       const list = rows.map((p, i) => {

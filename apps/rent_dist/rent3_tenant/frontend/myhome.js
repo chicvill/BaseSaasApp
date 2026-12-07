@@ -253,6 +253,10 @@
               • 예정 연장기간: <strong>${ec.proposed_term_months}개월</strong>
               ${ec.renewal_note ? `<br>• 임대인 안내: <span class="bass-muted">${Bass.escapeHtml(ec.renewal_note)}</span>` : ""}
             </div>
+            <div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;font-size:12.5px;line-height:1.6;color:#334155;">
+              📌 <strong>연장 계약 절차 안내</strong>: 연장 계약은 <strong>기존 종이 계약서를 바탕으로 이루어지므로 신분 확인·등기부 열람·옵션 점검·계약금 절차를 생략</strong>하고 조건 확인 및 서명만으로 완료됩니다.<br>
+              🔒 계약 체결·보관·연말정산 납부확인서 발급을 위해 개인정보 수집·이용에 동의해 주셔야 합니다. (<a href="/rent3/privacy.html" target="_blank" rel="noopener" style="color:#2563eb;font-weight:700;">개인정보 처리방침</a> · <a href="/rent3_tenant/manual.html" target="_blank" rel="noopener" style="color:#2563eb;font-weight:700;">사용자 매뉴얼</a>)
+            </div>
             <div class="bass-row" style="margin-top:10px;flex-wrap:wrap;gap:8px;">
               ${ec.status !== "RENEWAL_ACKNOWLEDGED" ? `<button id="btnAckRenewal" class="bass-btn bass-btn--primary" type="button">✅ 연장 재계약 예고 조건 확인·동의</button>` : ""}
               ${ec.cosign_session_id ? `<a class="bass-btn bass-btn--sm ${ec.status === "RENEWAL_ACKNOWLEDGED" ? "bass-btn--primary" : ""}" href="/rent3_contract/?session=${encodeURIComponent(ec.cosign_session_id)}&role=tenant&chat=1">🤝 스마트 연장계약방 즉시 입장 (참여코드 ${Bass.escapeHtml(ec.cosign_session_code)})</a>` : ""}
