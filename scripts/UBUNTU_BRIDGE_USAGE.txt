@@ -1,0 +1,87 @@
+================================================================================
+ 📌 BaseSaasApp Ubuntu 스토리지 브릿지 + Rent3 자동 백업 관리 및 재부팅 사용법
+================================================================================
+
+[폴더 위치]
+- 이 파일들이 들어 있는 폴더: ~/Downloads/ubuntu_bridge
+- 실제 설치된 프로그램 경로 : /home/mqnet/BaseSaasApp
+- 사진 저장소 (Photos)     : /home/mqnet/Pictures
+- 문서 저장소 (Files)      : /home/mqnet/Documents
+- Rent3 매일 12:00 백업    : /home/mqnet/rent3_backup
+- 설정 파일                : ~/.config/basesaasapp-bridge.env
+
+
+--------------------------------------------------------------------------------
+ 1. 우분투를 재부팅했을 때 할 일 (가장 자주 쓰는 순서)
+--------------------------------------------------------------------------------
+※ 재부팅하면 브릿지, Cloudflare 터널, Rent3 12시 백업 타이머는
+   systemd 서비스로 자동 시작됩니다.
+   단, 무료 Cloudflare Quick Tunnel 주소(trycloudflare.com)는 재부팅마다
+   새 주소로 바뀌므로 아래 2단계만 진행하시면 됩니다.
+
+  [1단계] 우분투 터미널에서 새 터널 주소 확인:
+    bash ~/Downloads/ubuntu_bridge/ubuntu_bridge_status.sh
+
+    (출력되는 https://xxxx-xxxx.trycloudflare.com 주소 복사)
+
+  [2단계] Coolify에 새 주소 입력 후 재시작:
+    1) Coolify 접속 → Projects → My first project → production → base-saas-app
+    2) 왼쪽 메뉴 Environment Variables 클릭
+    3) PHOTOS_PC_BRIDGE_URL 값을 복사한 새 주소로 수정 → Update Variable
+    4) 오른쪽 상단 Restart 클릭 (약 10~30초 후 바로 연결 완료!)
+
+
+--------------------------------------------------------------------------------
+ 2. 터널 연결이 끊기거나 "내 PC가 꺼져 있습니다"가 뜰 때 (새 주소 강제 재발급)
+--------------------------------------------------------------------------------
+  sudo systemctl restart basesaasapp-tunnel.service && sleep 8 && bash ~/Downloads/ubuntu_bridge/ubuntu_bridge_status.sh
+
+  → 새로 발급된 https://xxxx-xxxx.trycloudflare.com 주소를
+    Coolify의 PHOTOS_PC_BRIDGE_URL에 입력 후 Restart 하세요.
+
+
+--------------------------------------------------------------------------------
+ 3. 자주 쓰는 관리 명령어 모음
+--------------------------------------------------------------------------------
+  ▶ 상태 및 터널 주소 확인:
+    bash ~/Downloads/ubuntu_bridge/ubuntu_bridge_status.sh
+
+  ▶ 브릿지 + 터널 전체 시작:
+    bash ~/Downloads/ubuntu_bridge/ubuntu_bridge_start.sh
+
+  ▶ 브릿지 + 터널 전체 중지:
+    bash ~/Downloads/ubuntu_bridge/ubuntu_bridge_stop.sh
+
+  ▶ 코드만 최신 업데이트 (★ 터널 주소 유지됨!):
+    cd /home/mqnet/BaseSaasApp && git pull && sudo systemctl restart basesaasapp-bridge.service
+
+  ▶ 터널 실시간 로그 확인 (오류 진단 시):
+    sudo journalctl -u basesaasapp-tunnel.service -n 30 --no-pager
+
+
+--------------------------------------------------------------------------------
+ 4. Rent3 매일 12:00 외부 백업 확인 및 수동 실행
+--------------------------------------------------------------------------------
+  ▶ 웹 브라우저(Windows PC · 스마트폰)에서 원격 확인:
+    https://saas.34.31.10.12.sslip.io/files/ 접속 → [🛡️ Rent3 백업] 버튼 클릭
+    (읽기 전용 보호 — backup.log 클릭 시 로그 바로 확인, 백업 파일 다운로드 가능)
+
+  ▶ 우분투 터미널에서 직접 확인:
+    ls -lh /home/mqnet/rent3_backup
+    tail -n 30 /home/mqnet/rent3_backup/backup.log
+
+  ▶ 다음 12:00 자동 실행 예약 확인:
+    systemctl list-timers basesaasapp-rent3-backup.timer
+
+  ▶ 지금 즉시 수동 백업 테스트 실행:
+    bash ~/Downloads/ubuntu_bridge/ubuntu_rent3_backup.sh
+
+
+--------------------------------------------------------------------------------
+ 5. 처음부터 다시 설치할 때 (재설치)
+--------------------------------------------------------------------------------
+  cd ~/Downloads/ubuntu_bridge
+  chmod +x *.sh
+  bash ubuntu_bridge_install.sh
+
+================================================================================
