@@ -314,9 +314,22 @@ function onToggleSelect(path) {
   updateSelectionToolbar();
 }
 
+// 현재 브라우저가 스토리지 호스트 PC 본인과 동일한 로컬 환경인지 판별
+function isLocalHostDesktop() {
+  const h = (window.location.hostname || '').toLowerCase();
+  const isLocalHost = h === 'localhost' || h === '127.0.0.1' || h === '::1';
+  const isRemotePosix = (state.storageRoot || '').startsWith('/');
+  const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+  return isLocalHost && !isRemotePosix && !isMobile;
+}
+
 // ── PC 기본 앱 또는 연결 프로그램 선택 창 열기 ──────────────
 async function openOnHostPcApp(file, chooseApp = false) {
   if (!file) return;
+  if (!isLocalHostDesktop()) {
+    await onFileClick(file);
+    return;
+  }
   try {
     const res = await openFileInDefaultApp(file.path, state.scope, chooseApp);
     showToast(`🚀 ${res?.message || `'${file.name}' 열었습니다.`}`, 'success');
@@ -326,15 +339,16 @@ async function openOnHostPcApp(file, chooseApp = false) {
 }
 
 // ── 파일 클릭 핸들러 ──────────────────────────────────────
-// - 데스크톱: 확장자별 PC 기본 앱으로 열기 (기본 앱이 없으면 Windows 앱 선택 창 자동 표시)
-// - 모바일 또는 실행 불가 시: 웹 미리보기(PDF/이미지/영상/텍스트) 또는 다운로드
+// - 로컬 PC 직접 접속 시: Windows 기본 앱으로 즉시 열기
+// - 원격 접속(클라우드/우분투/모바일): PDF는 새 탭, 이미지·영상·오디오·텍스트·로그는 웹 미리보기,
+//   압축(.tar.gz/.zip)·오피스 파일 등은 내 PC로 즉시 다운로드하여 기본 앱으로 열 수 있게 연결
 async function onFileClick(file) {
   if (!file) return;
 
   const ext = (file.extension || '').toLowerCase();
-  const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+  const nameLower = (file.name || '').toLowerCase();
 
-  if (!isMobile) {
+  if (isLocalHostDesktop()) {
     try {
       const res = await openFileInDefaultApp(file.path, state.scope, false);
       showToast(`🚀 ${res?.message || `'${file.name}' PC 기본 앱으로 열었습니다.`}`, 'success');
@@ -344,27 +358,39 @@ async function onFileClick(file) {
     }
   }
 
-  // 모바일 또는 기본 앱 열기 불가 시 폴백
+  // 원격 접속 / 모바일 / 폴백: 실제 브라우저에서 바로 내용 확인 또는 다운로드
   if (ext === '.pdf' || file.mime_type === 'application/pdf') {
     window.open(getRawUrl(file.path, state.scope), '_blank', 'noopener');
     return;
   }
 
+  const textExts = {
+    '.txt': 1, '.md': 1, '.json': 1, '.js': 1, '.ts': 1, '.html': 1, '.css': 1,
+    '.py': 1, '.yml': 1, '.yaml': 1, '.csv': 1, '.log': 1, '.sh': 1, '.bat': 1,
+    '.ps1': 1, '.ini': 1, '.conf': 1, '.env': 1, '.xml': 1, '.sql': 1
+  };
   if (
     file.category === 'image' ||
     file.category === 'video' ||
     file.category === 'audio' ||
     file.category === 'code' ||
-    ext in { '.txt': 1, '.md': 1, '.json': 1, '.js': 1, '.ts': 1, '.html': 1, '.css': 1, '.py': 1, '.yml': 1, '.yaml': 1, '.csv': 1, '.log': 1 }
+    file.can_preview ||
+    ext in textExts ||
+    nameLower === 'dockerfile' ||
+    nameLower === 'makefile'
   ) {
     await openPreviewModal(file);
     return;
   }
 
+  // 압축(.tar.gz, .zip), 오피스(.xlsx, .docx, .hwp) 등 바이너리 파일은 내 PC로 다운로드
   const a = document.createElement('a');
   a.href = getDownloadUrl(file.path, state.scope);
   a.download = file.name;
+  document.body.appendChild(a);
   a.click();
+  a.remove();
+  showToast(`⬇ '${file.name}' 다운로드를 시작합니다. 완료 후 클릭하면 내 PC 기본 앱으로 열립니다.`, 'info');
 }
 
 // ── 복사 / 잘라내기 / 붙여넣기 핸들러 ──────────────────────
