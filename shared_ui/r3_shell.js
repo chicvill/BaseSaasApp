@@ -358,9 +358,36 @@
     try { var tok = global.localStorage.getItem("bass_token") || ""; return JSON.parse(atob(tok.split(".")[0].replace(/-/g, "+").replace(/_/g, "/"))).m === "pin"; } catch (e) { return false; }
   }
 
+  function isInAppBrowser(ua) {
+    return /KAKAOTALK|NAVER|Line\/|Instagram|FBAN|FBAV|DaumApps/i.test(ua || "");
+  }
+
+  function inAppGuideHtml(ua) {
+    var ios = /iPhone|iPad|iPod/.test(ua || "");
+    var href = global.location ? global.location.href : "";
+    var isKakao = /KAKAOTALK/i.test(ua || "");
+    var appName = isKakao ? "카카오톡" : (/NAVER/i.test(ua || "") ? "네이버" : "인앱");
+    var chromeIntent = "";
+    if (!ios && href.indexOf("https://") === 0) {
+      chromeIntent = "intent://" + href.slice(8) + "#Intent;scheme=https;package=com.android.chrome;end";
+    }
+    return '<div style="padding:12px;border-radius:12px;background:#fffbeb;border:1.5px solid #fbbf24;color:#92400e;margin-bottom:12px;font-size:13px;line-height:1.65;">' +
+      '<div style="font-weight:800;font-size:13.5px;margin-bottom:6px;">⚠️ ' + appName + ' 내장 브라우저에서는 앱 설치가 제한됩니다</div>' +
+      (ios
+        ? '<div>화면 아래 <strong>공유(□↑) 또는 점 3개(⋮) → Safari로 열기</strong>를 누른 뒤 설치해 주세요.</div>' +
+          '<button type="button" data-r3-copy-url class="bass-btn bass-btn--sm" style="margin-top:8px;width:100%;min-height:44px;font-weight:700;">📋 현재 주소 복사해서 Safari에 붙여넣기</button>'
+        : '<div><strong>Chrome(크롬)</strong>으로 열면 버튼 1번으로 바로 앱을 설치할 수 있습니다.</div>' +
+          (chromeIntent
+            ? '<a href="' + esc(chromeIntent) + '" class="bass-btn bass-btn--primary" style="display:flex;align-items:center;justify-content:center;margin-top:8px;width:100%;min-height:44px;font-weight:800;text-decoration:none;box-sizing:border-box;">🌐 Chrome 브라우저로 바로 열기</a>'
+            : "") +
+          '<div style="font-size:12px;color:#78350f;margin-top:6px;">자동으로 안 열리면 오른쪽 아래(또는 위) <strong>⋮ → 다른 브라우저로 열기</strong>를 눌러 주세요.</div>') +
+      "</div>";
+  }
+
   function installHelp() {
     var ua = global.navigator.userAgent || "";
     var ios = /iPhone|iPad|iPod/.test(ua);
+    var inApp = isInAppBrowser(ua);
     var standalone = false;
     try {
       standalone = Boolean(
@@ -369,9 +396,10 @@
       );
     } catch (_) { standalone = false; }
     if (QK) applyShortcutHead(QK, "");
-    var canOneTap = !standalone && Boolean(installPrompt || (global.R3PWA && global.R3PWA.canInstall && global.R3PWA.canInstall()));
+    var canOneTap = !standalone && !inApp && Boolean(installPrompt || (global.R3PWA && global.R3PWA.canInstall && global.R3PWA.canInstall()));
     var body = global.R3.openModal("📲 내 집 앱 설치 · 홈 화면에 추가",
       '<div style="font-size:14px;line-height:1.75;">' +
+      (inApp ? inAppGuideHtml(ua) : "") +
       (standalone
         ? '<div style="padding:10px 12px;border-radius:10px;background:#ecfdf5;border:1px solid #86efac;color:#065f46;font-weight:700;margin-bottom:10px;">✅ 이미 앱 모드로 실행 중입니다.</div>'
         : '<div id="r3WelcomeInstallWrap" style="' + (canOneTap ? "" : "display:none;") + 'padding:12px;border-radius:12px;background:#eff6ff;border:1.5px solid #93c5fd;margin-bottom:12px;">' +
@@ -383,6 +411,16 @@
            : "<strong>안드로이드</strong>: 위 설치 버튼이 보이지 않으면 브라우저 메뉴(⋮) → <strong>홈 화면에 추가</strong>(또는 앱 설치)를 누르세요.") +
       "</div>" +
       "추가한 앱 아이콘을 누르면 <strong>간편 비밀번호 4자리</strong>만으로 월세 납부 내역 확인 · 임대인 채팅 · 재계약 안내를 바로 이용할 수 있습니다.</div>");
+
+    var copyBtn = body && body.querySelector("[data-r3-copy-url]");
+    if (copyBtn) {
+      copyBtn.addEventListener("click", function () {
+        var u = global.location ? global.location.href : "";
+        if (global.navigator.clipboard && global.navigator.clipboard.writeText) {
+          global.navigator.clipboard.writeText(u).then(function () { notify("success", "주소를 복사했습니다. Safari 주소창에 붙여넣어 주세요."); }).catch(function () {});
+        }
+      });
+    }
 
     function bindOneTap() {
       var btn = body && body.querySelector("#r3WelcomeInstallBtn");
