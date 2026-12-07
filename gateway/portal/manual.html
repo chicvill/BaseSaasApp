@@ -57,6 +57,20 @@
     <li><b>본사 총괄 최고관리자</b>: 아이디 <code>admin</code> / 비밀번호 <code>1212</code> (<code>superadmin</code>)</li>
     <li>모든 데이터 생성/수정/삭제 행위는 <code>actor</code>와 함께 중앙 변경 이력(Timeline)에 자동 영구 보존됩니다.</li>
   </ul>
+
+  <h2>6. 하이브리드 외부 스토리지(Cloudflare Tunnel) &amp; Rent3 12:00 자동 외부 백업</h2>
+  <div class="callout">
+    <b>GCP 클라우드 서버 디스크 용량 한계 극복 &amp; 무중단 데이터 보호 아키텍처</b><br>
+    운영 웹·API 게이트웨이는 GCP(Coolify)에서 24시간 가동하고, 대용량 미디어·파일과 핵심 운영 백업은 <b>Cloudflare Tunnel</b>을 통해 외부 전용 스토리지 서버(Ubuntu/Windows PC)에 분리 저장합니다.
+  </div>
+  <ul>
+    <li><b>사진(<code>/photos/</code>) · 파일(<code>/files/</code>) 외부 서버 실시간 저장</b><br>
+      GCP 서버의 디스크 용량 문제를 해결하기 위해, 사진·영상·문서 등 대용량 데이터는 클라우드에 쌓지 않고 <code>PHOTOS_PC_BRIDGE_URL</code>(Cloudflare Tunnel)을 통해 외부 스토리지 서버(Ubuntu <code>~/Pictures</code> · <code>~/Documents</code> 등)에 직접 조회·저장합니다. 외부 서버가 꺼져 있으면 클라우드에 임의 저장하지 않고 <b>'내 PC 꺼짐'</b> 안내로 안전하게 차단합니다.
+    </li>
+    <li><b>Rent3 매일 12:00 외부 자동 백업 (Off-site Backup)</b><br>
+      원격 Ubuntu 서버에 등록된 <code>systemd</code> 타이머(<code>basesaasapp-rent3-backup.timer</code>)가 <b>매일 낮 12:00</b>마다 Coolify 운영 서버의 Rent3 Data Pool을 전용 백업 키(<code>RENT3_BACKUP_KEY</code>)로 읽기 전용 내려받기한 뒤, 무결성 검증(<code>verify</code>)을 거쳐 격리된 전용 폴더(<code>~/rent3_backup</code>)에 최근 90일분을 자동 보관합니다.
+    </li>
+  </ul>
 </main>
 </body>
 </html>
