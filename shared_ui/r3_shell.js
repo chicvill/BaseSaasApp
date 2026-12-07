@@ -276,10 +276,14 @@
       '<button id="r3IdGo" type="button" style="width:100%;height:50px;font-size:17px;font-weight:700;border:0;border-radius:10px;background:#2563eb;color:#fff;">본인 확인</button>' +
       '</div>' +
       '<div id="r3InvForm" hidden>' +
-      '<label style="font-size:13px;font-weight:700;">비밀번호 (8자 이상, 영문+숫자)</label><input id="r3InvPw" type="password" autocomplete="new-password" style="' + inp + '">' +
-      '<label style="font-size:13px;font-weight:700;">비밀번호 다시 입력</label><input id="r3InvPw2" type="password" autocomplete="new-password" style="' + inp + '">' +
-      '<label hidden style="font-size:13px;font-weight:700;">간편 비밀번호 숫자 4자리 <span style="font-weight:400;color:#666;">(선택 · 홈 화면 아이콘으로 바로 들어갈 때 씁니다)</span></label>' +
-      '<input id="r3InvPin" hidden type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="비워 두면 나중에 정해도 됩니다" style="' + inp + '">' +
+      '<label style="font-size:13px;font-weight:700;">로그인 비밀번호 (8자 이상, 영문+숫자)</label><input id="r3InvPw" type="password" autocomplete="new-password" style="' + inp + '">' +
+      '<label style="font-size:13px;font-weight:700;">로그인 비밀번호 다시 입력</label><input id="r3InvPw2" type="password" autocomplete="new-password" style="' + inp + '">' +
+      '<div id="r3InvPinBox" style="padding:10px 12px;border-radius:10px;background:#eff6ff;border:1px solid #bfdbfe;margin:6px 0 12px;">' +
+      '<label style="font-size:13px;font-weight:800;color:#1e3a8a;display:block;margin-bottom:4px;">🔢 간편 비밀번호 숫자 4자리 <span style="font-weight:500;color:#475569;">(권장 · 앱 실행 &amp; 휴대폰 간편 로그인용)</span></label>' +
+      '<input id="r3InvPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="숫자 4자리 (예: 2846 · 비워두면 나중에 설정)" style="' + inp + 'margin:4px 0 8px;">' +
+      '<input id="r3InvPin2" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4자리 간편 비밀번호 한 번 더 입력" style="' + inp + 'margin:0;">' +
+      '<div style="font-size:12px;color:#475569;margin-top:6px;line-height:1.45;">전화번호를 아는 타인도 이 4자리 비밀번호 없이는 접속할 수 없습니다.</div>' +
+      '</div>' +
       '<label style="display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.5;margin:6px 0 12px;min-height:44px;"><input id="r3InvAgree" type="checkbox" style="width:22px;height:22px;flex:none;margin-top:2px;"><span>개인정보 수집·이용에 동의합니다. <a href="/rent3/privacy.html" target="_blank" rel="noopener" style="color:#2563eb;display:inline-block;padding:12px 4px;margin:-12px 0;">처리방침 보기</a></span></label>' +
       '<div id="r3InvMsg" style="min-height:20px;font-size:13px;color:#dc2626;margin-bottom:8px;"></div>' +
       '<button id="r3InvGo" type="button" style="width:100%;height:50px;font-size:17px;font-weight:700;border:0;border-radius:10px;background:#2563eb;color:#fff;">시작하기</button>' +
@@ -300,7 +304,7 @@
           var rLbl = $("r3IdRoom").previousElementSibling, lLbl = $("r3IdLessor").previousElementSibling;
           if (rLbl) rLbl.innerHTML = '건물명 <span style="font-weight:400;color:#666;">(예: 시크빌)</span>';
           $("r3IdRoom").setAttribute("inputmode", "text");
-          var pinEl = $("r3InvPin"); if (pinEl) { pinEl.hidden = true; if (pinEl.previousElementSibling) pinEl.previousElementSibling.hidden = true; }   // 임대인 간편 비밀번호는 아직 쓰지 않는다(서버가 무시)
+          var pinBox = $("r3InvPinBox"); if (pinBox) pinBox.hidden = true;   // 임대인 간편 비밀번호는 아직 쓰지 않는다(서버가 무시)
           if (lLbl) lLbl.innerHTML = '사업자등록번호 또는 계좌번호 <span style="font-weight:400;color:#666;">(끝 4자리 이상)</span>';
         } else {
           $("r3InvWho").textContent = ((d.building_name ? d.building_name + " " : "") + "입주 안내").trim();
@@ -327,10 +331,12 @@
         .catch(function () { btn.disabled = false; idMsg.textContent = "서버에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요."; });
     });
     $("r3InvGo").addEventListener("click", function () {
-      var pw = $("r3InvPw").value, pin = $("r3InvPin").value.trim();
+      var pw = $("r3InvPw").value, pin = $("r3InvPin").value.trim(), pin2 = ($("r3InvPin2") ? $("r3InvPin2").value.trim() : "");
       msg.textContent = "";
       if (pw !== $("r3InvPw2").value) { msg.textContent = "비밀번호가 서로 다릅니다."; return; }
       if (pin && !/^\d{4}$/.test(pin)) { msg.textContent = "간편 비밀번호는 숫자 4자리입니다."; return; }
+      if (pin && pin2 && pin !== pin2) { msg.textContent = "4자리 간편 비밀번호가 서로 다릅니다."; return; }
+      if (pin && $("r3InvPin2") && !$("r3InvPinBox").hidden && pin !== pin2) { msg.textContent = "4자리 간편 비밀번호를 한 번 더 입력해 주세요."; return; }
       if (!$("r3InvAgree").checked) { msg.textContent = "개인정보 수집·이용에 동의해 주세요."; return; }
       var btn = this; btn.disabled = true;
       fetch("/api/rent3/pool/auth/invite-accept", { method: "POST", headers: { "Content-Type": "application/json" },
@@ -355,10 +361,65 @@
   function installHelp() {
     var ua = global.navigator.userAgent || "";
     var ios = /iPhone|iPad|iPod/.test(ua);
-    global.R3.openModal("📲 홈 화면에 추가", '<div style="font-size:14px;line-height:1.8;">' +
+    var standalone = false;
+    try {
+      standalone = Boolean(
+        (global.matchMedia && global.matchMedia("(display-mode: standalone)").matches) ||
+        global.navigator.standalone === true
+      );
+    } catch (_) { standalone = false; }
+    if (QK) applyShortcutHead(QK, "");
+    var canOneTap = !standalone && Boolean(installPrompt || (global.R3PWA && global.R3PWA.canInstall && global.R3PWA.canInstall()));
+    var body = global.R3.openModal("📲 내 집 앱 설치 · 홈 화면에 추가",
+      '<div style="font-size:14px;line-height:1.75;">' +
+      (standalone
+        ? '<div style="padding:10px 12px;border-radius:10px;background:#ecfdf5;border:1px solid #86efac;color:#065f46;font-weight:700;margin-bottom:10px;">✅ 이미 앱 모드로 실행 중입니다.</div>'
+        : '<div id="r3WelcomeInstallWrap" style="' + (canOneTap ? "" : "display:none;") + 'padding:12px;border-radius:12px;background:#eff6ff;border:1.5px solid #93c5fd;margin-bottom:12px;">' +
+            '<div style="font-size:13.5px;font-weight:800;color:#1e3a8a;margin-bottom:8px;">📲 버튼 한 번으로 내 휴대폰에 앱을 설치할 수 있습니다</div>' +
+            '<button type="button" id="r3WelcomeInstallBtn" class="bass-btn bass-btn--primary" style="width:100%;min-height:48px;font-size:15px;font-weight:800;">📲 지금 바로 내 집 앱 설치하기</button>' +
+          '</div>') +
+      '<div style="padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;margin-bottom:10px;">' +
       (ios ? "<strong>아이폰</strong>: Safari 아래 <strong>공유(□↑) → 홈 화면에 추가</strong>를 누르세요."
-           : "<strong>안드로이드</strong>: 브라우저 메뉴(⋮) → <strong>홈 화면에 추가</strong>(또는 앱 설치)를 누르세요.") +
-      "<br>추가한 아이콘을 누르면 <strong>간편 비밀번호 4자리</strong>만으로 내 집 화면이 열립니다.</div>");
+           : "<strong>안드로이드</strong>: 위 설치 버튼이 보이지 않으면 브라우저 메뉴(⋮) → <strong>홈 화면에 추가</strong>(또는 앱 설치)를 누르세요.") +
+      "</div>" +
+      "추가한 앱 아이콘을 누르면 <strong>간편 비밀번호 4자리</strong>만으로 월세 납부 내역 확인 · 임대인 채팅 · 재계약 안내를 바로 이용할 수 있습니다.</div>");
+
+    function bindOneTap() {
+      var btn = body && body.querySelector("#r3WelcomeInstallBtn");
+      var wrap = body && body.querySelector("#r3WelcomeInstallWrap");
+      if (!btn || btn.dataset.bound) return;
+      if (wrap) wrap.style.display = "block";
+      btn.dataset.bound = "1";
+      btn.addEventListener("click", function () {
+        if (installPrompt) {
+          var ev = installPrompt;
+          installPrompt = null;
+          ev.prompt();
+          if (ev.userChoice) {
+            ev.userChoice.then(function (ch) {
+              if (ch && ch.outcome === "accepted") {
+                notify("success", "내 집 앱이 홈 화면에 설치되었습니다!");
+                if (global.R3 && global.R3.closeModal) global.R3.closeModal();
+              }
+            }).catch(function () {});
+          }
+        } else if (global.R3PWA && global.R3PWA.promptInstall) {
+          global.R3PWA.promptInstall().then(function (ch) {
+            if (ch && ch.outcome === "accepted") {
+              notify("success", "내 집 앱이 홈 화면에 설치되었습니다!");
+              if (global.R3 && global.R3.closeModal) global.R3.closeModal();
+            }
+          });
+        }
+      });
+    }
+    if (canOneTap) bindOneTap();
+    global.addEventListener("beforeinstallprompt", function onLatePrompt(e) {
+      e.preventDefault();
+      installPrompt = e;
+      bindOneTap();
+      global.removeEventListener("beforeinstallprompt", onLatePrompt);
+    });
   }
 
   if (INVITE) {

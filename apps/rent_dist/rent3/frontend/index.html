@@ -317,6 +317,7 @@
 
       <div class="or-tabs" id="authModalTabs">
         <button type="button" class="or-tab is-active" data-auth-tab="login">🔐 본인인증 로그인</button>
+        <button type="button" class="or-tab" data-auth-tab="pin">🔢 4자리 간편 로그인</button>
         <button type="button" class="or-tab" data-auth-tab="register">✨ 본인인증 회원가입</button>
       </div>
 
@@ -345,6 +346,25 @@
           본인인증 로그인 후 이동 →
         </button>
         <div style="text-align:center;margin-top:8px;"><a href="#" id="lnkForgot" style="font-size:12.5px;">비밀번호를 잊으셨나요?</a></div>
+      </form>
+
+      <!-- TAB 1-B: 입주 임차인 휴대폰 + 4자리 간편 비밀번호 로그인 -->
+      <form id="formPhonePinLogin" style="display:none;">
+        <div style="font-size:12px; background:#eff6ff; color:#1e40af; border:1px solid #bfdbfe; border-radius:8px; padding:8px 10px; margin-bottom:10px; line-height:1.55;">
+          🔢 임대인 안내 링크로 등록한 <strong>휴대폰 번호 + 4자리 간편 비밀번호</strong>로 내 집(납부 내역·채팅·A/S)에 바로 접속합니다.<br>
+          <span style="color:#475569;">전화번호를 아는 타인도 4자리 비밀번호 없이는 접속할 수 없습니다. (5회 실패 시 15분 잠금)</span>
+        </div>
+        <div class="or-field">
+          <label for="pinLoginPhone">휴대폰 번호</label>
+          <input id="pinLoginPhone" type="tel" inputmode="tel" class="or-input" placeholder="010-0000-0000" autocomplete="tel" required>
+        </div>
+        <div class="or-field">
+          <label for="pinLoginPin">4자리 간편 비밀번호</label>
+          <input id="pinLoginPin" type="password" inputmode="numeric" maxlength="4" class="or-input" placeholder="숫자 4자리" autocomplete="off" required>
+        </div>
+        <button type="submit" id="btnSubmitPhonePin" class="or-btn or-btn--blue" style="width:100%; padding:12px;">
+          🔢 4자리 간편 로그인 →
+        </button>
       </form>
 
       <!-- 비밀번호 재설정 (본인인증 기반) -->

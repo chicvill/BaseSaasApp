@@ -12,16 +12,21 @@
       btn.classList.toggle("is-active", btn.dataset.authTab === tabName);
     });
     $("formAccountLogin").style.display = tabName === "login" ? "block" : "none";
+    const fPin = $("formPhonePinLogin");
+    if (fPin) fPin.style.display = tabName === "pin" ? "block" : "none";
     $("formRegister").style.display = tabName === "register" ? "block" : "none";
     const fr = $("formReset"); if (fr) fr.style.display = "none";
     const alertBox = $("authModalAlert");
     if (alertBox) { alertBox.style.display = "none"; alertBox.innerHTML = ""; }
 
-    // 로그인에 입력한 번호가 있으면 회원가입 탭 진입 시 자동 연동
+    // 로그인에 입력한 번호가 있으면 회원가입·간편 로그인 탭 진입 시 자동 연동
     const ident = ($("loginIdentifier").value || "").trim();
     const digits = ident.replace(/[^0-9]/g, "");
     if (tabName === "register" && !$("regPhone").value && digits.length >= 8) {
       $("regPhone").value = digits.length === 11 ? `${digits.slice(0,3)}-${digits.slice(3,7)}-${digits.slice(7)}` : ident;
+    }
+    if (tabName === "pin" && $("pinLoginPhone") && !$("pinLoginPhone").value && digits.length >= 8) {
+      $("pinLoginPhone").value = digits.length === 11 ? `${digits.slice(0,3)}-${digits.slice(3,7)}-${digits.slice(7)}` : ident;
     }
   }
 
@@ -154,6 +159,7 @@
     link.addEventListener("click", (e) => {
       e.preventDefault();
       $("formAccountLogin").style.display = "none";
+      const fPinR = $("formPhonePinLogin"); if (fPinR) fPinR.style.display = "none";
       $("formRegister").style.display = "none";
       $("formReset").style.display = "block";
       if (!$("rsIdent").value) $("rsIdent").value = ($("loginIdentifier").value || "").trim();
@@ -208,6 +214,38 @@
     $("regRole").addEventListener("change", () => {
       $("regLessorFields").style.display = $("regRole").value === "lessor" ? "block" : "none";
     });
+
+    // 입주 임차인 휴대폰 번호 + 4자리 간편 비밀번호 로그인
+    const formPin = $("formPhonePinLogin");
+    if (formPin) {
+      formPin.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const btn = $("btnSubmitPhonePin");
+        const alertBox = $("authModalAlert");
+        if (alertBox) { alertBox.style.display = "none"; alertBox.innerHTML = ""; }
+        const phone = ($("pinLoginPhone").value || "").trim();
+        const pin = ($("pinLoginPin").value || "").trim();
+        Bass.withLock(btn, async () => {
+          try {
+            const done = await Bass.api(APP_ID, "/pool/auth/phone-pin-login", {
+              method: "POST",
+              body: { phone, pin },
+            });
+            saveSession(done.user, done.token, "");
+            finishLoginRedirect(done);
+          } catch (err) {
+            if (alertBox) {
+              alertBox.style.display = "block";
+              alertBox.innerHTML = `
+                <div style="background:#fef2f2; border:1.5px solid #f87171; border-radius:10px; padding:12px 14px; color:#7f1d1d;">
+                  <div style="font-weight:800; font-size:14px;">❌ ${Bass.escapeHtml(err.message || "간편 로그인에 실패했습니다.")}</div>
+                  ${err.hint ? `<div style="font-size:12.5px; color:#991b1b; margin-top:4px; font-weight:600; line-height:1.4;">${Bass.escapeHtml(err.hint)}</div>` : ""}
+                </div>`;
+            }
+          }
+        });
+      });
+    }
 
     // 통합 계정 본인인증 로그인 제출 -> 역할 판별 후 전용 화면으로 바로 이동(관리인도 총괄 관리인 앱으로 직행)
     $("formAccountLogin").addEventListener("submit", (e) => {
