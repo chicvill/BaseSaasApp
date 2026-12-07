@@ -32,6 +32,7 @@ export const state = {
   currentRotation: 0,
   slideshowTimer: null,
   storageInfo: null,
+  storageRoot: '',
   lastSelectedIndex: -1,
   displayItems: [],
   isDraggingItems: false,
@@ -39,6 +40,24 @@ export const state = {
   currentUser: '',
   quota: null
 };
+
+export function getStorageRoot() {
+  return (state.storageRoot || (state.storageInfo && state.storageInfo.storage_path) || '').trim() || 'C:\\';
+}
+
+export function formatPhotoPath(relFolder = '') {
+  const base = getStorageRoot();
+  const isPosix = base.startsWith('/');
+  if (isPosix) {
+    const cleanBase = base === '/' ? '/' : base.replace(/\/+$/, '');
+    const cleanRel = (relFolder || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    if (!cleanRel) return cleanBase;
+    return cleanBase === '/' ? `/${cleanRel}` : `${cleanBase}/${cleanRel}`;
+  }
+  const cleanRel = (relFolder || '').replace(/\//g, '\\').replace(/^\\+/, '');
+  if (!cleanRel) return base;
+  return base.endsWith('\\') ? `${base}${cleanRel}` : `${base}\\${cleanRel}`;
+}
 
 export function saveFavorites() {
   localStorage.setItem('mqnet_favorites', JSON.stringify(Array.from(state.favorites)));

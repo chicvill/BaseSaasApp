@@ -196,7 +196,7 @@
         <nav class="breadcrumb-bar" id="breadcrumb">
           <button class="crumb active" data-path="">
             <svg class="crumb-icon" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8.354 1.146a.5.5 0 00-.708 0l-6 6A.5.5 0 002 7.5v7a.5.5 0 00.5.5h4a.5.5 0 00.5-.5v-4h2v4a.5.5 0 00.5.5h4a.5.5 0 00.5-.5v-7a.5.5 0 00-.146-.354L13 5.793V2.5a.5.5 0 00-.5-.5h-1a.5.5 0 00-.5.5v1.293L8.354 1.146z"/></svg>
-            C:\
+            로딩 중...
           </button>
         </nav>
 
@@ -257,7 +257,7 @@
     <div class="mkdir-modal-backdrop" id="mkdirBackdrop"></div>
     <div class="mkdir-modal-box">
       <h3 class="mkdir-title">📁 새 폴더 만들기</h3>
-      <p class="mkdir-sub" id="mkdirLocationSub">현재 위치: C:\</p>
+      <p class="mkdir-sub" id="mkdirLocationSub">현재 위치: 최상위</p>
       <input type="text" id="mkdirInput" class="mkdir-input" placeholder="폴더 이름 입력…" autocomplete="off">
       <div class="mkdir-actions">
         <button class="mkdir-btn-action cancel" id="mkdirCancelBtn">취소</button>
@@ -271,14 +271,14 @@
     <div class="upload-opt-backdrop" id="uploadOptBackdrop"></div>
     <div class="upload-opt-box">
       <h3 class="upload-opt-title">📤 파일 업로드 방식 및 위치 선택</h3>
-      <p class="upload-opt-sub" id="uploadOptLocation">현재 위치: C:\</p>
+      <p class="upload-opt-sub" id="uploadOptLocation">현재 위치: 최상위</p>
       
       <!-- Destination Folder Selector -->
       <div class="upload-dest-group">
         <label for="uploadDestSelect" class="upload-dest-label">📁 저장할 대상 폴더 선택:</label>
         <div class="upload-dest-select-wrap">
           <select id="uploadDestSelect" class="upload-dest-select">
-            <option value="">C:\ (최상위)</option>
+            <option value="">최상위 폴더</option>
           </select>
         </div>
       </div>
@@ -408,7 +408,7 @@
       <div class="move-modal-footer">
         <div class="move-dest-preview">
           <span class="dest-label">선택된 대상:</span>
-          <span class="dest-path" id="moveDestPath">C:\ (최상위)</span>
+          <span class="dest-path" id="moveDestPath">최상위 폴더</span>
         </div>
         <div class="move-modal-actions">
           <button class="mkdir-btn-action cancel" id="moveModalCancelBtn">취소</button>
@@ -598,6 +598,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=8.7"></script>
+  <script type="module" src="./app.js?v=8.8"></script>
 </body>
 </html>

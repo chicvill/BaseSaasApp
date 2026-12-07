@@ -1,6 +1,6 @@
-import { $, state, formatBytes, saveFavorites } from './js/state.js?v=8.3';
-import { fetchFolderData, uploadSingleFile, deleteItemApi, fetchStorageInfo, createFolderApi, batchMoveApi, fetchQuota, upgradePlan, fetchPcStatus } from './js/api.js?v=8.5';
-import { renderBreadcrumb, renderSidebarStats, renderGallery, copyLinkToClipboard, shareItem, cleanupDragState } from './js/ui.js?v=8.6';
+import { $, state, formatBytes, saveFavorites, getStorageRoot, formatPhotoPath } from './js/state.js?v=8.8';
+import { fetchFolderData, uploadSingleFile, deleteItemApi, fetchStorageInfo, createFolderApi, batchMoveApi, fetchQuota, upgradePlan, fetchPcStatus } from './js/api.js?v=8.8';
+import { renderBreadcrumb, renderSidebarStats, renderGallery, copyLinkToClipboard, shareItem, cleanupDragState } from './js/ui.js?v=8.8';
 import {
   openLightbox, closeLightbox, renderLightboxItem, rotateLightboxImage, toggleSlideshow,
   openMkdirModal, closeMkdirModal, handleCreateFolder,
@@ -9,9 +9,9 @@ import {
   openMoveModal, closeMoveModal, handleConfirmMove, handleMoveModalNewFolder, showToast,
   openDuplicatesModal, closeDuplicatesModal, handleScanDuplicates, handleDeleteSelectedDuplicates, autoSelectDuplicateCopies, deselectAllDuplicates,
   closeDuplicatesComparison, openUpgradeModal, closeUpgradeModal, renderStorageQuotaWidget
-} from './js/modals.js?v=8.3';
+} from './js/modals.js?v=8.8';
 import { MQnetAuth } from './js/auth_compat.js?v=8.3';
-import { createFileExplorerController, createSmartGalleryController } from './js/services_view.js?v=8.4';
+import { createFileExplorerController, createSmartGalleryController } from './js/services_view.js?v=8.8';
 import { openPhotoEditor } from './js/photo_editor.js?v=8.7';
 
 // ── 500KB 스토리지 쿼터 위젯 갱신 ─────────────────────────────
@@ -186,7 +186,7 @@ const cardHandlers = {
 async function handleMoveItems(paths, destFolder) {
   if (!paths || paths.length === 0) return;
   try {
-    const destName = destFolder ? destFolder.split('/').pop() : 'C:\\ (최상위)';
+    const destName = destFolder ? destFolder.split('/').pop() : `${getStorageRoot()} (최상위)`;
     const res = await batchMoveApi(paths, destFolder);
     if (res && res.errors && res.errors.length > 0) {
       if (res.moved && res.moved.length === 0) {
@@ -207,7 +207,7 @@ async function handleMoveItems(paths, destFolder) {
 
 async function handleUploadToFolder(dataTransfer, targetFolder) {
   try {
-    const destName = targetFolder ? targetFolder.split('/').pop() : 'C:\\ (최상위)';
+    const destName = targetFolder ? targetFolder.split('/').pop() : `${getStorageRoot()} (최상위)`;
     showToast(`'${destName}' 폴더로 업로드를 시작합니다...`, '📤');
 
     const extracted = await extractDroppedFiles(dataTransfer);
@@ -254,6 +254,11 @@ async function navigateTo(folder) {
     ]);
     state.items = (data && data.items) || [];
     state.filteredItems = [...state.items];
+    if (storageData && storageData.storage_path) {
+      state.storageInfo = storageData;
+      state.storageRoot = storageData.storage_path;
+      renderBreadcrumb(folder, (p) => navigateTo(p), cardHandlers);
+    }
     renderSidebarStats(data.counts || {}, storageData);
     renderGallery(state.filteredItems, cardHandlers);
   } catch (err) {
@@ -419,7 +424,7 @@ async function uploadFiles(fileList, targetFolder) {
   let failCount = 0;
 
   const uploadFolder = (targetFolder !== undefined && targetFolder !== null) ? targetFolder : (state.currentFolder || '');
-  const destName = uploadFolder ? `C:\\${uploadFolder.replace(/\//g, '\\')}` : 'C:\\ (최상위)';
+  const destName = uploadFolder ? formatPhotoPath(uploadFolder) : `${getStorageRoot()} (최상위)`;
 
   const uploadModal        = $('uploadModal');
   const uploadStatusTitle  = $('uploadStatusTitle');
@@ -600,7 +605,7 @@ function initEvents() {
       if (navFileBrowser) navFileBrowser.classList.add('active');
       if (embeddedServiceBadge) embeddedServiceBadge.textContent = '파일 탐색기';
       if (embeddedServiceTitle) embeddedServiceTitle.textContent = '내 PC 사진 탐색기 (폴더 · 업로드 · 다운로드 · 삭제)';
-      if (embeddedServiceUrl) embeddedServiceUrl.textContent = 'C:\\';
+      if (embeddedServiceUrl) embeddedServiceUrl.textContent = getStorageRoot();
       if (embeddedIframe) { embeddedIframe.classList.add('hidden'); embeddedIframe.src = 'about:blank'; }
       if (nativeServiceBody) {
         nativeServiceBody.classList.remove('hidden');
@@ -612,7 +617,7 @@ function initEvents() {
       if (navImmich) navImmich.classList.add('active');
       if (embeddedServiceBadge) embeddedServiceBadge.textContent = '스마트 갤러리';
       if (embeddedServiceTitle) embeddedServiceTitle.textContent = 'AI 스마트 갤러리 (월별 타임라인 · 연도/앨범/키워드 검색)';
-      if (embeddedServiceUrl) embeddedServiceUrl.textContent = 'C:\\';
+      if (embeddedServiceUrl) embeddedServiceUrl.textContent = getStorageRoot();
       if (embeddedIframe) { embeddedIframe.classList.add('hidden'); embeddedIframe.src = 'about:blank'; }
       if (nativeServiceBody) {
         nativeServiceBody.classList.remove('hidden');
@@ -1107,14 +1112,14 @@ function initEvents() {
 
       // Specification: "폴더 이외에 멈추면 상위 폴더로 이동하도록 수정"
       if (!state.currentFolder) {
-        showToast('이미 최상위 폴더(C:\\)에 위치해 있습니다.', 'ℹ️');
+        showToast(`이미 최상위 폴더(${getStorageRoot()})에 위치해 있습니다.`, 'ℹ️');
         return;
       }
 
       const parts = state.currentFolder.split('/').filter(Boolean);
       parts.pop();
       const parentFolder = parts.join('/');
-      const parentName = parentFolder ? parentFolder.split('/').pop() : 'C:\\ (최상위)';
+      const parentName = parentFolder ? parentFolder.split('/').pop() : `${getStorageRoot()} (최상위)`;
 
       showToast(`${targets.length}개 항목을 상위 폴더 '${parentName}'(으)로 이동합니다.`, '🚚');
       await handleMoveItems(targets, parentFolder);

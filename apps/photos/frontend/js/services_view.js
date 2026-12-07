@@ -1,7 +1,7 @@
 // apps/photos/frontend/js/services_view.js
 // Native built-in File Explorer & Smart Timeline Gallery backed directly by C:\Users\USER\Pictures (and PC Bridge).
 
-import { formatBytes } from './state.js?v=8.3';
+import { formatBytes } from './state.js?v=8.8';
 import { fetchFolderData, fetchTimelineData, deleteItemApi, createFolderApi, uploadSingleFile } from './api.js?v=8.3';
 
 function esc(v) {

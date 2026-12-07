@@ -1,4 +1,4 @@
-import { state } from './state.js?v=8.3';
+import { state } from './state.js?v=8.8';
 import { MQnetAuth } from './auth_compat.js?v=8.3';
 
 /**

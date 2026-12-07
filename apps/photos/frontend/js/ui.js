@@ -1,4 +1,4 @@
-import { $, DOC_ICONS, state, formatBytes, saveFavorites } from './state.js?v=8.3';
+import { $, DOC_ICONS, state, formatBytes, saveFavorites, getStorageRoot } from './state.js?v=8.8';
 
 export const lazyObserver = new IntersectionObserver((entries, obs) => {
   entries.forEach(entry => {
@@ -70,12 +70,13 @@ export function renderBreadcrumb(folder, onNavigate, handlers) {
   };
 
   // 상위 폴더로 돌아가는 [⬅ 이전] 버튼 (하위 폴더 진입 시 활성)
+  const rootLabel = getStorageRoot();
   const parts = folder ? folder.split('/').filter(Boolean) : [];
   const backBtn = document.createElement('button');
   backBtn.type = 'button';
   backBtn.className = 'crumb-back-btn';
   backBtn.innerHTML = '⬅ 이전';
-  backBtn.title = parts.length > 0 ? '상위 폴더로 이동' : '최상위(C:\\)입니다';
+  backBtn.title = parts.length > 0 ? '상위 폴더로 이동' : `최상위(${rootLabel})입니다`;
   if (parts.length === 0) {
     backBtn.disabled = true;
   } else {
@@ -84,7 +85,7 @@ export function renderBreadcrumb(folder, onNavigate, handlers) {
   }
   breadcrumb.appendChild(backBtn);
 
-  const homeBtn = makeBtn('C:\\', '', true);
+  const homeBtn = makeBtn(rootLabel, '', true);
   if (!folder) homeBtn.classList.add('active');
   breadcrumb.appendChild(homeBtn);
 
