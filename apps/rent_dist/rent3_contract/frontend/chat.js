@@ -983,7 +983,8 @@
         <button type="button" class="bass-btn bass-btn--sm ${!isRen && !agreedMine ? "bass-btn--primary" : ""} js-ws-step" data-step="3">📄 표준계약서 내용 확인 모달</button>
         ${!adminProxy && currentRole && !isRen ? `<button type="button" id="wsBtnAgree3" class="bass-btn bass-btn--sm" ${canAgree ? "" : "disabled"}>${agreedMine ? "✅ 동의 완료 (상대 대기)" : "✅ 표준계약서 동의"}</button>` : ""}
         ${!adminProxy && currentRole === "lessor" ? `<button type="button" id="wsBtnBundle" class="bass-btn bass-btn--sm">📋 조건 수정</button>` : ""}
-        ${!adminProxy && currentRole === "lessor" && isRen ? `<button type="button" id="wsBtnRenewalSms" class="bass-btn bass-btn--sm">📩 임차인에게 연장계약방 문자 보내기</button>` : ""}`;
+        ${!adminProxy && currentRole === "lessor" && isRen ? `<button type="button" id="wsBtnRenewalSms" class="bass-btn bass-btn--sm">📩 임차인에게 연장계약방 문자 보내기</button>` : ""}
+        ${currentRole === "tenant" && isRen ? `<a href="tel:01032693343" class="bass-btn bass-btn--sm" style="text-decoration:none;">📞 전화 문의 (010-3269-3343)</a>` : ""}`;
     } else if (step === 4) {
       const mySigDone = currentRole === "lessor" ? Boolean(s.lessor_signature) : Boolean(s.tenant_signature);
       extraInfo = `<div class="bass-muted" style="font-size:12px;margin-top:4px;">
@@ -992,7 +993,8 @@
       btns = `
         <button type="button" class="bass-btn bass-btn--sm ${mySigDone ? "" : "bass-btn--primary"} js-ws-step" data-step="4">${mySigDone ? "✅ 서명 완료 (상대 대기)" : "✍️ 서명 날인하기"}</button>
         ${!adminProxy && currentRole && s.status === "IN_PROGRESS" ? `<button type="button" id="wsBtnReopen" class="bass-btn bass-btn--sm">📋 서명 전 조건 수정</button>` : ""}
-        ${!adminProxy && currentRole === "lessor" && isRen && !s.tenant_signature ? `<button type="button" id="wsBtnRenewalSms" class="bass-btn bass-btn--sm">📩 임차인에게 서명 안내 문자</button>` : ""}`;
+        ${!adminProxy && currentRole === "lessor" && isRen && !s.tenant_signature ? `<button type="button" id="wsBtnRenewalSms" class="bass-btn bass-btn--sm">📩 임차인에게 서명 안내 문자</button>` : ""}
+        ${currentRole === "tenant" && isRen ? `<a href="tel:01032693343" class="bass-btn bass-btn--sm" style="text-decoration:none;">📞 전화 문의 (010-3269-3343)</a>` : ""}`;
     } else {
       extraInfo = `<div style="margin-top:6px;padding:8px 10px;border-radius:10px;background:#fffbeb;border:1px solid #fde68a;font-size:12.5px;line-height:1.6;">
         🏦 <strong>임대인 수납 계좌:</strong> ${acctLabel(s)}<br>

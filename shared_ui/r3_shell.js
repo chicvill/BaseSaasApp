@@ -288,7 +288,8 @@
       '<div id="r3InvMsg" style="min-height:20px;font-size:13px;color:#dc2626;margin-bottom:8px;"></div>' +
       '<button id="r3InvGo" type="button" style="width:100%;height:50px;font-size:17px;font-weight:700;border:0;border-radius:10px;background:#2563eb;color:#fff;">시작하기</button>' +
       '</div>' +
-      '<div style="text-align:center;"><a href="/rent3/?login=1" style="display:inline-block;margin-top:14px;padding:12px 18px;font-size:14px;color:#2563eb;">이미 비밀번호가 있으면 로그인</a></div></div>';
+      '<div style="text-align:center;"><a href="/rent3/?login=1" style="display:inline-block;margin-top:14px;padding:12px 18px;font-size:14px;color:#2563eb;">이미 비밀번호가 있으면 로그인</a></div>' +
+      '<div style="text-align:center;margin-top:6px;"><a href="tel:01032693343" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:46px;box-sizing:border-box;border-radius:10px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-size:14px;font-weight:700;text-decoration:none;">📞 전화 문의 (010-3269-3343)</a></div></div>';
     document.body.appendChild(ov);
     var $ = function (id) { return ov.querySelector("#" + id); };
     var msg = $("r3InvMsg");
@@ -410,7 +411,8 @@
       (ios ? "<strong>아이폰</strong>: Safari 아래 <strong>공유(□↑) → 홈 화면에 추가</strong>를 누르세요."
            : "<strong>안드로이드</strong>: 위 설치 버튼이 보이지 않으면 브라우저 메뉴(⋮) → <strong>홈 화면에 추가</strong>(또는 앱 설치)를 누르세요.") +
       "</div>" +
-      "추가한 앱 아이콘을 누르면 <strong>간편 비밀번호 4자리</strong>만으로 월세 납부 내역 확인 · 임대인 채팅 · 재계약 안내를 바로 이용할 수 있습니다.</div>");
+      "추가한 앱 아이콘을 누르면 <strong>간편 비밀번호 4자리</strong>만으로 월세 납부 내역 확인 · 임대인 채팅 · 재계약 안내를 바로 이용할 수 있습니다." +
+      '<div style="margin-top:12px;"><a href="tel:01032693343" class="bass-btn" style="display:flex;align-items:center;justify-content:center;width:100%;min-height:44px;font-weight:700;text-decoration:none;box-sizing:border-box;">📞 설치 · 이용 전화 문의 (010-3269-3343)</a></div></div>');
 
     var copyBtn = body && body.querySelector("[data-r3-copy-url]");
     if (copyBtn) {

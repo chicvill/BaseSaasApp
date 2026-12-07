@@ -260,6 +260,7 @@
             <div class="bass-row" style="margin-top:10px;flex-wrap:wrap;gap:8px;">
               ${ec.status !== "RENEWAL_ACKNOWLEDGED" ? `<button id="btnAckRenewal" class="bass-btn bass-btn--primary" type="button">✅ 연장 재계약 예고 조건 확인·동의</button>` : ""}
               ${ec.cosign_session_id ? `<a class="bass-btn bass-btn--sm ${ec.status === "RENEWAL_ACKNOWLEDGED" ? "bass-btn--primary" : ""}" href="/rent3_contract/?session=${encodeURIComponent(ec.cosign_session_id)}&role=tenant&chat=1">🤝 스마트 연장계약방 즉시 입장 (참여코드 ${Bass.escapeHtml(ec.cosign_session_code)})</a>` : ""}
+              <a class="bass-btn bass-btn--sm" href="tel:01032693343" style="text-decoration:none;">📞 전화 문의 (010-3269-3343)</a>
             </div>
           </div>
         ` : ""}
