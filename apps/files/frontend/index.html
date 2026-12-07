@@ -34,9 +34,9 @@
     <div class="scope-selector-wrap" title="탐색할 스토리지 루트 위치를 선택합니다">
       <span style="font-size:0.8rem;color:var(--text-muted);font-weight:600">위치:</span>
       <select id="scopeSelect" class="scope-select">
-        <option value="files" selected>💻 내 PC 전체 (C:\)</option>
-        <option value="photos">🖼️ 내 PC 사진 (C:\Users\USER\Pictures)</option>
-        <option value="downloads">📥 내 PC 다운로드 (C:\Users\USER\Downloads)</option>
+        <option value="files" selected>📂 문서 보관함 (로딩 중...)</option>
+        <option value="photos">🖼️ 사진 보관함</option>
+        <option value="downloads">📥 다운로드</option>
       </select>
     </div>
 
@@ -75,7 +75,7 @@
         <button type="button" class="nav-ctrl-btn" id="navRefreshBtn" title="새로고침 (F5)">🔄</button>
       </div>
       <nav class="breadcrumbs" id="breadcrumbsNav" aria-label="경로 탐색">
-        <span class="breadcrumb-item active">💻 C:\</span>
+        <span class="breadcrumb-item active">📂 로딩 중...</span>
       </nav>
     </div>
 
@@ -110,12 +110,8 @@
 
   <!-- ── Quick Access + Category Filter + Sort Bar ────────── -->
   <div class="filter-bar explorer-subbar" role="tablist" aria-label="빠른 이동 및 파일 필터">
-    <div class="quick-access-group" aria-label="빠른 액세스">
-      <button type="button" class="quick-pill" data-quick-path="" title="C:\ 최상위">💻 C:\</button>
-      <button type="button" class="quick-pill" data-quick-path="Users/USER/Desktop" title="바탕화면">🖥️ 바탕화면</button>
-      <button type="button" class="quick-pill" data-quick-path="Users/USER/Documents" title="문서">📄 문서</button>
-      <button type="button" class="quick-pill" data-quick-path="Users/USER/Pictures" title="사진">🖼️ 사진</button>
-      <button type="button" class="quick-pill" data-quick-path="Users/USER/Downloads" title="다운로드">📥 다운로드</button>
+    <div class="quick-access-group" id="quickAccessGroup" aria-label="빠른 액세스">
+      <button type="button" class="quick-pill" data-quick-path="" title="최상위 경로">📂 최상위</button>
     </div>
     <div class="filter-sep"></div>
     <button class="filter-pill active" data-filter="all" role="tab">🗂 전체</button>
@@ -139,7 +135,7 @@
     <!-- 폴더 섹션 -->
     <section id="folderSection">
       <div class="section-header">
-        <div class="section-title" id="folderSectionTitle">📁 C:\</div>
+        <div class="section-title" id="folderSectionTitle">📁 폴더</div>
       </div>
       <div class="folder-grid" id="folderGridContainer"></div>
     </section>
@@ -349,6 +345,6 @@
 </div>
 
 <!-- 메인 스크립트 (모듈, 버전 태그 필수) -->
-<script type="module" src="./app.js?v=2.1"></script>
+<script type="module" src="./app.js?v=2.3"></script>
 </body>
 </html>

@@ -9,8 +9,8 @@ import {
   renderBreadcrumbs, renderFolderGrid, renderFileGrid, renderFileList,
   showLoading, showEmpty, showToast, updateStatusBar, updateSelectionToolbar,
   renderStorageQuotaWidget, setupDragDropOverlay, escHtml,
-  syncSelectionUI, setupMarqueeSelection
-} from './js/ui.js?v=2.2';
+  syncSelectionUI, setupMarqueeSelection, formatStoragePath
+} from './js/ui.js?v=2.3';
 import {
   openPreviewModal, closePreviewModal,
   openTextEditModal, submitTextEditModal,
@@ -84,10 +84,46 @@ function getFullWinPath(relPath) {
     photos: 'C:\\Users\\USER\\Pictures',
     downloads: 'C:\\Users\\USER\\Downloads'
   };
-  const base = roots[state.scope] || 'C:\\';
-  const rel = (relPath || '').replace(/\//g, '\\').replace(/^\\+/, '');
-  if (!rel) return base;
-  return base.endsWith('\\') ? `${base}${rel}` : `${base}\\${rel}`;
+  const base = (state.storageRoot || '').trim() || roots[state.scope] || 'C:\\';
+  return formatStoragePath(base, relPath);
+}
+
+// 실제 연결된 스토리지 루트(Windows C:\ 또는 Ubuntu /home/...)에 맞춰 상단 위치 표시 및 빠른 이동 버튼 갱신
+function syncStorageRootUI() {
+  const rootPath = (state.storageRoot || '').trim();
+  if (!rootPath) return;
+
+  const isPosix = rootPath.startsWith('/');
+  const isWinDriveRoot = /^[A-Za-z]:\\?$/.test(rootPath);
+
+  if (scopeSelect) {
+    const curOpt = scopeSelect.querySelector(`option[value="${state.scope}"]`);
+    if (curOpt) {
+      const icon = state.scope === 'photos' ? '🖼️' : state.scope === 'downloads' ? '📥' : (isPosix ? '🐧' : '💻');
+      const prefix = isPosix ? '원격 서버' : '내 PC';
+      curOpt.textContent = `${icon} ${prefix} (${rootPath})`;
+    }
+  }
+
+  const quickGroup = document.getElementById('quickAccessGroup');
+  if (!quickGroup) return;
+
+  if (isWinDriveRoot) {
+    const driveLabel = rootPath.endsWith('\\') ? rootPath : `${rootPath}\\`;
+    quickGroup.innerHTML = `
+      <button type="button" class="quick-pill" data-quick-scope="files" data-quick-path="" title="${escHtml(driveLabel)} 최상위">💻 ${escHtml(driveLabel)}</button>
+      <button type="button" class="quick-pill" data-quick-scope="files" data-quick-path="Users/USER/Desktop" title="바탕화면">🖥️ 바탕화면</button>
+      <button type="button" class="quick-pill" data-quick-scope="files" data-quick-path="Users/USER/Documents" title="문서">📄 문서</button>
+      <button type="button" class="quick-pill" data-quick-scope="files" data-quick-path="Users/USER/Pictures" title="사진">🖼️ 사진</button>
+      <button type="button" class="quick-pill" data-quick-scope="files" data-quick-path="Users/USER/Downloads" title="다운로드">📥 다운로드</button>`;
+  } else {
+    const rootIcon = state.scope === 'photos' ? '🖼️' : state.scope === 'downloads' ? '📥' : (isPosix ? '🐧' : '💻');
+    quickGroup.innerHTML = `
+      <button type="button" class="quick-pill" data-quick-scope="${escHtml(state.scope)}" data-quick-path="" title="${escHtml(rootPath)} 최상위">${rootIcon} ${escHtml(rootPath)}</button>
+      <button type="button" class="quick-pill" data-quick-scope="files" data-quick-path="" title="문서 보관함">📄 문서</button>
+      <button type="button" class="quick-pill" data-quick-scope="photos" data-quick-path="" title="사진 보관함">🖼️ 사진</button>
+      <button type="button" class="quick-pill" data-quick-scope="downloads" data-quick-path="" title="다운로드">📥 다운로드</button>`;
+  }
 }
 
 async function handleRevealInExplorer(relPath) {
@@ -156,6 +192,7 @@ async function navigate(path, options = {}) {
   try {
     const data = await fetchList(targetPath, state.scope);
     state.setFolderData(data);
+    syncStorageRootUI();
     if (pushHistory) {
       const entry = { path: state.currentPath, scope: state.scope };
       const cur = navHistory[navIndex];
@@ -861,15 +898,16 @@ navRefreshBtn?.addEventListener('click', () => {
   navigate(state.currentPath, { pushHistory: false });
 });
 
-document.querySelectorAll('.quick-pill').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    const qPath = btn.dataset.quickPath || '';
-    if (state.scope !== 'files') {
-      state.scope = 'files';
-      if (scopeSelect) scopeSelect.value = 'files';
-    }
-    navigate(qPath);
-  });
+document.getElementById('quickAccessGroup')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('.quick-pill');
+  if (!btn) return;
+  const qScope = btn.dataset.quickScope || 'files';
+  const qPath = btn.dataset.quickPath || '';
+  if (state.scope !== qScope) {
+    state.scope = qScope;
+    if (scopeSelect) scopeSelect.value = qScope;
+  }
+  navigate(qPath);
 });
 
 sortSelectEl?.addEventListener('change', () => {

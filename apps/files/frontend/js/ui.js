@@ -50,56 +50,70 @@ export function showEmpty(container, icon = '📂', title = '항목이 없습니
     </div>`;
 }
 
+// ── 실제 스토리지 루트 경로 포맷터 (Windows / Ubuntu 자동 대응) ──
+export function formatStoragePath(basePath, relPath) {
+  const base = (basePath || '').trim() || 'C:\\';
+  const isPosix = base.startsWith('/');
+  if (isPosix) {
+    const cleanBase = base === '/' ? '/' : base.replace(/\/+$/, '');
+    const cleanRel = (relPath || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    if (!cleanRel) return cleanBase;
+    return cleanBase === '/' ? `/${cleanRel}` : `${cleanBase}/${cleanRel}`;
+  }
+  const cleanRel = (relPath || '').replace(/\//g, '\\').replace(/^\\+/, '');
+  if (!cleanRel) return base;
+  return base.endsWith('\\') ? `${base}${cleanRel}` : `${base}\\${cleanRel}`;
+}
+
 // ── 브레드크럼 네비게이션 렌더링 ─────────────────────────
 export function renderBreadcrumbs(container, breadcrumbs, onNavigate) {
-  const scopeLabels = {
-    files: '💻 C:\\',
-    all: '💻 C:\\',
-    photos: '🖼️ C:\\Users\\USER\\Pictures',
-    downloads: '📥 C:\\Users\\USER\\Downloads'
+  const fallbackRoots = {
+    files: 'C:\\',
+    all: 'C:\\',
+    photos: 'C:\\Users\\USER\\Pictures',
+    downloads: 'C:\\Users\\USER\\Downloads'
   };
-  const rootLabel = scopeLabels[state.scope] || '💻 C:\\';
+  const basePath = (state.storageRoot || '').trim() || fallbackRoots[state.scope] || 'C:\\';
+  const isPosix = basePath.startsWith('/');
+  const scopeIcons = {
+    files: isPosix ? '🐧' : '💻',
+    all: isPosix ? '🐧' : '💻',
+    photos: '🖼️',
+    downloads: '📥'
+  };
+  const rootIcon = scopeIcons[state.scope] || (isPosix ? '🐧' : '💻');
+  const rootLabel = `${rootIcon} ${escHtml(basePath)}`;
 
   const hasParent = Array.isArray(breadcrumbs) && breadcrumbs.length > 1;
   const parentPath = hasParent ? breadcrumbs[breadcrumbs.length - 2].path : '';
   const backBtnHtml = `<button type="button" class="breadcrumb-back-btn" ${hasParent ? `data-parent="${escHtml(parentPath)}"` : 'disabled'} title="${hasParent ? '상위 폴더로 이동' : '최상위 경로입니다'}">⬅ 이전</button>`;
 
   if (!breadcrumbs || !breadcrumbs.length) {
-    container.innerHTML = `${backBtnHtml}<span class="breadcrumb-item active">${rootLabel}</span>`;
-    return;
+    container.innerHTML = `${backBtnHtml}<span class="breadcrumb-item active" title="${escHtml(basePath)}">${rootLabel}</span>`;
+  } else {
+    const items = breadcrumbs.map((crumb, idx) => {
+      const isLast = idx === breadcrumbs.length - 1;
+      const isFirst = idx === 0;
+      const label = isFirst ? rootLabel : escHtml(crumb.name);
+      const fullCrumbTitle = formatStoragePath(basePath, crumb.path);
+
+      if (isLast) {
+        return `<span class="breadcrumb-item active" title="${escHtml(fullCrumbTitle)}">${label}</span>`;
+      }
+      return `
+        <span class="breadcrumb-item" data-path="${escHtml(crumb.path)}" title="${escHtml(fullCrumbTitle)}">${label}</span>
+        <span class="breadcrumb-sep">›</span>`;
+    }).join('');
+
+    container.innerHTML = backBtnHtml + items;
   }
-
-  const items = breadcrumbs.map((crumb, idx) => {
-    const isLast = idx === breadcrumbs.length - 1;
-    const isFirst = idx === 0;
-    const label = isFirst ? rootLabel : escHtml(crumb.name);
-
-    if (isLast) {
-      return `<span class="breadcrumb-item active" title="${escHtml(crumb.path)}">${label}</span>`;
-    }
-    return `
-      <span class="breadcrumb-item" data-path="${escHtml(crumb.path)}" title="${escHtml(crumb.path)}">${label}</span>
-      <span class="breadcrumb-sep">›</span>`;
-  }).join('');
-
-  container.innerHTML = backBtnHtml + items;
 
   const backEl = container.querySelector('.breadcrumb-back-btn:not(:disabled)');
   if (backEl) {
     backEl.addEventListener('click', () => onNavigate(backEl.dataset.parent || ''));
   }
 
-  const rootBasePaths = {
-    files: 'C:\\',
-    all: 'C:\\',
-    photos: 'C:\\Users\\USER\\Pictures',
-    downloads: 'C:\\Users\\USER\\Downloads'
-  };
-  const basePath = rootBasePaths[state.scope] || 'C:\\';
-  const relWin = (state.currentPath || '').replace(/\//g, '\\').replace(/^\\+/, '');
-  const fullPathDisplay = relWin
-    ? (basePath.endsWith('\\') ? `${basePath}${relWin}` : `${basePath}\\${relWin}`)
-    : basePath;
+  const fullPathDisplay = formatStoragePath(basePath, state.currentPath);
   const folderTitleEl = document.getElementById('folderSectionTitle');
   if (folderTitleEl) {
     const fCount = Array.isArray(state.folders) ? state.folders.length : 0;
