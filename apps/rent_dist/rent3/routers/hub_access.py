@@ -16,7 +16,6 @@ from apps.rent_dist._rent3_core import (
     Admin,
     Building,
     Lessor,
-    Tenant,
     chatsessions as chat_sessions,
     connect as cn,
     consent as cs,
@@ -82,11 +81,6 @@ class InviteVerifyReq(BaseModel):
     phone: str = ""
     lessor_name: str = ""
     proof: str = ""
-
-
-class PhonePinLoginReq(BaseModel):
-    phone: str
-    pin: str
 
 
 class ConnectReq(BaseModel):
@@ -414,88 +408,6 @@ def pin_login(req: PinLoginReq, request: Request) -> Dict[str, Any]:
             "redirect_url": url,
         },
         "message": f"{ql.mask_name(t.name)}님 환영합니다.",
-    }
-
-
-@router.post("/auth/phone-pin-login")
-def phone_pin_login(req: PhonePinLoginReq, request: Request) -> Dict[str, Any]:
-    """휴대폰 번호 + 4자리 간편 비밀번호 로그인 (입주 임차인 전용).
-    임대인이 보낸 링크로 본인 확인 및 4자리 간편 비밀번호를 설정한 임차인만 접속할 수 있으며,
-    전화번호만 아는 타인은 4자리 비밀번호 없이는 접속할 수 없다(5회 실패 시 15분 잠금).
-    """
-    digits = "".join(ch for ch in str(req.phone or "") if ch.isdigit())
-    pin = str(req.pin or "").strip()
-    if len(digits) < 9:
-        raise DomainError("휴대폰 번호를 정확히 입력해 주세요.", hint="예: 010-1234-5678")
-    if not (pin.isdigit() and len(pin) == ql.PIN_LEN):
-        raise DomainError(f"간편 비밀번호는 숫자 {ql.PIN_LEN}자리여야 합니다.")
-
-    keys = [f"ip:{_client_ip(request)}", f"phone:{hashlib.sha256(digits.encode()).hexdigest()[:16]}"]
-    ratelimit.check("phonepin", keys)
-
-    candidates = [
-        t for t in Tenant.all()
-        if "".join(ch for ch in str(t.phone or "") if ch.isdigit()) == digits and ql.eligible(t)
-    ]
-    matched = None
-    for t in candidates:
-        if t.pin_hash and pwd.verify(t.pin_hash, pin):
-            matched = t
-            break
-
-    if matched is None:
-        ratelimit.fail("phonepin", keys)
-        if candidates and not any(t.pin_hash for t in candidates):
-            raise Unauthorized(
-                "아직 4자리 간편 비밀번호가 설정되지 않은 계정입니다.",
-                hint="임대인 안내 링크 또는 아이디·비밀번호로 로그인한 뒤 4자리 간편 비밀번호를 먼저 정해 주세요.",
-            )
-        raise Unauthorized(
-            "휴대폰 번호 또는 4자리 간편 비밀번호가 맞지 않습니다.",
-            hint="5번 틀리면 15분 동안 잠깁니다. 비밀번호를 잊으셨다면 아이디·비밀번호 로그인을 이용해 주세요.",
-        )
-
-    if cs.consent_required() and not cs.has_valid_consent(matched):
-        raise Unauthorized("개인정보 동의가 필요합니다.", hint="아이디·비밀번호로 한 번 로그인해 동의를 마친 뒤 이용해 주세요.")
-
-    ratelimit.clear("phonepin", keys)
-    devs = ql.devices_of(matched)
-    active_dev = next((d for d in reversed(devs) if not d.get("locked")), None)
-    new_qk = ""
-    if active_dev is None:
-        if len(devs) >= ql.max_devices(matched):
-            raise Unauthorized(
-                "등록된 모든 간편 로그인 기기가 잠겨 있습니다.",
-                hint="아이디·비밀번호로 한 번 로그인하면 잠금이 풀립니다.",
-            )
-        active_dev, new_qk = ql.new_device(matched, "휴대폰 간편 로그인")
-    ql.record_success(matched, active_dev["id"])
-
-    tok = tenant_token(matched, via_pin=True, device_id=active_dev["id"])
-    unrevoke_token(tok)
-    url = f"/rent3_tenant/?tenant={matched.id}" + (f"&qk={new_qk}" if new_qk else "")
-    return {
-        "success": True,
-        "role": "tenant",
-        "role_label": f"입주 임차인 ({matched.room_no}호)",
-        "redirect_url": url,
-        "token": tok,
-        "via_pin": True,
-        "user": {
-            "id": matched.id,
-            "username": matched.id,
-            "name": matched.name,
-            "phone": matched.phone,
-            "role": "tenant",
-            "role_label": f"입주 임차인 ({matched.room_no}호)",
-            "branch": matched.branch,
-            "room_no": matched.room_no,
-            "tenant_id": matched.id,
-            "login_auth_verified": True,
-            "via_pin": True,
-            "redirect_url": url,
-        },
-        "message": f"{ql.mask_name(matched.name)}님, 간편 로그인 되었습니다.",
     }
 
 

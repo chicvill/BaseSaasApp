@@ -279,7 +279,7 @@
       '<label style="font-size:13px;font-weight:700;">로그인 비밀번호 (8자 이상, 영문+숫자)</label><input id="r3InvPw" type="password" autocomplete="new-password" style="' + inp + '">' +
       '<label style="font-size:13px;font-weight:700;">로그인 비밀번호 다시 입력</label><input id="r3InvPw2" type="password" autocomplete="new-password" style="' + inp + '">' +
       '<div id="r3InvPinBox" style="padding:10px 12px;border-radius:10px;background:#eff6ff;border:1px solid #bfdbfe;margin:6px 0 12px;">' +
-      '<label style="font-size:13px;font-weight:800;color:#1e3a8a;display:block;margin-bottom:4px;">🔢 간편 비밀번호 숫자 4자리 <span style="font-weight:500;color:#475569;">(권장 · 앱 실행 &amp; 휴대폰 간편 로그인용)</span></label>' +
+      '<label style="font-size:13px;font-weight:800;color:#1e3a8a;display:block;margin-bottom:4px;">🔢 간편 비밀번호 숫자 4자리 <span style="font-weight:500;color:#475569;">(권장 · 홈 화면 앱 아이콘 실행 시 바로 로그인)</span></label>' +
       '<input id="r3InvPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="숫자 4자리 (예: 2846 · 비워두면 나중에 설정)" style="' + inp + 'margin:4px 0 8px;">' +
       '<input id="r3InvPin2" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4자리 간편 비밀번호 한 번 더 입력" style="' + inp + 'margin:0;">' +
       '<div style="font-size:12px;color:#475569;margin-top:6px;line-height:1.45;">전화번호를 아는 타인도 이 4자리 비밀번호 없이는 접속할 수 없습니다.</div>' +
