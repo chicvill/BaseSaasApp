@@ -321,12 +321,10 @@
       const link = (p) => (batch && batch.links[p.room_no]) ? window.location.origin + batch.links[p.room_no] : "";
       const sent = (p) => batch && batch.sent && batch.sent[p.room_no];
       const msgFor = (p) => `안녕하십니까. ${b.building_name || "건물"} 관리실입니다.\n` +
-        `${p.tenant_name}님, 월세 납부 내역 확인 · 연말정산 확인서 발급 · 수리(A/S) 요청 · 임대인 1:1 채팅 · 비대면 연장 계약까지 휴대폰으로 간편하게 이용하실 수 있는 전용 임차관리 앱을 안내해 드립니다.\n\n` +
-        `아래 본인 전용 링크를 눌러 본인 확인 및 개인정보 수집·이용 동의 후 비밀번호(4자리 간편 비밀번호 포함)를 설정하시고, 휴대폰 번호로 로그인한 뒤 앱 설치에 동의해 주세요.\n` +
-        `접속 후 화면 위 알림(🔔)과 사용자 매뉴얼을 통해 자세한 이용 방법을 안내해 드리겠습니다.\n` +
+        `${p.tenant_name}님, 월세 납부 확인 · 연말정산 확인서 · A/S · 비대면 연장 계약을 편하게 쓰실 수 있는 입주자 전용 앱입니다.\n\n` +
+        `아래 본인 전용 링크에서 비밀번호를 정하신 뒤, 상단의 [앱 설치]를 눌러 이용해 주세요.\n` +
         `👉 ${link(p)}\n` +
-        `(7일 이내 1회 사용 가능한 본인 전용 링크입니다. 타인에게 전달하지 말아 주세요.)\n` +
-        `문의: ${l.phone || ""}`;
+        `(7일 이내 1회 사용 · 문의 ${l.phone || "010-3269-3343"})`;
       const sendable = todo.filter((p) => p.phone && link(p) && !sent(p));
       const done = rows.length - todo.length;
       const list = rows.map((p, i) => {

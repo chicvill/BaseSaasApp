@@ -261,35 +261,39 @@
   function showInviteSetup() {
     var ov = document.createElement("div");
     ov.id = "r3InviteSetup";
-    ov.style.cssText = "position:fixed;inset:0;z-index:99999;background:#fff;color:#111;overflow-y:auto;padding:20px 16px;font-family:inherit;";
-    var inp = "width:100%;box-sizing:border-box;height:46px;font-size:16px;padding:8px 10px;border:1px solid #d1d5db;border-radius:8px;margin:4px 0 10px;color:#111;background:#fff;";
-    ov.innerHTML = '<div style="max-width:380px;margin:0 auto;">' +
-      '<div style="font-size:40px;line-height:1;text-align:center;">🏠</div>' +
-      '<div id="r3InvWho" style="font-size:17px;font-weight:700;margin:10px 0 2px;text-align:center;">확인하는 중…</div>' +
-      '<div id="r3InvLead" style="font-size:13px;color:#555;margin-bottom:14px;text-align:center;">먼저 본인 확인을 하고, 비밀번호를 정하면 바로 시작합니다.</div>' +
+    ov.style.cssText = "position:fixed;inset:0;z-index:99999;background:linear-gradient(180deg,#eff6ff 0%,#f8fafc 45%,#ffffff 100%);color:#0f172a;overflow-y:auto;padding:24px 16px;font-family:inherit;";
+    var inp = "width:100%;box-sizing:border-box;height:44px;font-size:15px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:10px;margin:4px 0 10px;color:#0f172a;background:#fff;";
+    ov.innerHTML = '<div style="max-width:380px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:22px 18px;box-shadow:0 10px 28px rgba(15,23,42,.08);">' +
+      '<div style="text-align:center;margin-bottom:14px;">' +
+        '<div style="display:inline-block;padding:4px 10px;border-radius:999px;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:800;margin-bottom:8px;">🏠 관리실 공식 입주자 안내</div>' +
+        '<div id="r3InvWho" style="font-size:18px;font-weight:800;color:#0f172a;">확인하는 중…</div>' +
+        '<div id="r3InvLead" style="font-size:13px;color:#64748b;margin-top:4px;line-height:1.5;">1단계 · 간단한 본인 확인 후 바로 시작합니다</div>' +
+      '</div>' +
       '<div id="r3InvId" hidden>' +
-      '<label style="font-size:13px;font-weight:700;">호실 <span style="font-weight:400;color:#666;">(예: 701)</span></label><input id="r3IdRoom" type="text" inputmode="numeric" autocomplete="off" style="' + inp + '">' +
-      '<label style="font-size:13px;font-weight:700;">본인 이름</label><input id="r3IdName" type="text" autocomplete="off" style="' + inp + '">' +
-      '<label style="font-size:13px;font-weight:700;">본인 전화번호</label><input id="r3IdPhone" type="tel" inputmode="tel" autocomplete="off" placeholder="010-0000-0000" style="' + inp + '">' +
-      '<label style="font-size:13px;font-weight:700;">임대인 이름 <span style="font-weight:400;color:#666;">(계약서에 적힌 임대인)</span></label><input id="r3IdLessor" type="text" autocomplete="off" style="' + inp + '">' +
-      '<div id="r3IdMsg" style="min-height:20px;font-size:13px;color:#dc2626;margin-bottom:8px;"></div>' +
-      '<button id="r3IdGo" type="button" style="width:100%;height:50px;font-size:17px;font-weight:700;border:0;border-radius:10px;background:#2563eb;color:#fff;">본인 확인</button>' +
+      '<label style="font-size:13px;font-weight:700;color:#334155;">호실 <span style="font-weight:400;color:#64748b;">(예: 701)</span></label><input id="r3IdRoom" type="text" inputmode="numeric" autocomplete="off" style="' + inp + '">' +
+      '<label style="font-size:13px;font-weight:700;color:#334155;">본인 이름</label><input id="r3IdName" type="text" autocomplete="off" style="' + inp + '">' +
+      '<label style="font-size:13px;font-weight:700;color:#334155;">휴대폰 번호</label><input id="r3IdPhone" type="tel" inputmode="tel" autocomplete="off" placeholder="010-0000-0000" style="' + inp + '">' +
+      '<label style="font-size:13px;font-weight:700;color:#334155;">임대인 이름 <span style="font-weight:400;color:#64748b;">(계약서 기준)</span></label><input id="r3IdLessor" type="text" autocomplete="off" style="' + inp + '">' +
+      '<div id="r3IdMsg" style="min-height:18px;font-size:13px;color:#dc2626;margin-bottom:8px;"></div>' +
+      '<button id="r3IdGo" type="button" style="width:100%;height:48px;font-size:16px;font-weight:800;border:0;border-radius:12px;background:#2563eb;color:#fff;cursor:pointer;">다음 (본인 확인)</button>' +
       '</div>' +
       '<div id="r3InvForm" hidden>' +
-      '<label style="font-size:13px;font-weight:700;">로그인 비밀번호 (8자 이상, 영문+숫자)</label><input id="r3InvPw" type="password" autocomplete="new-password" style="' + inp + '">' +
-      '<label style="font-size:13px;font-weight:700;">로그인 비밀번호 다시 입력</label><input id="r3InvPw2" type="password" autocomplete="new-password" style="' + inp + '">' +
-      '<div id="r3InvPinBox" style="padding:10px 12px;border-radius:10px;background:#eff6ff;border:1px solid #bfdbfe;margin:6px 0 12px;">' +
-      '<label style="font-size:13px;font-weight:800;color:#1e3a8a;display:block;margin-bottom:4px;">🔢 간편 비밀번호 숫자 4자리 <span style="font-weight:500;color:#475569;">(권장 · 홈 화면 앱 아이콘 실행 시 바로 로그인)</span></label>' +
-      '<input id="r3InvPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="숫자 4자리 (예: 2846 · 비워두면 나중에 설정)" style="' + inp + 'margin:4px 0 8px;">' +
-      '<input id="r3InvPin2" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4자리 간편 비밀번호 한 번 더 입력" style="' + inp + 'margin:0;">' +
-      '<div style="font-size:12px;color:#475569;margin-top:6px;line-height:1.45;">전화번호를 아는 타인도 이 4자리 비밀번호 없이는 접속할 수 없습니다.</div>' +
+      '<label style="font-size:13px;font-weight:700;color:#334155;">비밀번호 <span style="font-weight:400;color:#64748b;">(영문+숫자 8자 이상)</span></label><input id="r3InvPw" type="password" autocomplete="new-password" style="' + inp + '">' +
+      '<label style="font-size:13px;font-weight:700;color:#334155;">비밀번호 확인</label><input id="r3InvPw2" type="password" autocomplete="new-password" style="' + inp + '">' +
+      '<div id="r3InvPinBox" style="padding:10px 12px;border-radius:12px;background:#f8fafc;border:1px solid #cbd5e1;margin:4px 0 10px;">' +
+      '<label style="font-size:13px;font-weight:700;color:#1e3a8a;display:block;margin-bottom:4px;">🔢 간편 비밀번호 4자리 <span style="font-weight:400;color:#64748b;">(앱 실행용 · 선택)</span></label>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
+        '<input id="r3InvPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="숫자 4자리" style="' + inp + 'margin:0;">' +
+        '<input id="r3InvPin2" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="한 번 더 입력" style="' + inp + 'margin:0;">' +
+      '</div></div>' +
+      '<label style="display:flex;gap:8px;align-items:center;font-size:13px;line-height:1.45;margin:6px 0 10px;min-height:44px;cursor:pointer;"><input id="r3InvAgree" type="checkbox" style="width:20px;height:20px;flex:none;margin:0;"><span>개인정보 수집·이용에 동의합니다 <a href="/rent3/privacy.html" target="_blank" rel="noopener" style="color:#2563eb;">(보기)</a></span></label>' +
+      '<div id="r3InvMsg" style="min-height:18px;font-size:13px;color:#dc2626;margin-bottom:8px;"></div>' +
+      '<button id="r3InvGo" type="button" style="width:100%;height:48px;font-size:16px;font-weight:800;border:0;border-radius:12px;background:#2563eb;color:#fff;cursor:pointer;">시작하기</button>' +
       '</div>' +
-      '<label style="display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.5;margin:6px 0 12px;min-height:44px;"><input id="r3InvAgree" type="checkbox" style="width:22px;height:22px;flex:none;margin-top:2px;"><span>개인정보 수집·이용에 동의합니다. <a href="/rent3/privacy.html" target="_blank" rel="noopener" style="color:#2563eb;display:inline-block;padding:12px 4px;margin:-12px 0;">처리방침 보기</a></span></label>' +
-      '<div id="r3InvMsg" style="min-height:20px;font-size:13px;color:#dc2626;margin-bottom:8px;"></div>' +
-      '<button id="r3InvGo" type="button" style="width:100%;height:50px;font-size:17px;font-weight:700;border:0;border-radius:10px;background:#2563eb;color:#fff;">시작하기</button>' +
-      '</div>' +
-      '<div style="text-align:center;"><a href="/rent3/?login=1" style="display:inline-block;margin-top:14px;padding:12px 18px;font-size:14px;color:#2563eb;">이미 비밀번호가 있으면 로그인</a></div>' +
-      '<div style="text-align:center;margin-top:6px;"><a href="tel:01032693343" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:46px;box-sizing:border-box;border-radius:10px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-size:14px;font-weight:700;text-decoration:none;">📞 전화 문의 (010-3269-3343)</a></div></div>';
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid #f1f5f9;font-size:13px;">' +
+        '<a href="/rent3/?login=1" style="color:#475569;text-decoration:none;padding:6px 4px;">이미 계정이 있어요 (로그인)</a>' +
+        '<a href="tel:01032693343" style="color:#2563eb;font-weight:700;text-decoration:none;padding:6px 4px;">📞 전화 문의</a>' +
+      '</div></div>';
     document.body.appendChild(ov);
     var $ = function (id) { return ov.querySelector("#" + id); };
     var msg = $("r3InvMsg");
@@ -834,8 +838,42 @@
     });
   }
 
+  // 가입 직후 화면을 가리지 않는 슬림 상단 앱 설치 배너 (클릭 시 원터치 설치 또는 가이드 모달)
+  function showInstallBanner() {
+    if (document.getElementById("r3InstallSlimBar")) return;
+    var standalone = false;
+    try {
+      standalone = Boolean(
+        (global.matchMedia && global.matchMedia("(display-mode: standalone)").matches) ||
+        global.navigator.standalone === true
+      );
+    } catch (_) { standalone = false; }
+    if (standalone) return;
+    if (QK) applyShortcutHead(QK, "");
+    var bar = document.createElement("div");
+    bar.id = "r3InstallSlimBar";
+    bar.className = "no-print";
+    bar.style.cssText = "position:sticky;top:0;z-index:99975;padding:9px 12px;background:#eff6ff;border-bottom:1px solid #bfdbfe;color:#1e3a8a;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;font-size:13px;";
+    bar.innerHTML = '<span>📲 <strong>홈 화면에 앱 설치</strong>하면 다음부터 4자리 번호로 바로 열립니다.</span>' +
+      '<button type="button" id="r3SlimInstallBtn" class="bass-btn bass-btn--sm bass-btn--primary" style="min-height:36px;padding:0 12px;font-weight:800;">📲 앱 설치</button>' +
+      '<button type="button" id="r3SlimInstallClose" aria-label="닫기" style="border:0;background:transparent;color:#64748b;font-size:16px;padding:4px 8px;cursor:pointer;">✕</button>';
+    document.body.insertBefore(bar, document.body.firstChild);
+    bar.querySelector("#r3SlimInstallClose").addEventListener("click", function () { bar.remove(); });
+    bar.querySelector("#r3SlimInstallBtn").addEventListener("click", function () {
+      if (installPrompt) {
+        var ev = installPrompt; installPrompt = null;
+        ev.prompt();
+        if (ev.userChoice) ev.userChoice.then(function (ch) { if (ch && ch.outcome === "accepted") { notify("success", "홈 화면에 앱이 설치되었습니다!"); bar.remove(); } }).catch(function () {});
+      } else if (global.R3PWA && global.R3PWA.canInstall && global.R3PWA.canInstall()) {
+        global.R3PWA.promptInstall().then(function (ch) { if (ch && ch.outcome === "accepted") { notify("success", "홈 화면에 앱이 설치되었습니다!"); bar.remove(); } });
+      } else {
+        installHelp();
+      }
+    });
+  }
+
   global.R3Shell = {
-    renderMenu: renderMenu, menuTabs: menuTabs, startClock: startClock, openSupportSettings: openSupportSettings, openShortcutSettings: openShortcutSettings, openAccountSettings: openAccountSettings, pinPending: pinPending, installHelp: installHelp, isViaPin: isViaPin,
+    renderMenu: renderMenu, menuTabs: menuTabs, startClock: startClock, openSupportSettings: openSupportSettings, openShortcutSettings: openShortcutSettings, openAccountSettings: openAccountSettings, pinPending: pinPending, installHelp: installHelp, showInstallBanner: showInstallBanner, isViaPin: isViaPin,
     isAdminSession: isAdminSession, isAdminProxy: isAdminProxy, proxyBanner: proxyBanner, openSupportChat: openSupportChat, watchSupport: watchSupport
   };
 })(window);
