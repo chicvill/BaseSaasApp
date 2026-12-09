@@ -203,45 +203,38 @@
     });
 
     const currentTermsSummaryHtml = (hasNt) => `
-      <div class="bass-card" style="padding:8px 10px;margin-bottom:10px;font-size:12.5px;background:var(--surface-2, #f8fafc);">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
-          <strong>${isOcc ? "현재 계약 조건" : "현재 호실 기준 조건"}</strong>
-          ${hasNt ? '<span class="bass-badge bass-badge--info" style="font-size:12px;">다음 계약 조건 저장됨</span>' : '<span class="bass-muted" style="font-size:12px;">현재 조건 기준</span>'}
-        </div>
-        <div class="bass-muted" style="margin-top:3px;">보증금 ${fmtWon(curDep)} · 월세 ${fmtWon(curRent)} · 관리비 ${fmtWon(curFee)} · 청소비 ${fmtWon(curClean)} · ${Bass.escapeHtml(curPay)}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 10px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;margin-bottom:10px;font-size:12.5px;">
+        <span><strong>현재</strong> 보 ${fmtWon(curDep)} · 월 ${fmtWon(curRent)} · 관 ${fmtWon(curFee)}</span>
+        ${hasNt ? '<span class="bass-badge bass-badge--info" style="font-size:12px;">다음 조건 저장됨</span>' : ""}
       </div>`;
 
     const openNewContractForm = () => {
       const { hasNt, dep0, rent0, fee0, clean0, pay0 } = resolveNextDefaults();
       const hasRes = Boolean(r.reservation);
       const canOpenNew = (!r.is_occupied || Boolean(r.pre_moveout_notice)) && !hasRes;
-      openModal(`🤝 ${Bass.escapeHtml(no)}호 신규 계약 (다음 계약 조건)`, `
+      openModal(`🤝 ${Bass.escapeHtml(no)}호 신규 계약`, `
         ${currentTermsSummaryHtml(hasNt)}
-        <div class="bass-muted" style="font-size:13px;margin-bottom:10px;line-height:1.6;">
-          ${r.is_occupied
-            ? `현재 계약 조건이 먼저 표시됩니다. 아래에서 수정 후 저장하면 <strong>다음 계약 조건</strong>으로 별도 저장되며, <strong>신규 임차인이 입주하는 순간 현재 계약 조건을 대체</strong>해 적용됩니다. (전출 전까지 현재 계약은 그대로 유지)`
-            : `신규 입주자용 계약 조건입니다. 계약금은 보증금의 10%로 자동 설정됩니다.`}
-        </div>
         <div class="r3-grid">
           <label class="r3-fld">보증금(원)<input id="ncDep" class="bass-input" type="number" min="0" value="${dep0}"></label>
           <label class="r3-fld">월세(원)<input id="ncRent" class="bass-input" type="number" min="0" value="${rent0}"></label>
           <label class="r3-fld">관리비(원)<input id="ncFee" class="bass-input" type="number" min="0" value="${fee0}"></label>
           <label class="r3-fld">퇴실 청소비(원)<input id="ncClean" class="bass-input" type="number" min="0" value="${clean0}"></label>
           <label class="r3-fld">월세 납부<select id="ncPay" class="bass-input"><option value="후불" ${pay0 === "후불" ? "selected" : ""}>후불</option><option value="선불" ${pay0 === "선불" ? "selected" : ""}>선불</option></select></label>
-          ${canOpenNew ? `<label class="r3-fld">새 임차인 성명(선택)<input id="ncName" class="bass-input" placeholder="예: 홍길동"></label>
-          <label class="r3-fld">새 임차인 휴대폰(선택)<input id="ncTel" class="bass-input" placeholder="010-0000-0000"></label>` : ""}
+          ${canOpenNew ? `<label class="r3-fld">새 임차인명(선택)<input id="ncName" class="bass-input" placeholder="예: 홍길동"></label>
+          <label class="r3-fld">휴대폰(선택)<input id="ncTel" class="bass-input" placeholder="010-0000-0000"></label>` : ""}
         </div>
-        ${hasRes ? `<div class="bass-card" style="margin-top:10px;padding:10px;font-size:12.5px;border-color:var(--warn);">
-          ⚠️ 이미 다음 계약(예약 또는 연장)이 체결되어 있어 다음 계약 조건을 변경할 수 없습니다. 변경하려면 예약을 먼저 취소해 주세요.
-        </div>` : (!canOpenNew ? `<div class="bass-card" style="margin-top:10px;padding:10px;font-size:12.5px;border-color:var(--warn);">
-          ⏳ 현재 입주 중이며 전출 예정 사전 매물로 공개되지 않아 신규 계약방을 바로 열 수 없습니다. 먼저 <strong>만기통보에서 전출 예정</strong>을 기록하거나 <strong>다음 계약 조건 저장</strong>을 해 두세요.
-        </div>` : "")}
+        ${hasRes ? `<div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#fffbeb;border:1px solid #fbbf24;font-size:12.5px;color:#92400e;">⚠️ 예약 계약이 이미 체결되어 있어 수정할 수 없습니다.</div>`
+          : (!canOpenNew ? `<div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#fffbeb;border:1px solid #fbbf24;font-size:12.5px;color:#92400e;">⏳ 전출 예정 등록 전입니다. 아래에서 <strong>다음 조건 저장</strong>만 먼저 해 두세요.</div>` : "")}
         <div class="bass-row" style="gap:8px;margin-top:12px;flex-wrap:wrap;">
-          ${r.is_occupied && !hasRes ? `<button id="ncSaveNext" class="bass-btn ${canOpenNew ? "" : "bass-btn--primary"}" type="button" style="flex:1;">💾 다음 계약 조건 저장</button>` : ""}
-          ${r.is_occupied && !hasRes && hasNt ? `<button id="ncClearNext" class="bass-btn" type="button">초기화</button>` : ""}
-          ${canOpenNew ? `<button id="ncOpen" class="bass-btn bass-btn--primary" type="button" style="flex:1;">🤝 신규 계약 채팅방 열기</button>` : ""}
-          <button id="ncBack" class="bass-btn" type="button">← 돌아가기</button>
-        </div>`);
+          ${canOpenNew ? `<button id="ncOpen" class="bass-btn bass-btn--primary" type="button" style="flex:1;min-height:46px;">🤝 신규 계약방 열기 →</button>` : ""}
+          ${r.is_occupied && !hasRes ? `<button id="ncSaveNext" class="bass-btn ${canOpenNew ? "" : "bass-btn--primary"}" type="button" style="flex:1;min-height:46px;">💾 다음 조건 저장</button>` : ""}
+          ${r.is_occupied && !hasRes && hasNt ? `<button id="ncClearNext" class="bass-btn bass-btn--sm" type="button">초기화</button>` : ""}
+          <button id="ncBack" class="bass-btn bass-btn--sm" type="button">← 이전</button>
+        </div>
+        <details style="margin-top:10px;font-size:12.5px;color:#64748b;">
+          <summary style="cursor:pointer;font-weight:700;">ⓘ 신규 계약 안내 보기</summary>
+          <div style="margin-top:6px;line-height:1.6;">• 입주 중 호실은 전출 전까지 현재 계약이 유지되며, 신규 임차인 입주 순간 저장한 조건이 적용됩니다.<br>• 계약금은 보증금의 10%로 자동 설정됩니다.</div>
+        </details>`);
       $m("ncBack").addEventListener("click", () => showSmartContractModal(no));
       const saveNextOnly = async () => {
         if (!r.is_occupied) return;
@@ -261,7 +254,7 @@
         btnSaveNext.addEventListener("click", function () {
           Bass.withLock(this, async () => {
             const res = await saveNextOnly();
-            Bass.updateAppAlert("success", (res && res.message) || `${no}호 다음 계약 조건을 저장했습니다. 신규 임차인 입주 시 현재 계약 조건을 대체합니다.`);
+            Bass.updateAppAlert("success", (res && res.message) || `${no}호 다음 계약 조건을 저장했습니다.`);
             await L.refresh();
             showSmartContractModal(no);
           });
@@ -270,7 +263,7 @@
       const btnClearNext = $m("ncClearNext");
       if (btnClearNext) {
         btnClearNext.addEventListener("click", function () {
-          if (!window.confirm("저장해 둔 다음 계약 조건을 지우고 현재 계약 조건으로 되돌릴까요?")) return;
+          if (!window.confirm("저장해 둔 다음 계약 조건을 초기화할까요?")) return;
           Bass.withLock(this, async () => {
             const res = await Bass.api(APP_ID, `/rooms/${encodeURIComponent(r.id)}/next-terms`, { method: "POST", body: { clear: true } });
             Bass.updateAppAlert("success", res.message);
@@ -304,44 +297,63 @@
       }
     };
 
-    const openRenewalForm = () => {
-      if (!isOcc) {
-        Bass.updateAppAlert("warning", "입주 중인 호실에서만 연장 계약을 진행할 수 있습니다.");
-        return;
+    const launchRenewalRoom = async (v) => {
+      if (r.is_occupied && !r.reservation) {
+        await Bass.api(APP_ID, `/rooms/${encodeURIComponent(r.id)}/next-terms`, {
+          method: "POST",
+          body: {
+            deposit: v.pDep, monthly_rent: v.pRent, maintenance_fee: v.pFee,
+            cleaning_fee: v.pClean, pay_timing: v.pPay, enforce_renewal_cap: true,
+          },
+        });
       }
+      const res = await Bass.api(APP_ID, "/expiry/preview-renewal", {
+        method: "POST",
+        body: {
+          branch: S.currentBranch,
+          room_no: no,
+          proposed_deposit: v.pDep,
+          proposed_monthly_rent: v.pRent,
+          proposed_maintenance_fee: v.pFee,
+          proposed_cleaning_fee: v.pClean,
+          proposed_term_months: v.pTerm,
+          open_cosign_session: true,
+        },
+      });
+      Bass.updateAppAlert("success", res.message || "연장 재계약방이 열렸습니다.");
+      const sid = res.check && res.check.cosign_session_id;
+      await L.refresh();
+      if (sid) window.location.href = `/rent3_contract/?session=${encodeURIComponent(sid)}&role=lessor&chat=1`;
+      else closeModal();
+    };
+
+    const openRenewalEditStep = () => {
       const { hasNt, dep0, rent0, fee0, clean0, pay0, term0 } = resolveNextDefaults();
       const hasRes = Boolean(r.reservation);
       const maxDep = Math.round(curDep * 1.05);
       const maxRent = Math.round(curRent * 1.05);
-      openModal(`🔁 ${Bass.escapeHtml(no)}호 연장 계약 (5% 상한 범위)`, `
+      openModal(`✏️ ${Bass.escapeHtml(no)}호 연장 조건 입력 (2/2)`, `
         ${currentTermsSummaryHtml(hasNt)}
-        <div class="bass-muted" style="font-size:13px;margin-bottom:8px;line-height:1.6;">
-          현재 계약 조건이 먼저 표시됩니다. <strong>법정 5% 상한 이내에서 직접 수정</strong>해 <strong>다음 계약 조건 저장</strong>하거나 재계약 채팅방을 여세요.<br>
-          만기 전까지는 현재 조건이 유지되고 연장 시작일부터 새 조건으로 대체 적용됩니다. (본인·등기부·옵션 확인 생략 → 조건 확인 체크 → 서명 날인)
-        </div>
-        ${!hasRes ? `<div class="bass-row" style="gap:6px;margin-bottom:10px;flex-wrap:wrap;">
-          <button id="rnPresetSame" class="bass-btn bass-btn--sm" type="button" style="min-height:40px;">🔄 종전 동일조건 채우기</button>
-          ${curRent > 0 ? `<button id="rnPreset5Pct" class="bass-btn bass-btn--sm" type="button" style="min-height:40px;">📈 월세 5% 상한(${fmtWon(maxRent)}) 채우기</button>` : ""}
+        ${!hasRes ? `<div class="bass-row" style="gap:6px;margin-bottom:8px;flex-wrap:wrap;">
+          <button id="rnPresetSame" class="bass-btn bass-btn--sm" type="button" style="min-height:38px;">🔄 종전 동일</button>
+          ${curRent > 0 ? `<button id="rnPreset5Pct" class="bass-btn bass-btn--sm" type="button" style="min-height:38px;">📈 월세 5% 상한 (${fmtWon(maxRent)})</button>` : ""}
         </div>` : ""}
-        <div id="rnDiffPreview" style="font-size:12.5px;padding:8px 10px;border-radius:10px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;margin-bottom:10px;line-height:1.55;"></div>
+        <div id="rnDiffPreview" style="font-size:12.5px;padding:8px 10px;border-radius:10px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;margin-bottom:10px;"></div>
         <div class="r3-grid">
-          <label class="r3-fld">보증금(원) <span class="bass-muted">5% 상한 ${fmtWon(maxDep)}</span><input id="rnDep" class="bass-input" type="number" min="0" value="${dep0}"></label>
-          <label class="r3-fld">월세(원) <span class="bass-muted">5% 상한 ${fmtWon(maxRent)}</span><input id="rnRent" class="bass-input" type="number" min="0" value="${rent0}"></label>
-          <label class="r3-fld">관리비(원)<input id="rnFee" class="bass-input" type="number" min="0" value="${fee0}"></label>
-          <label class="r3-fld">퇴실 청소비(원)<input id="rnClean" class="bass-input" type="number" min="0" value="${clean0}"></label>
-          <label class="r3-fld">월세 납부<select id="rnPay" class="bass-input"><option value="후불" ${pay0 === "후불" ? "selected" : ""}>후불</option><option value="선불" ${pay0 === "선불" ? "selected" : ""}>선불</option></select></label>
+          <label class="r3-fld">보증금 <span class="bass-muted">최대 ${fmtWon(maxDep)}</span><input id="rnDep" class="bass-input" type="number" min="0" value="${dep0}"></label>
+          <label class="r3-fld">월세 <span class="bass-muted">최대 ${fmtWon(maxRent)}</span><input id="rnRent" class="bass-input" type="number" min="0" value="${rent0}"></label>
+          <label class="r3-fld">관리비<input id="rnFee" class="bass-input" type="number" min="0" value="${fee0}"></label>
+          <label class="r3-fld">퇴실 청소비<input id="rnClean" class="bass-input" type="number" min="0" value="${clean0}"></label>
+          <label class="r3-fld">납부 방식<select id="rnPay" class="bass-input"><option value="후불" ${pay0 === "후불" ? "selected" : ""}>후불</option><option value="선불" ${pay0 === "선불" ? "selected" : ""}>선불</option></select></label>
           <label class="r3-fld">연장 개월<input id="rnTerm" class="bass-input" type="number" min="1" value="${term0 || 12}"></label>
         </div>
-        ${hasRes ? `<div class="bass-card" style="margin-top:10px;padding:10px;font-size:12.5px;border-color:var(--warn);">
-          ⚠️ 이미 다음 계약(예약 또는 연장)이 체결되어 있어 조건을 변경하거나 다시 열 수 없습니다. 예약을 먼저 취소해 주세요.
-        </div>` : ""}
         <div class="bass-row" style="gap:8px;margin-top:12px;flex-wrap:wrap;">
-          ${!hasRes ? `<button id="rnSaveNext" class="bass-btn" type="button" style="flex:1;">💾 다음 계약 조건 저장</button>` : ""}
-          ${!hasRes && hasNt ? `<button id="rnClearNext" class="bass-btn" type="button">초기화</button>` : ""}
-          ${!hasRes ? `<button id="rnGo" class="bass-btn bass-btn--primary" type="button" style="flex:1;">🔁 재계약 채팅방 열기 (5% 이내)</button>` : ""}
-          <button id="rnBack" class="bass-btn" type="button">← 돌아가기</button>
+          ${!hasRes ? `<button id="rnGo" class="bass-btn bass-btn--primary" type="button" style="flex:1;min-height:46px;">🔁 연장 계약방 열기 →</button>` : ""}
+          ${!hasRes ? `<button id="rnSaveNext" class="bass-btn" type="button" style="min-height:46px;">💾 저장만</button>` : ""}
+          ${!hasRes && hasNt ? `<button id="rnClearNext" class="bass-btn bass-btn--sm" type="button">초기화</button>` : ""}
+          <button id="rnBack" class="bass-btn bass-btn--sm" type="button">← 이전</button>
         </div>`);
-      $m("rnBack").addEventListener("click", () => showSmartContractModal(no));
+      $m("rnBack").addEventListener("click", () => openRenewalForm());
       const updateRnDiff = () => {
         const box = $m("rnDiffPreview");
         if (!box) return;
@@ -354,8 +366,8 @@
         box.style.background = over ? "#fef2f2" : "#eff6ff";
         box.style.borderColor = over ? "#fca5a5" : "#bfdbfe";
         box.style.color = over ? "#991b1b" : "#1e3a8a";
-        box.innerHTML = (over ? "⚠️ <strong>법정 5% 상한 초과!</strong> " : "✅ ") +
-          `보증금 <strong>${fmtWon(dVal)}</strong> (${dPct >= 0 ? "+" : ""}${dPct}%) · 월세 <strong>${fmtWon(rVal)}</strong> (${rPct >= 0 ? "+" : ""}${rPct}%) · 관리비 <strong>${fmtWon(fVal)}</strong>`;
+        box.innerHTML = (over ? "⚠️ <strong>5% 상한 초과!</strong> " : "✅ ") +
+          `보 <strong>${fmtWon(dVal)}</strong>(${dPct >= 0 ? "+" : ""}${dPct}%) · 월 <strong>${fmtWon(rVal)}</strong>(${rPct >= 0 ? "+" : ""}${rPct}%) · 관 <strong>${fmtWon(fVal)}</strong>`;
       };
       ["rnDep", "rnRent", "rnFee", "rnClean", "rnTerm"].forEach((id) => {
         const el = $m(id);
@@ -364,19 +376,11 @@
       updateRnDiff();
       const btnSame = $m("rnPresetSame");
       if (btnSame) btnSame.addEventListener("click", () => {
-        $m("rnDep").value = curDep;
-        $m("rnRent").value = curRent;
-        $m("rnFee").value = curFee;
-        $m("rnClean").value = curClean;
-        updateRnDiff();
+        $m("rnDep").value = curDep; $m("rnRent").value = curRent; $m("rnFee").value = curFee; $m("rnClean").value = curClean; updateRnDiff();
       });
       const btn5Pct = $m("rnPreset5Pct");
       if (btn5Pct) btn5Pct.addEventListener("click", () => {
-        $m("rnDep").value = curDep;
-        $m("rnRent").value = maxRent;
-        $m("rnFee").value = curFee;
-        $m("rnClean").value = curClean;
-        updateRnDiff();
+        $m("rnDep").value = curDep; $m("rnRent").value = maxRent; $m("rnFee").value = curFee; $m("rnClean").value = curClean; updateRnDiff();
       });
       const readRenewalInputs = () => {
         const pDep = Number($m("rnDep").value || 0);
@@ -385,30 +389,20 @@
         const pClean = Number($m("rnClean").value || 0);
         const pPay = $m("rnPay").value || "후불";
         const pTerm = Math.max(1, Number($m("rnTerm").value || 12));
-        if (curDep > 0 && pDep > maxDep) {
-          Bass.updateAppAlert("warning", `보증금은 법정 5% 상한(${fmtWon(maxDep)}) 이내로 입력해 주세요.`);
-          return null;
-        }
-        if (curRent > 0 && pRent > maxRent) {
-          Bass.updateAppAlert("warning", `월세는 법정 5% 상한(${fmtWon(maxRent)}) 이내로 입력해 주세요.`);
-          return null;
-        }
+        if (curDep > 0 && pDep > maxDep) { Bass.updateAppAlert("warning", `보증금 5% 상한(${fmtWon(maxDep)}) 초과`); return null; }
+        if (curRent > 0 && pRent > maxRent) { Bass.updateAppAlert("warning", `월세 5% 상한(${fmtWon(maxRent)}) 초과`); return null; }
         return { pDep, pRent, pFee, pClean, pPay, pTerm };
       };
       const btnRnSave = $m("rnSaveNext");
       if (btnRnSave) {
         btnRnSave.addEventListener("click", function () {
-          const v = readRenewalInputs();
-          if (!v) return;
+          const v = readRenewalInputs(); if (!v) return;
           Bass.withLock(this, async () => {
             const res = await Bass.api(APP_ID, `/rooms/${encodeURIComponent(r.id)}/next-terms`, {
               method: "POST",
-              body: {
-                deposit: v.pDep, monthly_rent: v.pRent, maintenance_fee: v.pFee,
-                cleaning_fee: v.pClean, pay_timing: v.pPay, enforce_renewal_cap: true,
-              },
+              body: { deposit: v.pDep, monthly_rent: v.pRent, maintenance_fee: v.pFee, cleaning_fee: v.pClean, pay_timing: v.pPay, enforce_renewal_cap: true },
             });
-            Bass.updateAppAlert("success", (res && res.message) || `${no}호 다음 계약 조건(5% 이내)을 저장했습니다.`);
+            Bass.updateAppAlert("success", (res && res.message) || `${no}호 다음 계약 조건을 저장했습니다.`);
             await L.refresh();
             showSmartContractModal(no);
           });
@@ -417,7 +411,7 @@
       const btnRnClear = $m("rnClearNext");
       if (btnRnClear) {
         btnRnClear.addEventListener("click", function () {
-          if (!window.confirm("저장해 둔 다음 계약 조건을 지우고 현재 계약 조건으로 되돌릴까요?")) return;
+          if (!window.confirm("저장해 둔 다음 계약 조건을 초기화할까요?")) return;
           Bass.withLock(this, async () => {
             const res = await Bass.api(APP_ID, `/rooms/${encodeURIComponent(r.id)}/next-terms`, { method: "POST", body: { clear: true } });
             Bass.updateAppAlert("success", res.message);
@@ -429,52 +423,56 @@
       const btnRnGo = $m("rnGo");
       if (btnRnGo) {
         btnRnGo.addEventListener("click", function () {
-          const v = readRenewalInputs();
-          if (!v) return;
-          Bass.withLock(this, async () => {
-            if (r.is_occupied && !r.reservation) {
-              await Bass.api(APP_ID, `/rooms/${encodeURIComponent(r.id)}/next-terms`, {
-                method: "POST",
-                body: {
-                  deposit: v.pDep, monthly_rent: v.pRent, maintenance_fee: v.pFee,
-                  cleaning_fee: v.pClean, pay_timing: v.pPay, enforce_renewal_cap: true,
-                },
-              });
-            }
-            const res = await Bass.api(APP_ID, "/expiry/preview-renewal", {
-              method: "POST",
-              body: {
-                branch: S.currentBranch,
-                room_no: no,
-                proposed_deposit: v.pDep,
-                proposed_monthly_rent: v.pRent,
-                proposed_maintenance_fee: v.pFee,
-                proposed_cleaning_fee: v.pClean,
-                proposed_term_months: v.pTerm,
-                open_cosign_session: true,
-              },
-            });
-            Bass.updateAppAlert("success", res.message || "연장 재계약방이 열렸습니다.");
-            const sid = res.check && res.check.cosign_session_id;
-            await L.refresh();
-            if (sid) window.location.href = `/rent3_contract/?session=${encodeURIComponent(sid)}&role=lessor&chat=1`;
-            else closeModal();
-          });
+          const v = readRenewalInputs(); if (!v) return;
+          Bass.withLock(this, () => launchRenewalRoom(v));
         });
       }
+    };
+
+    const openRenewalForm = () => {
+      if (!isOcc) {
+        Bass.updateAppAlert("warning", "입주 중인 호실에서만 연장 계약을 진행할 수 있습니다.");
+        return;
+      }
+      const { hasNt, dep0, rent0, fee0, clean0, pay0, term0 } = resolveNextDefaults();
+      const hasRes = Boolean(r.reservation);
+      openModal(`🔁 ${Bass.escapeHtml(no)}호 연장 계약 (1/2)`, `
+        ${currentTermsSummaryHtml(hasNt)}
+        ${hasRes
+          ? `<div style="padding:10px 12px;border-radius:10px;background:#fffbeb;border:1px solid #fbbf24;font-size:13px;color:#92400e;margin-bottom:10px;">⚠️ 이미 예약/연장 계약이 체결되어 있습니다.</div>`
+          : `<div style="display:grid;gap:8px;">
+              <button id="rnStepSameGo" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:52px;font-size:15px;">
+                🔄 종전 조건 그대로 연장 시작 →
+              </button>
+              <button id="rnStepEditGo" class="bass-btn" type="button" style="width:100%;min-height:48px;font-size:14.5px;">
+                ✏️ 금액·기간 조정 후 연장 (5% 이내)
+              </button>
+            </div>`}
+        <div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;">
+          <button id="rnStep1Back" class="bass-btn bass-btn--sm" type="button">← 이전</button>
+          <details style="font-size:12.5px;color:#64748b;">
+            <summary style="cursor:pointer;font-weight:700;">ⓘ 연장 계약 안내</summary>
+            <div style="margin-top:6px;line-height:1.6;">• 기존 종이 계약서 기준으로 신분·등기부·계약금 절차를 생략합니다.<br>• 조건 동의 → 서명만으로 완료되며 만기 후 새 조건이 적용됩니다.</div>
+          </details>
+        </div>`);
+      $m("rnStep1Back").addEventListener("click", () => showSmartContractModal(no));
+      const btnSameGo = $m("rnStepSameGo");
+      if (btnSameGo) {
+        btnSameGo.addEventListener("click", function () {
+          Bass.withLock(this, () => launchRenewalRoom({ pDep: dep0, pRent: rent0, pFee: fee0, pClean: clean0, pPay: pay0, pTerm: term0 || 12 }));
+        });
+      }
+      const btnEditGo = $m("rnStepEditGo");
+      if (btnEditGo) btnEditGo.addEventListener("click", openRenewalEditStep);
     };
 
     if (initialMode === "new") { openNewContractForm(); return; }
     if (initialMode === "renew") { openRenewalForm(); return; }
 
-    const expiryHint = stayPlan
-      ? `<div style="padding:8px 10px;border-radius:10px;background:#ecfdf5;border:1px solid #86efac;color:#065f46;font-size:12.5px;margin-bottom:10px;">
-           🏠 만기통보에서 <strong>전출 의사 없음(연장 희망)</strong>으로 선택되어 있습니다 → 아래 <strong>연장 계약</strong>을 바로 진행하세요.
-         </div>`
+    const expiryChip = stayPlan
+      ? `<div style="padding:7px 10px;border-radius:10px;background:#ecfdf5;border:1px solid #86efac;color:#065f46;font-size:12.5px;margin-bottom:10px;">🏠 만기통보: <strong>연장 희망</strong></div>`
       : (moveOutPlan
-        ? `<div style="padding:8px 10px;border-radius:10px;background:#eff6ff;border:1px solid #93c5fd;color:#1e3a8a;font-size:12.5px;margin-bottom:10px;">
-             📦 만기통보에서 <strong>전출 예정(${Bass.escapeHtml((ec0 && ec0.planned_move_out_date) || "")})</strong>으로 선택되어 있습니다 → 아래 <strong>신규 계약</strong>으로 다음 임차인 계약을 진행하세요.
-           </div>`
+        ? `<div style="padding:7px 10px;border-radius:10px;background:#eff6ff;border:1px solid #93c5fd;color:#1e3a8a;font-size:12.5px;margin-bottom:10px;">📦 만기통보: <strong>전출 예정 (${Bass.escapeHtml((ec0 && ec0.planned_move_out_date) || "")})</strong></div>`
         : "");
 
     const liveHref = liveSess
@@ -483,21 +481,19 @@
 
     openModal(`🤝 ${Bass.escapeHtml(no)}호 스마트 계약`, `
       ${currentTermsSummaryHtml(Object.keys(nt).length > 0 || ecPrev)}
-      ${expiryHint}
-      ${liveSess ? `<div style="margin-bottom:10px;">
-        <a class="bass-btn bass-btn--primary" href="${liveHref}" style="display:flex;align-items:center;justify-content:center;width:100%;min-height:46px;text-decoration:none;box-sizing:border-box;">
-          ⚡ 진행 중인 ${liveSess.mode === "RENEWAL" ? "연장" : "신규"} 계약방 바로 입장 →
-        </a>
-      </div>` : ""}
+      ${expiryChip}
+      ${liveSess ? `<a class="bass-btn bass-btn--primary" href="${liveHref}" style="display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;text-decoration:none;box-sizing:border-box;margin-bottom:10px;font-size:15px;">
+        ⚡ 진행 중인 ${liveSess.mode === "RENEWAL" ? "연장" : "신규"} 계약방 입장 →
+      </a>` : ""}
       <div style="display:grid;gap:8px;">
-        ${isOcc ? `<button id="scRenewBtn" class="bass-btn ${stayPlan && !liveSess ? "bass-btn--primary" : ""}" type="button" style="width:100%;min-height:48px;text-align:left;padding:10px 14px;">
-          <strong>🔁 연장 계약</strong> <span class="bass-muted" style="font-size:12.5px;">— 기존 임차인 재계약 (법정 5% 상한 · 서명만으로 완료)</span>
+        ${isOcc ? `<button id="scRenewBtn" class="bass-btn ${stayPlan && !liveSess ? "bass-btn--primary" : ""}" type="button" style="width:100%;min-height:48px;font-size:15px;">
+          🔁 연장 계약 <span class="bass-muted" style="font-size:12.5px;">(기존 임차인 · 5% 이내)</span>
         </button>` : ""}
-        <button id="scNewBtn" class="bass-btn ${(!isOcc || moveOutPlan) && !liveSess ? "bass-btn--primary" : ""}" type="button" style="width:100%;min-height:48px;text-align:left;padding:10px 14px;">
-          <strong>🤝 신규 계약</strong> <span class="bass-muted" style="font-size:12.5px;">— ${isOcc ? "다음 임차인 신규 계약 · 다음 계약 조건 저장" : "공실 신규 입주 계약 (계약금 10% 자동)"}</span>
+        <button id="scNewBtn" class="bass-btn ${(!isOcc || moveOutPlan) && !liveSess ? "bass-btn--primary" : ""}" type="button" style="width:100%;min-height:48px;font-size:15px;">
+          🤝 신규 계약 <span class="bass-muted" style="font-size:12.5px;">(${isOcc ? "다음 임차인" : "공실 입주"})</span>
         </button>
-        <a class="bass-btn bass-btn--sm" href="/rent3_contract/?role=lessor" style="display:flex;align-items:center;justify-content:center;width:100%;min-height:42px;text-decoration:none;box-sizing:border-box;">
-          📋 전체 스마트 계약방 목록 보기
+        <a class="bass-btn bass-btn--sm" href="/rent3_contract/?role=lessor" style="display:flex;align-items:center;justify-content:center;width:100%;min-height:40px;text-decoration:none;box-sizing:border-box;">
+          📋 전체 계약방 목록
         </a>
       </div>`);
 
@@ -526,38 +522,74 @@
     const fee0 = (previewed && ec.proposed_maintenance_fee != null) ? ec.proposed_maintenance_fee : (nt0.maintenance_fee != null ? nt0.maintenance_fee : r.maintenance_fee);
     const maxDep = Math.round(Number(r.deposit || 0) * 1.05);
     const maxRent = Math.round(Number(r.monthly_rent || 0) * 1.05);
-    openModal(`📅 ${Bass.escapeHtml(no)}호 ${Bass.escapeHtml(ct.tenant_name || "")} · 만기통보`, `
-      <div class="bass-muted" style="font-size:12.5px;margin-bottom:6px;">만기 ${Bass.escapeHtml(dotDate(ct.expiry_date))}${ew ? ` · 법정 통지기간 ${Bass.escapeHtml(dotDate(ew.notice_open_date))} ~ ${Bass.escapeHtml(dotDate(ew.notice_deadline_date))}` : ""}
-        ${ec ? `<br>현재 상태: <strong>${Bass.escapeHtml(expiryStatusLabel(ec))}</strong>` : "<br>통보 실적이 없습니다."}</div>
-      <div class="r3-lbl">① 전출계획 확인 문자</div>
-      <button id="exCopy1" class="bass-btn bass-btn--sm bass-btn--primary" type="button" style="margin:6px 0 12px;">📋 복사 → 임차인 문자창</button>
-      <div class="r3-lbl">② 임차인 답변</div>
-      <div class="bass-row" style="gap:6px;flex-wrap:wrap;margin-bottom:6px;">
-        <button id="exStay" class="bass-btn bass-btn--sm" type="button">🏠 전출 의사 없음</button>
-        <input id="exOutDate" class="bass-input" type="date" style="width:150px;" value="${Bass.escapeHtml(ct.expiry_date || "")}" aria-label="전출 예정일">
-        <button id="exOut" class="bass-btn bass-btn--sm" type="button">📦 전출 예정</button>
+    const planButtonsHtml = `
+      <div class="bass-row" style="gap:6px;flex-wrap:wrap;">
+        <button id="exStay" class="bass-btn ${!stay && !moveOut ? "bass-btn--primary" : "bass-btn--sm"}" type="button" style="flex:1;min-height:44px;">🏠 연장 희망</button>
+        <button id="exOut" class="bass-btn bass-btn--sm" type="button" style="min-height:44px;">📦 전출 예정</button>
+        <input id="exOutDate" class="bass-input" type="date" style="width:144px;min-height:44px;" value="${Bass.escapeHtml(ct.expiry_date || "")}" aria-label="전출 예정일">
+      </div>`;
+
+    const stepBodyHtml = !ec
+      ? `
+        <button id="exCopy1" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:48px;font-size:15px;">📋 1단계 · 전출 여부 확인 문자 보내기</button>
+        <details style="margin-top:12px;font-size:13px;color:#475569;">
+          <summary style="cursor:pointer;font-weight:700;">답변을 이미 받으셨나요? (직접 기록 ▾)</summary>
+          <div style="margin-top:8px;">${planButtonsHtml}</div>
+        </details>`
+      : (!stay && !moveOut
+        ? `
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;margin-bottom:10px;font-size:13px;">
+            <span>✅ 1단계 · 확인 문자 발송됨</span>
+            <button id="exCopy1" class="bass-btn bass-btn--sm" type="button">다시 보내기</button>
+          </div>
+          <div style="font-size:13px;font-weight:800;margin-bottom:6px;">2단계 · 임차인 답변 선택</div>
+          ${planButtonsHtml}`
+        : (moveOut
+          ? `
+            <div style="padding:10px 12px;border-radius:10px;background:#eff6ff;border:1px solid #93c5fd;color:#1e3a8a;font-size:13px;margin-bottom:10px;">
+              ✅ <strong>전출 예정 확정</strong> · ${Bass.escapeHtml(ec.planned_move_out_date || ct.expiry_date || "")}
+            </div>
+            <div style="display:grid;gap:8px;">
+              <button id="exGoNewSmart" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:48px;font-size:15px;">🤝 다음 임차인 신규 계약 →</button>
+              <button id="exGoListingPdf" class="bass-btn" type="button" style="width:100%;min-height:44px;">📄 매물 등록 · PDF →</button>
+            </div>
+            <details style="margin-top:12px;font-size:12.5px;color:#64748b;">
+              <summary style="cursor:pointer;font-weight:700;">답변 변경 · 문자 다시 보내기 ▾</summary>
+              <div style="margin-top:8px;display:grid;gap:8px;">
+                ${planButtonsHtml}
+                <button id="exCopy1" class="bass-btn bass-btn--sm" type="button">📋 확인 문자 다시 보내기</button>
+              </div>
+            </details>`
+          : `
+            <div style="padding:8px 10px;border-radius:10px;background:#ecfdf5;border:1px solid #86efac;color:#065f46;font-size:13px;margin-bottom:10px;">
+              ✅ <strong>연장 희망 확정</strong> · 아래 조건 확인 후 호출하세요
+            </div>
+            <div class="r3-grid">
+              <label class="r3-fld">보증금 <span class="bass-muted">최대 ${fmtWon(maxDep)}</span><input id="exDep" class="bass-input" type="number" value="${dep0}"></label>
+              <label class="r3-fld">월세 <span class="bass-muted">최대 ${fmtWon(maxRent)}</span><input id="exRent" class="bass-input" type="number" value="${rent0}"></label>
+              <label class="r3-fld">관리비<input id="exFee" class="bass-input" type="number" value="${fee0}"></label>
+              <label class="r3-fld">연장 개월<input id="exTerm" class="bass-input" type="number" value="${(ec && ec.proposed_term_months) || 12}"></label>
+            </div>
+            <div style="display:grid;gap:8px;margin-top:10px;">
+              <button id="exCopy2" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:48px;font-size:15px;">📞 재계약 조건 저장 · 임차인 호출 문자</button>
+              ${ec && ec.cosign_session_id ? `<a class="bass-btn" href="/rent3_contract/?session=${Bass.escapeHtml(ec.cosign_session_id)}&role=lessor&chat=1" style="display:flex;align-items:center;justify-content:center;width:100%;min-height:44px;text-decoration:none;box-sizing:border-box;">🤝 재계약방 바로 입장 →</a>` : ""}
+            </div>
+            <details style="margin-top:12px;font-size:12.5px;color:#64748b;">
+              <summary style="cursor:pointer;font-weight:700;">추가 메뉴 (예고만 저장 · 암호 안내 · 답변 변경 ▾)</summary>
+              <div style="margin-top:8px;display:grid;gap:6px;">
+                <button id="exSend" class="bass-btn bass-btn--sm" type="button">📝 갱신 예고만 기록·앱 전달</button>
+                <button id="exPwRemind" class="bass-btn bass-btn--sm" type="button">🔒 새 암호 설정 링크 복사</button>
+                <button id="exCopy1" class="bass-btn bass-btn--sm" type="button">📋 확인 문자 다시 보내기</button>
+                ${planButtonsHtml}
+              </div>
+            </details>`));
+
+    openModal(`📅 ${Bass.escapeHtml(no)}호 · 만기통보`, `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 10px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;margin-bottom:10px;font-size:12.5px;">
+        <span><strong>${Bass.escapeHtml(ct.tenant_name || "")}</strong> · 만기 ${Bass.escapeHtml(dotDate(ct.expiry_date))}</span>
+        <span class="bass-badge ${ec ? "bass-badge--info" : "bass-badge--warn"}" style="font-size:12px;">${ec ? Bass.escapeHtml(expiryStatusLabel(ec)) : "미통보"}</span>
       </div>
-      ${moveOut ? `<div class="bass-card" style="padding:8px 10px;margin:6px 0;font-size:12.5px;border-color:var(--primary,#2563eb);background:rgba(37,99,235,.06);">
-        📦 전출 예정(${Bass.escapeHtml(ec.planned_move_out_date || "")})으로 기록되어 있습니다.${ec.prelist_open_date ? ` (알림 기준일: ${Bass.escapeHtml(ec.prelist_open_date)})` : ""}
-        <div class="bass-row" style="gap:6px;flex-wrap:wrap;margin-top:6px;">
-          <button id="exGoNewSmart" class="bass-btn bass-btn--sm bass-btn--primary" type="button">🤝 다음 임차인 신규 스마트 계약 →</button>
-          <button id="exGoListingPdf" class="bass-btn bass-btn--sm" type="button">📄 표준 임대조건 PDF · 매물 등록 →</button>
-        </div>
-      </div>` : ""}
-      ${stay ? `
-        <div class="r3-lbl" style="margin-top:12px;">③ 재계약 안내 (현재 조건 기준 · 법정 5% 상한 이내 직접 조정)</div>
-        <div class="r3-grid">
-          <label class="r3-fld">보증금(원) <span class="bass-muted">최대 ${fmtWon(maxDep)}</span><input id="exDep" class="bass-input" type="number" value="${dep0}"></label>
-          <label class="r3-fld">월세(원) <span class="bass-muted">최대 ${fmtWon(maxRent)}</span><input id="exRent" class="bass-input" type="number" value="${rent0}"></label>
-          <label class="r3-fld">관리비(원)<input id="exFee" class="bass-input" type="number" value="${fee0}"></label>
-          <label class="r3-fld">연장 개월<input id="exTerm" class="bass-input" type="number" value="${(ec && ec.proposed_term_months) || 12}"></label>
-        </div>
-        <div class="bass-row" style="gap:6px;flex-wrap:wrap;margin-top:8px;">
-          <button id="exCopy2" class="bass-btn bass-btn--sm bass-btn--primary" type="button">📞 재계약 창 호출 문자 (만기 3~5일 전)</button>
-          <button id="exSend" class="bass-btn bass-btn--sm" type="button">📝 갱신 예고 기록·앱 전달</button>
-          ${ec && ec.cosign_session_id ? `<a class="bass-btn bass-btn--sm" href="/rent3_contract/?session=${Bass.escapeHtml(ec.cosign_session_id)}&role=lessor&chat=1">🤝 재계약 창 열기 (승인·서명)</a>` : ""}
-          <button id="exPwRemind" class="bass-btn bass-btn--sm" type="button">🔒 재계약 새 암호 설정 안내·링크 복사</button>
-        </div>` : ""}`);
+      ${stepBodyHtml}`);
 
     $m("exCopy1").addEventListener("click", async () => {
       await copyAndSms(msg1, phone);
