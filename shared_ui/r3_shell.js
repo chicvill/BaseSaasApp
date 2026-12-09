@@ -270,10 +270,14 @@
         '<div id="r3InvLead" style="font-size:13px;color:#64748b;margin-top:4px;line-height:1.5;">1단계 · 간단한 본인 확인 후 바로 시작합니다</div>' +
       '</div>' +
       '<div id="r3InvId" hidden>' +
-      '<label style="font-size:13px;font-weight:700;color:#334155;">호실 <span style="font-weight:400;color:#64748b;">(예: 701)</span></label><input id="r3IdRoom" type="text" inputmode="numeric" autocomplete="off" style="' + inp + '">' +
-      '<label style="font-size:13px;font-weight:700;color:#334155;">본인 이름</label><input id="r3IdName" type="text" autocomplete="off" style="' + inp + '">' +
-      '<label style="font-size:13px;font-weight:700;color:#334155;">휴대폰 번호</label><input id="r3IdPhone" type="tel" inputmode="tel" autocomplete="off" placeholder="010-0000-0000" style="' + inp + '">' +
-      '<label style="font-size:13px;font-weight:700;color:#334155;">임대인 이름 <span style="font-weight:400;color:#64748b;">(계약서 기준)</span></label><input id="r3IdLessor" type="text" autocomplete="off" style="' + inp + '">' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
+        '<div><label style="font-size:12.5px;font-weight:700;color:#334155;">호실</label><input id="r3IdRoom" type="text" inputmode="numeric" autocomplete="off" placeholder="예: 701" style="' + inp + '"></div>' +
+        '<div><label style="font-size:12.5px;font-weight:700;color:#334155;">본인 이름</label><input id="r3IdName" type="text" autocomplete="off" placeholder="홍길동" style="' + inp + '"></div>' +
+      '</div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
+        '<div><label style="font-size:12.5px;font-weight:700;color:#334155;">휴대폰 번호</label><input id="r3IdPhone" type="tel" inputmode="tel" autocomplete="off" placeholder="010-0000-0000" style="' + inp + '"></div>' +
+        '<div><label style="font-size:12.5px;font-weight:700;color:#334155;">임대인 이름</label><input id="r3IdLessor" type="text" autocomplete="off" placeholder="계약서 기준" style="' + inp + '"></div>' +
+      '</div>' +
       '<div id="r3IdMsg" style="min-height:18px;font-size:13px;color:#dc2626;margin-bottom:8px;"></div>' +
       '<button id="r3IdGo" type="button" style="width:100%;height:48px;font-size:16px;font-weight:800;border:0;border-radius:12px;background:#2563eb;color:#fff;cursor:pointer;">다음 (본인 확인)</button>' +
       '</div>' +

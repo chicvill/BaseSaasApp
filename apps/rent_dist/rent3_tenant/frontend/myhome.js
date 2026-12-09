@@ -205,65 +205,64 @@
   }
 
   function buildExpiryHtml(showExpiryCard, ct, ew, ec) {
-    const inner = showExpiryCard ? `
-      <div class="bass-card no-print" style="margin-bottom:14px;border-left:4px solid var(--warn);">
-        <div class="bass-row" style="justify-content:space-between;flex-wrap:wrap;gap:6px;">
+    const isRenPhase = Boolean(ec && (ec.status === "RENEWAL_PREVIEWED" || ec.status === "RENEWAL_ACKNOWLEDGED"));
+    const planFormHtml = `
+        <div class="field-grid" style="margin-top:8px;">
           <div>
-            <h3 style="margin:0;">📅 만기 6~2개월 전 전출계획 확인 & 연장 재계약 예고</h3>
-            <div class="bass-muted" style="font-size:12.5px;margin-top:4px;">
-              계약 만기일: <strong>${Bass.escapeHtml(ct.expiry_date || "-")}</strong> (D-${ew ? ew.days_to_expiry : "-"})
-              ${ew ? ` · 법정 통지마감(만기 2개월 전): <strong>${Bass.escapeHtml(ew.notice_deadline_date)}</strong>` : ""}
-            </div>
-          </div>
-          <span class="bass-badge ${ec && (ec.status === "RENEWAL_ACKNOWLEDGED" || ec.status === "STAY_CONFIRMED") ? "bass-badge--ok" : "bass-badge--warn"}">
-            ${ec ? (
-              ec.status === "AWAITING_TENANT" ? "📨 임대인 전출계획 확인 요청 도착" :
-              ec.status === "MOVEOUT_PLANNED" ? `📦 만기전출 예정 회신됨 (${Bass.escapeHtml(ec.planned_move_out_date)})` :
-              ec.status === "STAY_CONFIRMED" ? "🏠 전출의사 없음 회신 완료" :
-              ec.status === "RENEWAL_PREVIEWED" ? "📝 임대인 연장 재계약 예고 도착" :
-              ec.status === "RENEWAL_ACKNOWLEDGED" ? "✅ 연장 재계약 예고 조건 동의 완료" : Bass.escapeHtml(ec.status)
-            ) : "⚖️ 만기 6~2개월 전 사전확인 구간"}
-          </span>
-        </div>
-
-        <div class="field-grid" style="margin-top:10px;">
-          <div>
-            <label class="bass-label">전출(퇴실) 희망 시 예정일 (거주 연장 시 자동 무시)</label>
+            <label class="bass-label">전출 예정일 (연장 시 무시)</label>
             <input id="expMoveOutDate" type="date" class="bass-input" value="${Bass.escapeHtml((ec && ec.planned_move_out_date) || ct.expiry_date || "")}">
           </div>
           <div>
             <label class="bass-label">임대인 전달 메모 (선택)</label>
-            <input id="expTenantMemo" class="bass-input" value="${Bass.escapeHtml((ec && ec.tenant_memo) || "")}" placeholder="예: 전출 의사 없으며 동일 조건으로 1년 더 거주 희망합니다.">
+            <input id="expTenantMemo" class="bass-input" value="${Bass.escapeHtml((ec && ec.tenant_memo) || "")}" placeholder="예: 1년 연장 희망합니다">
           </div>
         </div>
         <div class="bass-row" style="margin-top:8px;flex-wrap:wrap;gap:8px;">
-          <button id="btnPlanStay" class="bass-btn bass-btn--primary" type="button">🏠 전출의사 없음 (거주 연장 희망 회신)</button>
-          <button id="btnPlanMoveOut" class="bass-btn" type="button">📦 만기 전출(퇴실) 예정 회신</button>
+          <button id="btnPlanStay" class="bass-btn bass-btn--primary" type="button" style="flex:1;min-height:46px;">🏠 연장 희망</button>
+          <button id="btnPlanMoveOut" class="bass-btn" type="button" style="min-height:46px;">📦 만기 전출</button>
+        </div>`;
+    const inner = showExpiryCard ? `
+      <div class="bass-card no-print" style="margin-bottom:14px;border-left:4px solid var(--warn);">
+        <div class="bass-row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+          <div>
+            <h3 style="margin:0;font-size:16px;">📅 만기 ${Bass.escapeHtml(ct.expiry_date || "-")} (D-${ew ? ew.days_to_expiry : "-"})</h3>
+          </div>
+          <span class="bass-badge ${ec && (ec.status === "RENEWAL_ACKNOWLEDGED" || ec.status === "STAY_CONFIRMED") ? "bass-badge--ok" : "bass-badge--warn"}">
+            ${ec ? (
+              ec.status === "AWAITING_TENANT" ? "답변 요청 도착" :
+              ec.status === "MOVEOUT_PLANNED" ? `전출 예정 (${Bass.escapeHtml(ec.planned_move_out_date)})` :
+              ec.status === "STAY_CONFIRMED" ? "연장 희망 회신됨" :
+              ec.status === "RENEWAL_PREVIEWED" ? "연장 조건 도착" :
+              ec.status === "RENEWAL_ACKNOWLEDGED" ? "연장 조건 동의 완료" : Bass.escapeHtml(ec.status)
+            ) : "만기 사전확인"}
+          </span>
         </div>
 
-        ${ec && (ec.status === "RENEWAL_PREVIEWED" || ec.status === "RENEWAL_ACKNOWLEDGED") ? `
-          <div class="listing-card" style="margin:12px 0 0;border-color:var(--primary-2);">
-            <div class="bass-row" style="justify-content:space-between;flex-wrap:wrap;gap:6px;">
-              <strong style="font-size:15px;">📝 임대인 연장 재계약 예고장 (${ec.renewal_type === "SAME_TERMS" ? "종전 동일조건 연장" : "법정 5% 상한 이내 조정"})</strong>
-              <span class="bass-badge ${ec.status === "RENEWAL_ACKNOWLEDGED" ? "bass-badge--ok" : "bass-badge--info"}">${ec.status === "RENEWAL_ACKNOWLEDGED" ? "확인·동의 완료" : "임차인 확인 대기"}</span>
-            </div>
-            <div style="font-size:13.5px;margin-top:8px;line-height:1.6;">
+        ${isRenPhase ? `
+          <div class="listing-card" style="margin:10px 0 0;border-color:var(--primary-2);padding:12px;">
+            <div style="font-size:13.5px;line-height:1.65;">
               • 보증금: ${fmtWon(ec.current_deposit)} ➔ <strong>${fmtWon(ec.proposed_deposit)}</strong> (${ec.deposit_increase_pct >= 0 ? "+" : ""}${ec.deposit_increase_pct}%)<br>
-              • 월세 / 관리비: ${fmtWon(ec.current_monthly_rent)} ➔ <strong>${fmtWon(ec.proposed_monthly_rent)}</strong> (${ec.rent_increase_pct >= 0 ? "+" : ""}${ec.rent_increase_pct}%) / 관리비 <strong>${fmtWon(ec.proposed_maintenance_fee)}</strong><br>
-              • 예정 연장기간: <strong>${ec.proposed_term_months}개월</strong>
-              ${ec.renewal_note ? `<br>• 임대인 안내: <span class="bass-muted">${Bass.escapeHtml(ec.renewal_note)}</span>` : ""}
+              • 월세: ${fmtWon(ec.current_monthly_rent)} ➔ <strong>${fmtWon(ec.proposed_monthly_rent)}</strong> (${ec.rent_increase_pct >= 0 ? "+" : ""}${ec.rent_increase_pct}%) · 관리비 <strong>${fmtWon(ec.proposed_maintenance_fee)}</strong><br>
+              • 연장 기간: <strong>${ec.proposed_term_months}개월</strong>
             </div>
-            <div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;font-size:12.5px;line-height:1.6;color:#334155;">
-              📌 <strong>연장 계약 절차 안내</strong>: 연장 계약은 <strong>기존 종이 계약서를 바탕으로 이루어지므로 신분 확인·등기부 열람·옵션 점검·계약금 절차를 생략</strong>하고 조건 확인 및 서명만으로 완료됩니다.<br>
-              🔒 계약 체결·보관·연말정산 납부확인서 발급을 위해 개인정보 수집·이용에 동의해 주셔야 합니다. (<a href="/rent3/privacy.html" target="_blank" rel="noopener" style="color:#2563eb;font-weight:700;">개인정보 처리방침</a> · <a href="/rent3_tenant/manual.html" target="_blank" rel="noopener" style="color:#2563eb;font-weight:700;">사용자 매뉴얼</a>)
+            <div style="display:grid;gap:8px;margin-top:10px;">
+              ${ec.status !== "RENEWAL_ACKNOWLEDGED" ? `<button id="btnAckRenewal" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:48px;font-size:15px;">✅ 연장 조건 확인 · 동의</button>` : ""}
+              ${ec.cosign_session_id ? `<a class="bass-btn ${ec.status === "RENEWAL_ACKNOWLEDGED" ? "bass-btn--primary" : ""}" href="/rent3_contract/?session=${encodeURIComponent(ec.cosign_session_id)}&role=tenant&chat=1" style="display:flex;align-items:center;justify-content:center;width:100%;min-height:46px;text-decoration:none;box-sizing:border-box;">🤝 연장계약방 입장 →</a>` : ""}
+              <a class="bass-btn bass-btn--sm" href="tel:01032693343" style="display:flex;align-items:center;justify-content:center;width:100%;min-height:40px;text-decoration:none;box-sizing:border-box;">📞 전화 문의 (010-3269-3343)</a>
             </div>
-            <div class="bass-row" style="margin-top:10px;flex-wrap:wrap;gap:8px;">
-              ${ec.status !== "RENEWAL_ACKNOWLEDGED" ? `<button id="btnAckRenewal" class="bass-btn bass-btn--primary" type="button">✅ 연장 재계약 예고 조건 확인·동의</button>` : ""}
-              ${ec.cosign_session_id ? `<a class="bass-btn bass-btn--sm ${ec.status === "RENEWAL_ACKNOWLEDGED" ? "bass-btn--primary" : ""}" href="/rent3_contract/?session=${encodeURIComponent(ec.cosign_session_id)}&role=tenant&chat=1">🤝 스마트 연장계약방 즉시 입장 (참여코드 ${Bass.escapeHtml(ec.cosign_session_code)})</a>` : ""}
-              <a class="bass-btn bass-btn--sm" href="tel:01032693343" style="text-decoration:none;">📞 전화 문의 (010-3269-3343)</a>
-            </div>
+            <details style="margin-top:10px;font-size:12.5px;color:#475569;">
+              <summary style="cursor:pointer;font-weight:700;">ⓘ 연장 절차 · 개인정보 안내 ▾</summary>
+              <div style="margin-top:6px;line-height:1.6;">
+                • 기존 종이 계약서를 바탕으로 진행되므로 신분 확인·등기부·계약금 절차를 생략합니다.<br>
+                • 계약 체결·보관·연말정산 발급을 위해 개인정보 수집·이용 동의가 적용됩니다. (<a href="/rent3/privacy.html" target="_blank" rel="noopener" style="color:#2563eb;font-weight:700;">처리방침</a> · <a href="/rent3_tenant/manual.html" target="_blank" rel="noopener" style="color:#2563eb;font-weight:700;">매뉴얼</a>)
+              </div>
+            </details>
           </div>
-        ` : ""}
+          <details style="margin-top:10px;font-size:12.5px;color:#64748b;">
+            <summary style="cursor:pointer;font-weight:700;">전출 / 연장 답변 변경 ▾</summary>
+            ${planFormHtml}
+          </details>
+        ` : planFormHtml}
       </div>` : "";
     return blk(inner, "만기 6~2개월 전부터 이곳에서 전출 계획을 알리고 연장 재계약 예고를 확인할 수 있습니다.");
   }

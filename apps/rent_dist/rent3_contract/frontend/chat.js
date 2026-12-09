@@ -973,9 +973,12 @@
       const canAgree = !adminProxy && currentRole && S.chatSummary.open_count === 0;
       const agreedMine = currentRole === "lessor" ? s.step3_lessor_agreed : s.step3_tenant_agreed;
       extraInfo = isRen
-        ? `<div style="margin-top:6px;padding:8px 10px;border-radius:10px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;font-size:12.5px;line-height:1.6;">
-            🔁 <strong>연장 계약 안내</strong>: 기존 종이 계약서를 바탕으로 진행되므로 <strong>신분 확인·등기부 열람·옵션 점검·계약금 절차를 생략</strong>하고, ① 조건 확인·동의(임대인 ${s.step3_lessor_agreed ? "✅" : "⏳"} · 임차인 ${s.step3_tenant_agreed ? "✅" : "⏳"}) → ② 서명 날인만으로 즉시 체결됩니다. (기존 도어락 유지)<br>
-            <span style="color:#475569;font-size:12px;">🔒 계약 체결·보관 및 연말정산 확인서 발급을 위해 개인정보 수집·이용 동의가 적용되며(<a href="/rent3/privacy.html" target="_blank" rel="noopener" style="color:#2563eb;font-weight:700;">처리방침</a>), 자세한 절차는 <a href="/rent3_tenant/manual.html" target="_blank" rel="noopener" style="color:#2563eb;font-weight:700;">사용자 매뉴얼</a>에서 확인하실 수 있습니다.</span>
+        ? `<div style="margin-top:4px;font-size:12.5px;color:#1e3a8a;">
+            🔁 <strong>1/2 조건 동의</strong> (임대인 ${s.step3_lessor_agreed ? "✅" : "⏳"} · 임차인 ${s.step3_tenant_agreed ? "✅" : "⏳"}) → <strong>2/2 서명 날인</strong>
+            <details style="margin-top:4px;font-size:12px;color:#475569;">
+              <summary style="cursor:pointer;font-weight:700;">ⓘ 연장 절차 · 개인정보 안내 ▾</summary>
+              <div style="margin-top:4px;line-height:1.55;">기존 종이 계약서를 바탕으로 신분 확인·등기부·옵션·계약금을 생략하고 동의·서명만으로 체결됩니다. (기존 도어락 유지 · <a href="/rent3/privacy.html" target="_blank" rel="noopener" style="color:#2563eb;font-weight:700;">개인정보 처리방침</a> · <a href="/rent3_tenant/manual.html" target="_blank" rel="noopener" style="color:#2563eb;font-weight:700;">매뉴얼</a>)</div>
+            </details>
           </div>`
         : `<div class="bass-muted" style="font-size:12px;margin-top:4px;">표준계약서 동의: 임대인 ${s.step3_lessor_agreed ? "✅" : "⏳"} · 임차인 ${s.step3_tenant_agreed ? "✅" : "⏳"}</div>`;
       btns = `
