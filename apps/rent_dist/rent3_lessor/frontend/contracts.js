@@ -226,8 +226,7 @@
         ${hasRes ? `<div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#fffbeb;border:1px solid #fbbf24;font-size:12.5px;color:#92400e;">⚠️ 예약 계약이 이미 체결되어 있어 수정할 수 없습니다.</div>`
           : (!canOpenNew ? `<div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#fffbeb;border:1px solid #fbbf24;font-size:12.5px;color:#92400e;">⏳ 전출 예정 등록 전입니다. 아래에서 <strong>다음 조건 저장</strong>만 먼저 해 두세요.</div>` : "")}
         <div class="bass-row" style="gap:8px;margin-top:12px;flex-wrap:wrap;">
-          ${canOpenNew ? `<button id="ncOpen" class="bass-btn bass-btn--primary" type="button" style="flex:1;min-height:46px;">🤝 신규 계약방 열기 →</button>` : ""}
-          ${r.is_occupied && !hasRes ? `<button id="ncSaveNext" class="bass-btn ${canOpenNew ? "" : "bass-btn--primary"}" type="button" style="flex:1;min-height:46px;">💾 다음 조건 저장</button>` : ""}
+          ${r.is_occupied && !hasRes ? `<button id="ncSaveNext" class="bass-btn bass-btn--primary" type="button" style="flex:1;min-height:46px;">💾 다음 계약 조건 저장</button>` : ""}
           ${r.is_occupied && !hasRes && hasNt ? `<button id="ncClearNext" class="bass-btn bass-btn--sm" type="button">초기화</button>` : ""}
           <button id="ncBack" class="bass-btn bass-btn--sm" type="button">← 이전</button>
         </div>
@@ -477,30 +476,37 @@
 
     const liveHref = liveSess
       ? `/rent3_contract/?session=${encodeURIComponent(liveSess.id)}&role=lessor&chat=1`
-      : `/rent3_contract/?role=lessor&call_branch=${encodeURIComponent(S.currentBranch)}&call_room=${encodeURIComponent(r.room_no)}`;
+      : "";
+    const portalUrl = `${window.location.origin}/rent3/?branch=${encodeURIComponent(S.currentBranch)}&room=${encodeURIComponent(r.room_no)}`;
 
     openModal(`🤝 ${Bass.escapeHtml(no)}호 스마트 계약`, `
       ${currentTermsSummaryHtml(Object.keys(nt).length > 0 || ecPrev)}
       ${expiryChip}
       ${liveSess ? `<a class="bass-btn bass-btn--primary" href="${liveHref}" style="display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;text-decoration:none;box-sizing:border-box;margin-bottom:10px;font-size:15px;">
         ⚡ 진행 중인 ${liveSess.mode === "RENEWAL" ? "연장" : "신규"} 계약방 입장 →
-      </a>` : ""}
+      </a>` : `<div style="padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;font-size:13px;color:#334155;margin-bottom:10px;line-height:1.6;">
+        ${isOcc
+          ? `계약은 <strong>임차인의 요청</strong>으로 시작됩니다.<br>만기통보에서 연장/전출 결정을 촉구하거나 다음 계약 조건만 미리 저장해 두세요.`
+          : `신규 계약은 <strong>포털 매물에서 임차인이 계약 요청</strong>을 누르면 시작됩니다.<br>현장 방문 손님에게는 아래 매물 링크를 공유해 주세요.`}
+      </div>`}
       <div style="display:grid;gap:8px;">
-        ${isOcc ? `<button id="scRenewBtn" class="bass-btn ${stayPlan && !liveSess ? "bass-btn--primary" : ""}" type="button" style="width:100%;min-height:48px;font-size:15px;">
-          🔁 연장 계약 <span class="bass-muted" style="font-size:12.5px;">(기존 임차인 · 5% 이내)</span>
-        </button>` : ""}
-        <button id="scNewBtn" class="bass-btn ${(!isOcc || moveOutPlan) && !liveSess ? "bass-btn--primary" : ""}" type="button" style="width:100%;min-height:48px;font-size:15px;">
-          🤝 신규 계약 <span class="bass-muted" style="font-size:12.5px;">(${isOcc ? "다음 임차인" : "공실 입주"})</span>
-        </button>
+        ${isOcc ? `<button id="scExpiryBtn" class="bass-btn ${!liveSess ? "bass-btn--primary" : ""}" type="button" style="width:100%;min-height:46px;font-size:14.5px;">⚖️ 만기통보 (연장 · 전출 결정 촉구) →</button>` : ""}
+        ${!isOcc ? `<button id="scCopyPortalBtn" class="bass-btn ${!liveSess ? "bass-btn--primary" : ""}" type="button" style="width:100%;min-height:46px;font-size:14.5px;">🔗 현장 손님용 매물 링크 복사</button>` : ""}
+        ${isOcc ? `<button id="scNextTermsBtn" class="bass-btn" type="button" style="width:100%;min-height:44px;">💾 다음 계약 조건 미리 저장</button>` : ""}
         <a class="bass-btn bass-btn--sm" href="/rent3_contract/?role=lessor" style="display:flex;align-items:center;justify-content:center;width:100%;min-height:40px;text-decoration:none;box-sizing:border-box;">
-          📋 전체 계약방 목록
+          📋 들어온 계약 요청 · 전체 목록
         </a>
       </div>`);
 
-    const scRen = $m("scRenewBtn");
-    if (scRen) scRen.addEventListener("click", openRenewalForm);
-    const scNew = $m("scNewBtn");
-    if (scNew) scNew.addEventListener("click", openNewContractForm);
+    const scExp = $m("scExpiryBtn");
+    if (scExp) scExp.addEventListener("click", () => showExpiryModal(no));
+    const scNext = $m("scNextTermsBtn");
+    if (scNext) scNext.addEventListener("click", openNewContractForm);
+    const scCopy = $m("scCopyPortalBtn");
+    if (scCopy) scCopy.addEventListener("click", async () => {
+      await copyText(portalUrl);
+      Bass.updateAppAlert("success", `${no}호 매물 링크를 복사했습니다. 손님에게 보내면 임차인 계약 요청이 시작됩니다.`);
+    });
   }
 
   // ③ 만기통보: 전출계획 확인 문자 → 결과 기록 → (전출 의사 없으면) 5% 이내 갱신 안내 문자
@@ -550,8 +556,8 @@
               ✅ <strong>전출 예정 확정</strong> · ${Bass.escapeHtml(ec.planned_move_out_date || ct.expiry_date || "")}
             </div>
             <div style="display:grid;gap:8px;">
-              <button id="exGoNewSmart" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:48px;font-size:15px;">🤝 다음 임차인 신규 계약 →</button>
-              <button id="exGoListingPdf" class="bass-btn" type="button" style="width:100%;min-height:44px;">📄 매물 등록 · PDF →</button>
+              <button id="exGoListingPdf" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:48px;font-size:15px;">📄 매물 등록 · 포털 공개 →</button>
+              <button id="exGoNewSmart" class="bass-btn" type="button" style="width:100%;min-height:44px;">💾 다음 계약 조건 미리 저장</button>
             </div>
             <details style="margin-top:12px;font-size:12.5px;color:#64748b;">
               <summary style="cursor:pointer;font-weight:700;">답변 변경 · 문자 다시 보내기 ▾</summary>

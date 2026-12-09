@@ -33,8 +33,8 @@
           <span class="sc-flow-bar__chev">›</span>
         </summary>
         <div class="cg-flow-steps">
-          <div class="cg-flow-chip"><strong>① 연장 계약</strong><br>임대인이 입주 중 호실 선택 → 5% 상한 조건·서명으로 즉시 연장</div>
-          <div class="cg-flow-chip"><strong>② 신규 대면 계약</strong><br>신분증 대조 → 수납·환불 계좌 등록 → 1원(4자리) 확인 → 등기부 → 계약서 → 서명</div>
+          <div class="cg-flow-chip"><strong>① 연장 계약</strong><br>임차인이 만기 확인에서 연장 희망 신청 → 5% 상한 조건·서명으로 즉시 연장</div>
+          <div class="cg-flow-chip"><strong>② 신규 대면 계약</strong><br>임차인이 포털 매물에서 계약 요청 → 임대인 수락 후 신분·1원·등기부·서명 진행</div>
           <div class="cg-flow-chip"><strong>③ 기존 임차인 이사</strong><br>거주 중인 임차인이 더 좋은 호실 선택 → 미래 입주일이면 안전 예약 체결</div>
           <div class="cg-flow-chip"><strong>④ 보류 ↔ 재개</strong><br>진행 중 언제든 [⏸️ 보류](최대 7일 보관) 후 [▶️ 재개]로 이어서 진행</div>
         </div>
@@ -97,6 +97,14 @@
       b.addEventListener("click", () => C.openSession(b.dataset.sid)));
     D.elHomeBody.querySelectorAll(".js-lessor-call").forEach((b) =>
       b.addEventListener("click", () => openLessorCallDialog(b.dataset.room)));
+    D.elHomeBody.querySelectorAll(".js-copy-room-link").forEach((b) =>
+      b.addEventListener("click", () => {
+        const u = b.dataset.url || `${window.location.origin}/rent3/`;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(u).catch(() => {});
+        }
+        Bass.updateAppAlert("success", "현장 손님용 매물 링크를 복사했습니다. 임차인이 링크에서 계약 요청을 누르면 바로 알림이 옵니다.");
+      }));
     const tBtn = document.getElementById("btnTenantContract");
     if (tBtn) tBtn.addEventListener("click", () => openTenantPickerDialog(true));
     bindIdentityCard();
@@ -160,6 +168,13 @@
             const stCls = r.is_occupied ? "is-ok" : (r.is_published ? "is-info" : "is-warn");
             const stTxt = r.is_occupied ? "입주중" : (r.is_published ? "매물 공개중" : "공실");
             const unpaidBadge = r.is_occupied && unpaid > 0 ? `<span class="sc-unpaid">미납 ${fmtWon(unpaid)}</span>` : "";
+            const roomSess = C.ongoingSessions().find((x) => String(x.room_no || "") === String(r.room_no || ""));
+            const roomPortalUrl = `${window.location.origin}/rent3/?branch=${encodeURIComponent(r.branch)}&room=${encodeURIComponent(r.room_no)}`;
+            const actionBtn = roomSess
+              ? `<button class="sc-cta-btn js-open" data-sid="${esc(roomSess.id)}" type="button">${DOC_ICON_SVG}<span>계약방 입장</span><span class="sc-cta-chev">›</span></button>`
+              : (r.is_occupied
+                ? `<a class="sc-cta-btn" href="/rent3_lessor/?branch=${encodeURIComponent(r.branch)}" style="text-decoration:none;">${DOC_ICON_SVG}<span>만기통보 · 촉구</span><span class="sc-cta-chev">›</span></a>`
+                : `<button class="sc-cta-btn js-copy-room-link" data-url="${esc(roomPortalUrl)}" type="button">${DOC_ICON_SVG}<span>매물 링크 복사</span><span class="sc-cta-chev">›</span></button>`);
             return `<div class="sc-room-card">
               <div class="sc-room-badge">
                 <span class="sc-room-badge__no">${esc(r.room_no)}호</span>
@@ -170,9 +185,7 @@
                 <div class="sc-room-tenant">${r.is_occupied ? `임차인 ${esc(r.active_tenant_name || "-")} · 보증금` : "보증금"}</div>
                 <div class="sc-room-price"><strong>${fmtWon(r.deposit)}</strong> <span>· 월 ${fmtWon(r.monthly_rent)}</span></div>
               </div>
-              <button class="sc-cta-btn js-lessor-call" data-room="${esc(r.branch)}|${esc(r.room_no)}" type="button">
-                ${DOC_ICON_SVG}<span>${r.is_occupied ? "연장 스마트 계약" : "신규 스마트 계약"}</span><span class="sc-cta-chev">›</span>
-              </button>
+              ${actionBtn}
             </div>`;
           }).join("") || `<div class="bass-muted" style="padding:16px;text-align:center;">등록된 호실이 없습니다.</div>`}
         </div>
