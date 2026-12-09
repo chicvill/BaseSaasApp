@@ -555,7 +555,7 @@
       else if (key === "contract") L.showContractModal(r.room_no);
       else if (key === "expiry") L.showExpiryModal(r.room_no);
       else if (key === "moveout") L.showMoveOutModal(r.room_no);
-      else if (key === "smartcontract") window.location.href = smartContractHrefForRoom(r);
+      else if (key === "smartcontract") L.showSmartContractModal(r.room_no);
       else if (key === "chat") { S.msgRoom = r.room_no; L.switchTab("messages"); }
       else if (key === "registry") L.openRoomRegistryModal(r.room_no);
       else if (key === "doorlock") L.openRoomDoorlockParkingModal(r.room_no);
