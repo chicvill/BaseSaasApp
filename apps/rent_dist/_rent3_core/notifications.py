@@ -81,11 +81,15 @@ def _t_unpaid(t: Tenant) -> Optional[Dict[str, Any]]:
 
 
 def _t_keys(t: Tenant) -> List[Optional[Dict[str, Any]]]:
-    pend = [c for c in Contract.find(id_tenant=t.id, status="ACTIVE") if c.keys_released is False]
+    all_c = [c for c in Contract.find(id_tenant=t.id) if c.status in ("ACTIVE", "SCHEDULED", "RESERVED")]
+    pend = [c for c in all_c if c.keys_released is False]
     need = [c for c in pend if not (c.balance_registry or {}).get("checked_at")]
     wait = [c for c in pend if (c.balance_registry or {}).get("checked_at") and not (c.balance_registry or {}).get("changed")]
+    seen_rel = _seen(t, "keys_released")
+    rel = [c for c in all_c if c.keys_released is True and (c.keys_released_at or "") > seen_rel]
     return [
-        _item("balance_registry", "입주 전 등기부 재확인 필요", len(need), "/rent3_contract/?role=tenant", "urgent"),
+        _item("keys_released", "🔑 도어락 번호 · 최종 계약서 PDF 도착", len(rel), f"/rent3_tenant/?tenant={t.id}&svc=door", "urgent", detail="확인하면 사라집니다"),
+        _item("balance_registry", "입주 전 등기부 재확인 필요", len(need), f"/rent3_tenant/?tenant={t.id}&svc=door", "urgent"),
         _item("keys_waiting", "잔금 확인 후 출입 정보가 열립니다", len(wait), f"/rent3_tenant/?tenant={t.id}&svc=door", "info"),
     ]
 
@@ -211,11 +215,15 @@ def _l_unpaid(l: Lessor) -> Optional[Dict[str, Any]]:
 
 
 def _l_keys(l: Lessor) -> List[Optional[Dict[str, Any]]]:
-    pend = [c for c in Contract.find(branch=l.branch) if c.status in ("ACTIVE", "RESERVED") and c.keys_released is False]
+    from urllib.parse import quote
+    pend = [c for c in Contract.find(branch=l.branch) if c.status in ("ACTIVE", "RESERVED", "SCHEDULED") and c.keys_released is False]
     fallback_link = _l_base(l) + "&tab=ledger"
     def _chat_link(cs: List[Contract]) -> str:
         first_sid = next((c.cosign_session_id for c in cs if c.cosign_session_id), "")
-        return f"/rent3_contract/?role=lessor&session={first_sid}" if first_sid else fallback_link
+        if first_sid:
+            return f"/rent3_contract/?role=lessor&session={first_sid}"
+        first_room = next((c.room_no for c in cs if c.room_no), "")
+        return (_l_base(l) + f"&precontract={quote(str(first_room))}") if first_room else fallback_link
     changed_cs = [c for c in pend if (c.balance_registry or {}).get("changed")]
     sent_cs = [c for c in pend if c.balance_sent_at and not (c.balance_registry or {}).get("changed")]
     ready_cs = [c for c in pend if (c.balance_registry or {}).get("checked_at") and not (c.balance_registry or {}).get("changed") and not c.balance_sent_at]
@@ -411,7 +419,7 @@ def summary(role: str, ctx: Any, key: str, use_cache: bool = True) -> Dict[str, 
 
 def mark_seen(user: Any, kind: str) -> None:
     """안내성 알림 '확인함'. 지금 시각 이후에 생긴 것만 다시 알린다."""
-    if kind not in ("transfer_rejected", "mail_auto", "mail_failed") or not hasattr(user, "notice_seen"):
+    if kind not in ("transfer_rejected", "mail_auto", "mail_failed", "keys_released") or not hasattr(user, "notice_seen"):
         return
     seen = dict(user.notice_seen or {})
     seen[kind] = now_iso()

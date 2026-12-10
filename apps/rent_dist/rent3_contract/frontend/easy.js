@@ -357,12 +357,20 @@
       <label class="ez-check-box" id="lblOnFac"><input type="checkbox" id="chkOnFac"><span>호실 시설·옵션·벽지 상태를 직접 확인했습니다.</span></label>
       <div class="ez-field"><label>시설·옵션 메모 (선택)</label><input id="fFacMemo" class="ez-input" placeholder="예: 에어컨·냉장고·도어락 정상 작동 확인"></div>
       <div class="ez-field"><label>전자서명 (본인 실명 입력)</label><input id="fSig" class="ez-input" value="${esc(p.applicant_name)}" placeholder="본인 성명"></div>
+      <div class="ez-info-list" style="background:#eff6ff;border-color:#bfdbfe;font-size:12.5px;line-height:1.6;">
+        <div style="font-weight:800;color:#1e3a8a;margin-bottom:4px;">✨ 입주 회원 특혜 안내</div>
+        • 🔑 <strong>도어락 · 공동현관 번호 비대면 안전 수령</strong> (잔금 확인 즉시 개방)<br>
+        • 📄 <strong>계약서 · 영수증 PDF 영구 보관</strong> 및 연말정산 납부확인서 원클릭 발급<br>
+        • 💰 <strong>월세 · 관리비 수납 실시간 확인</strong> 및 임대인 1:1 채팅<br>
+        • 🔁 <strong>만기 연장 · 재계약(5% 상한 보호)</strong> 비대면 간편 처리
+      </div>
+      <label class="ez-check-box" id="lblMemberAgree"><input type="checkbox" id="chkMemberAgree"><span>위 입주 회원 혜택을 확인했으며, 계약금 확인 시 임차인 회원 자동 등록에 동의합니다.</span></label>
       <div class="ez-field"><label>회원가입 비밀번호 설정 <span style="font-weight:400;color:#64748b;">(영문+숫자 8자 이상 · 계약 완료 시 자동 가입)</span></label><input id="fNewPw" type="password" class="ez-input" placeholder="예: MyHome2026"></div>
       <div class="ez-actions">
         <button type="button" id="btnCancelPc" class="ez-btn ez-btn--sm">취소</button>
         <button type="button" id="btnOnsiteSign" class="ez-btn ez-btn--pri">✍️ 현장 확인 완료 · 서명 제출</button>
       </div>`;
-    ["chkOnId", "chkOnFac"].forEach((id) => {
+    ["chkOnId", "chkOnFac", "chkMemberAgree"].forEach((id) => {
       const el = document.getElementById(id);
       el.addEventListener("change", () => el.closest("label").classList.toggle("is-checked", el.checked));
     });
@@ -376,11 +384,13 @@
     document.getElementById("btnOnsiteSign").addEventListener("click", async function () {
       const idOk = document.getElementById("chkOnId").checked;
       const facOk = document.getElementById("chkOnFac").checked;
+      const memOk = document.getElementById("chkMemberAgree").checked;
       const sig = document.getElementById("fSig").value.trim();
       const memo = document.getElementById("fFacMemo").value.trim();
       const pw = document.getElementById("fNewPw").value.trim();
       showAlert("", "");
       if (!idOk || !facOk) { showAlert("err", "현장 신분증 확인 및 시설·옵션 확인을 모두 체크해 주세요."); return; }
+      if (!memOk) { showAlert("err", "입주 회원 혜택 확인 및 자동 회원가입 동의에 체크해 주세요."); return; }
       if (sig.length < 2) { showAlert("err", "전자서명(본인 성명)을 입력해 주세요."); return; }
       this.disabled = true;
       try {

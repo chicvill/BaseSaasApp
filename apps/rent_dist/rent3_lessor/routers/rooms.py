@@ -688,8 +688,15 @@ def release_keys(room_id: str, req: ReleaseKeysReq, request: Request):
     except Exception:
         pass
     try:
-        from apps.rent_dist._rent3_core import contract_pdf
-        contract_pdf.save_contract_pdf(ct)
+        from apps.rent_dist._rent3_core import webpush
+        if ct.id_tenant:
+            webpush.notify_tenant(
+                ct.id_tenant,
+                title=f"🔑 {room.room_no}호 도어락 · 최종 계약서 도착",
+                body="잔금 입금이 확인되었습니다. 내 집 앱에서 도어락 번호와 잔금 포함 최종 계약서 PDF를 확인하세요.",
+                url=f"/rent3_tenant/?tenant={ct.id_tenant}&svc=door",
+                tag=f"keys-released-{ct.id}",
+            )
     except Exception:
         pass
     return {

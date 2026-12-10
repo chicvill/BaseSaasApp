@@ -245,8 +245,8 @@ def get_myhome(tenant_id: str):
     else:
         eff_door = (
             (room_d.get("doorlock_pwd") if room_d else "")
-            or tenant_d.get("doorlock_pwd")
             or (bldg_d.get("default_doorlock_pwd") if bldg_d else "")
+            or tenant_d.get("doorlock_pwd")
             or "*1234*"
         )
         tenant_d["doorlock_pwd"] = eff_door
@@ -465,6 +465,26 @@ def balance_registry_check(tenant_id: str, req: BalanceRegistryReq):
         raise DomainError("잔금일 등기부 확인 대상 계약이 아닙니다.", hint="출입 정보 교부 전의 새 계약에서만 사용합니다.")
     from apps.rent_dist._rent3_core import balancecheck as bc
     bc.record(ct, req.changed, req.checked, req.issue_number, req.mortgage_cleared, app_source=APP_SRC)
+    try:
+        from apps.rent_dist._rent3_core import webpush
+        if req.changed:
+            webpush.notify_lessor(
+                ct.branch,
+                title=f"⚠️ {ct.room_no}호 임차인 잔금 전 등기부 변동 신고",
+                body=f"{t.name}님이 등기부 변동을 신고했습니다. 확인 전까지 도어락 교부가 보류됩니다.",
+                url=f"/rent3_lessor/?branch={ct.branch}&precontract={ct.room_no}",
+                tag=f"reg-changed-{ct.id}",
+            )
+        else:
+            webpush.notify_lessor(
+                ct.branch,
+                title=f"✅ {ct.room_no}호 잔금 전 등기부 확인 완료",
+                body=f"{t.name}님이 등기부 이상 없음을 확인했습니다. 잔금 입금 확인 후 도어락을 교부해 주세요.",
+                url=f"/rent3_lessor/?branch={ct.branch}&precontract={ct.room_no}",
+                tag=f"reg-ok-{ct.id}",
+            )
+    except Exception:
+        pass
     msg = ("등기부 변동을 신고했습니다. 임대인·본사 확인 전까지 잔금 납부를 보류하세요." if req.changed
            else "잔금일 등기부 확인을 기록했습니다. 잔금 입금 후 임대인이 확인하면 출입 정보가 열립니다.")
     return {"success": True, "message": msg, "balance_registry": ct.balance_registry}
