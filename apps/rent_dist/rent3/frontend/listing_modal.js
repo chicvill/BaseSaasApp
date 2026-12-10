@@ -257,6 +257,9 @@
                <tr><th>갑구 소유자</th><td><strong>${esc(curPv.owner_name || "-")}</strong>${loggedIn && listing.lessor_name ? ` (매물 임대인: ${esc(listing.lessor_name)})` : " (계약 시 신분증·직접 열람 대조)"}</td></tr>
                <tr><th>을구 선순위 근저당</th><td>${Number(curPv.mortgage_count || 0)}건 · 채권최고액 합계 <strong>${fmtWon(curPv.mortgage_amount || 0)}</strong></td></tr>
                <tr><th>압류 · 가압류 · 신탁</th><td><strong>${esc(curPv.seizure_or_trust || "없음")}</strong></td></tr>
+               ${curPv.lessor_accuracy_confirmed
+                 ? `<tr><th>임대인 현황 확인</th><td><strong style="color:#15803d;">✅ 현재 등기부 상태와 다름없음 확인 완료</strong>${curPv.lessor_accuracy_confirmed_at ? ` <span style="color:#64748b;font-size:12px;">(${esc(String(curPv.lessor_accuracy_confirmed_at).slice(0, 16).replace("T", " "))})</span>` : ""}</td></tr>`
+                 : ""}
              </table>
            </div>`
         : "";

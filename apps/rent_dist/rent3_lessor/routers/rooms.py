@@ -60,6 +60,7 @@ class RoomCreateReq(BaseModel):
     available_from: str = "즉시입주"
     is_published: bool = True
     pre_moveout_notice: Optional[bool] = None
+    registry_accuracy_confirmed: bool = False
     option_list: Optional[List[Any]] = None
     listing_spec: Optional[Dict[str, Any]] = None
 
@@ -306,6 +307,18 @@ def create_or_update_room(req: RoomCreateReq):
         opts_norm = listing_pdf.options_to_room_list(listing_pdf._clean_str_list(req.option_list))
 
     if existing:
+        if req.is_published and existing.registry_checked and existing.registry_info:
+            if not req.registry_accuracy_confirmed:
+                raise DomainError(
+                    "업로드한 등기부등본이 현재 상태와 다름없음을 확인 체크해 주세요.",
+                    hint="매물 공개 전 등재된 등기부등본의 권리관계(소유자·근저당·압류 등)가 현재 상태와 동일함을 임대인이 직접 확인해야 합니다.",
+                )
+            reg_info = dict(existing.registry_info or {})
+            reg_info["lessor_accuracy_confirmed"] = True
+            reg_info["lessor_accuracy_confirmed_at"] = now_iso()
+            if lsr and lsr.name:
+                reg_info["lessor_accuracy_confirmed_by"] = lsr.name
+            existing.registry_info = reg_info
         if existing.is_occupied:
             if req.is_published:
                 if not (req.pre_moveout_notice is True or existing.pre_moveout_notice):

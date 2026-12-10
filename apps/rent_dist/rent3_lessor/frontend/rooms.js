@@ -767,6 +767,7 @@
             <input id="nrPreMoveout" type="checkbox"> 현재 세입자의 중도 퇴실 또는 만기 전출이 확인되어 표준 임대조건서(PDF)와 함께 사전 매물로 공개합니다
           </label>
         </div>
+        <div id="nrRegistryConfirmWrap" class="bass-card" style="display:none;margin:0 0 10px;padding:10px 12px;background:#f8fafc;border:1.5px solid #2563eb;"></div>
         <div class="bass-row" style="gap:8px;flex-wrap:wrap;">
           <button id="btnCreateRoom" class="bass-btn bass-btn--primary" type="button">📢 임대매물 등록 (PDF 자동 생성)</button>
           <button id="btnPreviewListingPdf" class="bass-btn" type="button" style="display:none;">📄 표준 임대조건서 PDF 보기</button>
@@ -843,6 +844,48 @@
       $nr("btnUnpublishRoom").style.display = isLive ? "inline-flex" : "none";
       $nr("btnPreviewListingPdf").style.display = r ? "inline-flex" : "none";
       $nr("btnCreateRoom").textContent = isLive ? "📢 변경 내용으로 다시 등록 (PDF 갱신)" : (isOcc ? "📢 전출예정 사전 매물 등록 (PDF 생성)" : "📢 임대매물 등록 (PDF 자동 생성)");
+      const regWrap = $nr("nrRegistryConfirmWrap");
+      if (regWrap) {
+        if (!r) {
+          regWrap.style.display = "none";
+          regWrap.innerHTML = "";
+        } else if (r.registry_checked && r.registry_info) {
+          const ri = r.registry_info || {};
+          const verAt = E(ri.verified_at || "-");
+          const owner = E(ri.owner_name || "-");
+          const mortCnt = Number(ri.mortgage_count || 0);
+          const mortAmt = Number(ri.mortgage_amount || 0).toLocaleString();
+          const prevConfAt = ri.lessor_accuracy_confirmed_at ? String(ri.lessor_accuracy_confirmed_at).slice(0, 16).replace("T", " ") : "";
+          regWrap.style.display = "block";
+          regWrap.style.borderColor = "#2563eb";
+          regWrap.style.background = "#eff6ff";
+          regWrap.innerHTML = `
+            <div style="font-size:13px;font-weight:800;color:#1e3a8a;margin-bottom:4px;">📜 등재된 등기부등본 현황 일치 확인 (임대인 필수 서약)</div>
+            <div style="font-size:12.5px;color:#334155;line-height:1.55;margin-bottom:6px;">
+              등재일: <strong>${verAt}</strong> · 소유자: <strong>${owner}</strong> · 근저당: <strong>${mortCnt}건 (${mortAmt}원)</strong> · 압류·신탁: <strong>${E(ri.seizure_or_trust || "없음")}</strong>
+              ${prevConfAt ? `<br><span style="color:#15803d;">✅ 직전 확인 시각: ${E(prevConfAt)}</span>` : ""}
+            </div>
+            <label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;font-weight:700;color:#0f172a;cursor:pointer;line-height:1.5;">
+              <input id="nrRegAccuracyChk" type="checkbox" style="margin-top:3px;width:18px;height:18px;flex:none;">
+              <span>[필수] 업로드한 등기부등본(${verAt} 등재)이 현재 등기부 상태(소유자·근저당·압류·신탁 등)와 다름없음을 확인하며, 사실과 다를 경우 임대인이 법적 책임을 부담합니다.</span>
+            </label>
+          `;
+        } else {
+          regWrap.style.display = "block";
+          regWrap.style.borderColor = "#cbd5e1";
+          regWrap.style.background = "#f8fafc";
+          regWrap.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div style="font-size:12.5px;color:#475569;line-height:1.5;">
+                ℹ️ <strong>${E(r.room_no)}호 등기부등본 미등재</strong> — 등기부등본을 먼저 등재하고 현황 일치를 확인하시면 포털에 <strong>🛡️ 등기클린</strong>과 확인 시각이 함께 공개됩니다.
+              </div>
+              <button type="button" id="nrGoRegistryBtn" class="bass-btn bass-btn--sm" style="white-space:nowrap;">📜 등기부등본 등재</button>
+            </div>
+          `;
+          const goRegBtn = regWrap.querySelector("#nrGoRegistryBtn");
+          if (goRegBtn) goRegBtn.addEventListener("click", () => openRoomRegistryModal(r.room_no));
+        }
+      }
       if (!r) {
         $nr("nrAvailNow").disabled = false;
         $nr("nrAvailNow").checked = true;
@@ -983,6 +1026,13 @@
           Bass.updateAppAlert("warning", "입주 중인 호실은 세입자의 전출 계획 확정 확인을 체크해 주세요.");
           return;
         }
+        const regChkEl = $nr("nrRegAccuracyChk");
+        const hasCheckedReg = Boolean(picked && picked.registry_checked && picked.registry_info);
+        if (hasCheckedReg && (!regChkEl || !regChkEl.checked)) {
+          Bass.updateAppAlert("warning", "업로드한 등기부등본이 현재 상태와 다름없음을 확인 체크해 주세요.");
+          if (regChkEl) regChkEl.focus();
+          return;
+        }
         const avail = $nr("nrAvailNow").checked ? "즉시입주" : $nr("nrAvail").value;
         if (!avail || (isOcc && avail === "즉시입주")) {
           Bass.updateAppAlert("warning", isOcc ? "입주 중인 호실은 전출 후 입주가능일을 지정해 주세요." : "입주가능일을 고르거나 '즉시입주'를 체크해 주세요.");
@@ -1011,6 +1061,7 @@
             listing_spec,
             is_published: true,
             pre_moveout_notice: isOcc ? Boolean($nr("nrPreMoveout").checked) : null,
+            registry_accuracy_confirmed: Boolean(regChkEl && regChkEl.checked),
           },
         });
         Bass.updateAppAlert("success", res.message);

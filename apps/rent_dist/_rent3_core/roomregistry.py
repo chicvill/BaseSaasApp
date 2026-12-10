@@ -92,7 +92,12 @@ def confirm(room: Room, all_rooms: bool = False, app_source: str = "rent3_lessor
         raise DomainError("등기부의 소유자가 임대인과 달라 확정할 수 없습니다.",
                           hint=f"등기부 소유자: {info.get('owner_name') or '읽지 못함'}. 대리 계약·공동 소유라면 관리인에게 문의해 주세요.")
     today = date_today().isoformat()
-    info.update({"status": "confirmed", "verified_at": today})
+    info.update({
+        "status": "confirmed",
+        "verified_at": today,
+        "lessor_accuracy_confirmed": True,
+        "lessor_accuracy_confirmed_at": now_iso(),
+    })
     room.registry_info, room.registry_checked = info, True
     room.save(action="room_registry_confirmed", app_source=app_source)
     shared = 0
@@ -162,6 +167,8 @@ def public_summary(room: Room) -> Optional[Dict[str, Any]]:
         "clean_title": public_clean(room),
         "fresh": is_fresh(info),
         "source": str(info.get("source") or "lessor"),
+        "lessor_accuracy_confirmed": bool(info.get("lessor_accuracy_confirmed")),
+        "lessor_accuracy_confirmed_at": str(info.get("lessor_accuracy_confirmed_at") or ""),
         "has_file": doc is not None,
         "doc_mime": doc[1] if doc else "",
         "doc_url": f"/api/rent3/pool/listings/{room.id}/registry-doc" if doc else "",
