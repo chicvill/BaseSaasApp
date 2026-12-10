@@ -328,7 +328,7 @@ def lessor_complete_precontract(
     cs.record_consent(tenant, True, False)
 
     # 2. 정식 Contract 생성 + SHA-256 무결성 봉인
-    move_in = pc.move_in_date or date_today()
+    move_in: str = (pc.move_in_date or "").strip() or date_today().isoformat()
     try:
         mi_d = date.fromisoformat(move_in[:10])
     except ValueError:
