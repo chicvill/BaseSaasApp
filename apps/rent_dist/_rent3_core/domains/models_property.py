@@ -30,6 +30,7 @@ class Building(PoolObj):
     id_lessor: str = ""
     default_maintenance_fee: int = 50000
     common_entrance_pwd: str = "#1004*"
+    default_doorlock_pwd: str = "*1234*"     # 호실 도어락 비밀번호가 비어 있을 때 자동 안내하는 초기 비밀번호
     wifi_info: str = "Rent3_Giga_WiFi / pass1234"
     property_value: int = 1200000000         # 자산 평가액 (세무/수익률 산출용)
     manager_phone: str = "010-1212-3434"
