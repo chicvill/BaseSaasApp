@@ -311,7 +311,8 @@
           <div class="ez-info-row"><span>입주 예정일</span><strong>${esc(p.move_in_date)} (${p.lease_term_months}개월)</strong></div>
           <div class="ez-info-row"><span>로그인 아이디(번호)</span><strong>${esc(p.applicant_phone)}</strong></div>
         </div>
-        <div class="ez-actions">
+        <div class="ez-actions" style="flex-direction:column;">
+          ${p.created_contract_id ? `<a href="${API}/${encodeURIComponent(p.id)}/contract.pdf?pc_token=${encodeURIComponent(S.pcToken || "")}" target="_blank" rel="noopener" class="ez-btn" style="display:flex;align-items:center;justify-content:center;text-decoration:none;">📥 계약서 · 계약금 영수증 PDF 저장</a>` : ""}
           <a href="/rent3/?login=1" class="ez-btn ez-btn--pri" style="display:flex;align-items:center;justify-content:center;text-decoration:none;">🔑 내 집 앱 로그인하기 →</a>
         </div>`;
       return;

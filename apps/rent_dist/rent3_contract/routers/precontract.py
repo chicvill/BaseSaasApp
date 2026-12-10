@@ -17,6 +17,7 @@ import hashlib
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from core.auth import Unauthorized
@@ -296,3 +297,24 @@ def precontract_cancel_all_in_progress(req: CancelAllReq, request: Request) -> D
             parts.append(f"호실 초안잠금 {res['cleared_drafts']}건")
         msg = f"{scope} 진행 중 계약 일괄 취소 완료 ({', '.join(parts)}). 처음부터 다시 시작할 수 있습니다."
     return {"success": True, **res, "message": msg}
+
+
+@router.get("/{pc_id}/contract.pdf")
+def precontract_contract_pdf(pc_id: str, request: Request, pc_token: str = "", inline: int = 0):
+    """체결 완료된 가계약 건의 최신 A4 전자계약서(계약금·잔금 영수증 포함) PDF를 내려준다."""
+    ensure_pool_seeded()
+    pc = pc_mod.PreContract.get(pc_id)
+    if pc is None:
+        raise NotFound("가계약 내역을 찾을 수 없습니다.")
+    ok_tok = bool(pc_token and pc_mod.verify_pc_token(pc_token, pc))
+    if not ok_tok:
+        _require_lessor(request, pc.branch)
+    if pc.status != "COMPLETED" or not pc.created_contract_id:
+        raise DomainError("아직 본계약 승인이 완료되지 않았습니다.")
+    from apps.rent_dist._rent3_core import contract_pdf
+    abs_path, filename = contract_pdf.ensure_contract_pdf(pc.created_contract_id)
+    return FileResponse(
+        path=abs_path,
+        media_type="application/pdf",
+        headers={"Content-Disposition": contract_pdf.content_disposition_attachment(filename, inline=bool(inline))},
+    )

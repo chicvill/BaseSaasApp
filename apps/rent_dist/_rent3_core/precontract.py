@@ -381,6 +381,7 @@ def lessor_complete_precontract(
     }, sort_keys=True, ensure_ascii=False)
     seal_hash = hashlib.sha256(ct_payload.encode("utf-8")).hexdigest()
 
+    lsr_sig = (lessor_signature or lessor.name or "임대인").strip()
     ct = Contract(
         branch=pc.branch,
         id_building=pc.id_building,
@@ -390,6 +391,8 @@ def lessor_complete_precontract(
         tenant_name=tenant.name,
         tenant_phone=tenant.phone,
         lessor_name=lessor.name,
+        tenant_signature=pc.tenant_signature or tenant.name,
+        lessor_signature=lsr_sig,
         deposit=pc.deposit,
         contract_deposit=pc.contract_deposit,
         monthly_rent=pc.monthly_rent,
@@ -397,6 +400,7 @@ def lessor_complete_precontract(
         cleaning_fee=pc.cleaning_fee,
         pay_timing=pc.pay_timing,
         lease_type="전세" if pc.monthly_rent == 0 else "월세",
+        lease_term_months=max(1, int(pc.lease_term_months or 12)),
         contract_date=str(date_today()),
         move_in_date=move_in,
         expiry_date=exp_d,
@@ -404,9 +408,20 @@ def lessor_complete_precontract(
         keys_released=False,
         fixed_date_no=f"FIX-{str(date_today()).replace('-', '')}-{uuid4().hex[:6].upper()}",
         integrity_hash=seal_hash,
+        registry_snapshot={
+            "lessor_checked_tenant_id": True,
+            "tenant_checked_lessor_id": True,
+            "precontract_code": pc.code,
+            "deposit_confirmed_at": now,
+        },
         lessor_memo=f"비대면 체크리스트 계약 완료 (예약번호 {pc.code})",
     )
     ct.save(action="precontract_sealed", app_source="rent3_precontract")
+    try:
+        from . import contract_pdf
+        contract_pdf.save_contract_pdf(ct)
+    except Exception:
+        pass
 
     if is_reserved:
         room.reserved_contract_id = ct.id
