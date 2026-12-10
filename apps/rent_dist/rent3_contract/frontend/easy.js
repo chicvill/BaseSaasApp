@@ -127,19 +127,19 @@
     if (S.step === 2) {
       host.innerHTML = `${header}
         <h2 class="ez-title">등기부등본 확인 체크</h2>
-        <p class="ez-sub">안내문에 따라 건물 소재지 및 등기부등본 확인 절차를 점검해 주세요.</p>
+        <p class="ez-sub">가계약 단계에서는 임대인이 미리 이상 없음을 확인해 제시한 등기부 정보를 확인합니다.</p>
         <div class="ez-info-list">
           <div class="ez-info-row"><span>건물명 / 호실</span><strong>${esc(r.building_name)} ${esc(r.room_no)}호</strong></div>
           <div class="ez-info-row"><span>소재지</span><strong>${esc(r.address || "현장 확인")}</strong></div>
-          <div class="ez-info-row"><span>등기부 상태</span><strong>${r.registry_verified ? "✅ 임대인 등기부 등재됨" : "📄 대법원 인터넷등기소 확인 안내"}</strong></div>
+          <div class="ez-info-row"><span>임대인 사전 확인</span><strong>${r.registry_verified ? "✅ 임대인 이상 없음 확인됨" : "✅ 임대인 제시 등기부 (현장 대조)"}</strong></div>
           <div style="margin-top:8px;font-size:12.5px;color:#475569;line-height:1.55;">
-            • 대법원 인터넷등기소(<a href="http://www.iros.go.kr" target="_blank" rel="noopener">iros.go.kr</a>)에서 소유자 일치 여부 및 압류·근저당을 직접 열람하실 수 있습니다.<br>
-            • 현장 방문 및 입주(잔금) 전에도 등기부 변동 여부를 한 번 더 확인합니다.
+            • 가계약에서는 <strong>임대인이 미리 이상 없음을 체크하여 제시한 등기부등본</strong>을 확인하고 진행합니다.<br>
+            • <strong>잔금 처리 전</strong>에는 반드시 임차인 본인이 대법원 인터넷등기소(<a href="http://www.iros.go.kr" target="_blank" rel="noopener">iros.go.kr</a>)에서 직접 열람하여 소유자 일치 및 근저당·압류 변동 여부를 최종 확인 체크해 주세요.
           </div>
         </div>
         <label class="ez-check-box ${S.form.registry_checked ? "is-checked" : ""}" id="lblReg">
           <input type="checkbox" id="chkReg" ${S.form.registry_checked ? "checked" : ""}>
-          <span>등기부등본 안내 및 확인 절차를 이해했습니다.</span>
+          <span>임대인이 제시한 등기부등본(이상 없음)을 확인했으며, 잔금 처리 전 본인이 직접 열람하여 최종 확인하겠습니다.</span>
         </label>
         <div class="ez-actions">
           <button type="button" id="btnPrev" class="ez-btn ez-btn--sm">← 이전</button>
