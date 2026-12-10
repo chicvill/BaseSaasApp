@@ -210,7 +210,8 @@
         });
         S.pc = res.precontract;
         S.pcToken = res.pc_token;
-        S.mode = "resume";
+        try { localStorage.setItem("r3_easy_last_phone", S.form.phone); } catch (_) {}
+        S.mode = "new";
         showAlert("ok", res.message);
         render();
       } catch (err) {
@@ -265,13 +266,19 @@
   }
 
   function renderLookup() {
+    let savedPhone = "";
+    try { savedPhone = localStorage.getItem("r3_easy_last_phone") || ""; } catch (_) {}
     host.innerHTML = `
       <span class="ez-step-tag">🤝 방문 대면 계약</span>
       <h2 class="ez-title">온라인 계약 불러오기</h2>
       <p class="ez-sub">온라인 계약 시 입력한 <strong>휴대폰 번호 + 숫자 4자리</strong>로 로그인 없이 바로 방문 대면 계약을 진행합니다.</p>
-      <div class="ez-field"><label>휴대폰 번호</label><input id="luPhone" type="tel" inputmode="tel" class="ez-input" placeholder="010-0000-0000"></div>
+      <div class="ez-field"><label>휴대폰 번호</label><input id="luPhone" type="tel" inputmode="tel" class="ez-input" value="${esc(savedPhone)}" placeholder="010-0000-0000"></div>
       <div class="ez-field"><label>4자리 비밀번호</label><input id="luPin" type="password" inputmode="numeric" maxlength="4" class="ez-input" placeholder="숫자 4자리"></div>
       <div class="ez-actions"><button type="button" id="btnLookup" class="ez-btn ez-btn--pri">🤝 방문 대면 계약 열기 →</button></div>`;
+    if (savedPhone) {
+      const pinEl = document.getElementById("luPin");
+      if (pinEl) setTimeout(() => pinEl.focus(), 50);
+    }
     document.getElementById("btnLookup").addEventListener("click", async function () {
       const phone = document.getElementById("luPhone").value.trim();
       const pin = document.getElementById("luPin").value.trim();
@@ -282,6 +289,7 @@
         S.pc = res.precontract;
         S.pcToken = res.pc_token;
         S.form.pin = pin;
+        try { localStorage.setItem("r3_easy_last_phone", phone); } catch (_) {}
         render();
       } catch (err) {
         showAlert("err", err.message);
