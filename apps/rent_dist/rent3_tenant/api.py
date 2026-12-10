@@ -370,6 +370,11 @@ def _balance_contract(tenant_id: str):
     room = Room.get(t.current_room_id) if t.current_room_id else None
     ct = Contract.get(room.active_contract_id) if (room and room.active_contract_id) else None
     if ct is None or ct.keys_released is not False:
+        ct = next(
+            (x for x in Contract.find(id_tenant=t.id) if x.status in ("ACTIVE", "SCHEDULED") and x.keys_released is False),
+            None,
+        )
+    if ct is None or ct.keys_released is not False:
         raise DomainError("잔금일 등기부 확인 대상 계약이 아닙니다.", hint="출입 정보 교부 전의 새 계약에서만 사용합니다.")
     return ct
 
@@ -441,6 +446,11 @@ def balance_registry_check(tenant_id: str, req: BalanceRegistryReq):
         raise NotFound(f"임차인('{tenant_id}') 정보를 찾을 수 없습니다.")
     room = Room.get(t.current_room_id) if t.current_room_id else None
     ct = Contract.get(room.active_contract_id) if (room and room.active_contract_id) else None
+    if ct is None or ct.keys_released is not False:
+        ct = next(
+            (x for x in Contract.find(id_tenant=t.id) if x.status in ("ACTIVE", "SCHEDULED") and x.keys_released is False),
+            None,
+        )
     if ct is None or ct.keys_released is not False:
         raise DomainError("잔금일 등기부 확인 대상 계약이 아닙니다.", hint="출입 정보 교부 전의 새 계약에서만 사용합니다.")
     from apps.rent_dist._rent3_core import balancecheck as bc

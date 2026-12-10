@@ -330,6 +330,8 @@ def lessor_complete_precontract(
     if room.is_occupied and not room.pre_moveout_notice:
         raise Conflict(f"{pc.room_no}호는 이미 입주 완료된 호실입니다.")
 
+    is_reserved = bool(room.is_occupied and room.pre_moveout_notice)
+
     # 1. 임차인 자동 회원가입 / 기존 계정 연결
     dig = _digits(pc.applicant_phone)
     tenant = next(
@@ -342,6 +344,7 @@ def lessor_complete_precontract(
             branch=pc.branch,
             id_building=pc.id_building,
             room_no=room.room_no,
+            current_room_id="" if is_reserved else room.id,
             name=pc.applicant_name,
             phone=pc.applicant_phone,
             password=pc.pending_password_hash or pc.pin_hash,
@@ -360,6 +363,8 @@ def lessor_complete_precontract(
     else:
         tenant.room_no = room.room_no
         tenant.id_building = pc.id_building or tenant.id_building
+        if not is_reserved:
+            tenant.current_room_id = room.id
         tenant.status = "ACTIVE"
         if pc.pending_password_hash:
             tenant.password = pc.pending_password_hash
