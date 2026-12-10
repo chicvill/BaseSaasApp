@@ -354,9 +354,6 @@
         <button id="scPreListBtn" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:46px;font-size:14.5px;">📋 가계약 · 방문 예약 현황 &amp; 본계약 승인</button>
         ${isOcc ? `<button id="scExpiryBtn" class="bass-btn" type="button" style="width:100%;min-height:44px;font-size:14px;">⚖️ 만기통보 (연장 · 전출 결정 촉구) →</button>` : ""}
         ${isOcc ? `<button id="scNextTermsBtn" class="bass-btn" type="button" style="width:100%;min-height:44px;">💾 다음 계약 조건 미리 저장</button>` : ""}
-        <a class="bass-btn bass-btn--sm" href="/rent3_contract/?role=lessor" style="display:flex;align-items:center;justify-content:center;width:100%;min-height:40px;text-decoration:none;box-sizing:border-box;">
-          📋 들어온 계약 요청 · 전체 목록
-        </a>
         ${liveSess ? `<button id="scCancelRoomBtn" class="bass-btn bass-btn--sm" type="button" style="width:100%;min-height:40px;color:#b91c1c;border-color:#fca5a5;">🗑️ ${Bass.escapeHtml(no)}호 진행 중 계약 취소 · 초기화</button>` : ""}
         <button id="scCancelAllBtn" class="bass-btn bass-btn--sm" type="button" style="width:100%;min-height:40px;color:#b91c1c;border-color:#fecaca;">🧹 진행 중인 모든 계약 전체 취소 · 다시 시작</button>
       </div>`);
