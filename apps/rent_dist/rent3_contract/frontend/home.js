@@ -75,7 +75,10 @@
 
     if (ongoing.length) {
       html += `<div class="bass-card" style="margin-bottom:14px;">
-        <h3 style="margin:0 0 8px;">🤝 진행 중 · 보류 중인 스마트 계약</h3>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+          <h3 style="margin:0;">🤝 진행 중 · 보류 중인 스마트 계약</h3>
+          ${currentRole === "lessor" ? `<button id="btnCancelAllInProgress" class="bass-btn bass-btn--sm" type="button" style="color:#b91c1c;border-color:#fca5a5;">🧹 진행 중 전체 취소 · 초기화</button>` : ""}
+        </div>
         ${ongoing.map((s) => `
           <div class="room-row">
             <div class="room-row__main">
@@ -107,6 +110,22 @@
       }));
     const tBtn = document.getElementById("btnTenantContract");
     if (tBtn) tBtn.addEventListener("click", () => openTenantPickerDialog(true));
+    const btnCancelAll = document.getElementById("btnCancelAllInProgress");
+    if (btnCancelAll) {
+      btnCancelAll.addEventListener("click", function () {
+        if (!window.confirm("진행 중·보류 중인 모든 계약(계약방·가계약·임시 초안)을 일괄 취소하고 처음부터 다시 시작할까요?\n\n※ 이미 입주하여 확정된 본계약은 그대로 유지됩니다.")) return;
+        Bass.withLock(this, async () => {
+          const res = await Bass.api(APP_ID, "/precontract/cancel-all-in-progress", {
+            method: "POST",
+            body: { branch: myBranch || "", room_no: "", reason: "임대인 진행 중 계약 일괄 취소" },
+          });
+          Bass.updateAppAlert("success", res.message || "진행 중인 계약을 모두 취소했습니다.");
+          if (typeof C.refreshAll === "function") await C.refreshAll();
+          else if (typeof C.loadHome === "function") await C.loadHome();
+          else window.location.reload();
+        });
+      });
+    }
     bindIdentityCard();
   }
 

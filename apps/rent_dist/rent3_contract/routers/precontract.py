@@ -80,6 +80,12 @@ class CancelReq(BaseModel):
     reason: str = ""
 
 
+class CancelAllReq(BaseModel):
+    branch: str = ""
+    room_no: str = ""
+    reason: str = "임대인 일괄 취소(초기화)"
+
+
 def _require_lessor(request: Request, branch: str = "") -> Lessor:
     c = need_claims(request)
     if c.get("r") not in LESSOR_ROLES and not is_admin(c):
@@ -260,3 +266,31 @@ def precontract_cancel(pc_id: str, req: CancelReq, request: Request) -> Dict[str
     pc.close_reason = (req.reason or "신청 취소").strip()[:200]
     pc.save(action="precontract_cancelled", app_source="rent3_precontract")
     return {"success": True, "precontract": pc.public_view(), "message": "가계약 신청이 취소되었습니다."}
+
+
+@router.post("/cancel-all-in-progress")
+def precontract_cancel_all_in_progress(req: CancelAllReq, request: Request) -> Dict[str, Any]:
+    """임대인/관리자: 본인 건물(또는 특정 호실)의 진행 중·보류 중인 모든 계약(세션·가계약·초안)을 일괄 취소."""
+    ensure_pool_seeded()
+    lsr = _require_lessor(request, req.branch)
+    b_id = normalize_branch_id(req.branch or lsr.branch)
+    res = pc_mod.cancel_all_in_progress(
+        branch=b_id,
+        room_no=req.room_no,
+        reason=req.reason or "임대인 일괄 취소(초기화)",
+    )
+    scope = f"{res['room_no']}호" if res["room_no"] else "건물 전체"
+    if res["total_cancelled"] == 0 and res["cleared_drafts"] == 0:
+        msg = f"{scope}에 진행 중인 계약이 없습니다. 바로 새 계약을 시작할 수 있습니다."
+    else:
+        parts = []
+        if res["cancelled_sessions"]:
+            parts.append(f"진행 계약방 {res['cancelled_sessions']}건")
+        if res["cancelled_precontracts"]:
+            parts.append(f"가계약 {res['cancelled_precontracts']}건")
+        if res["cancelled_draft_contracts"]:
+            parts.append(f"임시 계약서 {res['cancelled_draft_contracts']}건")
+        if res["cleared_drafts"]:
+            parts.append(f"호실 초안잠금 {res['cleared_drafts']}건")
+        msg = f"{scope} 진행 중 계약 일괄 취소 완료 ({', '.join(parts)}). 처음부터 다시 시작할 수 있습니다."
+    return {"success": True, **res, "message": msg}

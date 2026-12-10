@@ -359,6 +359,8 @@
         <a class="bass-btn bass-btn--sm" href="/rent3_contract/?role=lessor" style="display:flex;align-items:center;justify-content:center;width:100%;min-height:40px;text-decoration:none;box-sizing:border-box;">
           📋 들어온 계약 요청 · 전체 목록
         </a>
+        ${liveSess ? `<button id="scCancelRoomBtn" class="bass-btn bass-btn--sm" type="button" style="width:100%;min-height:40px;color:#b91c1c;border-color:#fca5a5;">🗑️ ${Bass.escapeHtml(no)}호 진행 중 계약 취소 · 초기화</button>` : ""}
+        <button id="scCancelAllBtn" class="bass-btn bass-btn--sm" type="button" style="width:100%;min-height:40px;color:#b91c1c;border-color:#fecaca;">🧹 진행 중인 모든 계약 전체 취소 · 다시 시작</button>
       </div>`);
 
     const scExp = $m("scExpiryBtn");
@@ -372,6 +374,36 @@
       await copyText(portalUrl);
       Bass.updateAppAlert("success", `${no}호 간편 가계약 링크를 복사했습니다. 손님에게 보내면 로그인 없이 바로 가계약을 신청할 수 있습니다.`);
     });
+    const scCancelRoom = $m("scCancelRoomBtn");
+    if (scCancelRoom) {
+      scCancelRoom.addEventListener("click", function () {
+        if (!window.confirm(`${no}호의 진행 중·보류 중인 계약을 모두 취소하고 처음 상태로 되돌릴까요?\n(이미 체결 완료된 기존 입주 계약은 건드리지 않습니다)`)) return;
+        Bass.withLock(this, async () => {
+          const res = await Bass.api("rent3_contract", "/precontract/cancel-all-in-progress", {
+            method: "POST",
+            body: { branch: S.currentBranch, room_no: no, reason: `${no}호 진행 중 계약 초기화` },
+          });
+          Bass.updateAppAlert("success", res.message);
+          await L.refresh();
+          showSmartContractModal(no);
+        });
+      });
+    }
+    const scCancelAll = $m("scCancelAllBtn");
+    if (scCancelAll) {
+      scCancelAll.addEventListener("click", function () {
+        if (!window.confirm("이 건물의 진행 중·보류 중인 모든 계약(계약방·가계약·임시 초안)을 일괄 취소하고 처음부터 다시 시작할까요?\n\n※ 이미 입주하여 확정된 본계약은 안전하게 그대로 유지됩니다.")) return;
+        Bass.withLock(this, async () => {
+          const res = await Bass.api("rent3_contract", "/precontract/cancel-all-in-progress", {
+            method: "POST",
+            body: { branch: S.currentBranch, room_no: "", reason: "임대인 건물 전체 진행 중 계약 초기화" },
+          });
+          Bass.updateAppAlert("success", res.message);
+          await L.refresh();
+          showSmartContractModal(no);
+        });
+      });
+    }
   }
 
   // ③ 만기통보: 전출계획 확인 문자 → 결과 기록 → (전출 의사 없으면) 5% 이내 갱신 안내 문자

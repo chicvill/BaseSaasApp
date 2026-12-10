@@ -419,3 +419,73 @@ def lessor_complete_precontract(
         "closed_others": closed_others,
         "reserved": is_reserved,
     }
+
+
+def cancel_all_in_progress(
+    branch: str,
+    room_no: str = "",
+    reason: str = "임대인 일괄 취소(초기화)",
+) -> Dict[str, Any]:
+    """지정 건물(또는 특정 호실)의 진행 중·보류 중인 모든 계약 세션·가계약·임시 초안을 안전하게 취소한다.
+
+    이미 체결 확정된 본계약(ACTIVE / SCHEDULED / ENDED) 및 COMPLETED 세션은 절대 건드리지 않는다.
+    """
+    from . import CoSignSession
+
+    b_id = normalize_branch_id(branch)
+    target_room = str(room_no or "").strip()
+    memo = (reason or "임대인 일괄 취소(초기화)").strip()[:200]
+
+    cancelled_sessions = 0
+    for s in CoSignSession.find(branch=b_id):
+        if target_room and str(s.room_no or "").strip() != target_room:
+            continue
+        if s.status in ("COMPLETED", "CANCELLED"):
+            continue
+        s.status = "CANCELLED"
+        if hasattr(s, "call_status"):
+            s.call_status = "CANCELLED"
+        if hasattr(s, "pause_reason"):
+            s.pause_reason = memo
+        s.save(action="cosign_bulk_cancelled", app_source="rent3_precontract")
+        cancelled_sessions += 1
+
+    cancelled_precontracts = 0
+    for pc in PreContract.find(branch=b_id):
+        if target_room and str(pc.room_no or "").strip() != target_room:
+            continue
+        if pc.status not in ("PRE_BOOKED", "ONSITE_READY"):
+            continue
+        pc.status = "CANCELLED"
+        pc.close_reason = memo
+        pc.save(action="precontract_bulk_cancelled", app_source="rent3_precontract")
+        cancelled_precontracts += 1
+
+    cleared_drafts = 0
+    for r in Room.find(branch=b_id):
+        if target_room and str(r.room_no or "").strip() != target_room:
+            continue
+        if getattr(r, "draft_contract_id", ""):
+            r.draft_contract_id = ""
+            r.save(action="room_draft_cleared", app_source="rent3_precontract")
+            cleared_drafts += 1
+
+    cancelled_draft_contracts = 0
+    for ct in Contract.find(branch=b_id):
+        if target_room and str(ct.room_no or "").strip() != target_room:
+            continue
+        if ct.status == "DRAFT":
+            ct.status = "CANCELLED"
+            ct.save(action="draft_contract_cancelled", app_source="rent3_precontract")
+            cancelled_draft_contracts += 1
+
+    total = cancelled_sessions + cancelled_precontracts + cancelled_draft_contracts
+    return {
+        "branch": b_id,
+        "room_no": target_room,
+        "cancelled_sessions": cancelled_sessions,
+        "cancelled_precontracts": cancelled_precontracts,
+        "cleared_drafts": cleared_drafts,
+        "cancelled_draft_contracts": cancelled_draft_contracts,
+        "total_cancelled": total,
+    }
