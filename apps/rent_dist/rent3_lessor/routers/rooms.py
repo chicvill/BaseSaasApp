@@ -640,6 +640,10 @@ def release_keys(room_id: str, req: ReleaseKeysReq, request: Request):
     """입주일 잔금 입금을 확인하고 도어락·공동현관 정보를 임차인에게 교부한다 (임차인 화면에서 즉시 열림)."""
     room = Room.require(room_id)
     ct = Contract.get(room.active_contract_id) if room.active_contract_id else None
+    if (ct is None or ct.keys_released is not False) and getattr(room, "reserved_contract_id", ""):
+        res_ct = Contract.get(room.reserved_contract_id)
+        if res_ct is not None and res_ct.keys_released is False:
+            ct = res_ct
     if ct is None or ct.keys_released is not False:
         raise DomainError("교부 대기 중인 계약이 없습니다.", hint="이미 교부했거나 잠금 대상이 아닌 계약입니다.")
     br = ct.balance_registry or {}

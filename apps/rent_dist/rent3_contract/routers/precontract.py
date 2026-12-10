@@ -221,15 +221,34 @@ def precontract_onsite_sign(pc_id: str, req: OnsiteSignReq, request: Request) ->
 @router.get("/lessor-list")
 def precontract_lessor_list(request: Request, branch: str = "main", room_no: str = "") -> Dict[str, Any]:
     ensure_pool_seeded()
+    from apps.rent_dist._rent3_core import Contract
     lsr = _require_lessor(request, branch)
     rows = pc_mod.PreContract.find(branch=normalize_branch_id(lsr.branch))
     if room_no:
         rows = [x for x in rows if str(x.room_no) == str(room_no).strip()]
     rows.sort(key=lambda x: x.created_at or "", reverse=True)
+    out = []
+    for x in rows:
+        item = x.public_view()
+        if x.created_contract_id:
+            ct = Contract.get(x.created_contract_id)
+            if ct is not None:
+                br = ct.balance_registry or {}
+                item["contract_progress"] = {
+                    "contract_id": ct.id,
+                    "room_id": ct.id_room,
+                    "status": ct.status,
+                    "keys_released": ct.keys_released,
+                    "keys_released_at": ct.keys_released_at or "",
+                    "balance_amount": max(int(ct.deposit or 0) - int(ct.contract_deposit or 0), 0),
+                    "balance_registry_checked": bool(br.get("checked_at")),
+                    "balance_registry_changed": bool(br.get("changed")),
+                }
+        out.append(item)
     return {
         "success": True,
         "branch": lsr.branch,
-        "items": [x.public_view() for x in rows],
+        "items": out,
     }
 
 

@@ -292,6 +292,13 @@
         const rowsHtml = items.length ? items.map((p) => {
           const st = stMap[p.status] || { lbl: p.status, cls: "" };
           const resumeUrl = `${window.location.origin}/rent3_contract/easy.html?id=${encodeURIComponent(p.id)}`;
+          const cp = p.contract_progress || null;
+          const stepBarHtml = (p.status === "COMPLETED" && cp) ? `
+            <div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;font-size:12.5px;line-height:1.6;">
+              <div>① 계약금(${fmtWon(p.contract_deposit)}) 입금 확인 · 영수증 PDF 발행 <strong>✅</strong></div>
+              <div>② 임차인 잔금 전 등기부 직접 확인: <strong>${cp.balance_registry_changed ? "⚠️ 변동 신고됨" : (cp.balance_registry_checked ? "✅ 변동 없음 확인 완료" : "⏳ 임차인 내 집 앱 확인 대기")}</strong></div>
+              <div>③ 잔금(${fmtWon(cp.balance_amount)}) 확인 · 도어락 교부 · 입주: <strong>${cp.keys_released ? `🎉 완료 (${Bass.escapeHtml(String(cp.keys_released_at || "").slice(0, 10))})` : "⏳ 잔금 확인 대기"}</strong></div>
+            </div>` : "";
           return `<div class="bass-card" style="padding:10px 12px;margin-bottom:8px;font-size:13px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
               <strong>${Bass.escapeHtml(p.applicant_name)} (${Bass.escapeHtml(p.applicant_phone)})</strong>
@@ -301,10 +308,13 @@
               예약번호 <code>${Bass.escapeHtml(p.code)}</code> · 방문 ${Bass.escapeHtml(p.visit_date)} ${Bass.escapeHtml(p.visit_time)} · 입주 ${Bass.escapeHtml(p.move_in_date)}<br>
               보증금 ${fmtWon(p.deposit)} (계약금 ${fmtWon(p.contract_deposit)}) · 월세 ${fmtWon(p.monthly_rent)}
             </div>
+            ${stepBarHtml}
             <div class="bass-row" style="gap:6px;flex-wrap:wrap;margin-top:8px;">
               ${p.status === "ONSITE_READY" ? `<button type="button" class="bass-btn bass-btn--sm bass-btn--primary js-pc-approve" data-pcid="${Bass.escapeHtml(p.id)}" data-cdep="${p.contract_deposit}" style="min-height:42px;">💰 계약금 입금 확인 · 본계약 승인</button>` : ""}
               ${p.status === "PRE_BOOKED" ? `<button type="button" class="bass-btn bass-btn--sm js-pc-copy" data-url="${Bass.escapeHtml(resumeUrl)}" style="min-height:40px;">🔗 현장 이어하기 링크 복사</button>` : ""}
               ${(p.status === "PRE_BOOKED" || p.status === "ONSITE_READY") ? `<button type="button" class="bass-btn bass-btn--sm js-pc-cancel" data-pcid="${Bass.escapeHtml(p.id)}" style="min-height:40px;">취소</button>` : ""}
+              ${(p.status === "COMPLETED" && cp) ? `<button type="button" class="bass-btn bass-btn--sm js-pc-pdf" data-cid="${Bass.escapeHtml(cp.contract_id)}" style="min-height:40px;">📥 ${cp.keys_released ? "최종 계약서(잔금 포함) PDF" : "계약서 · 계약금 영수증 PDF"}</button>` : ""}
+              ${(p.status === "COMPLETED" && cp && !cp.keys_released) ? `<button type="button" class="bass-btn bass-btn--sm bass-btn--primary js-pc-release" data-rid="${Bass.escapeHtml(cp.room_id)}" data-bal="${cp.balance_amount}" data-mi="${Bass.escapeHtml(p.move_in_date)}" style="min-height:42px;">🔑 잔금 입금 확인 · 도어락 교부 (입주)</button>` : ""}
             </div>
           </div>`;
         }).join("") : '<div class="bass-muted" style="padding:16px;text-align:center;">접수된 가계약(방문 예약)이 없습니다.</div>';
@@ -332,6 +342,26 @@
           Bass.withLock(this, async () => {
             await Bass.request(`/api/rent3_contract/precontract/${encodeURIComponent(b.dataset.pcid)}/cancel`, { method: "POST", body: { reason: "임대인 취소" } });
             Bass.updateAppAlert("success", "가계약이 취소되었습니다.");
+            openPrecontractList();
+          });
+        }));
+        body.querySelectorAll(".js-pc-pdf").forEach((b) => b.addEventListener("click", () => {
+          const cid = b.dataset.cid;
+          const cleanBldg = String(bldgName() || S.currentBranch || "").replace(/[\\/:*?"<>|\s]+/g, "");
+          const rn = String(no || "").endsWith("호") ? no : `${no}호`;
+          downloadWithAuth(`/contracts/${encodeURIComponent(cid)}/contract.pdf`, `스마트계약서_${cleanBldg}_${rn}.pdf`, false);
+        }));
+        body.querySelectorAll(".js-pc-release").forEach((b) => b.addEventListener("click", function () {
+          const bal = Number(b.dataset.bal || 0);
+          const mi = b.dataset.mi || "-";
+          if (!window.confirm(`${no}호 입주일(${mi}) 잔금 ${fmtWon(bal)}이 내 은행 앱 입금 내역에 들어온 것을 직접 확인하셨습니까?\n\n확인하면 잔금 포함 최종 계약서 PDF가 자동 갱신되고, 임차인 화면에 도어락·공동현관 정보가 즉시 열립니다.`)) return;
+          Bass.withLock(this, async () => {
+            const done = await Bass.api(APP_ID, `/rooms/${encodeURIComponent(b.dataset.rid)}/release-keys`, {
+              method: "POST",
+              body: { balance_checked: true },
+            });
+            Bass.updateAppAlert("success", done.message || "잔금 확인 및 도어락 교부를 완료했습니다.");
+            await L.refresh();
             openPrecontractList();
           });
         }));
