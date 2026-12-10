@@ -850,15 +850,15 @@
                <div style="font-size:15px;font-weight:900;margin-bottom:10px;">🔑 입주 출입 정보 & ⚡🔥 전기·가스 사용자 등록 안내</div>
                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;margin-bottom:10px;">
                  <div style="background:#fff;border:1px solid #bbf7d0;border-radius:10px;padding:9px 11px;">
-                   <div style="font-size:11.5px;color:#475569;font-weight:700;">🚪 호실 도어락 비밀번호</div>
+                   <div style="font-size:12px;color:#475569;font-weight:700;">🚪 호실 도어락 비밀번호</div>
                    <div style="font-size:15px;font-weight:900;color:#0f172a;margin-top:2px;">${esc(doorPwd || "임대인 문의")}</div>
                  </div>
                  <div style="background:#fff;border:1px solid #bbf7d0;border-radius:10px;padding:9px 11px;">
-                   <div style="font-size:11.5px;color:#475569;font-weight:700;">🏢 공동현관 비밀번호</div>
+                   <div style="font-size:12px;color:#475569;font-weight:700;">🏢 공동현관 비밀번호</div>
                    <div style="font-size:15px;font-weight:900;color:#0f172a;margin-top:2px;">${esc(entPwd || "없음 / 임대인 문의")}</div>
                  </div>
                  ${wifiInfo ? `<div style="background:#fff;border:1px solid #bbf7d0;border-radius:10px;padding:9px 11px;">
-                   <div style="font-size:11.5px;color:#475569;font-weight:700;">📶 Wi-Fi 정보</div>
+                   <div style="font-size:12px;color:#475569;font-weight:700;">📶 Wi-Fi 정보</div>
                    <div style="font-size:13.5px;font-weight:800;color:#0f172a;margin-top:2px;">${esc(wifiInfo)}</div>
                  </div>` : ""}
                </div>

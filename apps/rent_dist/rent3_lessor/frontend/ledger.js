@@ -367,7 +367,7 @@
             ? list.map((h, i) => `
               <div style="padding:7px 0;border-bottom:1px solid var(--border);line-height:1.55;color:var(--text);">
                 <strong>${i + 1}기 · ${Bass.escapeHtml(h.tenant_name)}</strong>
-                <span class="bass-badge ${h.status === "ACTIVE" ? "bass-badge--ok" : (h.status === "SCHEDULED" ? "bass-badge--info" : "")}" style="margin-left:4px;font-size:11.5px;">${stLabel[h.status] || Bass.escapeHtml(h.status)}</span><br>
+                <span class="bass-badge ${h.status === "ACTIVE" ? "bass-badge--ok" : (h.status === "SCHEDULED" ? "bass-badge--info" : "")}" style="margin-left:4px;font-size:12px;">${stLabel[h.status] || Bass.escapeHtml(h.status)}</span><br>
                 기간 ${Bass.escapeHtml(h.move_in_date)} ~ ${Bass.escapeHtml(h.ended_at || h.expiry_date)} · 보증금 ${fmtWon(h.deposit)} · 월세 ${fmtWon(h.monthly_rent)}<br>
                 수납 <strong>${h.pay_count}건 · 총 ${fmtWon(h.total_paid)}</strong>${h.first_ym ? ` (${Bass.escapeHtml(h.first_ym)} ~ ${Bass.escapeHtml(h.last_ym)})` : ""}
               </div>`).join("")
