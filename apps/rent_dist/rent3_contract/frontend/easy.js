@@ -79,184 +79,107 @@
       return;
     }
     const r = S.room;
-    const pct = Math.round((S.step / 5) * 100);
-    const header = `<div class="ez-prog"><div class="ez-prog__bar" style="width:${pct}%;"></div></div>
-      <span class="ez-step-tag">${S.step} / 5 단계 · ${esc(r.building_name)} ${esc(r.room_no)}호</span>`;
+    const pv = r.lessor_registry_preview || null;
+    const docUrl = (pv && pv.has_file && pv.doc_url) ? pv.doc_url : "";
+    const allAgreed = Boolean(
+      S.form.consent_privacy && S.form.consent_precontract && S.form.consent_direct
+      && S.form.registry_checked && S.form.terms_checked && S.form.precontract_checked
+    );
 
-    if (S.step === 1) {
-      const allAgree = S.form.consent_privacy && S.form.consent_precontract && S.form.consent_direct;
-      host.innerHTML = `${header}
-        <h2 class="ez-title">본인 정보 입력 &amp; 필수 동의</h2>
-        <p class="ez-sub">로그인 없이 바로 가계약(방문 예약)을 진행합니다.</p>
-        <div class="ez-field"><label>본인 이름</label><input id="fName" class="ez-input" value="${esc(S.form.name)}" placeholder="예: 홍길동"></div>
-        <div class="ez-field"><label>휴대폰 번호</label><input id="fPhone" type="tel" inputmode="tel" class="ez-input" value="${esc(S.form.phone)}" placeholder="010-0000-0000"></div>
-        <div class="ez-field"><label>재방문 확인용 숫자 4자리 <span style="font-weight:400;color:#64748b;">(방문 후 이어하기용)</span></label><input id="fPin" type="password" inputmode="numeric" maxlength="4" class="ez-input" value="${esc(S.form.pin)}" placeholder="숫자 4자리"></div>
-        <label class="ez-check-box ${allAgree ? "is-checked" : ""}" id="lblAllAgree">
-          <input type="checkbox" id="chkAllAgree" ${allAgree ? "checked" : ""}>
-          <span>필수 약관 전체 동의 (3건)</span>
-        </label>
-        <details style="font-size:12.5px;color:#475569;margin-bottom:8px;">
-          <summary style="cursor:pointer;font-weight:700;">약관 상세 보기 ›</summary>
-          <div style="margin-top:6px;line-height:1.65;padding:8px 10px;background:#f8fafc;border-radius:10px;">
-            1. <strong>개인정보 수집·이용 동의</strong>: 방문 안내·계약 체결·보관·연말정산 발급 목적 (<a href="/rent3/privacy.html" target="_blank" rel="noopener">전문</a>)<br>
-            2. <strong>가계약(선착순) 동의</strong>: 방문 예약 성격이며 중복 신청 시 계약금(10%) 선착순 입금 확인자에게 우선권이 있습니다.<br>
-            3. <strong>직거래 전자계약 고지</strong>: 공인중개사가 아닌 직거래 지원 도구이며, 현장 확인 및 당사자 서명으로 계약이 성립합니다.
-          </div>
-        </details>
-        <div class="ez-actions"><button type="button" id="btnNext1" class="ez-btn ez-btn--pri">다음 →</button></div>`;
-      const chkAll = document.getElementById("chkAllAgree");
-      chkAll.addEventListener("change", () => {
-        const v = chkAll.checked;
-        S.form.consent_privacy = v; S.form.consent_precontract = v; S.form.consent_direct = v;
-        document.getElementById("lblAllAgree").classList.toggle("is-checked", v);
-      });
-      document.getElementById("btnNext1").addEventListener("click", () => {
-        S.form.name = document.getElementById("fName").value.trim();
-        S.form.phone = document.getElementById("fPhone").value.trim();
-        S.form.pin = document.getElementById("fPin").value.trim();
-        showAlert("", "");
-        if (S.form.name.length < 2) { showAlert("err", "본인 이름을 2자 이상 입력해 주세요."); return; }
-        if (S.form.phone.replace(/\D/g, "").length < 9) { showAlert("err", "휴대폰 번호를 정확히 입력해 주세요."); return; }
-        if (!/^\d{4}$/.test(S.form.pin)) { showAlert("err", "재방문 확인용 숫자 4자리를 입력해 주세요."); return; }
-        if (!(S.form.consent_privacy && S.form.consent_precontract && S.form.consent_direct)) { showAlert("err", "필수 약관 전체 동의에 체크해 주세요."); return; }
-        S.step = 2; render();
-      });
-      return;
-    }
+    host.innerHTML = `
+      <span class="ez-step-tag">⚡ 1분 간편 가계약 · ${esc(r.building_name)} ${esc(r.room_no)}호</span>
+      <h2 class="ez-title">로그인 없이 바로 가계약</h2>
+      <p class="ez-sub">매물 상세의 조건을 확인하셨다면 아래 정보 입력과 동의 1번으로 방문 예약(가계약)이 완료됩니다.</p>
 
-    if (S.step === 2) {
-      const pv = r.lessor_registry_preview || null;
-      const docUrl = (pv && pv.has_file && pv.doc_url) ? pv.doc_url : "";
-      host.innerHTML = `${header}
-        <h2 class="ez-title">등기부등본 확인 체크</h2>
-        <p class="ez-sub">가계약 단계에서는 임대인이 미리 이상 없음을 확인해 제시한 등기부 정보를 확인합니다.</p>
-        <div class="ez-info-list">
-          <div class="ez-info-row"><span>건물명 / 호실</span><strong>${esc(r.building_name)} ${esc(r.room_no)}호</strong></div>
-          <div class="ez-info-row"><span>소재지</span><strong>${esc(r.address || "현장 확인")}</strong></div>
-          <div class="ez-info-row"><span>임대인 사전 확인</span><strong>${(pv && pv.clean_title) || r.registry_verified ? "✅ 임대인 이상 없음 확인됨" : "✅ 임대인 제시 등기부 (현장 대조)"}</strong></div>
-          ${pv ? `
-            ${pv.verified_at ? `<div class="ez-info-row"><span>확인일</span><strong>${esc(pv.verified_at)}</strong></div>` : ""}
-            ${pv.owner_name ? `<div class="ez-info-row"><span>갑구 소유자</span><strong>${esc(pv.owner_name)}</strong></div>` : ""}
-            <div class="ez-info-row"><span>을구 근저당</span><strong>${Number(pv.mortgage_count || 0)}건 · ${fmtWon(pv.mortgage_amount || 0)}</strong></div>
-            <div class="ez-info-row"><span>압류 · 가압류 · 신탁</span><strong>${esc(pv.seizure_or_trust || "없음")}</strong></div>
-          ` : ""}
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
-            <button type="button" id="btnOpenRegistryModal" class="ez-btn ez-btn--pri" style="min-height:44px;font-size:14px;">🛡️ 등기클린 · 임대인 등기부등본 열기</button>
-            ${docUrl ? `<a href="${esc(docUrl)}" target="_blank" rel="noopener" class="ez-btn ez-btn--sm" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none;min-height:44px;font-size:13.5px;">📄 원본 새 창 ↗</a>` : ""}
-          </div>
-          <div style="margin-top:10px;font-size:12.5px;color:#475569;line-height:1.55;">
-            • 가계약에서는 <strong>임대인이 미리 이상 없음을 체크하여 제시한 등기부등본</strong>을 확인하고 진행합니다.<br>
-            • <strong>잔금 처리 전</strong>에는 반드시 임차인 본인이 대법원 인터넷등기소(<a href="http://www.iros.go.kr" target="_blank" rel="noopener">iros.go.kr</a>)에서 직접 열람하여 소유자 일치 및 근저당·압류 변동 여부를 최종 확인 체크해 주세요.
-          </div>
+      <div class="ez-info-list" style="padding:10px 12px;">
+        <div class="ez-info-row"><span>보증금 / 월세</span><strong>${fmtWon(r.deposit)} / ${fmtWon(r.monthly_rent)} (${esc(r.pay_timing)})</strong></div>
+        <div class="ez-info-row"><span>관리비 / 계약금(10%)</span><strong>${fmtWon(r.maintenance_fee)} / <span style="color:#1d4ed8;">${fmtWon(r.contract_deposit)}</span></strong></div>
+        <div class="ez-info-row"><span>등기부 사전 확인</span><strong>${(pv && pv.clean_title) || r.registry_verified ? "🛡️ 임대인 이상 없음 확인됨" : "✅ 임대인 제시 등기부"}</strong></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+          <button type="button" id="btnOpenRegistryModal" class="ez-btn ez-btn--sm" style="flex:1;min-height:40px;font-size:13px;">🛡️ 등기부등본 보기</button>
+          ${docUrl ? `<a href="${esc(docUrl)}" target="_blank" rel="noopener" class="ez-btn ez-btn--sm" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none;min-height:40px;font-size:13px;">📄 원본 ↗</a>` : ""}
         </div>
-        <label class="ez-check-box ${S.form.registry_checked ? "is-checked" : ""}" id="lblReg">
-          <input type="checkbox" id="chkReg" ${S.form.registry_checked ? "checked" : ""}>
-          <span>임대인이 제시한 등기부등본(이상 없음)을 확인했으며, 잔금 처리 전 본인이 직접 열람하여 최종 확인하겠습니다.</span>
-        </label>
-        <div class="ez-actions">
-          <button type="button" id="btnPrev" class="ez-btn ez-btn--sm">← 이전</button>
-          <button type="button" id="btnNext2" class="ez-btn ez-btn--pri">다음 →</button>
-        </div>`;
-      const btnReg = document.getElementById("btnOpenRegistryModal");
-      if (btnReg) {
-        btnReg.addEventListener("click", () => {
-          if (window.R3ListingModal && window.R3ListingModal.openRegistryPreview) {
-            window.R3ListingModal.openRegistryPreview(r, {});
-          } else if (docUrl) {
-            window.open(docUrl, "_blank", "noopener");
-          } else {
-            showAlert("err", "등록된 등기부등본 파일이 없습니다. 현장 방문 시 확인해 주세요.");
-          }
-        });
-      }
-      const chk = document.getElementById("chkReg");
-      chk.addEventListener("change", () => { S.form.registry_checked = chk.checked; document.getElementById("lblReg").classList.toggle("is-checked", chk.checked); });
-      document.getElementById("btnPrev").addEventListener("click", () => { S.step = 1; showAlert("", ""); render(); });
-      document.getElementById("btnNext2").addEventListener("click", () => {
-        if (!S.form.registry_checked) { showAlert("err", "등기부등본 확인 체크를 해 주세요."); return; }
-        showAlert("", ""); S.step = 3; render();
-      });
-      return;
-    }
+      </div>
 
-    if (S.step === 3) {
-      host.innerHTML = `${header}
-        <h2 class="ez-title">임대조건 확인 체크</h2>
-        <p class="ez-sub">임대인이 제시한 호실 조건을 확인해 주세요.</p>
-        <div class="ez-info-list">
-          <div class="ez-info-row"><span>임차 보증금</span><strong>${fmtWon(r.deposit)}</strong></div>
-          <div class="ez-info-row"><span>계약금 (10%)</span><strong style="color:#1d4ed8;">${fmtWon(r.contract_deposit)}</strong></div>
-          <div class="ez-info-row"><span>월세 / 납부</span><strong>${fmtWon(r.monthly_rent)} (${esc(r.pay_timing)})</strong></div>
-          <div class="ez-info-row"><span>관리비</span><strong>${fmtWon(r.maintenance_fee)}</strong></div>
-          ${r.cleaning_fee > 0 ? `<div class="ez-info-row"><span>퇴실 청소비</span><strong>${fmtWon(r.cleaning_fee)}</strong></div>` : ""}
-          <div class="ez-info-row"><span>기본 계약기간</span><strong>${S.form.lease_term_months}개월</strong></div>
+      <div class="ez-field"><label>본인 이름</label><input id="fName" class="ez-input" value="${esc(S.form.name)}" placeholder="예: 홍길동"></div>
+      <div class="ez-field"><label>휴대폰 번호</label><input id="fPhone" type="tel" inputmode="tel" class="ez-input" value="${esc(S.form.phone)}" placeholder="010-0000-0000"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <div class="ez-field"><label>방문 날짜</label><input id="fVDate" type="date" class="ez-input" value="${esc(S.form.visit_date)}"></div>
+        <div class="ez-field"><label>방문 시간</label><input id="fVTime" class="ez-input" value="${esc(S.form.visit_time)}" placeholder="예: 오후 2시"></div>
+      </div>
+      <div class="ez-field"><label>재방문 확인용 숫자 4자리 <span style="font-weight:400;color:#64748b;">(며칠 뒤 현장 이어하기용)</span></label><input id="fPin" type="password" inputmode="numeric" maxlength="4" class="ez-input" value="${esc(S.form.pin)}" placeholder="숫자 4자리"></div>
+
+      <details style="font-size:12.5px;color:#475569;margin-bottom:10px;">
+        <summary style="cursor:pointer;font-weight:700;">입주 희망일 · 전달 메모 입력 (선택) ›</summary>
+        <div style="margin-top:8px;padding:10px;background:#f8fafc;border-radius:10px;">
+          <div class="ez-field"><label>입주 희망일</label><input id="fMDate" type="date" class="ez-input" value="${esc(S.form.move_in_date)}"></div>
+          <div class="ez-field" style="margin-bottom:0;"><label>임대인 전달 메모</label><input id="fMemo" class="ez-input" value="${esc(S.form.memo)}" placeholder="예: 주차 가능 여부 확인 희망"></div>
         </div>
-        <label class="ez-check-box ${S.form.terms_checked ? "is-checked" : ""}" id="lblTerms">
-          <input type="checkbox" id="chkTerms" ${S.form.terms_checked ? "checked" : ""}>
-          <span>위 임대조건(보증금·월세·관리비)을 확인했습니다.</span>
-        </label>
-        <div class="ez-actions">
-          <button type="button" id="btnPrev" class="ez-btn ez-btn--sm">← 이전</button>
-          <button type="button" id="btnNext3" class="ez-btn ez-btn--pri">다음 →</button>
-        </div>`;
-      const chk = document.getElementById("chkTerms");
-      chk.addEventListener("change", () => { S.form.terms_checked = chk.checked; document.getElementById("lblTerms").classList.toggle("is-checked", chk.checked); });
-      document.getElementById("btnPrev").addEventListener("click", () => { S.step = 2; showAlert("", ""); render(); });
-      document.getElementById("btnNext3").addEventListener("click", () => {
-        if (!S.form.terms_checked) { showAlert("err", "임대조건 확인 체크를 해 주세요."); return; }
-        showAlert("", ""); S.step = 4; render();
-      });
-      return;
-    }
+      </details>
 
-    if (S.step === 4) {
-      host.innerHTML = `${header}
-        <h2 class="ez-title">가계약서 확인 체크</h2>
-        <p class="ez-sub">방문 전 가계약(방문 예약) 핵심 조항을 확인해 주세요.</p>
-        <div class="ez-info-list" style="font-size:13px;">
-          • <strong>목적물:</strong> ${esc(r.building_name)} ${esc(r.room_no)}호<br>
-          • <strong>신청인:</strong> ${esc(S.form.name)} (${esc(S.form.phone)})<br>
-          • <strong>선착순 확정 원칙:</strong> 동일 호실에 2명 이상 가계약 신청 시, 현장 방문 후 <strong>계약금(${fmtWon(r.contract_deposit)})을 먼저 입금 확인</strong>받은 신청인으로 본계약이 확정되며 나머지 신청은 자동 마감됩니다.<br>
-          • <strong>본계약 체결:</strong> 현장 방문 후 시설·옵션 확인 체크 + 전자서명 + 임대인 최종 승인 시 본계약 및 회원가입이 완료됩니다.
+      <label class="ez-check-box ${allAgreed ? "is-checked" : ""}" id="lblAgreeOne">
+        <input type="checkbox" id="chkAgreeOne" ${allAgreed ? "checked" : ""}>
+        <span>매물 상세의 모든 조건(임대조건·시설옵션·표준특약·임대인 제시 등기부등본)을 충분히 검토하고 동의하며, 개인정보 수집·이용 및 계약금(10%) 선착순 확정 원칙에 동의합니다.</span>
+      </label>
+
+      <details style="font-size:12.5px;color:#475569;margin-bottom:10px;">
+        <summary style="cursor:pointer;font-weight:700;">ⓘ 필수 약관 · 잔금 전 등기부 직접 열람 안내 보기 ›</summary>
+        <div style="margin-top:6px;line-height:1.65;padding:8px 10px;background:#f8fafc;border-radius:10px;">
+          1. <strong>개인정보 수집·이용</strong>: 방문 안내·계약 체결·보관 목적 (<a href="/rent3/privacy.html" target="_blank" rel="noopener">전문</a>)<br>
+          2. <strong>선착순 확정 원칙</strong>: 동일 호실 중복 가계약 시, 현장 방문 후 <strong>계약금(${fmtWon(r.contract_deposit)})을 먼저 입금 확인</strong>받은 신청인으로 본계약이 확정되며 나머지 신청은 자동 마감됩니다.<br>
+          3. <strong>등기부등본 확인</strong>: 가계약은 임대인이 사전 확인한 등기부를 기준으로 진행하며, <strong>잔금 입금 전</strong>에는 반드시 임차인 본인이 대법원 인터넷등기소(<a href="http://www.iros.go.kr" target="_blank" rel="noopener">iros.go.kr</a>)에서 직접 열람하여 최종 확인합니다.<br>
+          4. <strong>직거래 전자계약 고지</strong>: 현장 방문 후 시설·옵션 확인 + 신분증 대조 + 전자서명 + 임대인 승인 시 본계약 및 회원가입이 완료됩니다.
         </div>
-        <label class="ez-check-box ${S.form.precontract_checked ? "is-checked" : ""}" id="lblPre">
-          <input type="checkbox" id="chkPre" ${S.form.precontract_checked ? "checked" : ""}>
-          <span>위 가계약서 내용 및 선착순 원칙에 동의합니다.</span>
-        </label>
-        <div class="ez-actions">
-          <button type="button" id="btnPrev" class="ez-btn ez-btn--sm">← 이전</button>
-          <button type="button" id="btnNext4" class="ez-btn ez-btn--pri">다음 →</button>
-        </div>`;
-      const chk = document.getElementById("chkPre");
-      chk.addEventListener("change", () => { S.form.precontract_checked = chk.checked; document.getElementById("lblPre").classList.toggle("is-checked", chk.checked); });
-      document.getElementById("btnPrev").addEventListener("click", () => { S.step = 3; showAlert("", ""); render(); });
-      document.getElementById("btnNext4").addEventListener("click", () => {
-        if (!S.form.precontract_checked) { showAlert("err", "가계약서 확인 체크를 해 주세요."); return; }
-        showAlert("", ""); S.step = 5; render();
-      });
-      return;
-    }
+      </details>
 
-    host.innerHTML = `${header}
-      <h2 class="ez-title">방문 일정 등록</h2>
-      <p class="ez-sub">방을 직접 보러 오실 날짜와 시간을 선택하면 가계약이 완료됩니다.</p>
-      <div class="ez-field"><label>방문 희망 날짜</label><input id="fVDate" type="date" class="ez-input" value="${esc(S.form.visit_date)}"></div>
-      <div class="ez-field"><label>방문 희망 시간</label><input id="fVTime" class="ez-input" value="${esc(S.form.visit_time)}" placeholder="예: 오후 2시"></div>
-      <div class="ez-field"><label>입주 희망일</label><input id="fMDate" type="date" class="ez-input" value="${esc(S.form.move_in_date)}"></div>
-      <div class="ez-field"><label>임대인 전달 메모 (선택)</label><input id="fMemo" class="ez-input" value="${esc(S.form.memo)}" placeholder="예: 주차 가능 여부 확인 희망"></div>
       <div class="ez-actions">
-        <button type="button" id="btnPrev" class="ez-btn ez-btn--sm">← 이전</button>
-        <button type="button" id="btnSubmitPre" class="ez-btn ez-btn--pri">✅ 가계약 완료하기</button>
+        <button type="button" id="btnSubmitPre" class="ez-btn ez-btn--pri">✅ 가계약 완료하기 (방문 예약)</button>
       </div>`;
-    document.getElementById("btnPrev").addEventListener("click", () => { S.step = 4; showAlert("", ""); render(); });
+
+    const btnReg = document.getElementById("btnOpenRegistryModal");
+    if (btnReg) {
+      btnReg.addEventListener("click", () => {
+        if (window.R3ListingModal && window.R3ListingModal.openRegistryPreview) {
+          window.R3ListingModal.openRegistryPreview(r, {});
+        } else if (docUrl) {
+          window.open(docUrl, "_blank", "noopener");
+        } else {
+          showAlert("err", "등록된 등기부등본 파일이 없습니다. 현장 방문 시 확인해 주세요.");
+        }
+      });
+    }
+
+    const chkOne = document.getElementById("chkAgreeOne");
+    chkOne.addEventListener("change", () => {
+      const v = chkOne.checked;
+      S.form.consent_privacy = v;
+      S.form.consent_precontract = v;
+      S.form.consent_direct = v;
+      S.form.registry_checked = v;
+      S.form.terms_checked = v;
+      S.form.precontract_checked = v;
+      document.getElementById("lblAgreeOne").classList.toggle("is-checked", v);
+    });
+
     document.getElementById("btnSubmitPre").addEventListener("click", async function () {
+      S.form.name = document.getElementById("fName").value.trim();
+      S.form.phone = document.getElementById("fPhone").value.trim();
+      S.form.pin = document.getElementById("fPin").value.trim();
       S.form.visit_date = document.getElementById("fVDate").value;
-      S.form.visit_time = document.getElementById("fVTime").value.trim();
-      S.form.move_in_date = document.getElementById("fMDate").value;
-      S.form.memo = document.getElementById("fMemo").value.trim();
-      if (!S.form.visit_date) { showAlert("err", "방문 희망 날짜를 선택해 주세요."); return; }
-      this.disabled = true;
+      S.form.visit_time = document.getElementById("fVTime").value.trim() || "협의";
+      const elMDate = document.getElementById("fMDate");
+      const elMemo = document.getElementById("fMemo");
+      if (elMDate) S.form.move_in_date = elMDate.value;
+      if (elMemo) S.form.memo = elMemo.value.trim();
+
       showAlert("", "");
+      if (S.form.name.length < 2) { showAlert("err", "본인 이름을 2자 이상 입력해 주세요."); return; }
+      if (S.form.phone.replace(/\D/g, "").length < 9) { showAlert("err", "휴대폰 번호를 정확히 입력해 주세요."); return; }
+      if (!S.form.visit_date) { showAlert("err", "방문 날짜를 선택해 주세요."); return; }
+      if (!/^\d{4}$/.test(S.form.pin)) { showAlert("err", "재방문 확인용 숫자 4자리를 입력해 주세요."); return; }
+      if (!chkOne.checked) { showAlert("err", "모든 조건 확인 및 동의 체크박스를 선택해 주세요."); return; }
+
+      this.disabled = true;
       try {
         const res = await api("/submit", {
           method: "POST",
