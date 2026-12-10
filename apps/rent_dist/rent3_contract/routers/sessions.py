@@ -24,6 +24,7 @@ from apps.rent_dist._rent3_core import (
     normalize_branch_id,
     notifications as nf,
     pool,
+    roomregistry as room_registry,
 )
 from apps.rent_dist._rent3_core.authz import LESSOR_ROLES, claims_from, is_admin, need_claims, public_room, session_party_ok
 from apps.rent_dist._rent3_core.ops import ExpiryRenewalCheck
@@ -163,6 +164,8 @@ def list_candidate_rooms(request: Request, branch: Optional[str] = None):
             "options": spec["options"],
             "listing_spec": spec,
             "terms_pdf_url": listing_pdf.listing_pdf_url(r.id),
+            "clean_title": room_registry.public_clean(r),
+            "lessor_registry_preview": room_registry.public_summary(r),
             "image": img_url,
             "images": list(shown.images) if shown.images else [img_url],
             **(
@@ -496,6 +499,8 @@ def get_session(token: str, request: Request):
             "direction": shown_r.direction,
             "listing_spec": spec,
             "terms_pdf_url": listing_pdf.listing_pdf_url(room.id),
+            "clean_title": room_registry.public_clean(room),
+            "lessor_registry_preview": room_registry.public_summary(room),
         }
     who = _chat_actor(request, s) if claims_from(request) else {"role": ""}
     return {

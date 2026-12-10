@@ -352,7 +352,8 @@ def get_public_listing_public_data(room_id: str, request: Request) -> Dict[str, 
             raise NotFound("공개된 매물이 아닙니다.")
     b = Building.first(branch=room.branch)
     r_view = room.as_listing()
-    pv = room_registry.public_summary(room) or {}
+    pv_raw = room_registry.public_summary(room)
+    pv = pv_raw or {}
     from apps.rent_dist._rent3_core import public_data
     insight = public_data.listing_public_insight(
         address=(b.address if b else ""),
@@ -361,10 +362,17 @@ def get_public_listing_public_data(room_id: str, request: Request) -> Dict[str, 
         monthly_rent=int(r_view.monthly_rent or 0),
         prior_mortgage=int(pv.get("mortgage_amount") or 0),
         branch=room.branch,
-        fallback_area=float(r_view.area_m2 or 0),
+        fallback_area=float(r_view.area_sqm or 0),
         fallback_floors=int(r_view.total_floors or 0),
     )
-    return {"success": True, "room_id": room.id, "room_no": room.room_no, **insight}
+    return {
+        "success": True,
+        "room_id": room.id,
+        "room_no": room.room_no,
+        "clean_title": room_registry.public_clean(room),
+        "lessor_registry_preview": pv_raw,
+        **insight,
+    }
 
 
 @router.post("/inquiries")

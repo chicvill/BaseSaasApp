@@ -245,8 +245,39 @@
     const regRoomNoStr = String(listing.room_no || "").trim();
     const regUnit = regRoomNoStr ? (/호$/.test(regRoomNoStr) ? regRoomNoStr : `${regRoomNoStr}호`) : "";
     const regFullAddr = `${String(listing.address || "").trim()} ${regUnit}`.trim();
-    const regDocUrl = (pv && pv.has_file && pv.doc_url) ? pv.doc_url : "";
-    const regDocDownloadUrl = regDocUrl ? `${regDocUrl}${regDocUrl.includes("?") ? "&" : "?"}download=1` : "";
+
+    function buildRegistryLiveHtml(curPv) {
+      const docUrl = (curPv && curPv.has_file && curPv.doc_url) ? curPv.doc_url : "";
+      const docDownloadUrl = docUrl ? `${docUrl}${docUrl.includes("?") ? "&" : "?"}download=1` : "";
+      const summaryHtml = curPv
+        ? `<div class="r3-lm-sec">
+             <h4>🛡️ 임대인 등록 등기부 요약</h4>
+             <table class="r3-lm-table">
+               <tr><th>발급 · 확인 날짜</th><td><strong>${esc(curPv.verified_at || "-")}</strong> ${curPv.clean_title ? `<span class="r3-lm-pill r3-lm-pill--ok" style="margin-left:6px;">🛡️ 등기클린</span>` : (curPv.fresh ? "" : `<span class="r3-lm-pill r3-lm-pill--warn" style="margin-left:6px;">기간 경과 · 재확인 필요</span>`)}</td></tr>
+               <tr><th>갑구 소유자</th><td><strong>${esc(curPv.owner_name || "-")}</strong>${loggedIn && listing.lessor_name ? ` (매물 임대인: ${esc(listing.lessor_name)})` : " (계약 시 신분증·직접 열람 대조)"}</td></tr>
+               <tr><th>을구 선순위 근저당</th><td>${Number(curPv.mortgage_count || 0)}건 · 채권최고액 합계 <strong>${fmtWon(curPv.mortgage_amount || 0)}</strong></td></tr>
+               <tr><th>압류 · 가압류 · 신탁</th><td><strong>${esc(curPv.seizure_or_trust || "없음")}</strong></td></tr>
+             </table>
+           </div>`
+        : "";
+      const pdfHtml = `
+        <div class="r3-lm-pdf-box" style="margin-top:10px;">
+          <div style="font-size:13.5px;font-weight:800;color:#1e3a8a;margin-bottom:6px;">📜 임대인 등록 등기부등본 (PC 저장 PDF)</div>
+          ${docUrl
+            ? `<div style="font-size:12.5px;color:#334155;margin-bottom:10px;">
+                 임대인이 PC에서 PDF로 저장해 올린 참고용 등기부등본입니다. 열람 시 <strong>발급 날짜</strong>를 반드시 확인하세요.
+               </div>
+               <div style="display:flex;flex-wrap:nowrap;gap:8px;">
+                 <a href="${esc(docUrl)}" target="_blank" rel="noopener" class="r3-lm-btn r3-lm-btn--primary" style="flex:1;justify-content:center;white-space:nowrap;">📄 PDF 미리보기</a>
+                 <a href="${esc(docDownloadUrl)}" download class="r3-lm-btn" style="flex:1;justify-content:center;white-space:nowrap;">⬇️ PDF 다운로드</a>
+               </div>`
+            : `<div style="font-size:12.5px;color:#475569;line-height:1.6;">
+                 임대인이 아직 PC에서 저장한 등기부등본 PDF를 등록하지 않았습니다.<br>
+                 방문 문의로 요청하거나, <strong>계약 전·잔금 전</strong>에 아래 버튼으로 법원 인터넷등기소에서 직접 열람해 확인하세요.
+               </div>`}
+        </div>`;
+      return summaryHtml + pdfHtml;
+    }
 
     const wrap = document.createElement("div");
     wrap.id = "r3ListingDetailModal";
@@ -390,33 +421,7 @@
             <section class="r3-lm-slide" data-slide-idx="3">
               ${window.R3RegistryGuide ? window.R3RegistryGuide.safety3StageHtml() : ""}
 
-              ${pv
-                ? `<div class="r3-lm-sec">
-                     <h4>🛡️ 임대인 등록 등기부 요약</h4>
-                     <table class="r3-lm-table">
-                       <tr><th>발급 · 확인 날짜</th><td><strong>${esc(pv.verified_at || "-")}</strong> ${pv.clean_title ? `<span class="r3-lm-pill r3-lm-pill--ok" style="margin-left:6px;">🛡️ 등기클린</span>` : (pv.fresh ? "" : `<span class="r3-lm-pill r3-lm-pill--warn" style="margin-left:6px;">기간 경과 · 재확인 필요</span>`)}</td></tr>
-                       <tr><th>갑구 소유자</th><td><strong>${esc(pv.owner_name || "-")}</strong>${loggedIn && listing.lessor_name ? ` (매물 임대인: ${esc(listing.lessor_name)})` : " (계약 시 신분증·직접 열람 대조)"}</td></tr>
-                       <tr><th>을구 선순위 근저당</th><td>${Number(pv.mortgage_count || 0)}건 · 채권최고액 합계 <strong>${fmtWon(pv.mortgage_amount || 0)}</strong></td></tr>
-                       <tr><th>압류 · 가압류 · 신탁</th><td><strong>${esc(pv.seizure_or_trust || "없음")}</strong></td></tr>
-                     </table>
-                   </div>`
-                : ""}
-
-              <div class="r3-lm-pdf-box" style="margin-top:10px;">
-                <div style="font-size:13.5px;font-weight:800;color:#1e3a8a;margin-bottom:6px;">📜 임대인 등록 등기부등본 (PC 저장 PDF)</div>
-                ${regDocUrl
-                  ? `<div style="font-size:12.5px;color:#334155;margin-bottom:10px;">
-                       임대인이 PC에서 PDF로 저장해 올린 참고용 등기부등본입니다. 열람 시 <strong>발급 날짜</strong>를 반드시 확인하세요.
-                     </div>
-                     <div style="display:flex;flex-wrap:nowrap;gap:8px;">
-                       <a href="${esc(regDocUrl)}" target="_blank" rel="noopener" class="r3-lm-btn r3-lm-btn--primary" style="flex:1;justify-content:center;white-space:nowrap;">📄 PDF 미리보기</a>
-                       <a href="${esc(regDocDownloadUrl)}" download class="r3-lm-btn" style="flex:1;justify-content:center;white-space:nowrap;">⬇️ PDF 다운로드</a>
-                     </div>`
-                  : `<div style="font-size:12.5px;color:#475569;line-height:1.6;">
-                       임대인이 아직 PC에서 저장한 등기부등본 PDF를 등록하지 않았습니다.<br>
-                       방문 문의로 요청하거나, <strong>계약 전·잔금 전</strong>에 아래 버튼으로 법원 인터넷등기소에서 직접 열람해 확인하세요.
-                     </div>`}
-              </div>
+              <div id="r3LmRegLiveWrap">${buildRegistryLiveHtml(pv)}</div>
 
               <div style="margin-top:10px;padding:10px 12px;border-radius:12px;border:1px solid #bfdbfe;background:#f8fafc;">
                 <div style="font-size:12.5px;font-weight:800;color:#1e3a8a;margin-bottom:6px;">🏛️ 임차인 직접 열람 (계약 전 · 잔금 전 필수)</div>
@@ -738,7 +743,15 @@
       if (window.Bass && Bass.token && Bass.token()) hdrs["Authorization"] = "Bearer " + Bass.token();
       fetch(`/api/rent3/pool/listings/${encodeURIComponent(listing.id)}/public-data`, { headers: hdrs })
         .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-        .then((d) => renderPdBox(d, ""))
+        .then((d) => {
+          if (d && "lessor_registry_preview" in d) {
+            listing.lessor_registry_preview = d.lessor_registry_preview || null;
+            if (typeof d.clean_title === "boolean") listing.clean_title = d.clean_title;
+            const regWrap = wrap.querySelector("#r3LmRegLiveWrap");
+            if (regWrap) regWrap.innerHTML = buildRegistryLiveHtml(listing.lessor_registry_preview);
+          }
+          renderPdBox(d, "");
+        })
         .catch(() => renderPdBox(null, "서버 재시작 후 실시간 조회됩니다. 상단 [🔍 상세 크게 보기]에서 확인 가이드와 공식 조회 링크를 이용할 수 있습니다."));
     }
   }
