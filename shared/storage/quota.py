@@ -5,6 +5,7 @@ MQnet 통합 SaaS 플랫폼 공통 스토리지 쿼터 및 사용량 분석 서�
 - 프로 플랜(Pro): 10GB (월 2,900원 구독 모델)
 """
 import os
+import shutil
 from pathlib import Path
 from typing import Dict, Any, List
 
@@ -90,7 +91,27 @@ def calculate_storage_quota(target_dir: Path, user_id: str = "demo_user") -> Dic
     file_counts = {k: 0 for k in cat_sizes}
     total_bytes = 0
 
-    target_path = Path(target_dir)
+    target_path = Path(target_dir).resolve()
+    # C:\ 또는 / 같은 드라이브 최상위 루트는 전체 OS 파일 os.walk 시 서버가 멈추므로 disk_usage로 즉시 응답
+    if len(target_path.parts) <= 1:
+        try:
+            du = shutil.disk_usage(target_path)
+            used_pct = round((du.used / du.total * 100), 1) if du.total > 0 else 0.0
+            return {
+                "user_id": user_id,
+                "plan_tier": plan_tier,
+                "plan_name": plan_info["name"],
+                "max_quota_bytes": du.total,
+                "max_quota_formatted": format_bytes(du.total),
+                "total_used_bytes": du.used,
+                "total_used_formatted": format_bytes(du.used),
+                "used_percentage": min(100.0, used_pct),
+                "is_exceeded": False,
+                "categories": [],
+            }
+        except OSError:
+            pass
+
     if target_path.exists() and target_path.is_dir():
         for root, dirs, files in os.walk(target_path):
             dirs[:] = [d for d in dirs if d.lower() not in EXCLUDE_NAMES and not d.startswith(".")]

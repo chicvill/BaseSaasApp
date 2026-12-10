@@ -4,6 +4,7 @@ Gallery & Media file operations router adhering to the MQnet Canonical SaaS Temp
 """
 import os
 import io
+import asyncio
 import json
 import shutil
 import hashlib
@@ -664,9 +665,13 @@ async def download_folder_zip(request: Request, folder: str = Query(""), user_id
 # ─── API: Storage Quota & Plan Management (★ 500KB 무료 플랜 및 유료 전환) ──────
 @router.get("/quota")
 async def get_photos_quota(request: Request, user_id: str = Query("")):
+    fwd = await pc_bridge.forward_or_guard(request, "quota")
+    if fwd is not None:
+        return fwd
     uid = _extract_user_id(request) or user_id or "demo_user"
     media_root = get_media_root(uid)
-    quota_info = calculate_storage_quota(media_root, uid)
+    loop = asyncio.get_running_loop()
+    quota_info = await loop.run_in_executor(None, calculate_storage_quota, media_root, uid)
     return JSONResponse(quota_info)
 
 

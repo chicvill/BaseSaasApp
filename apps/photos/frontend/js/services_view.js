@@ -2,7 +2,7 @@
 // Native built-in File Explorer & Smart Timeline Gallery backed directly by C:\Users\USER\Pictures (and PC Bridge).
 
 import { formatBytes } from './state.js?v=8.8';
-import { fetchFolderData, fetchTimelineData, deleteItemApi, createFolderApi, uploadSingleFile } from './api.js?v=8.3';
+import { fetchFolderData, fetchTimelineData, deleteItemApi, createFolderApi, uploadSingleFile } from './api.js?v=8.8';
 
 function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
