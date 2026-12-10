@@ -308,8 +308,8 @@
             </div>
           </div>`;
         }).join("") : '<div class="bass-muted" style="padding:16px;text-align:center;">접수된 가계약(방문 예약)이 없습니다.</div>';
-        body.innerHTML = `${rowsHtml}<div style="margin-top:10px;"><button type="button" id="pcListBack" class="bass-btn bass-btn--sm">← 이전</button></div>`;
-        body.querySelector("#pcListBack").addEventListener("click", () => showSmartContractModal(no));
+        body.innerHTML = `${rowsHtml}<div style="margin-top:10px;"><button type="button" id="pcListBack" class="bass-btn bass-btn--sm">${liveSess ? "← 이전" : "닫기"}</button></div>`;
+        body.querySelector("#pcListBack").addEventListener("click", () => (liveSess ? showSmartContractModal(no) : closeModal()));
         body.querySelectorAll(".js-pc-copy").forEach((b) => b.addEventListener("click", async () => {
           await copyText(b.dataset.url);
           Bass.updateAppAlert("success", "현장 이어하기 링크를 복사했습니다.");
@@ -340,24 +340,22 @@
       }
     };
 
+    if (!liveSess) {
+      openPrecontractList();
+      return;
+    }
+
     openModal(`🤝 ${Bass.escapeHtml(no)}호 스마트 계약`, `
       ${currentTermsSummaryHtml(Object.keys(nt).length > 0 || ecPrev)}
       ${expiryChip}
-      ${liveSess ? `<a class="bass-btn bass-btn--primary" href="${liveHref}" style="display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;text-decoration:none;box-sizing:border-box;margin-bottom:10px;font-size:15px;">
+      <a class="bass-btn bass-btn--primary" href="${liveHref}" style="display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;text-decoration:none;box-sizing:border-box;margin-bottom:10px;font-size:15px;">
         ⚡ 진행 중인 ${liveSess.mode === "RENEWAL" ? "연장" : "신규"} 계약방 입장 →
-      </a>` : `<div style="padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;font-size:13px;color:#334155;margin-bottom:10px;line-height:1.6;">
-        ${isOcc
-          ? `계약은 <strong>임차인의 요청</strong>으로 시작됩니다.<br>만기통보에서 연장/전출 결정을 촉구하거나 다음 계약 조건만 미리 저장해 두세요.`
-          : `신규 계약은 <strong>임차인이 간편 가계약 링크에서 신청</strong>하면 시작됩니다.<br>중복 신청 시 계약금(10%) 선착순 입금 확인으로 확정됩니다.`}
-      </div>`}
+      </a>
       <div style="display:grid;gap:8px;">
-        <button id="scPreListBtn" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:46px;font-size:14.5px;">📋 가계약 · 방문 예약 현황 &amp; 본계약 승인</button>
-        ${isOcc ? `<button id="scExpiryBtn" class="bass-btn" type="button" style="width:100%;min-height:44px;font-size:14px;">⚖️ 만기통보 (연장 · 전출 결정 촉구) →</button>` : ""}
-        ${liveSess ? `<button id="scCancelRoomBtn" class="bass-btn bass-btn--sm" type="button" style="width:100%;min-height:40px;color:#b91c1c;border-color:#fca5a5;">🗑️ ${Bass.escapeHtml(no)}호 진행 중 계약 취소 · 초기화</button>` : ""}
+        <button id="scPreListBtn" class="bass-btn" type="button" style="width:100%;min-height:46px;font-size:14.5px;">📋 가계약 · 방문 예약 현황 &amp; 본계약 승인</button>
+        <button id="scCancelRoomBtn" class="bass-btn bass-btn--sm" type="button" style="width:100%;min-height:40px;color:#b91c1c;border-color:#fca5a5;">🗑️ ${Bass.escapeHtml(no)}호 진행 중 계약 취소 · 초기화</button>
       </div>`);
 
-    const scExp = $m("scExpiryBtn");
-    if (scExp) scExp.addEventListener("click", () => showExpiryModal(no));
     const scPre = $m("scPreListBtn");
     if (scPre) scPre.addEventListener("click", openPrecontractList);
     const scCancelRoom = $m("scCancelRoomBtn");
