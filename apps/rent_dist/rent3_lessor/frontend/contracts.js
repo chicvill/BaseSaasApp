@@ -352,9 +352,9 @@
           : `신규 계약은 <strong>임차인이 간편 가계약 링크에서 신청</strong>하면 시작됩니다.<br>중복 신청 시 계약금(10%) 선착순 입금 확인으로 확정됩니다.`}
       </div>`}
       <div style="display:grid;gap:8px;">
-        ${isOcc ? `<button id="scExpiryBtn" class="bass-btn ${!liveSess ? "bass-btn--primary" : ""}" type="button" style="width:100%;min-height:46px;font-size:14.5px;">⚖️ 만기통보 (연장 · 전출 결정 촉구) →</button>` : ""}
-        ${!isOcc ? `<button id="scPreListBtn" class="bass-btn ${!liveSess ? "bass-btn--primary" : ""}" type="button" style="width:100%;min-height:46px;font-size:14.5px;">📋 가계약 · 방문 예약 현황 &amp; 본계약 승인</button>` : ""}
-        ${!isOcc ? `<button id="scCopyPortalBtn" class="bass-btn" type="button" style="width:100%;min-height:44px;font-size:14px;">🔗 현장 손님용 간편 가계약 링크 복사</button>` : ""}
+        <button id="scPreListBtn" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:46px;font-size:14.5px;">📋 가계약 · 방문 예약 현황 &amp; 본계약 승인</button>
+        ${(!isOcc || r.pre_moveout_notice) ? `<button id="scCopyPortalBtn" class="bass-btn" type="button" style="width:100%;min-height:44px;font-size:14px;">🔗 현장 손님용 온라인 계약 링크 복사</button>` : ""}
+        ${isOcc ? `<button id="scExpiryBtn" class="bass-btn" type="button" style="width:100%;min-height:44px;font-size:14px;">⚖️ 만기통보 (연장 · 전출 결정 촉구) →</button>` : ""}
         ${isOcc ? `<button id="scNextTermsBtn" class="bass-btn" type="button" style="width:100%;min-height:44px;">💾 다음 계약 조건 미리 저장</button>` : ""}
         <a class="bass-btn bass-btn--sm" href="/rent3_contract/?role=lessor" style="display:flex;align-items:center;justify-content:center;width:100%;min-height:40px;text-decoration:none;box-sizing:border-box;">
           📋 들어온 계약 요청 · 전체 목록

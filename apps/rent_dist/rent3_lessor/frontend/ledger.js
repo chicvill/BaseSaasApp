@@ -456,7 +456,7 @@
         items.push({ key: "expiry", label: "⚖️ 만기통보", badge: needExpiry ? "통보 필요" : "" });
         items.push({ key: "moveout", label: "📦 전출정산" });
         items.push({ key: "listing", label: "🏷️ 매물등록 · PDF", badge: r.is_published ? "공개중" : "", badgeCls: "bass-badge--ok" });
-        if (liveSess) items.push({ key: "smartcontract", label: "⚡ 스마트 계약방 입장", badge: "진행 중", badgeCls: "bass-badge--info" });
+        items.push({ key: "smartcontract", label: liveSess ? "⚡ 스마트 계약방 입장" : "🤝 스마트 계약 · 가계약 승인", badge: liveSess ? "진행 중" : (r.pre_moveout_notice ? "가계약 확인" : ""), badgeCls: "bass-badge--info" });
       }
       items.push({ key: "chat", label: "💬 임차인과 채팅" });
       if (!VIA_PIN) {
@@ -472,8 +472,7 @@
       items.push({ key: "ledger", label: "🏠 호실 상세 · 매물 상태" });
       if (!VIA_PIN) {
         items.push({ key: "listing", label: "🏷️ 매물등록 · PDF", badge: r.is_published ? "공개중" : "", badgeCls: "bass-badge--ok" });
-        if (liveSess) items.push({ key: "smartcontract", label: "⚡ 스마트 계약방 입장", badge: "진행 중", badgeCls: "bass-badge--info" });
-        else items.push({ key: "smartcontract", label: "🔗 현장 손님용 매물 링크", badge: "임차인 요청" });
+        items.push({ key: "smartcontract", label: liveSess ? "⚡ 스마트 계약방 입장" : "🤝 스마트 계약 · 가계약 승인", badge: liveSess ? "진행 중" : "가계약 확인", badgeCls: "bass-badge--info" });
         items.push({ key: "registry", label: "📜 등기부등본 등재", pink: !regRegistered, badge: regBadge, badgeCls: !regRegistered ? "rl-ctx-badge--pink" : "bass-badge--ok" });
         items.push({ key: "doorlock", label: "🔑 도어락 · 주차" });
         items.push({ key: "pubtoggle", label: r.is_published ? "🙈 매물 비공개 전환" : "👁️ 직거래 매물 공개" });
