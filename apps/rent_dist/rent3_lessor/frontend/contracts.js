@@ -276,7 +276,6 @@
     const liveHref = liveSess
       ? `/rent3_contract/?session=${encodeURIComponent(liveSess.id)}&role=lessor&chat=1`
       : "";
-    const portalUrl = `${window.location.origin}/rent3_contract/easy.html?branch=${encodeURIComponent(S.currentBranch)}&room=${encodeURIComponent(r.room_no)}`;
 
     const openPrecontractList = async () => {
       const body = openModal(`📋 ${Bass.escapeHtml(no)}호 가계약 · 방문 예약 현황`, '<div class="bass-muted" style="padding:12px;">불러오는 중…</div>');
@@ -353,7 +352,6 @@
       </div>`}
       <div style="display:grid;gap:8px;">
         <button id="scPreListBtn" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:46px;font-size:14.5px;">📋 가계약 · 방문 예약 현황 &amp; 본계약 승인</button>
-        ${(!isOcc || r.pre_moveout_notice) ? `<button id="scCopyPortalBtn" class="bass-btn" type="button" style="width:100%;min-height:44px;font-size:14px;">🔗 현장 손님용 온라인 계약 링크 복사</button>` : ""}
         ${isOcc ? `<button id="scExpiryBtn" class="bass-btn" type="button" style="width:100%;min-height:44px;font-size:14px;">⚖️ 만기통보 (연장 · 전출 결정 촉구) →</button>` : ""}
         ${isOcc ? `<button id="scNextTermsBtn" class="bass-btn" type="button" style="width:100%;min-height:44px;">💾 다음 계약 조건 미리 저장</button>` : ""}
         <a class="bass-btn bass-btn--sm" href="/rent3_contract/?role=lessor" style="display:flex;align-items:center;justify-content:center;width:100%;min-height:40px;text-decoration:none;box-sizing:border-box;">
@@ -369,11 +367,6 @@
     if (scPre) scPre.addEventListener("click", openPrecontractList);
     const scNext = $m("scNextTermsBtn");
     if (scNext) scNext.addEventListener("click", openNewContractForm);
-    const scCopy = $m("scCopyPortalBtn");
-    if (scCopy) scCopy.addEventListener("click", async () => {
-      await copyText(portalUrl);
-      Bass.updateAppAlert("success", `${no}호 간편 가계약 링크를 복사했습니다. 손님에게 보내면 로그인 없이 바로 가계약을 신청할 수 있습니다.`);
-    });
     const scCancelRoom = $m("scCancelRoomBtn");
     if (scCancelRoom) {
       scCancelRoom.addEventListener("click", function () {
