@@ -1,0 +1,421 @@
+"""
+apps/rent_dist/_rent3_core/precontract.py — 은행 비대면 개설식 체크리스트 가계약·본계약 엔진.
+
+핵심 규칙:
+1. 온라인 가계약(PRE_BOOKED)은 로그인 없이 '본인 정보 + 필수 약관 3종 + 등기부·임대조건·가계약서 체크 + 방문일정'으로 접수한다.
+2. 가계약 단계에서는 호실을 잠그지 않으며, 2명 이상 중복 신청을 허용한다(노쇼 방지).
+3. 며칠 뒤 현장 방문 시 '휴대폰 번호 + 4자리 비밀번호'로 로그인 없이 재접속해 시설·옵션 확인 체크 및 전자서명을 진행한다(ONSITE_READY).
+4. 동일 호실 중복 신청 시 '계약금(보증금 10%) 선착순 입금 확인 + 임대인 최종 승인' 1명으로 본계약을 확정(COMPLETED)하고,
+   정식 Contract 생성 + 임차인 자동 회원가입 + 타 신청건 자동 마감(CLOSED_BY_OTHER)을 원자적으로 처리한다.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+from datetime import date, timedelta
+from typing import Any, ClassVar, Dict, List, Optional
+from uuid import uuid4
+
+from pydantic import Field
+
+from core.auth import Unauthorized
+from core.errors import Conflict, DomainError, NotFound
+from . import consent as cs
+from . import franchise as fr
+from . import passwords as pwd
+from . import quicklogin as ql
+from .models import Building, Contract, Lessor, Room, Tenant, date_today, normalize_branch_id
+from .pool import PoolObj, now_iso
+
+
+def _digits(v: Any) -> str:
+    return re.sub(r"\D", "", str(v or ""))
+
+
+def _pc_secret() -> bytes:
+    return (os.getenv("BASS_SECRET") or os.getenv("SECRET_KEY") or "rent3_precontract_dev_secret").encode("utf-8")
+
+
+def issue_pc_token(pc_id: str, phone: str) -> str:
+    """가계약 신청자가 로그인 없이 본인 가계약 건을 이어서 진행하기 위한 HMAC 토큰."""
+    msg = f"{pc_id}:{_digits(phone)}".encode("utf-8")
+    sig = hmac.new(_pc_secret(), msg, hashlib.sha256).hexdigest()[:32]
+    return f"{pc_id}.{sig}"
+
+
+def verify_pc_token(token: str, pc: "PreContract") -> bool:
+    if not token or "." not in token:
+        return False
+    expected = issue_pc_token(pc.id, pc.applicant_phone)
+    return hmac.compare_digest(str(token).strip(), expected)
+
+
+class PreContract(PoolObj):
+    COLLECTION: ClassVar[str] = "precontracts"
+    PREFIX: ClassVar[str] = "pc"
+    SECRET_FIELDS: ClassVar[tuple] = ("pin_hash", "pending_password_hash")
+
+    code: str = ""
+    branch: str = "main"
+    id_building: str = ""
+    building_name: str = ""
+    room_no: str = ""
+
+    applicant_name: str = ""
+    applicant_phone: str = ""
+    pin_hash: str = ""
+    pending_password_hash: str = ""
+
+    deposit: int = 0
+    monthly_rent: int = 0
+    maintenance_fee: int = 0
+    cleaning_fee: int = 0
+    contract_deposit: int = 0
+    pay_timing: str = "후불"
+    lease_term_months: int = 12
+    move_in_date: str = ""
+
+    visit_date: str = ""
+    visit_time: str = ""
+    applicant_memo: str = ""
+
+    checks: Dict[str, Any] = Field(default_factory=dict)
+    status: str = "PRE_BOOKED"  # PRE_BOOKED | ONSITE_READY | COMPLETED | CANCELLED | CLOSED_BY_OTHER
+    close_reason: str = ""
+
+    tenant_signature: str = ""
+    tenant_signed_at: str = ""
+    lessor_signature: str = ""
+    lessor_approved_at: str = ""
+    deposit_confirmed_at: str = ""
+    created_contract_id: str = ""
+    created_tenant_id: str = ""
+    integrity_hash: str = ""
+
+    def public_view(self, mask_phone: bool = False) -> Dict[str, Any]:
+        d = self.model_dump()
+        for k in self.SECRET_FIELDS:
+            d.pop(k, None)
+        if mask_phone and d.get("applicant_phone"):
+            dig = _digits(d["applicant_phone"])
+            if len(dig) >= 8:
+                d["applicant_phone"] = f"{dig[:3]}-****-{dig[-4:]}"
+        return d
+
+
+def create_precontract(
+    branch: str,
+    room_no: str,
+    applicant_name: str,
+    applicant_phone: str,
+    pin: str,
+    visit_date: str,
+    visit_time: str,
+    applicant_memo: str = "",
+    move_in_date: str = "",
+    lease_term_months: int = 12,
+    checks: Optional[Dict[str, Any]] = None,
+) -> PreContract:
+    b_id = normalize_branch_id(branch)
+    room = Room.first(branch=b_id, room_no=str(room_no).strip())
+    if room is None:
+        raise NotFound(f"{room_no}호 정보를 찾을 수 없습니다.")
+    if room.is_occupied and not room.pre_moveout_notice:
+        raise Conflict(f"{room_no}호는 현재 입주 중이며 사전 매물로 공개되지 않았습니다.")
+
+    name = (applicant_name or "").strip()
+    phone = (applicant_phone or "").strip()
+    dig = _digits(phone)
+    if len(name) < 2:
+        raise DomainError("본인 이름을 2자 이상 입력해 주세요.")
+    if len(dig) < 9:
+        raise DomainError("휴대폰 번호를 정확히 입력해 주세요.")
+    pin_s = str(pin or "").strip()
+    if not (pin_s.isdigit() and len(pin_s) == 4):
+        raise DomainError("재방문 확인용 4자리 숫자 비밀번호를 입력해 주세요.")
+    if not (visit_date or "").strip():
+        raise DomainError("방문 희망 날짜를 선택해 주세요.")
+
+    chk = dict(checks or {})
+    required_keys = [
+        ("consent_privacy", "개인정보 수집·이용에 동의해 주세요."),
+        ("consent_precontract", "가계약(선착순 계약금 우선) 안내에 동의해 주세요."),
+        ("consent_direct", "직거래 전자계약 이용 고지에 동의해 주세요."),
+        ("registry_checked", "등기부등본 확인 체크를 완료해 주세요."),
+        ("terms_checked", "임대조건 확인 체크를 완료해 주세요."),
+        ("precontract_checked", "가계약서 확인 체크를 완료해 주세요."),
+    ]
+    for k, msg in required_keys:
+        if not chk.get(k):
+            raise DomainError(msg)
+
+    b = Building.get(room.id_building) if room.id_building else Building.first(branch=b_id)
+    nt = room.next_terms or {}
+    dep = int(nt.get("deposit") if nt.get("deposit") is not None else (room.deposit or 0))
+    rent = int(nt.get("monthly_rent") if nt.get("monthly_rent") is not None else (room.monthly_rent or 0))
+    fee = int(nt.get("maintenance_fee") if nt.get("maintenance_fee") is not None else (room.maintenance_fee or 0))
+    clean = int(nt.get("cleaning_fee") if nt.get("cleaning_fee") is not None else (room.cleaning_fee or 0))
+    pay_t = str(nt.get("pay_timing") or room.pay_timing or "후불")
+    c_dep = int(round(dep * 0.1)) if dep > 0 else 0
+
+    code = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(6))
+    pc = PreContract(
+        code=code,
+        branch=b_id,
+        id_building=b.id if b else room.id_building,
+        building_name=b.building_name if b else b_id,
+        room_no=room.room_no,
+        applicant_name=name,
+        applicant_phone=phone,
+        pin_hash=pwd.hash_password(pin_s),
+        deposit=dep,
+        monthly_rent=rent,
+        maintenance_fee=fee,
+        cleaning_fee=clean,
+        contract_deposit=c_dep,
+        pay_timing=pay_t,
+        lease_term_months=max(1, int(lease_term_months or 12)),
+        move_in_date=(move_in_date or "").strip() or visit_date,
+        visit_date=visit_date.strip(),
+        visit_time=(visit_time or "").strip() or "협의",
+        applicant_memo=(applicant_memo or "").strip()[:300],
+        checks={
+            **chk,
+            "precontract_checked_at": now_iso(),
+        },
+        status="PRE_BOOKED",
+    )
+    pc.save(action="precontract_created", app_source="rent3_precontract")
+    return pc
+
+
+def lookup_precontract(phone: str, pin: str, pc_id: str = "") -> PreContract:
+    dig = _digits(phone)
+    pin_s = str(pin or "").strip()
+    if len(dig) < 9 or not (pin_s.isdigit() and len(pin_s) == 4):
+        raise Unauthorized("휴대폰 번호 또는 4자리 번호가 맞지 않습니다.")
+
+    if pc_id:
+        pc = PreContract.get(pc_id)
+        if pc and _digits(pc.applicant_phone) == dig and pc.pin_hash and pwd.verify(pc.pin_hash, pin_s):
+            return pc
+        raise Unauthorized("휴대폰 번호 또는 4자리 번호가 맞지 않습니다.")
+
+    rows = [
+        x for x in PreContract.all()
+        if _digits(x.applicant_phone) == dig and x.pin_hash and pwd.verify(x.pin_hash, pin_s)
+    ]
+    if not rows:
+        raise Unauthorized("일치하는 가계약 내역을 찾을 수 없습니다.", hint="가계약 시 입력한 휴대폰 번호와 4자리 숫자를 확인해 주세요.")
+    rows.sort(key=lambda x: x.created_at or "", reverse=True)
+    return rows[0]
+
+
+def submit_onsite_sign(
+    pc: PreContract,
+    onsite_facility_checked: bool,
+    onsite_id_checked: bool,
+    signature_name: str,
+    facility_memo: str = "",
+    new_password: str = "",
+) -> PreContract:
+    if pc.status == "COMPLETED":
+        raise Conflict("이미 본계약이 완료된 건입니다.")
+    if pc.status in ("CANCELLED", "CLOSED_BY_OTHER"):
+        raise Conflict("이미 마감되었거나 취소된 가계약 건입니다.")
+    if not onsite_facility_checked:
+        raise DomainError("방문 후 시설·옵션 상태 확인에 체크해 주세요.")
+    if not onsite_id_checked:
+        raise DomainError("현장 상호 신분증 확인에 체크해 주세요.")
+    sig = (signature_name or "").strip()
+    if len(sig) < 2:
+        raise DomainError("전자서명(본인 성명)을 입력해 주세요.")
+
+    pw = (new_password or "").strip()
+    if pw:
+        pwd.validate_new_password(pw)
+        pc.pending_password_hash = pwd.hash_password(pw)
+
+    chk = dict(pc.checks or {})
+    chk["onsite_facility_checked"] = True
+    chk["onsite_id_checked"] = True
+    chk["facility_memo"] = (facility_memo or "").strip()[:300]
+    chk["onsite_checked_at"] = now_iso()
+    pc.checks = chk
+    pc.tenant_signature = sig
+    pc.tenant_signed_at = now_iso()
+    pc.status = "ONSITE_READY"
+    pc.save(action="precontract_onsite_signed", app_source="rent3_precontract")
+    return pc
+
+
+def lessor_complete_precontract(
+    pc: PreContract,
+    lessor: Lessor,
+    lessor_signature: str,
+    deposit_confirmed: bool,
+) -> Dict[str, Any]:
+    if pc.branch != normalize_branch_id(lessor.branch):
+        raise Unauthorized("본인 건물(지점)의 가계약 건만 승인할 수 있습니다.")
+    if pc.status == "COMPLETED":
+        raise Conflict("이미 본계약이 완료된 건입니다.")
+    if pc.status in ("CANCELLED", "CLOSED_BY_OTHER"):
+        raise Conflict("취소되었거나 타 신청으로 마감된 건입니다.")
+    if pc.status != "ONSITE_READY":
+        raise DomainError("임차인이 방문 후 시설·옵션 확인 및 전자서명을 먼저 완료해야 합니다.")
+    if not deposit_confirmed:
+        raise DomainError("계약금(보증금 10%) 실제 입금을 확인한 뒤 체크해 주세요.")
+
+    room = Room.first(branch=pc.branch, room_no=pc.room_no)
+    if room is None:
+        raise NotFound(f"{pc.room_no}호를 찾을 수 없습니다.")
+    if room.is_occupied and room.reservation:
+        raise Conflict(f"{pc.room_no}호는 이미 다른 예약 계약이 확정되어 있습니다.")
+    if room.is_occupied and not room.pre_moveout_notice:
+        raise Conflict(f"{pc.room_no}호는 이미 입주 완료된 호실입니다.")
+
+    # 1. 임차인 자동 회원가입 / 기존 계정 연결
+    dig = _digits(pc.applicant_phone)
+    tenant = next(
+        (t for t in Tenant.all() if _digits(t.phone) == dig and t.branch == pc.branch),
+        None,
+    )
+    now = now_iso()
+    if tenant is None:
+        tenant = Tenant(
+            branch=pc.branch,
+            id_building=pc.id_building,
+            room_no=room.room_no,
+            name=pc.applicant_name,
+            phone=pc.applicant_phone,
+            password=pc.pending_password_hash or pc.pin_hash,
+            pin_hash=pc.pin_hash,
+            status="ACTIVE",
+            activated_at=now,
+            password_changed_at=now,
+            identity={
+                "verified": True,
+                "provider": "onsite_id",
+                "name": pc.applicant_name,
+                "phone": pc.applicant_phone,
+                "verified_at": now,
+            },
+        )
+    else:
+        tenant.room_no = room.room_no
+        tenant.id_building = pc.id_building or tenant.id_building
+        tenant.status = "ACTIVE"
+        if pc.pending_password_hash:
+            tenant.password = pc.pending_password_hash
+            tenant.password_changed_at = now
+        if pc.pin_hash:
+            tenant.pin_hash = pc.pin_hash
+        if not tenant.activated_at:
+            tenant.activated_at = now
+        if not (tenant.identity or {}).get("verified"):
+            tenant.identity = {
+                "verified": True,
+                "provider": "onsite_id",
+                "name": pc.applicant_name,
+                "phone": pc.applicant_phone,
+                "verified_at": now,
+            }
+    tenant.save(action="precontract_auto_signup", app_source="rent3_precontract")
+    cs.record_consent(tenant, True, False)
+
+    # 2. 정식 Contract 생성 + SHA-256 무결성 봉인
+    move_in = pc.move_in_date or date_today()
+    try:
+        mi_d = date.fromisoformat(move_in[:10])
+    except ValueError:
+        mi_d = date.today()
+        move_in = mi_d.isoformat()
+    exp_d = (mi_d + timedelta(days=30 * max(1, int(pc.lease_term_months or 12)))).isoformat()
+    is_reserved = bool(room.is_occupied and room.pre_moveout_notice)
+
+    ct_payload = json.dumps({
+        "branch": pc.branch,
+        "room_no": room.room_no,
+        "tenant": tenant.name,
+        "lessor": lessor.name,
+        "deposit": pc.deposit,
+        "monthly_rent": pc.monthly_rent,
+        "maintenance_fee": pc.maintenance_fee,
+        "move_in_date": move_in,
+        "expiry_date": exp_d,
+        "signed_at": now,
+    }, sort_keys=True, ensure_ascii=False)
+    seal_hash = hashlib.sha256(ct_payload.encode("utf-8")).hexdigest()
+
+    ct = Contract(
+        branch=pc.branch,
+        id_building=pc.id_building,
+        id_room=room.id,
+        room_no=room.room_no,
+        id_tenant=tenant.id,
+        tenant_name=tenant.name,
+        tenant_phone=tenant.phone,
+        lessor_name=lessor.name,
+        deposit=pc.deposit,
+        contract_deposit=pc.contract_deposit,
+        monthly_rent=pc.monthly_rent,
+        maintenance_fee=pc.maintenance_fee,
+        cleaning_fee=pc.cleaning_fee,
+        pay_timing=pc.pay_timing,
+        lease_type="전세" if pc.monthly_rent == 0 else "월세",
+        contract_date=str(date_today()),
+        move_in_date=move_in,
+        expiry_date=exp_d,
+        status="SCHEDULED" if is_reserved else "ACTIVE",
+        keys_released=False,
+        fixed_date_no=f"FIX-{str(date_today()).replace('-', '')}-{uuid4().hex[:6].upper()}",
+        integrity_hash=seal_hash,
+        lessor_memo=f"비대면 체크리스트 계약 완료 (예약번호 {pc.code})",
+    )
+    ct.save(action="precontract_sealed", app_source="rent3_precontract")
+
+    if is_reserved:
+        room.reserved_contract_id = ct.id
+        room.save(action="room_reserved_by_precontract", app_source="rent3_precontract")
+    else:
+        room.deposit = pc.deposit
+        room.monthly_rent = pc.monthly_rent
+        room.maintenance_fee = pc.maintenance_fee
+        room.cleaning_fee = pc.cleaning_fee
+        room.pay_timing = pc.pay_timing
+        room.id_tenant = tenant.id
+        room.move_in_date = move_in
+        room.is_published = False
+        room.active_contract_id = ct.id
+        room.next_terms = {}
+        room.save(action="room_occupied_by_precontract", app_source="rent3_precontract")
+
+    # 3. 현재 PreContract 완료 + 동일 호실 타 가계약 자동 마감(선착순 계약금 원칙)
+    pc.lessor_signature = (lessor_signature or lessor.name or "임대인").strip()
+    pc.lessor_approved_at = now
+    pc.deposit_confirmed_at = now
+    pc.created_contract_id = ct.id
+    pc.created_tenant_id = tenant.id
+    pc.integrity_hash = seal_hash
+    pc.status = "COMPLETED"
+    pc.save(action="precontract_completed", app_source="rent3_precontract")
+
+    closed_others = 0
+    for other in PreContract.find(branch=pc.branch, room_no=pc.room_no):
+        if other.id != pc.id and other.status in ("PRE_BOOKED", "ONSITE_READY"):
+            other.status = "CLOSED_BY_OTHER"
+            other.close_reason = "해당 호실은 선착순 계약금 입금 확인으로 계약이 마감되었습니다."
+            other.save(action="precontract_closed_by_other", app_source="rent3_precontract")
+            closed_others += 1
+
+    return {
+        "precontract": pc.public_view(),
+        "contract_id": ct.id,
+        "tenant_id": tenant.id,
+        "closed_others": closed_others,
+        "reserved": is_reserved,
+    }

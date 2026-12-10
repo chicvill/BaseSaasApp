@@ -460,6 +460,7 @@
             <button type="button" id="r3LmRegistry" class="r3-lm-btn">📜 등기부 확인</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${!listing.contract_in_progress ? `<a href="/rent3_contract/easy.html?branch=${encodeURIComponent(listing.branch || "main")}&room=${encodeURIComponent(listing.room_no || "")}" class="r3-lm-btn r3-lm-btn--primary" style="text-decoration:none;display:inline-flex;align-items:center;">📝 로그인 없이 간편 가계약 →</a>` : ""}
             ${options.onInquiry ? `<button type="button" id="r3LmInquiry" class="r3-lm-btn">💬 1:1 방문문의</button>` : ""}
             ${options.onRentNow
               ? `<button type="button" id="r3LmRentNow" class="r3-lm-btn r3-lm-btn--dark" ${listing.contract_in_progress ? "disabled style='opacity:.55;cursor:not-allowed;'" : ""}>${listing.contract_in_progress ? "🔒 계약 진행 중" : esc(options.rentNowLabel || "🤝 스마트 계약 요청")}</button>`

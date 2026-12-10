@@ -276,7 +276,70 @@
     const liveHref = liveSess
       ? `/rent3_contract/?session=${encodeURIComponent(liveSess.id)}&role=lessor&chat=1`
       : "";
-    const portalUrl = `${window.location.origin}/rent3/?branch=${encodeURIComponent(S.currentBranch)}&room=${encodeURIComponent(r.room_no)}`;
+    const portalUrl = `${window.location.origin}/rent3_contract/easy.html?branch=${encodeURIComponent(S.currentBranch)}&room=${encodeURIComponent(r.room_no)}`;
+
+    const openPrecontractList = async () => {
+      const body = openModal(`📋 ${Bass.escapeHtml(no)}호 가계약 · 방문 예약 현황`, '<div class="bass-muted" style="padding:12px;">불러오는 중…</div>');
+      try {
+        const res = await Bass.api("rent3_contract", `/precontract/lessor-list?branch=${encodeURIComponent(S.currentBranch)}&room_no=${encodeURIComponent(no)}`);
+        const items = res.items || [];
+        const stMap = {
+          PRE_BOOKED: { lbl: "방문 예약됨", cls: "bass-badge--info" },
+          ONSITE_READY: { lbl: "현장 확인·서명 완료 (승인 대기)", cls: "bass-badge--warn" },
+          COMPLETED: { lbl: "본계약 확정", cls: "bass-badge--ok" },
+          CLOSED_BY_OTHER: { lbl: "선착순 타계약 마감", cls: "" },
+          CANCELLED: { lbl: "취소됨", cls: "" },
+        };
+        const rowsHtml = items.length ? items.map((p) => {
+          const st = stMap[p.status] || { lbl: p.status, cls: "" };
+          const resumeUrl = `${window.location.origin}/rent3_contract/easy.html?id=${encodeURIComponent(p.id)}`;
+          return `<div class="bass-card" style="padding:10px 12px;margin-bottom:8px;font-size:13px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+              <strong>${Bass.escapeHtml(p.applicant_name)} (${Bass.escapeHtml(p.applicant_phone)})</strong>
+              <span class="bass-badge ${st.cls}" style="font-size:12px;">${Bass.escapeHtml(st.lbl)}</span>
+            </div>
+            <div class="bass-muted" style="font-size:12.5px;line-height:1.5;">
+              예약번호 <code>${Bass.escapeHtml(p.code)}</code> · 방문 ${Bass.escapeHtml(p.visit_date)} ${Bass.escapeHtml(p.visit_time)} · 입주 ${Bass.escapeHtml(p.move_in_date)}<br>
+              보증금 ${fmtWon(p.deposit)} (계약금 ${fmtWon(p.contract_deposit)}) · 월세 ${fmtWon(p.monthly_rent)}
+            </div>
+            <div class="bass-row" style="gap:6px;flex-wrap:wrap;margin-top:8px;">
+              ${p.status === "ONSITE_READY" ? `<button type="button" class="bass-btn bass-btn--sm bass-btn--primary js-pc-approve" data-pcid="${Bass.escapeHtml(p.id)}" data-cdep="${p.contract_deposit}" style="min-height:42px;">💰 계약금 입금 확인 · 본계약 승인</button>` : ""}
+              ${p.status === "PRE_BOOKED" ? `<button type="button" class="bass-btn bass-btn--sm js-pc-copy" data-url="${Bass.escapeHtml(resumeUrl)}" style="min-height:40px;">🔗 현장 이어하기 링크 복사</button>` : ""}
+              ${(p.status === "PRE_BOOKED" || p.status === "ONSITE_READY") ? `<button type="button" class="bass-btn bass-btn--sm js-pc-cancel" data-pcid="${Bass.escapeHtml(p.id)}" style="min-height:40px;">취소</button>` : ""}
+            </div>
+          </div>`;
+        }).join("") : '<div class="bass-muted" style="padding:16px;text-align:center;">접수된 가계약(방문 예약)이 없습니다.</div>';
+        body.innerHTML = `${rowsHtml}<div style="margin-top:10px;"><button type="button" id="pcListBack" class="bass-btn bass-btn--sm">← 이전</button></div>`;
+        body.querySelector("#pcListBack").addEventListener("click", () => showSmartContractModal(no));
+        body.querySelectorAll(".js-pc-copy").forEach((b) => b.addEventListener("click", async () => {
+          await copyText(b.dataset.url);
+          Bass.updateAppAlert("success", "현장 이어하기 링크를 복사했습니다.");
+        }));
+        body.querySelectorAll(".js-pc-approve").forEach((b) => b.addEventListener("click", function () {
+          const cdep = Number(b.dataset.cdep || 0);
+          if (!window.confirm(`계약금 ${fmtWon(cdep)} 입금을 내 은행 앱에서 직접 확인하셨나요?\n\n승인하면 본계약 체결·임차인 자동 회원가입이 완료되고, 같은 호실의 다른 가계약은 선착순 마감됩니다.`)) return;
+          Bass.withLock(this, async () => {
+            const done = await Bass.api("rent3_contract", `/precontract/${encodeURIComponent(b.dataset.pcid)}/lessor-complete`, {
+              method: "POST",
+              body: { deposit_confirmed: true },
+            });
+            Bass.updateAppAlert("success", done.message);
+            await L.refresh();
+            openPrecontractList();
+          });
+        }));
+        body.querySelectorAll(".js-pc-cancel").forEach((b) => b.addEventListener("click", function () {
+          if (!window.confirm("이 가계약 신청을 취소할까요?")) return;
+          Bass.withLock(this, async () => {
+            await Bass.api("rent3_contract", `/precontract/${encodeURIComponent(b.dataset.pcid)}/cancel`, { method: "POST", body: { reason: "임대인 취소" } });
+            Bass.updateAppAlert("success", "가계약이 취소되었습니다.");
+            openPrecontractList();
+          });
+        }));
+      } catch (err) {
+        body.innerHTML = `<div style="color:var(--err);padding:12px;">${Bass.escapeHtml(err.message)}</div>`;
+      }
+    };
 
     openModal(`🤝 ${Bass.escapeHtml(no)}호 스마트 계약`, `
       ${currentTermsSummaryHtml(Object.keys(nt).length > 0 || ecPrev)}
@@ -286,11 +349,12 @@
       </a>` : `<div style="padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;font-size:13px;color:#334155;margin-bottom:10px;line-height:1.6;">
         ${isOcc
           ? `계약은 <strong>임차인의 요청</strong>으로 시작됩니다.<br>만기통보에서 연장/전출 결정을 촉구하거나 다음 계약 조건만 미리 저장해 두세요.`
-          : `신규 계약은 <strong>포털 매물에서 임차인이 계약 요청</strong>을 누르면 시작됩니다.<br>현장 방문 손님에게는 아래 매물 링크를 공유해 주세요.`}
+          : `신규 계약은 <strong>임차인이 간편 가계약 링크에서 신청</strong>하면 시작됩니다.<br>중복 신청 시 계약금(10%) 선착순 입금 확인으로 확정됩니다.`}
       </div>`}
       <div style="display:grid;gap:8px;">
         ${isOcc ? `<button id="scExpiryBtn" class="bass-btn ${!liveSess ? "bass-btn--primary" : ""}" type="button" style="width:100%;min-height:46px;font-size:14.5px;">⚖️ 만기통보 (연장 · 전출 결정 촉구) →</button>` : ""}
-        ${!isOcc ? `<button id="scCopyPortalBtn" class="bass-btn ${!liveSess ? "bass-btn--primary" : ""}" type="button" style="width:100%;min-height:46px;font-size:14.5px;">🔗 현장 손님용 매물 링크 복사</button>` : ""}
+        ${!isOcc ? `<button id="scPreListBtn" class="bass-btn ${!liveSess ? "bass-btn--primary" : ""}" type="button" style="width:100%;min-height:46px;font-size:14.5px;">📋 가계약 · 방문 예약 현황 &amp; 본계약 승인</button>` : ""}
+        ${!isOcc ? `<button id="scCopyPortalBtn" class="bass-btn" type="button" style="width:100%;min-height:44px;font-size:14px;">🔗 현장 손님용 간편 가계약 링크 복사</button>` : ""}
         ${isOcc ? `<button id="scNextTermsBtn" class="bass-btn" type="button" style="width:100%;min-height:44px;">💾 다음 계약 조건 미리 저장</button>` : ""}
         <a class="bass-btn bass-btn--sm" href="/rent3_contract/?role=lessor" style="display:flex;align-items:center;justify-content:center;width:100%;min-height:40px;text-decoration:none;box-sizing:border-box;">
           📋 들어온 계약 요청 · 전체 목록
@@ -299,12 +363,14 @@
 
     const scExp = $m("scExpiryBtn");
     if (scExp) scExp.addEventListener("click", () => showExpiryModal(no));
+    const scPre = $m("scPreListBtn");
+    if (scPre) scPre.addEventListener("click", openPrecontractList);
     const scNext = $m("scNextTermsBtn");
     if (scNext) scNext.addEventListener("click", openNewContractForm);
     const scCopy = $m("scCopyPortalBtn");
     if (scCopy) scCopy.addEventListener("click", async () => {
       await copyText(portalUrl);
-      Bass.updateAppAlert("success", `${no}호 매물 링크를 복사했습니다. 손님에게 보내면 임차인 계약 요청이 시작됩니다.`);
+      Bass.updateAppAlert("success", `${no}호 간편 가계약 링크를 복사했습니다. 손님에게 보내면 로그인 없이 바로 가계약을 신청할 수 있습니다.`);
     });
   }
 
