@@ -281,7 +281,7 @@
     const openPrecontractList = async () => {
       const body = openModal(`📋 ${Bass.escapeHtml(no)}호 가계약 · 방문 예약 현황`, '<div class="bass-muted" style="padding:12px;">불러오는 중…</div>');
       try {
-        const res = await Bass.api("rent3_contract", `/precontract/lessor-list?branch=${encodeURIComponent(S.currentBranch)}&room_no=${encodeURIComponent(no)}`);
+        const res = await Bass.request(`/api/rent3_contract/precontract/lessor-list?branch=${encodeURIComponent(S.currentBranch)}&room_no=${encodeURIComponent(no)}`);
         const items = res.items || [];
         const stMap = {
           PRE_BOOKED: { lbl: "방문 예약됨", cls: "bass-badge--info" },
@@ -319,7 +319,7 @@
           const cdep = Number(b.dataset.cdep || 0);
           if (!window.confirm(`계약금 ${fmtWon(cdep)} 입금을 내 은행 앱에서 직접 확인하셨나요?\n\n승인하면 본계약 체결·임차인 자동 회원가입이 완료되고, 같은 호실의 다른 가계약은 선착순 마감됩니다.`)) return;
           Bass.withLock(this, async () => {
-            const done = await Bass.api("rent3_contract", `/precontract/${encodeURIComponent(b.dataset.pcid)}/lessor-complete`, {
+            const done = await Bass.request(`/api/rent3_contract/precontract/${encodeURIComponent(b.dataset.pcid)}/lessor-complete`, {
               method: "POST",
               body: { deposit_confirmed: true },
             });
@@ -331,7 +331,7 @@
         body.querySelectorAll(".js-pc-cancel").forEach((b) => b.addEventListener("click", function () {
           if (!window.confirm("이 가계약 신청을 취소할까요?")) return;
           Bass.withLock(this, async () => {
-            await Bass.api("rent3_contract", `/precontract/${encodeURIComponent(b.dataset.pcid)}/cancel`, { method: "POST", body: { reason: "임대인 취소" } });
+            await Bass.request(`/api/rent3_contract/precontract/${encodeURIComponent(b.dataset.pcid)}/cancel`, { method: "POST", body: { reason: "임대인 취소" } });
             Bass.updateAppAlert("success", "가계약이 취소되었습니다.");
             openPrecontractList();
           });
@@ -379,7 +379,7 @@
       scCancelRoom.addEventListener("click", function () {
         if (!window.confirm(`${no}호의 진행 중·보류 중인 계약을 모두 취소하고 처음 상태로 되돌릴까요?\n(이미 체결 완료된 기존 입주 계약은 건드리지 않습니다)`)) return;
         Bass.withLock(this, async () => {
-          const res = await Bass.api("rent3_contract", "/precontract/cancel-all-in-progress", {
+          const res = await Bass.request("/api/rent3_contract/precontract/cancel-all-in-progress", {
             method: "POST",
             body: { branch: S.currentBranch, room_no: no, reason: `${no}호 진행 중 계약 초기화` },
           });
@@ -394,7 +394,7 @@
       scCancelAll.addEventListener("click", function () {
         if (!window.confirm("이 건물의 진행 중·보류 중인 모든 계약(계약방·가계약·임시 초안)을 일괄 취소하고 처음부터 다시 시작할까요?\n\n※ 이미 입주하여 확정된 본계약은 안전하게 그대로 유지됩니다.")) return;
         Bass.withLock(this, async () => {
-          const res = await Bass.api("rent3_contract", "/precontract/cancel-all-in-progress", {
+          const res = await Bass.request("/api/rent3_contract/precontract/cancel-all-in-progress", {
             method: "POST",
             body: { branch: S.currentBranch, room_no: "", reason: "임대인 건물 전체 진행 중 계약 초기화" },
           });
