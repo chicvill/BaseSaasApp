@@ -353,17 +353,13 @@
       <div style="display:grid;gap:8px;">
         <button id="scPreListBtn" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:46px;font-size:14.5px;">📋 가계약 · 방문 예약 현황 &amp; 본계약 승인</button>
         ${isOcc ? `<button id="scExpiryBtn" class="bass-btn" type="button" style="width:100%;min-height:44px;font-size:14px;">⚖️ 만기통보 (연장 · 전출 결정 촉구) →</button>` : ""}
-        ${isOcc ? `<button id="scNextTermsBtn" class="bass-btn" type="button" style="width:100%;min-height:44px;">💾 다음 계약 조건 미리 저장</button>` : ""}
         ${liveSess ? `<button id="scCancelRoomBtn" class="bass-btn bass-btn--sm" type="button" style="width:100%;min-height:40px;color:#b91c1c;border-color:#fca5a5;">🗑️ ${Bass.escapeHtml(no)}호 진행 중 계약 취소 · 초기화</button>` : ""}
-        <button id="scCancelAllBtn" class="bass-btn bass-btn--sm" type="button" style="width:100%;min-height:40px;color:#b91c1c;border-color:#fecaca;">🧹 진행 중인 모든 계약 전체 취소 · 다시 시작</button>
       </div>`);
 
     const scExp = $m("scExpiryBtn");
     if (scExp) scExp.addEventListener("click", () => showExpiryModal(no));
     const scPre = $m("scPreListBtn");
     if (scPre) scPre.addEventListener("click", openPrecontractList);
-    const scNext = $m("scNextTermsBtn");
-    if (scNext) scNext.addEventListener("click", openNewContractForm);
     const scCancelRoom = $m("scCancelRoomBtn");
     if (scCancelRoom) {
       scCancelRoom.addEventListener("click", function () {
@@ -372,21 +368,6 @@
           const res = await Bass.request("/api/rent3_contract/precontract/cancel-all-in-progress", {
             method: "POST",
             body: { branch: S.currentBranch, room_no: no, reason: `${no}호 진행 중 계약 초기화` },
-          });
-          Bass.updateAppAlert("success", res.message);
-          await L.refresh();
-          showSmartContractModal(no);
-        });
-      });
-    }
-    const scCancelAll = $m("scCancelAllBtn");
-    if (scCancelAll) {
-      scCancelAll.addEventListener("click", function () {
-        if (!window.confirm("이 건물의 진행 중·보류 중인 모든 계약(계약방·가계약·임시 초안)을 일괄 취소하고 처음부터 다시 시작할까요?\n\n※ 이미 입주하여 확정된 본계약은 안전하게 그대로 유지됩니다.")) return;
-        Bass.withLock(this, async () => {
-          const res = await Bass.request("/api/rent3_contract/precontract/cancel-all-in-progress", {
-            method: "POST",
-            body: { branch: S.currentBranch, room_no: "", reason: "임대인 건물 전체 진행 중 계약 초기화" },
           });
           Bass.updateAppAlert("success", res.message);
           await L.refresh();
