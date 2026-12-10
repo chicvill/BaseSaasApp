@@ -17,33 +17,26 @@
   const elTabContent = document.getElementById("tabContent");
 
   // ☰ 메뉴: 첫 화면(수납 현황) 외의 모든 기능은 여기서 들어간다. 항목을 빼면 기능에 닿을 수 없으니 test_52 가 목록을 점검한다.
-  // 단계별 메뉴: 처음에는 1단계(기본 업무)만 펼쳐 보이고, 나머지(more)는 '더 많은 기능'으로 접어 둔다(없애지 않고 접기만 — 검색하면 펼쳐진다).
+  // 단계별 메뉴: 호실별 작업(중개계약서·매물등록·등기부)은 호실 서브 메뉴로 통합하고, 햄버거 메뉴는 건물 전체·일괄·설정 위주로 간결하게 유지한다.
   const LESSOR_MENU = [
-    { title: "1단계 · 기본 업무", items: [
+    { title: "기본 업무", items: [
       { label: "💰 수납 현황 · 입금 문자 처리", tab: "ledger" },
-      { label: "💬 임차인과 채팅 (호실별)", tab: "messages" },
-      { label: "📸 중개 계약서 사진 등록", tab: "broker" },
+      { label: "💬 임차인과 채팅 (전체 모아보기)", tab: "messages" },
     ] },
-    { title: "2단계 · 매물 · 홍보", more: true, items: [
-      { label: "🏷️ 임대매물 등록", tab: "rooms" },
-      { label: "📜 등기부 확인 (등기클린)", tab: "registry" },
-    ] },
-    { title: "3단계 · 스마트 계약 · 세무", more: true, items: [
-      { label: "🤝 스마트 계약", href: "/rent3_contract/?role=lessor" },
+    { title: "스마트 계약 · 세무", more: true, items: [
+      { label: "🤝 들어온 스마트 계약 목록", href: "/rent3_contract/?role=lessor" },
       { label: "🧾 세무 허브", tab: "tax" },
       { label: "🧾 세금계산서 · 현금영수증 발행", id: "btnTaxInvoice" },
       { label: "🧮 관리비 산출근거", id: "btnMgmtFee" },
       { label: "📥 납부현황 엑셀(CSV)", id: "btnLedgerCsv" },
       { label: "💳 가맹비 납부 · 세금계산서", id: "btnFeeEvidence" },
     ] },
-    { title: "4단계 · 자동화 (준비 중)", more: true, items: [
-      { label: "📧 입금 메일 자동 정리 (선택)", tab: "mail" },
-    ] },
-    { title: "운영 · 통보", more: true, items: [
-      { label: "🔧 A/S 접수", tab: "ops" },
+    { title: "운영 · 일괄 통보", more: true, items: [
+      { label: "🔧 A/S 접수 (전체)", tab: "ops" },
       { label: "🔔 일괄 납입 통보", tab: "notice" },
-      { label: "⚖️ 만기 통보", tab: "expiry" },
-      { label: "📨 임차인 앱 가입 안내 문자", id: "btnConnectMsg" },
+      { label: "⚖️ 만기 도래 전체 보기", tab: "expiry" },
+      { label: "📨 임차인 앱 일괄 안내 문자", id: "btnConnectMsg" },
+      { label: "📧 입금 메일 자동 정리 (선택)", tab: "mail" },
     ] },
     { title: "건물 설정", more: true, items: [
       { label: "🏢 건물 정보 수정", id: "btnEditBuilding" },
