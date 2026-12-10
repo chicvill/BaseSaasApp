@@ -68,7 +68,11 @@
 
   function render() {
     syncTabs();
-    if (S.pc) { renderActivePrecontract(); return; }
+    if (S.pc) {
+      if (S.mode === "new") { renderOnlineStatus(); return; }
+      renderActivePrecontract();
+      return;
+    }
     if (S.mode === "resume") { renderLookup(); return; }
     if (!S.room) {
       host.innerHTML = `<div style="text-align:center;padding:24px 8px;">
@@ -216,14 +220,58 @@
     });
   }
 
+  function renderOnlineStatus() {
+    const p = S.pc;
+    roomChip.textContent = `${p.building_name} ${p.room_no}호`;
+    const stMap = {
+      PRE_BOOKED: { tag: "✅ 온라인 계약 완료 · 방문 대기", bg: "#ecfdf5", fg: "#065f46" },
+      ONSITE_READY: { tag: "⏳ 현장 서명 완료 · 임대인 승인 대기", bg: "#eff6ff", fg: "#1d4ed8" },
+      COMPLETED: { tag: "🎉 본계약 · 회원가입 확정", bg: "#ecfdf5", fg: "#065f46" },
+      CLOSED_BY_OTHER: { tag: "선착순 타계약 마감", bg: "#fef2f2", fg: "#991b1b" },
+      CANCELLED: { tag: "취소됨", bg: "#fef2f2", fg: "#991b1b" },
+    };
+    const st = stMap[p.status] || { tag: p.status, bg: "#f1f5f9", fg: "#334155" };
+    host.innerHTML = `
+      <span class="ez-step-tag" style="background:${st.bg};color:${st.fg};">${esc(st.tag)}</span>
+      <h2 class="ez-title">온라인 계약 상태 확인</h2>
+      <p class="ez-sub">예약번호 <strong>${esc(p.code)}</strong>로 온라인 계약이 접수되어 있습니다.</p>
+      <div class="ez-info-list">
+        <div class="ez-info-row"><span>호실</span><strong>${esc(p.building_name)} ${esc(p.room_no)}호</strong></div>
+        <div class="ez-info-row"><span>신청인</span><strong>${esc(p.applicant_name)} (${esc(p.applicant_phone)})</strong></div>
+        <div class="ez-info-row"><span>보증금 / 월세</span><strong>${fmtWon(p.deposit)} / ${fmtWon(p.monthly_rent)} (${esc(p.pay_timing || "후불")})</strong></div>
+        <div class="ez-info-row"><span>관리비 / 계약금(10%)</span><strong>${fmtWon(p.maintenance_fee)} / <span style="color:#1d4ed8;">${fmtWon(p.contract_deposit)}</span></strong></div>
+        <div class="ez-info-row"><span>방문 일정</span><strong>${esc(p.visit_date)} ${esc(p.visit_time)}</strong></div>
+        ${p.move_in_date ? `<div class="ez-info-row"><span>입주 희망일</span><strong>${esc(p.move_in_date)} (${p.lease_term_months || 12}개월)</strong></div>` : ""}
+        <div class="ez-info-row"><span>조건 · 등기부 · 약관</span><strong>✅ 확인 및 동의 완료</strong></div>
+      </div>
+      <div class="ez-actions">
+        ${S.room ? `<button type="button" id="btnNewForm" class="ez-btn ez-btn--sm">새로 신청</button>` : ""}
+        <button type="button" id="btnGoOnsite" class="ez-btn ez-btn--pri">🤝 방문 대면 계약 진행 →</button>
+      </div>`;
+    document.getElementById("btnGoOnsite").addEventListener("click", () => {
+      S.mode = "resume";
+      showAlert("", "");
+      render();
+    });
+    const btnNew = document.getElementById("btnNewForm");
+    if (btnNew) {
+      btnNew.addEventListener("click", () => {
+        S.pc = null;
+        S.pcToken = "";
+        showAlert("", "");
+        render();
+      });
+    }
+  }
+
   function renderLookup() {
     host.innerHTML = `
-      <span class="ez-step-tag">방문 후 이어하기</span>
-      <h2 class="ez-title">내 가계약 불러오기</h2>
-      <p class="ez-sub">가계약 시 입력한 <strong>휴대폰 번호 + 숫자 4자리</strong>로 로그인 없이 바로 이어서 진행합니다.</p>
+      <span class="ez-step-tag">🤝 방문 대면 계약</span>
+      <h2 class="ez-title">온라인 계약 불러오기</h2>
+      <p class="ez-sub">온라인 계약 시 입력한 <strong>휴대폰 번호 + 숫자 4자리</strong>로 로그인 없이 바로 방문 대면 계약을 진행합니다.</p>
       <div class="ez-field"><label>휴대폰 번호</label><input id="luPhone" type="tel" inputmode="tel" class="ez-input" placeholder="010-0000-0000"></div>
       <div class="ez-field"><label>4자리 비밀번호</label><input id="luPin" type="password" inputmode="numeric" maxlength="4" class="ez-input" placeholder="숫자 4자리"></div>
-      <div class="ez-actions"><button type="button" id="btnLookup" class="ez-btn ez-btn--pri">🔑 내 가계약 열기 →</button></div>`;
+      <div class="ez-actions"><button type="button" id="btnLookup" class="ez-btn ez-btn--pri">🤝 방문 대면 계약 열기 →</button></div>`;
     document.getElementById("btnLookup").addEventListener("click", async function () {
       const phone = document.getElementById("luPhone").value.trim();
       const pin = document.getElementById("luPin").value.trim();
@@ -233,6 +281,7 @@
         const res = await api("/lookup", { method: "POST", body: JSON.stringify({ phone, pin, pc_id: S.pcId }) });
         S.pc = res.precontract;
         S.pcToken = res.pc_token;
+        S.form.pin = pin;
         render();
       } catch (err) {
         showAlert("err", err.message);
