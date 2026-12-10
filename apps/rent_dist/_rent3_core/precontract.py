@@ -162,6 +162,36 @@ def create_precontract(
     pay_t = str(nt.get("pay_timing") or room.pay_timing or "후불")
     c_dep = int(round(dep * 0.1)) if dep > 0 else 0
 
+    existing = [
+        x for x in PreContract.find(branch=b_id, room_no=room.room_no)
+        if _digits(x.applicant_phone) == dig and x.status in ("PRE_BOOKED", "ONSITE_READY")
+    ]
+    existing.sort(key=lambda x: x.updated_at or x.created_at or "", reverse=True)
+    if existing:
+        pc = existing[0]
+        pc.applicant_name = name
+        pc.applicant_phone = phone
+        pc.pin_hash = pwd.hash_password(pin_s)
+        pc.deposit = dep
+        pc.monthly_rent = rent
+        pc.maintenance_fee = fee
+        pc.cleaning_fee = clean
+        pc.contract_deposit = c_dep
+        pc.pay_timing = pay_t
+        pc.lease_term_months = max(1, int(lease_term_months or 12))
+        pc.move_in_date = (move_in_date or "").strip() or visit_date
+        pc.visit_date = visit_date.strip()
+        pc.visit_time = (visit_time or "").strip() or "협의"
+        pc.applicant_memo = (applicant_memo or "").strip()[:300]
+        pc.checks = {**chk, "precontract_checked_at": now_iso()}
+        pc.status = "PRE_BOOKED"
+        pc.save(action="precontract_updated", app_source="rent3_precontract")
+        for dup in existing[1:]:
+            dup.status = "CANCELLED"
+            dup.close_reason = "동일 신청인 재신청으로 최신 건에 통합됨"
+            dup.save(action="precontract_deduped", app_source="rent3_precontract")
+        return pc
+
     code = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(6))
     pc = PreContract(
         code=code,
