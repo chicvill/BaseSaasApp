@@ -30,6 +30,7 @@ from apps.rent_dist._rent3_core import (
     ratelimit,
 )
 from apps.rent_dist._rent3_core import precontract as pc_mod
+from apps.rent_dist._rent3_core import roomregistry as room_registry
 from apps.rent_dist._rent3_core.authz import LESSOR_ROLES, is_admin, need_claims, public_room
 
 router = APIRouter(prefix="/precontract", tags=["Rent3 Checklist PreContract"])
@@ -138,6 +139,7 @@ def precontract_room_info(branch: str = "main", room_no: str = "") -> Dict[str, 
             "options": pub.get("options") or [],
             "area_m2": pub.get("area_m2") or "",
             "registry_verified": bool(getattr(room, "registry_info", None)),
+            "lessor_registry_preview": room_registry.public_summary(room),
             "active_precontract_count": active_cnt,
         },
     }

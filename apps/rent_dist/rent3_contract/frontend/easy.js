@@ -125,14 +125,30 @@
     }
 
     if (S.step === 2) {
+      const pv = r.lessor_registry_preview || null;
+      const docUrl = (pv && pv.has_file && pv.doc_url) ? pv.doc_url : "";
       host.innerHTML = `${header}
         <h2 class="ez-title">등기부등본 확인 체크</h2>
         <p class="ez-sub">가계약 단계에서는 임대인이 미리 이상 없음을 확인해 제시한 등기부 정보를 확인합니다.</p>
         <div class="ez-info-list">
           <div class="ez-info-row"><span>건물명 / 호실</span><strong>${esc(r.building_name)} ${esc(r.room_no)}호</strong></div>
           <div class="ez-info-row"><span>소재지</span><strong>${esc(r.address || "현장 확인")}</strong></div>
-          <div class="ez-info-row"><span>임대인 사전 확인</span><strong>${r.registry_verified ? "✅ 임대인 이상 없음 확인됨" : "✅ 임대인 제시 등기부 (현장 대조)"}</strong></div>
-          <div style="margin-top:8px;font-size:12.5px;color:#475569;line-height:1.55;">
+          <div class="ez-info-row"><span>임대인 사전 확인</span><strong>${(pv && pv.clean_title) || r.registry_verified ? "✅ 임대인 이상 없음 확인됨" : "✅ 임대인 제시 등기부 (현장 대조)"}</strong></div>
+          ${pv ? `
+            ${pv.verified_at ? `<div class="ez-info-row"><span>확인일</span><strong>${esc(pv.verified_at)}</strong></div>` : ""}
+            ${pv.owner_name ? `<div class="ez-info-row"><span>갑구 소유자</span><strong>${esc(pv.owner_name)}</strong></div>` : ""}
+            <div class="ez-info-row"><span>을구 근저당</span><strong>${Number(pv.mortgage_count || 0)}건 · ${fmtWon(pv.mortgage_amount || 0)}</strong></div>
+            <div class="ez-info-row"><span>압류 · 가압류 · 신탁</span><strong>${esc(pv.seizure_or_trust || "없음")}</strong></div>
+          ` : ""}
+          ${docUrl ? `
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+              <a href="${esc(docUrl)}" target="_blank" rel="noopener" class="ez-btn ez-btn--pri" style="text-decoration:none;min-height:44px;font-size:14px;">📄 임대인이 등록한 등기부등본 열기 ↗</a>
+              <a href="${esc(docUrl)}?download=1" download class="ez-btn ez-btn--sm" style="text-decoration:none;min-height:44px;font-size:13.5px;">⬇️ 저장</a>
+            </div>` : `
+            <div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#fff;border:1px dashed #cbd5e1;font-size:12.5px;color:#64748b;">
+              📄 임대인이 아직 등기부등본 첨부 파일(PDF·이미지)을 등록하지 않았습니다. 현장 방문 시 확인하거나 잔금 전 직접 열람해 주세요.
+            </div>`}
+          <div style="margin-top:10px;font-size:12.5px;color:#475569;line-height:1.55;">
             • 가계약에서는 <strong>임대인이 미리 이상 없음을 체크하여 제시한 등기부등본</strong>을 확인하고 진행합니다.<br>
             • <strong>잔금 처리 전</strong>에는 반드시 임차인 본인이 대법원 인터넷등기소(<a href="http://www.iros.go.kr" target="_blank" rel="noopener">iros.go.kr</a>)에서 직접 열람하여 소유자 일치 및 근저당·압류 변동 여부를 최종 확인 체크해 주세요.
           </div>
