@@ -303,7 +303,7 @@ def lessor_complete_precontract(
     room = Room.first(branch=pc.branch, room_no=pc.room_no)
     if room is None:
         raise NotFound(f"{pc.room_no}호를 찾을 수 없습니다.")
-    if room.is_occupied and room.reservation:
+    if room.is_occupied and room.reservation():
         raise Conflict(f"{pc.room_no}호는 이미 다른 예약 계약이 확정되어 있습니다.")
     if room.is_occupied and not room.pre_moveout_notice:
         raise Conflict(f"{pc.room_no}호는 이미 입주 완료된 호실입니다.")
