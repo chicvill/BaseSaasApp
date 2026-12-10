@@ -220,6 +220,17 @@ def create_precontract(
         status="PRE_BOOKED",
     )
     pc.save(action="precontract_created", app_source="rent3_precontract")
+    try:
+        from . import webpush
+        webpush.notify_lessor(
+            b_id,
+            title=f"📝 {room.room_no}호 온라인 가계약 접수",
+            body=f"{name}님 방문 예약 ({pc.visit_date} {pc.visit_time})",
+            url=f"/rent3_lessor/?branch={b_id}&precontract={room.room_no}",
+            tag=f"precontract-{pc.id}",
+        )
+    except Exception:
+        pass
     return pc
 
 
@@ -280,6 +291,17 @@ def submit_onsite_sign(
     pc.tenant_signed_at = now_iso()
     pc.status = "ONSITE_READY"
     pc.save(action="precontract_onsite_signed", app_source="rent3_precontract")
+    try:
+        from . import webpush
+        webpush.notify_lessor(
+            pc.branch,
+            title=f"💰 {pc.room_no}호 현장 서명 완료 · 입금 확인 요청",
+            body=f"{pc.applicant_name}님 서명 완료! 계약금 {pc.contract_deposit:,}원 입금 확인 후 승인해 주세요.",
+            url=f"/rent3_lessor/?branch={pc.branch}&precontract={pc.room_no}",
+            tag=f"precontract-sign-{pc.id}",
+        )
+    except Exception:
+        pass
     return pc
 
 

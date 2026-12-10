@@ -263,7 +263,38 @@ def _l_prelist_alerts(l: Lessor) -> List[Optional[Dict[str, Any]]]:
     return out
 
 
-LESSOR_COLLECTORS: List[Callable[[Lessor], Any]] = [_l_prelist_alerts, _l_mail, _l_checkout, _l_ops, _l_expiry, _l_keys, _l_franchise, _l_messages, _l_support, _l_unpaid, _l_contract]
+def _l_precontracts(l: Lessor) -> List[Optional[Dict[str, Any]]]:
+    """온라인 가계약 접수 및 현장 서명 완료(계약금 입금 확인·승인 대기) 알림."""
+    from urllib.parse import quote
+    from .precontract import PreContract
+    from .models import normalize_branch_id
+    out: List[Optional[Dict[str, Any]]] = []
+    b_id = normalize_branch_id(l.branch)
+    for pc in PreContract.find(branch=b_id):
+        if pc.status == "ONSITE_READY":
+            link = _l_base(l) + f"&precontract={quote(str(pc.room_no))}"
+            out.append(_item(
+                f"precontract_sign:{pc.id}",
+                f"{pc.room_no}호 현장 서명·계약금 승인 대기",
+                1,
+                link,
+                "urgent",
+                detail=f"{pc.applicant_name} · 계약금 {pc.contract_deposit:,}원 입금 확인 후 승인",
+            ))
+        elif pc.status == "PRE_BOOKED":
+            link = _l_base(l) + f"&precontract={quote(str(pc.room_no))}"
+            out.append(_item(
+                f"precontract_book:{pc.id}",
+                f"{pc.room_no}호 온라인 가계약 · 방문 예약",
+                1,
+                link,
+                "normal",
+                detail=f"{pc.applicant_name} · 방문 {pc.visit_date} {pc.visit_time}",
+            ))
+    return out
+
+
+LESSOR_COLLECTORS: List[Callable[[Lessor], Any]] = [_l_precontracts, _l_prelist_alerts, _l_mail, _l_checkout, _l_ops, _l_expiry, _l_keys, _l_franchise, _l_messages, _l_support, _l_unpaid, _l_contract]
 
 
 # ───────────────────────── 관리인 ─────────────────────────
