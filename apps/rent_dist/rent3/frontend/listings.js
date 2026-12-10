@@ -156,9 +156,9 @@
         <div class="or-prop-actions" style="display:grid; grid-template-columns:1fr; gap:6px; padding:0 20px 18px;">
           <button type="button" class="or-btn or-btn--green or-btn--sm js-open-rentnow"
             data-branch="${esc(l.branch)}" data-room="${esc(l.room_no)}" data-bldg="${esc(l.building_name)}"
-            aria-label="스마트 계약 요청 — 로그인 후 임대인과 1:1 방문 협의 채팅 및 스마트 계약 개시"
+            aria-label="로그인 없이 스마트 가계약 신청 — 체크리스트 확인 및 방문 일정 등록"
             ${l.contract_in_progress ? 'disabled aria-disabled="true" title="다른 분과 계약이 진행 중입니다" style="opacity:.55;cursor:not-allowed;background:#94a3b8;border-color:#94a3b8;"' : ""}>
-            ${l.contract_in_progress ? "🔒 계약 진행 중" : "🤝 스마트 계약 (채팅 · 방문 협의)"}
+            ${l.contract_in_progress ? "🔒 계약 진행 중" : "📝 스마트 가계약 (로그인 없이 바로 신청)"}
           </button>
         </div>
       </article>
@@ -166,8 +166,9 @@
     }).join("");
 
     function openRentNowFor(l) {
-      // 스마트 계약 터치 → 미로그인이면 로그인/회원가입 → 로그인 후 임대인과 1:1 방문 협의 채팅 · 대면 · 스마트 계약 개시
-      P.navigateToCoSignOrLogin(l.branch, l.room_no);
+      // 비로그인 은행식 체크리스트 가계약 페이지로 바로 이동
+      const url = `/rent3_contract/easy.html?branch=${encodeURIComponent(l.branch || "main")}&room=${encodeURIComponent(l.room_no || "")}`;
+      window.location.href = url;
     }
 
     grid.querySelectorAll(".js-open-detail").forEach((el) => {
@@ -182,7 +183,7 @@
         if (item && window.R3ListingModal) {
           window.R3ListingModal.open(item, {
             onRentNow: openRentNowFor,
-            rentNowLabel: "🤝 스마트 계약 (채팅 · 방문 협의)",
+            rentNowLabel: "📝 로그인 없이 스마트 가계약 →",
           });
         }
       };
@@ -212,7 +213,7 @@
         if (item && window.R3ListingModal && window.R3ListingModal.openRegistryPreview) {
           window.R3ListingModal.openRegistryPreview(item, {
             onRentNow: openRentNowFor,
-            rentNowLabel: "🤝 검토 완료 · 스마트 계약 (채팅 · 방문 협의)",
+            rentNowLabel: "📝 검토 완료 · 로그인 없이 가계약 →",
           });
         }
       });
