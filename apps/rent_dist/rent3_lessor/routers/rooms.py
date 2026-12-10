@@ -786,7 +786,7 @@ def lookup_lessor_building_ledger(
         address=addr,
         room_no=rno,
         branch=b_id,
-        fallback_area=float(room.area_m2 or 0) if room else 0.0,
+        fallback_area=float(room.area_sqm or 0) if room else 0.0,
         fallback_floors=int(room.total_floors or 0) if room else 0,
     )
     return {"success": True, "ledger": ledger}
