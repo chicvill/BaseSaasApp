@@ -562,7 +562,7 @@
     return blk(inner, "납부확인서를 만들 월세 납부 내역이 아직 없습니다.");
   }
 
-  function bindMyhomeEvents(t, ct) {
+  function bindMyhomeEvents(t, ct, data) {
     document.getElementById("btnTnMsgSend").addEventListener("click", function () {
       Bass.withLock(this, async () => {
         const inp = document.getElementById("tnMsgInput");
@@ -611,7 +611,7 @@
 
     document.querySelectorAll(".btn-open-balance-modal").forEach((btn) => btn.addEventListener("click", () => {
       const cid = btn.dataset.ctId || "";
-      const pend = Array.isArray(data.pending_balance_contracts) ? data.pending_balance_contracts : [];
+      const pend = Array.isArray(data && data.pending_balance_contracts) ? data.pending_balance_contracts : [];
       const found = pend.find((x) => x.contract_id === cid) || pend[0];
       if (found) openBalanceProcessModal(found, t.id);
     }));
@@ -943,7 +943,7 @@
     const msgMenuBtn = document.getElementById("btnSvcMsg");
     if (msgMenuBtn) msgMenuBtn.textContent = "💬 임대인과 채팅" + ((data.messages_unread || 0) > 0 ? ` (${data.messages_unread})` : "");   // 안 읽은 수는 메뉴에도 보인다
     T.applyView();
-    bindMyhomeEvents(t, ct);
+    bindMyhomeEvents(t, ct, data);
   }
 
   async function loadListings() {
