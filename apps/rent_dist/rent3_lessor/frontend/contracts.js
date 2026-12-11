@@ -308,6 +308,7 @@
               예약번호 <code>${Bass.escapeHtml(p.code)}</code> · 방문 ${Bass.escapeHtml(p.visit_date)} ${Bass.escapeHtml(p.visit_time)} · 입주 ${Bass.escapeHtml(p.move_in_date)}<br>
               보증금 ${fmtWon(p.deposit)} (계약금 ${fmtWon(p.contract_deposit)}) · 월세 ${fmtWon(p.monthly_rent)}
             </div>
+            ${p.lessor_visit_reply ? `<div style="margin-top:6px;padding:6px 9px;border-radius:8px;background:#ecfdf5;border:1px solid #86efac;color:#065f46;font-size:12px;">💬 임차인 응답 완료: <strong>${Bass.escapeHtml(p.lessor_visit_reply)}</strong></div>` : ""}
             ${stepBarHtml}
             <div class="bass-row" style="gap:6px;flex-wrap:wrap;margin-top:8px;">
               ${p.status === "ONSITE_READY" ? `<button type="button" class="bass-btn bass-btn--sm bass-btn--primary js-pc-approve" data-pcid="${Bass.escapeHtml(p.id)}" data-cdep="${p.contract_deposit}" style="min-height:42px;">💰 계약금 입금 확인 · 본계약 승인</button>` : ""}
@@ -323,7 +324,66 @@
           </div>`;
         }).join("") : '<div class="bass-muted" style="padding:16px;text-align:center;">접수된 가계약(방문 예약)이 없습니다.</div>';
         body.innerHTML = `${rowsHtml}<div style="margin-top:10px;"><button type="button" id="pcListBack" class="bass-btn bass-btn--sm">${liveSess ? "← 이전" : "닫기"}</button></div>`;
-        body.querySelector("#pcListBack").addEventListener("click", () => (liveSess ? showSmartContractModal(no) : closeModal()));
+        const pendingReplyItems = items.filter((p) => p.status === "PRE_BOOKED" && !p.lessor_visit_replied_at);
+        const finishBack = () => (liveSess ? showSmartContractModal(no) : closeModal());
+        const openReplyPopup = () => {
+          const prevPop = document.getElementById("r3PcReplyPopup");
+          if (prevPop) prevPop.remove();
+          const summaryTxt = pendingReplyItems
+            .map((p) => `${Bass.escapeHtml(p.applicant_name)}님 (${Bass.escapeHtml(p.visit_date)} ${Bass.escapeHtml(p.visit_time)})`)
+            .join(", ");
+          const chips = [
+            "알겠습니다. 예약하신 일정에 현장에서 뵙겠습니다.",
+            "알겠습니다. 도착하시면 연락 주세요.",
+            "일정 조율이 필요합니다. 연락 부탁드립니다.",
+          ];
+          const pop = document.createElement("div");
+          pop.id = "r3PcReplyPopup";
+          pop.style.cssText = "position:fixed;inset:0;z-index:1100;background:rgba(15,23,42,.52);display:flex;align-items:center;justify-content:center;padding:16px;";
+          pop.innerHTML = `
+            <div style="width:100%;max-width:420px;background:#fff;border-radius:16px;padding:18px;box-shadow:0 20px 50px rgba(15,23,42,.25);font-size:13.5px;line-height:1.6;">
+              <h4 style="margin:0 0 6px;font-size:16px;font-weight:900;color:#0f172a;">💬 임차인에게 방문 확인 응답</h4>
+              <div class="bass-muted" style="font-size:12.5px;margin-bottom:10px;">대상: ${summaryTxt}</div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
+                ${chips.map((c) => `<button type="button" class="bass-btn bass-btn--sm js-pc-chip" data-msg="${Bass.escapeHtml(c)}" style="font-size:12px;text-align:left;white-space:normal;height:auto;padding:6px 10px;">${Bass.escapeHtml(c)}</button>`).join("")}
+              </div>
+              <input id="pcReplyMsg" class="bass-input" value="${Bass.escapeHtml(chips[0])}" placeholder="임차인에게 전달할 응답 메시지" style="margin-bottom:12px;">
+              <div style="display:flex;gap:8px;justify-content:flex-end;">
+                <button type="button" id="pcReplySkip" class="bass-btn bass-btn--sm">응답 없이 닫기</button>
+                <button type="button" id="pcReplyConfirm" class="bass-btn bass-btn--primary" style="min-width:96px;">확인</button>
+              </div>
+            </div>`;
+          document.body.appendChild(pop);
+          pop.querySelectorAll(".js-pc-chip").forEach((ch) => {
+            ch.addEventListener("click", () => {
+              const inp = pop.querySelector("#pcReplyMsg");
+              if (inp) inp.value = ch.dataset.msg || "";
+            });
+          });
+          pop.querySelector("#pcReplySkip").addEventListener("click", () => {
+            pop.remove();
+            finishBack();
+          });
+          pop.querySelector("#pcReplyConfirm").addEventListener("click", function () {
+            const msg = (pop.querySelector("#pcReplyMsg").value || "").trim() || chips[0];
+            Bass.withLock(this, async () => {
+              for (const p of pendingReplyItems) {
+                await Bass.request(`/api/rent3_contract/precontract/${encodeURIComponent(p.id)}/lessor-reply`, {
+                  method: "POST",
+                  body: { message: msg },
+                });
+              }
+              Bass.updateAppAlert("success", "임차인에게 응답을 전달했습니다.");
+              await L.refresh();
+              pop.remove();
+              finishBack();
+            }, "전달 중…");
+          });
+        };
+        body.querySelector("#pcListBack").addEventListener("click", () => {
+          if (pendingReplyItems.length > 0) openReplyPopup();
+          else finishBack();
+        });
         body.querySelectorAll(".js-pc-copy").forEach((b) => b.addEventListener("click", async () => {
           await copyText(b.dataset.url);
           Bass.updateAppAlert("success", "현장 이어하기 링크를 복사했습니다.");

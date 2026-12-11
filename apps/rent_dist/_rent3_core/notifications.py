@@ -289,7 +289,7 @@ def _l_precontracts(l: Lessor) -> List[Optional[Dict[str, Any]]]:
                 "urgent",
                 detail=f"{pc.applicant_name} · 계약금 {pc.contract_deposit:,}원 입금 확인 후 승인",
             ))
-        elif pc.status == "PRE_BOOKED":
+        elif pc.status == "PRE_BOOKED" and not getattr(pc, "lessor_visit_replied_at", ""):
             link = _l_base(l) + f"&precontract={quote(str(pc.room_no))}"
             out.append(_item(
                 f"precontract_book:{pc.id}",

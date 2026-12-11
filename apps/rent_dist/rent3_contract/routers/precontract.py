@@ -77,6 +77,10 @@ class LessorCompleteReq(BaseModel):
     deposit_confirmed: bool = False
 
 
+class LessorReplyReq(BaseModel):
+    message: str = "알겠습니다. 예약하신 일정에 현장에서 뵙겠습니다."
+
+
 class CancelReq(BaseModel):
     pc_token: str = ""
     reason: str = ""
@@ -270,6 +274,22 @@ def precontract_lessor_complete(pc_id: str, req: LessorCompleteReq, request: Req
         "success": True,
         **res,
         "message": f"{pc.room_no}호 본계약 체결 및 임차인 자동 회원가입이 완료되었습니다.{extra}",
+    }
+
+
+@router.post("/{pc_id}/lessor-reply")
+def precontract_lessor_reply(pc_id: str, req: LessorReplyReq, request: Request) -> Dict[str, Any]:
+    """임대인이 가계약 방문 예약 건에 간단한 확인 응답('알겠습니다...' 등)을 남긴다."""
+    ensure_pool_seeded()
+    pc = pc_mod.PreContract.get(pc_id)
+    if pc is None:
+        raise NotFound("가계약 내역을 찾을 수 없습니다.")
+    _require_lessor(request, pc.branch)
+    updated = pc_mod.reply_visit(pc, req.message)
+    return {
+        "success": True,
+        "precontract": updated.public_view(),
+        "message": "임차인에게 방문 확인 응답을 전달했습니다.",
     }
 
 

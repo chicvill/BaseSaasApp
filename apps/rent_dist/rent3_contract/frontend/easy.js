@@ -221,7 +221,18 @@
     });
   }
 
+  function visitReplyBannerHtml(p) {
+    if (!p || !p.lessor_visit_reply) return "";
+    return `
+      <div style="margin:10px 0;padding:11px 13px;border-radius:12px;background:#ecfdf5;border:1.5px solid #86efac;color:#065f46;font-size:13px;line-height:1.6;">
+        <div style="font-weight:800;margin-bottom:2px;">💬 임대인 방문 확인 응답</div>
+        <div>${esc(p.lessor_visit_reply)}</div>
+        ${p.lessor_visit_replied_at ? `<div style="font-size:11.5px;color:#047857;margin-top:2px;">${esc(String(p.lessor_visit_replied_at).slice(0, 16).replace("T", " "))}</div>` : ""}
+      </div>`;
+  }
+
   function renderOnlineStatus() {
+    if (S._waitTimer) { clearInterval(S._waitTimer); S._waitTimer = null; }
     const p = S.pc;
     roomChip.textContent = `${p.building_name} ${p.room_no}호`;
     const stMap = {
@@ -245,11 +256,26 @@
         ${p.move_in_date ? `<div class="ez-info-row"><span>입주 희망일</span><strong>${esc(p.move_in_date)} (${p.lease_term_months || 12}개월)</strong></div>` : ""}
         <div class="ez-info-row"><span>조건 · 등기부 · 약관</span><strong>✅ 확인 및 동의 완료</strong></div>
       </div>
+      ${visitReplyBannerHtml(p)}
       <div class="ez-actions">
         ${S.room ? `<button type="button" id="btnNewForm" class="ez-btn ez-btn--sm">새로 신청</button>` : ""}
         <button type="button" id="btnGoOnsite" class="ez-btn ez-btn--pri">🤝 방문 대면 계약 진행 →</button>
       </div>`;
+    if (p.status === "PRE_BOOKED" && !p.lessor_visit_reply && S.form.pin) {
+      S._waitTimer = setInterval(async () => {
+        try {
+          const res = await api("/lookup", { method: "POST", body: JSON.stringify({ phone: p.applicant_phone, pin: S.form.pin, pc_id: p.id }) });
+          if (res && res.precontract && (res.precontract.lessor_visit_reply || res.precontract.status !== "PRE_BOOKED")) {
+            if (S._waitTimer) { clearInterval(S._waitTimer); S._waitTimer = null; }
+            S.pc = res.precontract;
+            S.pcToken = res.pc_token;
+            render();
+          }
+        } catch (_) {}
+      }, 6000);
+    }
     document.getElementById("btnGoOnsite").addEventListener("click", () => {
+      if (S._waitTimer) { clearInterval(S._waitTimer); S._waitTimer = null; }
       S.mode = "resume";
       showAlert("", "");
       render();
@@ -257,6 +283,7 @@
     const btnNew = document.getElementById("btnNewForm");
     if (btnNew) {
       btnNew.addEventListener("click", () => {
+        if (S._waitTimer) { clearInterval(S._waitTimer); S._waitTimer = null; }
         S.pc = null;
         S.pcToken = "";
         showAlert("", "");
@@ -363,6 +390,7 @@
         <div class="ez-info-row"><span>호실 / 조건</span><strong>${esc(p.room_no)}호 · 보 ${fmtWon(p.deposit)} / 월 ${fmtWon(p.monthly_rent)}</strong></div>
         <div class="ez-info-row"><span>계약금 (10%)</span><strong style="color:#1d4ed8;">${fmtWon(p.contract_deposit)} (선착순 확정)</strong></div>
       </div>
+      ${visitReplyBannerHtml(p)}
       <label class="ez-check-box" id="lblOnId"><input type="checkbox" id="chkOnId"><span>임대인과 현장에서 신분증을 상호 확인했습니다.</span></label>
       <label class="ez-check-box" id="lblOnFac"><input type="checkbox" id="chkOnFac"><span>호실 시설·옵션·벽지 상태를 직접 확인했습니다.</span></label>
       <div class="ez-field"><label>시설·옵션 메모 (선택)</label><input id="fFacMemo" class="ez-input" placeholder="예: 에어컨·냉장고·도어락 정상 작동 확인"></div>

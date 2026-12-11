@@ -82,6 +82,8 @@ class PreContract(PoolObj):
     visit_date: str = ""
     visit_time: str = ""
     applicant_memo: str = ""
+    lessor_visit_reply: str = ""
+    lessor_visit_replied_at: str = ""
 
     checks: Dict[str, Any] = Field(default_factory=dict)
     status: str = "PRE_BOOKED"  # PRE_BOOKED | ONSITE_READY | COMPLETED | CANCELLED | CLOSED_BY_OTHER
@@ -304,6 +306,17 @@ def submit_onsite_sign(
         )
     except Exception:
         pass
+    return pc
+
+
+def reply_visit(pc: PreContract, message: str = "") -> PreContract:
+    """임대인이 가계약 방문 예약에 대해 간단한 확인 응답(예: '알겠습니다...')을 남긴다."""
+    if pc.status not in ("PRE_BOOKED", "ONSITE_READY"):
+        raise DomainError("진행 중인 가계약에만 응답할 수 있습니다.")
+    msg = (message or "").strip() or "알겠습니다. 예약하신 일정에 현장에서 뵙겠습니다."
+    pc.lessor_visit_reply = msg[:300]
+    pc.lessor_visit_replied_at = now_iso()
+    pc.save(action="precontract_lessor_reply", app_source="rent3_lessor")
     return pc
 
 
