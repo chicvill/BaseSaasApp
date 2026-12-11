@@ -327,6 +327,7 @@ def get_public_listing_registry_doc(room_id: str, request: Request, download: in
         headers={
             "Content-Disposition": f'{disp}; filename="{fname}"; filename*=UTF-8\'\'{fname_utf8}',
             "X-Frame-Options": "SAMEORIGIN",
+            "Cache-Control": "no-store, max-age=0",
         },
     )
 

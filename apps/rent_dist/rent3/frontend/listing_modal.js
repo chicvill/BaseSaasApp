@@ -812,28 +812,49 @@
     const roomNoStr = String(listing.room_no || "").trim();
     const unit = roomNoStr ? (/호$/.test(roomNoStr) ? roomNoStr : `${roomNoStr}호`) : "";
     const fullAddr = `${String(listing.address || "").trim()} ${unit}`.trim();
-    const docUrl = (pv && pv.has_file && pv.doc_url) ? pv.doc_url : "";
-    const isPdf = Boolean(pv && String(pv.doc_mime || "").toLowerCase() === "application/pdf");
 
-    const docViewHtml = docUrl
-      ? (isPdf
-        ? `<iframe class="r3-lm-pdf-frame" src="${esc(docUrl)}#view=FitH" title="임대인 제시 등기부등본 PDF"></iframe>`
-        : `<div style="margin-top:10px;border:1px solid #cbd5e1;border-radius:12px;overflow:hidden;background:#f8fafc;text-align:center;">
-             <img src="${esc(docUrl)}" alt="임대인 제시 등기부등본" style="max-width:100%;max-height:460px;object-fit:contain;display:block;margin:0 auto;">
-           </div>`)
-      : `<div style="margin-top:10px;padding:14px;border-radius:12px;background:#f8fafc;border:1px dashed #cbd5e1;font-size:13px;line-height:1.6;color:#475569;">
-           임대인이 아직 참고용 등기부등본(PDF·캡처) 파일을 등록하지 않았습니다.<br>
-           방문 문의로 요청하거나, <strong>스마트 계약 단계에서 임차인이 직접 법원등기소에서 열람해 AI 분석</strong>을 진행할 수 있습니다.
-         </div>`;
+    function buildPreviewLiveHtml(curPv) {
+      const docUrl = (curPv && curPv.has_file && curPv.doc_url) ? curPv.doc_url : "";
+      const docDownloadUrl = docUrl ? `${docUrl}${docUrl.includes("?") ? "&" : "?"}download=1` : "";
+      const isPdf = Boolean(curPv && String(curPv.doc_mime || "").toLowerCase() === "application/pdf");
 
-    const summaryHtml = pv
-      ? `<table class="r3-lm-table" style="margin-top:10px;">
-           <tr><th>임대인 확인일</th><td>${esc(pv.verified_at || "-")} ${pv.clean_title ? `<span class="r3-lm-pill r3-lm-pill--ok" style="margin-left:6px;">🛡️ 등기클린</span>` : (pv.fresh ? "" : `<span class="r3-lm-pill r3-lm-pill--warn" style="margin-left:6px;">기간 경과 · 직접 재확인 필요</span>`)}</td></tr>
-           <tr><th>갑구 소유자</th><td><strong>${esc(pv.owner_name || "-")}</strong>${isUserLoggedIn() && listing.lessor_name ? ` (매물 임대인: ${esc(listing.lessor_name)})` : " (계약 시 임대인 신분증·직접 열람으로 대조)"}</td></tr>
-           <tr><th>을구 선순위 근저당</th><td>${Number(pv.mortgage_count || 0)}건 · 채권최고액 합계 <strong>${fmtWon(pv.mortgage_amount || 0)}</strong></td></tr>
-           <tr><th>압류 · 가압류 · 신탁</th><td><strong>${esc(pv.seizure_or_trust || "없음")}</strong></td></tr>
-         </table>`
-      : "";
+      const docViewHtml = docUrl
+        ? (isPdf
+          ? `<iframe class="r3-lm-pdf-frame" src="${esc(docUrl)}#view=FitH" title="임대인 제시 등기부등본 PDF"></iframe>`
+          : `<div style="margin-top:10px;border:1px solid #cbd5e1;border-radius:12px;overflow:hidden;background:#f8fafc;text-align:center;">
+               <img src="${esc(docUrl)}" alt="임대인 제시 등기부등본" style="max-width:100%;max-height:460px;object-fit:contain;display:block;margin:0 auto;">
+             </div>`)
+        : `<div style="margin-top:10px;padding:14px;border-radius:12px;background:#f8fafc;border:1px dashed #cbd5e1;font-size:13px;line-height:1.6;color:#475569;">
+             임대인이 아직 참고용 등기부등본(PDF·캡처) 파일을 등록하지 않았습니다.<br>
+             방문 문의로 요청하거나, <strong>스마트 계약 단계에서 임차인이 직접 법원등기소에서 열람해 AI 분석</strong>을 진행할 수 있습니다.
+           </div>`;
+
+      const summaryHtml = curPv
+        ? `<table class="r3-lm-table" style="margin-top:10px;">
+             <tr><th>임대인 확인일</th><td>${esc(curPv.verified_at || "-")} ${curPv.clean_title ? `<span class="r3-lm-pill r3-lm-pill--ok" style="margin-left:6px;">🛡️ 등기클린</span>` : (curPv.fresh ? "" : `<span class="r3-lm-pill r3-lm-pill--warn" style="margin-left:6px;">기간 경과 · 직접 재확인 필요</span>`)}</td></tr>
+             <tr><th>갑구 소유자</th><td><strong>${esc(curPv.owner_name || "-")}</strong>${isUserLoggedIn() && listing.lessor_name ? ` (매물 임대인: ${esc(listing.lessor_name)})` : " (계약 시 임대인 신분증·직접 열람으로 대조)"}</td></tr>
+             <tr><th>을구 선순위 근저당</th><td>${Number(curPv.mortgage_count || 0)}건 · 채권최고액 합계 <strong>${fmtWon(curPv.mortgage_amount || 0)}</strong></td></tr>
+             <tr><th>압류 · 가압류 · 신탁</th><td><strong>${esc(curPv.seizure_or_trust || "없음")}</strong></td></tr>
+             ${curPv.lessor_accuracy_confirmed
+               ? `<tr><th>임대인 현황 확인</th><td><strong style="color:#15803d;">✅ 현재 등기부 상태와 다름없음 확인 완료</strong>${curPv.lessor_accuracy_confirmed_at ? ` <span style="color:#64748b;font-size:12px;">(${esc(String(curPv.lessor_accuracy_confirmed_at).slice(0, 16).replace("T", " "))})</span>` : ""}</td></tr>`
+               : ""}
+           </table>`
+        : "";
+
+      return `
+        ${summaryHtml}
+        <div style="margin-top:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong style="font-size:14px;color:#0f172a;">📄 임대인이 제시한 등기부등본 원본</strong>
+            ${docUrl ? `
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <a href="${esc(docUrl)}" target="_blank" rel="noopener" class="r3-lm-btn r3-lm-btn--primary" style="min-height:34px;padding:5px 12px;font-size:12.5px;">🔍 새 창으로 크게 보기 ↗</a>
+                <a href="${esc(docDownloadUrl)}" download class="r3-lm-btn" style="min-height:34px;padding:5px 12px;font-size:12.5px;">⬇️ 저장</a>
+              </div>` : ""}
+          </div>
+          ${docViewHtml}
+        </div>`;
+    }
 
     const wrap = document.createElement("div");
     wrap.id = "r3ListingRegistryModal";
@@ -860,19 +881,7 @@
             <strong>① 계약서 작성 전</strong>과 <strong>② 잔금 지불 전</strong>에는 반드시 <strong>임차인 본인이 법원등기소에서 직접 열람(AI 분석)</strong>해 확인하셔야 안전합니다.
           </div>
 
-          ${summaryHtml}
-
-          <div style="margin-top:12px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-              <strong style="font-size:14px;color:#0f172a;">📄 임대인이 제시한 등기부등본 원본</strong>
-              ${docUrl ? `
-                <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                  <a href="${esc(docUrl)}" target="_blank" rel="noopener" class="r3-lm-btn r3-lm-btn--primary" style="min-height:34px;padding:5px 12px;font-size:12.5px;">🔍 새 창으로 크게 보기 ↗</a>
-                  <a href="${esc(docUrl)}?download=1" download class="r3-lm-btn" style="min-height:34px;padding:5px 12px;font-size:12.5px;">⬇️ 저장</a>
-                </div>` : ""}
-            </div>
-            ${docViewHtml}
-          </div>
+          <div id="r3RegLiveSlot">${buildPreviewLiveHtml(pv)}</div>
 
           <details style="margin-top:14px;border:1px solid #bfdbfe;border-radius:12px;background:#eff6ff;padding:10px 12px;">
             <summary style="cursor:pointer;font-weight:800;font-size:13px;color:#1e3a8a;">🏛️ 임차인이 직접 법원등기소에서 확인하는 방법 (700원 · PC 권장)</summary>
@@ -904,6 +913,22 @@
 
     document.body.appendChild(wrap);
     document.body.classList.add("r3-lm-open");
+
+    // 임대인이 방금 새로 업로드한 등기부등본이 있으면 즉시 최신 요약·PDF로 갱신한다
+    if (listing.id) {
+      fetch(`/api/rent3/pool/listings/${encodeURIComponent(listing.id)}/public-data?_ts=${Date.now()}`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (!data || !document.getElementById("r3ListingRegistryModal")) return;
+          if ("lessor_registry_preview" in data) {
+            listing.lessor_registry_preview = data.lessor_registry_preview;
+            listing.clean_title = Boolean(data.clean_title);
+            const slot = wrap.querySelector("#r3RegLiveSlot");
+            if (slot) slot.innerHTML = buildPreviewLiveHtml(listing.lessor_registry_preview);
+          }
+        })
+        .catch(() => {});
+    }
 
     const say = (t) => {
       const m = wrap.querySelector("#r3RegIrosMsg");

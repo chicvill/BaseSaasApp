@@ -158,6 +158,8 @@ def public_summary(room: Room) -> Optional[Dict[str, Any]]:
     if not room.registry_checked or not info:
         return None
     doc = doc_path(room)
+    ver = str(info.get("sha256") or "")[:12] or str(info.get("read_at") or info.get("verified_at") or "").replace(":", "").replace("-", "").replace("T", "")
+    doc_url = f"/api/rent3/pool/listings/{room.id}/registry-doc" + (f"?v={ver}" if ver else "") if doc else ""
     return {
         "verified_at": str(info.get("verified_at") or ""),
         "owner_name": str(info.get("owner_name") or ""),
@@ -171,7 +173,7 @@ def public_summary(room: Room) -> Optional[Dict[str, Any]]:
         "lessor_accuracy_confirmed_at": str(info.get("lessor_accuracy_confirmed_at") or ""),
         "has_file": doc is not None,
         "doc_mime": doc[1] if doc else "",
-        "doc_url": f"/api/rent3/pool/listings/{room.id}/registry-doc" if doc else "",
+        "doc_url": doc_url,
     }
 
 

@@ -644,6 +644,7 @@ def get_lessor_room_registry_doc(room_id: str, download: int = 0):
         headers={
             "Content-Disposition": f'{disp}; filename="{fname}"; filename*=UTF-8\'\'{fname_utf8}',
             "X-Frame-Options": "SAMEORIGIN",
+            "Cache-Control": "no-store, max-age=0",
         },
     )
 
