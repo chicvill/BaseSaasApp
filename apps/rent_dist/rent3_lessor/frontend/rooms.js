@@ -1126,7 +1126,7 @@
     });
   }
 
-  function openRoomRegistryModal(roomNo) {
+  function openRoomRegistryModal(roomNo, mode) {
     const rooms = (S.dash && S.dash.rooms) || [];
     const r = rooms.find((x) => String(x.room_no) === String(roomNo));
     if (!r) return;
@@ -1136,70 +1136,76 @@
     const ri = r.registry_info || {};
     const st = ri.status || (r.registry_checked ? "confirmed" : "");
     const E = Bass.escapeHtml;
-    const isBalanceSynced = ri.source === "tenant_balance";
-    const risks = (ri.risks || []).map((x) => `<li style="color:${x.level === "high" ? "var(--err)" : x.level === "caution" ? "var(--warn, #b45309)" : "inherit"};">${E(x.text)}</li>`).join("");
-
     const isConfirmed = st === "confirmed" && r.registry_checked;
-    const statusBox = isConfirmed
-      ? `<div style="padding:12px 14px;border-radius:12px;background:#f0fdf4;border:1px solid #86efac;">
-           <div style="font-size:12px;font-weight:700;color:#15803d;margin-bottom:4px;">🛡️ 매물 '등기클린'에서 공개되는 현재 등기부등본</div>
-           <div style="font-weight:800;color:#166534;font-size:14px;">✅ 등기부등본 등재 완료 (${E(ri.verified_at || "-")}) ${isBalanceSynced ? '<span class="bass-badge bass-badge--info" style="margin-left:4px;">🔄 잔금 시 임차인 최신본 자동 반영</span>' : ""}</div>
-           <div style="margin-top:6px;font-size:12.5px;line-height:1.6;">
-             갑구 소유자: <strong>${E(ri.owner_name || "-")}</strong> · 유효 근저당: <strong>${Number(ri.mortgage_count || 0)}건 / ${Number(ri.mortgage_amount || 0).toLocaleString()}원</strong> · 압류·신탁: <strong>${E(ri.seizure_or_trust || "없음")}</strong>
-           </div>
-           ${ri.file ? `<div style="margin-top:10px;"><button type="button" id="rmRegViewDoc" class="bass-btn bass-btn--sm bass-btn--primary" style="min-height:38px;">🔍 등재된 원본 보기 ↗</button></div>` : ""}
-         </div>`
-      : st === "pending"
-        ? `<div style="padding:12px 14px;border-radius:12px;background:#fffbeb;border:1px solid var(--primary);line-height:1.65;">
-             <div style="font-weight:800;color:#92400e;">⏳ AI 분석 완료 — 원본 대조 후 확정해 주세요</div>
-             <div>소유자 <strong>${E(ri.owner_name || "읽지 못함")}</strong> ${ri.owner_matches ? "✅ 임대인과 같음" : "<span style='color:var(--err);font-weight:700;'>⚠️ 임대인과 다름 — 확정할 수 없습니다</span>"}</div>
-             <div>유효 근저당 ${ri.mortgage_count || 0}건 · 채권최고액 합계 ${Number(ri.mortgage_amount || 0).toLocaleString()}원 · 압류·신탁 ${E(ri.seizure_or_trust || "없음")} · 발급번호 ${E(ri.issue_number || "읽지 못함")}</div>
-             ${risks ? `<ul style="margin:6px 0 6px 18px;padding:0;">${risks}</ul>` : ""}
-             <label style="display:flex;gap:6px;align-items:center;min-height:36px;"><input type="checkbox" id="rmRegOrig"> 인터넷등기소 원본과 대조했습니다</label>
-             <label style="display:flex;gap:6px;align-items:center;min-height:36px;"><input type="checkbox" id="rmRegAll"> 같은 건물의 모든 호실에 적용 (다가구·원룸 1회 등록)</label>
-             <button id="rmRegConfirm" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:44px;margin-top:4px;" ${ri.owner_matches ? "" : "disabled"}>✅ 등기부등본 등재 확정</button>
-           </div>`
-        : `<div style="padding:12px 14px;border-radius:12px;background:#fce7f3;border:1px solid #f9a8d4;color:#9d174d;font-size:12.5px;line-height:1.65;">
-             <strong>📌 매물 '등기클린' 미등록 상태 (최초 1회 등록 필요)</strong><br>
-             등기부등본을 1회 등재해 두면 포털 매물 카드의 <strong>[🛡️ 등기클린]</strong>에서 임차인에게 자동 공개됩니다.
-           </div>`;
+    const activeMode = mode || (isConfirmed ? "view" : "upload");
 
-    const body = openModal(`📜 ${E(r.room_no)}호 등기부등본 관리`, `
-      <div style="font-size:13px;line-height:1.65;">
-        ${roomAddr ? `<div class="bass-muted" style="font-size:12.5px;margin-bottom:8px;">📍 ${E(roomAddr)}</div>` : ""}
-
-        <section aria-label="매물 등기클린 공개 등기부등본">
-          ${statusBox}
-        </section>
-
-        <hr style="border:none;border-top:2px dashed var(--border,#e2e8f0);margin:16px 0;">
-
-        <details ${isConfirmed ? "" : "open"} style="border:1px solid var(--border,#e2e8f0);border-radius:12px;background:var(--surface-2,#f8fafc);padding:12px 14px;">
-          <summary style="cursor:pointer;font-weight:800;font-size:13.5px;color:var(--text,#0f172a);list-style:none;display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <span>🔄 임대인 등기부등본 ${r.registry_checked ? "변동 사항 업데이트" : "최초 등록"}</span>
-            <span class="bass-muted" style="font-size:12px;font-weight:600;">${isConfirmed ? "변동 시 열기 ▾" : "등록하기 ▾"}</span>
-          </summary>
-
-          <div style="margin-top:12px;display:flex;flex-direction:column;gap:8px;">
-            <div style="font-size:12.5px;color:var(--muted,#64748b);line-height:1.55;">
-              근저당 설정·말소·소유권 변동이 있을 때 새 등기부등본을 올리면 포털 매물 <strong>🛡️ 등기클린</strong>에 즉시 반영됩니다.
-              (잔금 송금 전에는 임차인이 마이홈에서 1회 직접 열람·확인합니다.)
+    // ── 페이지 1: 현재 등재된 등기부등본 보기 (매물 '등기클린' 전용) ──
+    if (activeMode === "view" && isConfirmed) {
+      const isBalanceSynced = ri.source === "tenant_balance";
+      const body = openModal(`📜 ${E(r.room_no)}호 등기부등본 확인`, `
+        <div style="font-size:13px;line-height:1.65;">
+          ${roomAddr ? `<div class="bass-muted" style="font-size:12.5px;margin-bottom:8px;">📍 ${E(roomAddr)}</div>` : ""}
+          <div style="padding:14px;border-radius:12px;background:#f0fdf4;border:1px solid #86efac;">
+            <div style="font-size:12px;font-weight:700;color:#15803d;margin-bottom:4px;">🛡️ 매물 '등기클린' 공개 등기부등본</div>
+            <div style="font-weight:800;color:#166534;font-size:14.5px;">✅ 등기부등본 등재 완료 (${E(ri.verified_at || "-")}) ${isBalanceSynced ? '<span class="bass-badge bass-badge--info" style="margin-left:4px;">🔄 최신본 반영</span>' : ""}</div>
+            <div style="margin-top:6px;font-size:13px;line-height:1.65;">
+              갑구 소유자: <strong>${E(ri.owner_name || "-")}</strong> · 유효 근저당: <strong>${Number(ri.mortgage_count || 0)}건 / ${Number(ri.mortgage_amount || 0).toLocaleString()}원</strong> · 압류·신탁: <strong>${E(ri.seizure_or_trust || "없음")}</strong>
             </div>
-            <button type="button" id="rmRegGuide" class="bass-btn bass-btn--primary" style="width:100%;min-height:42px;">📄 등기부등본 발급 받기 (주소복사 · PDF 안내)</button>
-            <input type="file" id="rmRegFile" accept="application/pdf,image/*" class="bass-input">
-            <label style="display:flex;gap:6px;align-items:center;font-size:12.5px;cursor:pointer;">
-              <input type="checkbox" id="rmRegConsent" checked> AI 읽기에 동의(파일이 AI 서비스로 전송됩니다)
-            </label>
-            <button type="button" id="rmRegUpload" class="bass-btn" style="width:100%;min-height:42px;">📤 올려서 읽기 · 업데이트</button>
+            ${ri.file ? `<div style="margin-top:12px;"><button type="button" id="rmRegViewDoc" class="bass-btn bass-btn--primary" style="width:100%;min-height:44px;">🔍 등재된 원본 보기 ↗</button></div>` : ""}
           </div>
-        </details>
+          <div style="margin-top:14px;">
+            <button type="button" id="rmRegGoUpload" class="bass-btn" style="width:100%;min-height:42px;">🔄 새 등기부등본 등록 · 교체 →</button>
+          </div>
+        </div>
+      `);
+      const viewBtn = body.querySelector("#rmRegViewDoc");
+      if (viewBtn) viewBtn.addEventListener("click", function () {
+        Bass.withLock(this, () => openLessorRegistryDoc(r.id), "불러오는 중...");
+      });
+      const goUp = body.querySelector("#rmRegGoUpload");
+      if (goUp) goUp.addEventListener("click", () => openRoomRegistryModal(r.room_no, "upload"));
+      return;
+    }
+
+    // ── 페이지 2: 등기부등본 신규 등록 · 교체 (이전 기록 표시 안 함) ──
+    const risks = (ri.risks || []).map((x) => `<li style="color:${x.level === "high" ? "var(--err)" : x.level === "caution" ? "var(--warn, #b45309)" : "inherit"};">${E(x.text)}</li>`).join("");
+    const pendingBox = st === "pending"
+      ? `<div style="padding:12px 14px;border-radius:12px;background:#fffbeb;border:1.5px solid var(--primary);margin-bottom:12px;line-height:1.65;">
+           <div style="font-weight:800;color:#92400e;margin-bottom:4px;">⏳ 등기부 분석 완료 — 이상 없음 확인 후 등록해 주세요</div>
+           <div>소유자 <strong>${E(ri.owner_name || "읽지 못함")}</strong> ${ri.owner_matches ? "✅ 임대인과 같음" : "<span style='color:var(--err);font-weight:700;'>⚠️ 임대인과 다름 — 등록할 수 없습니다</span>"}</div>
+           <div>유효 근저당 ${ri.mortgage_count || 0}건 · 채권최고액 합계 ${Number(ri.mortgage_amount || 0).toLocaleString()}원 · 압류·신탁 ${E(ri.seizure_or_trust || "없음")}</div>
+           ${risks ? `<ul style="margin:6px 0 6px 18px;padding:0;">${risks}</ul>` : ""}
+           <label style="display:flex;gap:8px;align-items:flex-start;min-height:36px;margin-top:8px;font-weight:700;cursor:pointer;">
+             <input type="checkbox" id="rmRegOrig" style="margin-top:3px;width:18px;height:18px;flex:none;">
+             <span>등기부등본에 이상 없음을 확인합니다 (현재 등기부 상태와 다름없음)</span>
+           </label>
+           <label style="display:flex;gap:8px;align-items:center;min-height:34px;cursor:pointer;">
+             <input type="checkbox" id="rmRegAll" style="width:17px;height:17px;">
+             <span>같은 건물의 모든 호실에 적용 (다가구·원룸 1회 등록)</span>
+           </label>
+           <button id="rmRegConfirm" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:44px;margin-top:8px;" ${ri.owner_matches ? "" : "disabled"}>✅ 이상 없음 확인 · 등기부등본 등록 완료</button>
+         </div>`
+      : "";
+
+    const body = openModal(`📤 ${E(r.room_no)}호 등기부등본 등록`, `
+      <div style="font-size:13px;line-height:1.65;">
+        ${roomAddr ? `<div class="bass-muted" style="font-size:12.5px;margin-bottom:10px;">📍 ${E(roomAddr)}</div>` : ""}
+        ${pendingBox}
+        <div style="padding:12px 14px;border-radius:12px;border:1px solid var(--border,#e2e8f0);background:var(--surface-2,#f8fafc);display:flex;flex-direction:column;gap:8px;">
+          <div style="font-weight:800;font-size:13.5px;">새 등기부등본 올리기 (PDF · 사진)</div>
+          <button type="button" id="rmRegGuide" class="bass-btn bass-btn--primary" style="width:100%;min-height:42px;">📄 등기부등본 발급 받기 (주소복사 · PDF 안내)</button>
+          <input type="file" id="rmRegFile" accept="application/pdf,image/*" class="bass-input">
+          <label style="display:flex;gap:6px;align-items:center;font-size:12.5px;cursor:pointer;">
+            <input type="checkbox" id="rmRegConsent" checked> AI 읽기에 동의(파일이 AI 서비스로 전송됩니다)
+          </label>
+          <button type="button" id="rmRegUpload" class="bass-btn" style="width:100%;min-height:42px;">📤 올려서 읽기</button>
+        </div>
+        ${isConfirmed ? `<div style="margin-top:12px;"><button type="button" id="rmRegBackView" class="bass-btn bass-btn--sm" style="width:100%;">← 등록된 등기부등본 보기로 돌아가기</button></div>` : ""}
       </div>
     `);
 
-    const viewBtn = body.querySelector("#rmRegViewDoc");
-    if (viewBtn) viewBtn.addEventListener("click", function () {
-      Bass.withLock(this, () => openLessorRegistryDoc(r.id), "불러오는 중...");
-    });
+    const backBtn = body.querySelector("#rmRegBackView");
+    if (backBtn) backBtn.addEventListener("click", () => openRoomRegistryModal(r.room_no, "view"));
     const guideBtn = body.querySelector("#rmRegGuide");
     if (guideBtn) guideBtn.addEventListener("click", () => {
       openRegistryGuideModal({ bldgAddr, roomId: r.id, roomNo: r.room_no, rooms });
@@ -1213,7 +1219,7 @@
         });
         Bass.updateAppAlert("success", res.message);
         await L.refresh();
-        openRoomRegistryModal(r.room_no);
+        openRoomRegistryModal(r.room_no, "view");
       });
     });
     const upBtn = body.querySelector("#rmRegUpload");
@@ -1229,7 +1235,7 @@
         });
         Bass.updateAppAlert("success", res.message);
         await L.refresh();
-        openRoomRegistryModal(r.room_no);
+        openRoomRegistryModal(r.room_no, "upload");
       });
     });
   }

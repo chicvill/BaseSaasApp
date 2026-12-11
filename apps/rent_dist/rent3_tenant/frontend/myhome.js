@@ -163,10 +163,9 @@
         </div>
 
         <div style="padding:12px;border-radius:12px;background:#eff6ff;border:1px solid #bfdbfe;margin-bottom:12px;">
-          <div style="font-size:13.5px;font-weight:800;color:#1e3a8a;margin-bottom:6px;">① 잔금 송금 전 등기부등본 1회 직접 열람 (임차인 필수 확인)</div>
+          <div style="font-size:13.5px;font-weight:800;color:#1e3a8a;margin-bottom:6px;">① 잔금 송금 전 등기부등본 열람 (1회)</div>
           <div style="font-size:12.5px;color:#334155;line-height:1.6;margin-bottom:8px;">
-            임대인이 매물에 제시한 등기부등본과 달리 <strong>신규 근저당·압류·신탁 등 권리변동이 없는지</strong> 법원 인터넷등기소(700원)에서 딱 1회 직접 열람해 확인하세요.<br>
-            <span style="color:#92400e;">※ 변동이나 허위가 발견되면 잔금을 보내지 말고 아래 <strong>[변동 발견 · 보류 신고]</strong>를 눌러 계약금 전액 반환 및 해제를 진행하세요.</span>
+            잔금을 송금하기 전에 법원 인터넷등기소(700원)에서 최신 등기부등본을 직접 열람해 주세요.
           </div>
           <button type="button" id="tnBalIrosBtn" class="bass-btn bass-btn--sm" style="width:100%;min-height:42px;">🏛️ 주소 복사하고 법원등기소 열기 ↗</button>
           <div id="tnBalIrosMsg" style="font-size:12px;color:#1e40af;margin-top:6px;"></div>
@@ -174,17 +173,17 @@
 
         ${item.registry_checked
           ? `<div style="padding:12px;border-radius:12px;background:#dcfce7;border:1px solid #86efac;color:#166534;font-size:13px;line-height:1.6;margin-bottom:12px;">
-               <strong>✅ 잔금 전 등기부등본 확인 완료</strong>${item.registry_checked_at ? ` (${esc(String(item.registry_checked_at).slice(0, 16).replace("T", " "))})` : ""}<br>
+               <strong>✅ 잔금 전 등기부등본 열람 확인 완료</strong>${item.registry_checked_at ? ` (${esc(String(item.registry_checked_at).slice(0, 16).replace("T", " "))})` : ""}<br>
                이제 위 계좌로 <strong>잔금 ${fmtWon(item.balance_due || 0)}</strong>을 송금하시면, 임대인이 입금을 확인하고 <strong>도어락 비밀번호와 최종 계약서 PDF</strong>를 바로 전달해 드립니다.
              </div>`
           : `<div style="padding:12px;border-radius:12px;background:#fff;border:1.5px solid #2563eb;margin-bottom:12px;">
-               <div style="font-size:13.5px;font-weight:800;color:#0f172a;margin-bottom:8px;">② 등기부 확인 결과 기록</div>
+               <div style="font-size:13.5px;font-weight:800;color:#0f172a;margin-bottom:8px;">② 등기부 열람 확인 체크</div>
                <label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;font-weight:700;color:#0f172a;cursor:pointer;line-height:1.55;margin-bottom:10px;">
                  <input type="checkbox" id="tnBalRegChk" style="margin-top:3px;width:18px;height:18px;flex:none;">
-                 <span>법원 인터넷등기소에서 최신 등기부등본을 직접 열람해 계약 이후 권리변동(신규 근저당·압류·신탁 등)이 없음을 확인했습니다.</span>
+                 <span>법원 인터넷등기소에서 최신 등기부등본을 직접 열람하여 확인했습니다.</span>
                </label>
                <button type="button" id="tnBalConfirmOk" class="bass-btn bass-btn--primary" style="width:100%;min-height:46px;margin-bottom:8px;">✅ 등기부 확인 완료 · 임대인에게 알림 보내기</button>
-               <button type="button" id="tnBalReportChange" class="bass-btn bass-btn--sm" style="width:100%;color:#b91c1c;border-color:#fecaca;">⚠️ 등기부 변동 발견 · 잔금 송금 보류 신고</button>
+               <button type="button" id="tnBalReportChange" class="bass-btn bass-btn--sm" style="width:100%;color:#b91c1c;border-color:#fecaca;">⚠️ 이상 발견 · 잔금 송금 보류 신고</button>
              </div>`}
       </div>
     `;

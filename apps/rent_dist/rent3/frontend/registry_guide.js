@@ -78,10 +78,9 @@
   function safety2StageHtml() {
     return `
       <div style="padding:11px 13px;border-radius:12px;background:#fffbeb;border:1px solid #f59e0b;font-size:12.5px;line-height:1.65;color:#78350f;margin-bottom:12px;">
-        <div style="font-weight:800;margin-bottom:4px;">🛡️ 등기부등본 2단계 안전 확인 (책임 분리)</div>
-        <div><strong>① 매물 · 가계약 (임대인 책임):</strong> 임대인이 현황 일치를 확인·등재한 아래 등기부등본(PDF)을 검토하고 가계약을 진행합니다.</div>
-        <div><strong>② 잔금 송금 전 (임차인 1회 직접 열람):</strong> 잔금 송금 직전 임차인이 법원 인터넷등기소(700원)에서 <strong>딱 1회 직접 열람</strong>해 변동 없음을 확인·체크합니다.</div>
-        <div style="margin-top:4px;font-size:12px;color:#92400e;">※ 임대인 제시본과 잔금 전 열람본에 변동·허위가 발견되면 임대인 귀책으로 <strong>계약금 전액 반환 및 무조건 해제</strong>됩니다.</div>
+        <div style="font-weight:800;margin-bottom:4px;">🛡️ 등기부등본 2단계 확인</div>
+        <div><strong>① 매물 등록 (임대인):</strong> 임대인이 등기부등본을 등록하며 <strong>이상 없음</strong>을 확인했습니다.</div>
+        <div><strong>② 잔금 송금 전 (임차인):</strong> 잔금 송금 직전 임차인이 법원 인터넷등기소(700원)에서 <strong>1회 직접 열람 후 확인 체크</strong>합니다.</div>
       </div>`;
   }
 
