@@ -1139,16 +1139,18 @@
     const isBalanceSynced = ri.source === "tenant_balance";
     const risks = (ri.risks || []).map((x) => `<li style="color:${x.level === "high" ? "var(--err)" : x.level === "caution" ? "var(--warn, #b45309)" : "inherit"};">${E(x.text)}</li>`).join("");
 
-    const statusBox = st === "confirmed" && r.registry_checked
-      ? `<div style="padding:10px 12px;border-radius:10px;background:#f0fdf4;border:1px solid #86efac;margin-bottom:10px;">
-           <div style="font-weight:800;color:#166534;">✅ 등기부등본 등재 완료 (${E(ri.verified_at || "-")}) ${isBalanceSynced ? '<span class="bass-badge bass-badge--info" style="margin-left:4px;">🔄 잔금 시 임차인 최신본 자동 반영</span>' : ""}</div>
-           <div style="margin-top:4px;font-size:12.5px;line-height:1.6;">
+    const isConfirmed = st === "confirmed" && r.registry_checked;
+    const statusBox = isConfirmed
+      ? `<div style="padding:12px 14px;border-radius:12px;background:#f0fdf4;border:1px solid #86efac;">
+           <div style="font-size:12px;font-weight:700;color:#15803d;margin-bottom:4px;">🛡️ 매물 '등기클린'에서 공개되는 현재 등기부등본</div>
+           <div style="font-weight:800;color:#166534;font-size:14px;">✅ 등기부등본 등재 완료 (${E(ri.verified_at || "-")}) ${isBalanceSynced ? '<span class="bass-badge bass-badge--info" style="margin-left:4px;">🔄 잔금 시 임차인 최신본 자동 반영</span>' : ""}</div>
+           <div style="margin-top:6px;font-size:12.5px;line-height:1.6;">
              갑구 소유자: <strong>${E(ri.owner_name || "-")}</strong> · 유효 근저당: <strong>${Number(ri.mortgage_count || 0)}건 / ${Number(ri.mortgage_amount || 0).toLocaleString()}원</strong> · 압류·신탁: <strong>${E(ri.seizure_or_trust || "없음")}</strong>
            </div>
-           ${ri.file ? `<div style="margin-top:8px;"><button type="button" id="rmRegViewDoc" class="bass-btn bass-btn--sm bass-btn--primary" style="min-height:38px;">🔍 등재된 원본 보기 ↗</button></div>` : ""}
+           ${ri.file ? `<div style="margin-top:10px;"><button type="button" id="rmRegViewDoc" class="bass-btn bass-btn--sm bass-btn--primary" style="min-height:38px;">🔍 등재된 원본 보기 ↗</button></div>` : ""}
          </div>`
       : st === "pending"
-        ? `<div style="padding:10px 12px;border-radius:10px;background:#fffbeb;border:1px solid var(--primary);margin-bottom:10px;line-height:1.65;">
+        ? `<div style="padding:12px 14px;border-radius:12px;background:#fffbeb;border:1px solid var(--primary);line-height:1.65;">
              <div style="font-weight:800;color:#92400e;">⏳ AI 분석 완료 — 원본 대조 후 확정해 주세요</div>
              <div>소유자 <strong>${E(ri.owner_name || "읽지 못함")}</strong> ${ri.owner_matches ? "✅ 임대인과 같음" : "<span style='color:var(--err);font-weight:700;'>⚠️ 임대인과 다름 — 확정할 수 없습니다</span>"}</div>
              <div>유효 근저당 ${ri.mortgage_count || 0}건 · 채권최고액 합계 ${Number(ri.mortgage_amount || 0).toLocaleString()}원 · 압류·신탁 ${E(ri.seizure_or_trust || "없음")} · 발급번호 ${E(ri.issue_number || "읽지 못함")}</div>
@@ -1157,34 +1159,44 @@
              <label style="display:flex;gap:6px;align-items:center;min-height:36px;"><input type="checkbox" id="rmRegAll"> 같은 건물의 모든 호실에 적용 (다가구·원룸 1회 등록)</label>
              <button id="rmRegConfirm" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:44px;margin-top:4px;" ${ri.owner_matches ? "" : "disabled"}>✅ 등기부등본 등재 확정</button>
            </div>`
-        : `<div style="padding:10px 12px;border-radius:10px;background:#fce7f3;border:1px solid #f9a8d4;color:#9d174d;margin-bottom:10px;font-size:12.5px;line-height:1.65;">
-             <strong>📌 미등록 상태 (최초 1회 등록 필요)</strong><br>
-             등기부등본을 1회 등재해 두면 매물 하단 <strong>[📜 등기부 확인]</strong>에 자동 제시됩니다. 변동 사항이 있을 때만 재등록하시면 되며, 새 계약의 <strong>잔금 처리 시 임차인이 직접 등재한 최신본으로 자동 덮어씌워집니다.</strong>
+        : `<div style="padding:12px 14px;border-radius:12px;background:#fce7f3;border:1px solid #f9a8d4;color:#9d174d;font-size:12.5px;line-height:1.65;">
+             <strong>📌 매물 '등기클린' 미등록 상태 (최초 1회 등록 필요)</strong><br>
+             등기부등본을 1회 등재해 두면 포털 매물 카드의 <strong>[🛡️ 등기클린]</strong>에서 임차인에게 자동 공개됩니다.
            </div>`;
 
-    const body = openModal(`📜 ${E(r.room_no)}호 등기부등본 등재`, `
+    const body = openModal(`📜 ${E(r.room_no)}호 등기부등본 관리`, `
       <div style="font-size:13px;line-height:1.65;">
         ${roomAddr ? `<div class="bass-muted" style="font-size:12.5px;margin-bottom:8px;">📍 ${E(roomAddr)}</div>` : ""}
-        ${statusBox}
-        <div style="padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2,#f8fafc);margin-bottom:10px;">
-          <div style="font-weight:800;margin-bottom:4px;">💡 등기부등본 관리 원칙</div>
-          <ul style="margin:0 0 0 18px;padding:0;font-size:12.5px;line-height:1.6;">
-            <li><strong>1회 등록:</strong> 최초 1회 등록해 두면 계속 유지됩니다(다가구·원룸은 전 호실 일괄 적용 가능).</li>
-            <li><strong>변동 시 재등록:</strong> 근저당 설정·말소·소유권 변동이 있을 때만 새 PDF를 올려 재등록하세요.</li>
-            <li><strong>잔금 시 자동 최신화:</strong> 새 계약 잔금 처리 시 임차인이 직접 열람·등재한 등기부등본으로 <strong>자동 덮어씌워져 최신 상태로 유지</strong>됩니다.</li>
-          </ul>
-        </div>
-        <div class="bass-row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px;">
-          <button type="button" id="rmRegGuide" class="bass-btn bass-btn--primary" style="width:100%;min-height:44px;">📄 등기부등본 발급 받기 (주소복사 · PDF 안내 · AI 분석)</button>
-        </div>
-        <div style="padding:10px 12px;border-radius:10px;border:1px solid var(--border);">
-          <div style="font-weight:800;margin-bottom:6px;">${r.registry_checked ? "🔄 변동 사항 재등록 (PDF · 사진)" : "📤 파일 바로 올려서 AI 분석"}</div>
-          <input type="file" id="rmRegFile" accept="application/pdf,image/*" class="bass-input" style="margin-bottom:6px;">
-          <label style="display:flex;gap:6px;align-items:center;font-size:12.5px;margin-bottom:8px;cursor:pointer;">
-            <input type="checkbox" id="rmRegConsent" checked> AI 읽기에 동의(파일이 AI 서비스로 전송됩니다)
-          </label>
-          <button type="button" id="rmRegUpload" class="bass-btn" style="width:100%;min-height:42px;">📤 올려서 읽기</button>
-        </div>
+
+        <section aria-label="매물 등기클린 공개 등기부등본">
+          ${statusBox}
+        </section>
+
+        <hr style="border:none;border-top:2px dashed var(--border,#e2e8f0);margin:16px 0;">
+
+        <details ${isConfirmed ? "" : "open"} style="border:1px solid var(--border,#e2e8f0);border-radius:12px;background:var(--surface-2,#f8fafc);padding:12px 14px;">
+          <summary style="cursor:pointer;font-weight:800;font-size:13.5px;color:var(--text,#0f172a);list-style:none;display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <span>🔄 변동 시 임대인 업데이트 · 임차인 잔금 전 확인</span>
+            <span class="bass-muted" style="font-size:12px;font-weight:600;">${isConfirmed ? "필요 시 열기 ▾" : "등록하기 ▾"}</span>
+          </summary>
+
+          <div style="margin-top:12px;display:flex;flex-direction:column;gap:10px;">
+            <div style="padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:#fff;">
+              <div style="font-weight:800;margin-bottom:6px;">${r.registry_checked ? "1) 임대인 변동 사항 업데이트 (근저당·소유권 변경 시)" : "1) 임대인 등기부등본 최초 등록"}</div>
+              <button type="button" id="rmRegGuide" class="bass-btn bass-btn--primary" style="width:100%;min-height:42px;margin-bottom:8px;">📄 등기부등본 발급 받기 (주소복사 · PDF 안내)</button>
+              <input type="file" id="rmRegFile" accept="application/pdf,image/*" class="bass-input" style="margin-bottom:6px;">
+              <label style="display:flex;gap:6px;align-items:center;font-size:12.5px;margin-bottom:8px;cursor:pointer;">
+                <input type="checkbox" id="rmRegConsent" checked> AI 읽기에 동의(파일이 AI 서비스로 전송됩니다)
+              </label>
+              <button type="button" id="rmRegUpload" class="bass-btn" style="width:100%;min-height:42px;">📤 올려서 읽기 · 업데이트</button>
+            </div>
+
+            <div style="padding:10px 12px;border-radius:10px;border:1px solid #bfdbfe;background:#eff6ff;font-size:12.5px;line-height:1.6;color:#1e3a8a;">
+              <strong>2) 임차인 잔금 송금 전 직접 확인 (자동 최신화)</strong><br>
+              새 계약 잔금 송금 전 임차인이 법원 인터넷등기소에서 직접 열람·등재하면, 해당 최신 등기부등본으로 <strong>자동 덮어씌워져 항상 최신 상태로 유지</strong>됩니다.
+            </div>
+          </div>
+        </details>
       </div>
     `);
 

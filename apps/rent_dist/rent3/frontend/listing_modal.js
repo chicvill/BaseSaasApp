@@ -883,8 +883,10 @@
 
           <div id="r3RegLiveSlot">${buildPreviewLiveHtml(pv)}</div>
 
-          <details style="margin-top:14px;border:1px solid #bfdbfe;border-radius:12px;background:#eff6ff;padding:10px 12px;">
-            <summary style="cursor:pointer;font-weight:800;font-size:13px;color:#1e3a8a;">🏛️ 임차인이 직접 법원등기소에서 확인하는 방법 (700원 · PC 권장)</summary>
+          <hr style="border:none;border-top:2px dashed #cbd5e1;margin:16px 0;">
+
+          <details style="border:1px solid #bfdbfe;border-radius:12px;background:#eff6ff;padding:10px 12px;">
+            <summary style="cursor:pointer;font-weight:800;font-size:13px;color:#1e3a8a;">🏛️ 임차인 잔금 송금 전 · 법원등기소 직접 열람 확인 (별도 절차 · 700원)</summary>
             <div style="font-size:12.5px;line-height:1.65;color:#1e293b;margin-top:8px;">
               <div><strong>1)</strong> 아래 버튼으로 주소를 복사해 법원등기소를 열고 <strong>부동산 열람(700원)</strong>에서 붙여넣기 하세요.</div>
               <div><strong>2)</strong> 등기유형에서 <strong>현재 유효사항 + 주요 등기사항 요약 포함</strong>을 선택하세요.</div>
