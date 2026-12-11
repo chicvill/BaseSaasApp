@@ -8,25 +8,42 @@
   --ab-coral: #FF385C;
   --ab-coral-dark: #E00B41;
   --ab-coral-light: #FFF0F2;
-  --ab-coral-grad: linear-gradient(135deg, #FF385C 0%, #E61E4D 50%, #D70466 100%);
-  
-  --ab-dark: #222222;
-  --ab-gray-text: #717171;
-  --ab-gray-light: #F7F7F7;
-  --ab-border: #EBEBEB;
-  
-  --ab-shadow-card: 0 6px 18px rgba(0, 0, 0, 0.08);
-  --ab-shadow-hover: 0 12px 28px rgba(0, 0, 0, 0.12);
+  --ab-coral-grad: linear-gradient(135deg, #FF4D6A 0%, #E61E4D 55%, #D70466 100%);
+  --ab-page-grad: radial-gradient(1200px 500px at 10% -10%, rgba(219, 234, 254, 0.55), transparent 60%),
+    radial-gradient(900px 400px at 100% 0%, rgba(255, 228, 230, 0.52), transparent 60%);
+
+  --ab-dark: #1E293B;
+  --ab-gray-text: #64748B;
+  --ab-gray-light: #F4F6F9;
+  --ab-border: #E5E9F0;
+
+  --ab-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 28px -14px rgba(15, 23, 42, 0.16);
+  --ab-shadow-hover: 0 4px 10px rgba(15, 23, 42, 0.06), 0 16px 32px -14px rgba(15, 23, 42, 0.20);
+  --ab-shadow-glow: 0 10px 24px -10px rgba(230, 30, 77, 0.52);
   --ab-radius-pill: 9999px;
-  --ab-radius-card: 20px;
+  --ab-radius-card: 18px;
+
+  /* ── 소프트 시맨틱 배지 팔레트 (완납 / 대기 / 미납 / 안내) ── */
+  --paid: #15803D;
+  --paid-soft: #DCFCE7;
+  --paid-border: #BBF7D0;
+  --pending: #92400E;
+  --pending-soft: #FEF3C7;
+  --pending-border: #FDE68A;
+  --overdue: #B91C1C;
+  --overdue-soft: #FEE2E2;
+  --overdue-border: #FECACA;
+  --info-tone: #1D4ED8;
+  --info-soft: #DBEAFE;
+  --info-border: #BFDBFE;
 
   /* ── 다크 테마 기본 변수들을 밝은 고대비 값으로 덮어쓰기 ── */
-  --bg: #FAFAFA !important;
-  --bg-2: #F2F2F2 !important;
+  --bg: #F8F9FB !important;
+  --bg-2: #F1F4F8 !important;
   --surface: #FFFFFF !important;
-  --surface-strong: #F7F7F7 !important;
-  --border: #E5E7EB !important;
-  --border-strong: #D1D5DB !important;
+  --surface-strong: #F4F6F9 !important;
+  --border: #E5E9F0 !important;
+  --border-strong: #CBD5E1 !important;
   --text: #1E293B !important;
   --muted: #64748B !important;
   --primary: #FF385C !important;
@@ -38,51 +55,57 @@
   --err: #B91C1C !important;
 }
 
-/* ── 1. 바디 및 공통 배경 ── */
+/* ── 1. 바디 및 공통 배경 (전 페이지 동질감: 소프트 그라데이션 + 고정폭 숫자 + 단어 줄바꿈) ── */
 body {
-  background: #FAFAFA !important;
-  color: #222222 !important;
-  font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  background-color: #F8F9FB !important;
+  background-image: var(--ab-page-grad) !important;
+  background-repeat: no-repeat !important;
+  background-attachment: fixed;
+  color: #1E293B !important;
+  font-family: "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif !important;
+  font-feature-settings: "tnum";
+  word-break: keep-all;
 }
 
-/* ── 2. 에어비앤비 스타일 카드 (모던 화이트 + 부드러운 그림자) ── */
+/* ── 2. 모던 화이트 카드 (부드러운 이중 그림자 & 일관된 여백) ── */
 .bass-card,
 .item-card,
 .room-card,
 .listing-card,
 .kpi-box {
   background: #FFFFFF !important;
-  border: 1px solid #EBEBEB !important;
+  border: 1px solid var(--ab-border) !important;
   border-radius: var(--ab-radius-card) !important;
   box-shadow: var(--ab-shadow-card) !important;
-  color: #222222 !important;
-  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  color: #1E293B !important;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
 }
 
 .bass-card:hover,
 .item-card:hover,
 .room-card:hover,
 .listing-card:hover {
-  border-color: #D6D6D6 !important;
+  border-color: #CBD5E1 !important;
   box-shadow: var(--ab-shadow-hover) !important;
 }
 
-/* ── 3. 에어비앤비 시그니처 알약형(Pill) 버튼 ── */
+/* ── 3. 시그니처 알약형(Pill) 버튼 ── */
 .bass-btn {
   border-radius: var(--ab-radius-pill) !important;
   font-weight: 700 !important;
-  padding: 10px 20px !important;
+  padding: 10px 18px !important;
   transition: all 0.18s ease !important;
   border: 1px solid transparent !important;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 5px;
   text-decoration: none;
 }
 
 .bass-btn:active {
-  transform: scale(0.96) !important;
+  transform: scale(0.97) !important;
 }
 
 /* Primary Coral 버튼 */
@@ -93,26 +116,26 @@ body {
   background: var(--ab-coral-grad) !important;
   color: #FFFFFF !important;
   border: none !important;
-  box-shadow: 0 3px 10px rgba(255, 56, 92, 0.32) !important;
+  box-shadow: var(--ab-shadow-glow) !important;
 }
 
 .bass-btn--primary:hover,
 .tab-btn.is-active:hover {
   background: linear-gradient(135deg, #E00B41 0%, #D70466 100%) !important;
-  box-shadow: 0 5px 14px rgba(255, 56, 92, 0.45) !important;
+  box-shadow: 0 12px 26px -10px rgba(224, 11, 65, 0.62) !important;
 }
 
 /* 일반 기본/보조 버튼 */
 .bass-btn:not(.bass-btn--primary):not(.is-active) {
   background: #FFFFFF !important;
-  color: #222222 !important;
-  border: 1px solid #DDDDDD !important;
-  box-shadow: 0 1px 2px rgba(0,0,0,0.05) !important;
+  color: #1E293B !important;
+  border: 1px solid #D5DBE3 !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
 }
 
 .bass-btn:not(.bass-btn--primary):not(.is-active):hover {
-  border-color: #222222 !important;
-  background: #F7F7F7 !important;
+  border-color: #94A3B8 !important;
+  background: #F8FAFC !important;
 }
 
 .bass-btn--sm {
@@ -120,65 +143,77 @@ body {
   font-size: 13.5px !important;
 }
 
-/* ── 4. 탭 내비게이션 바 (에어비앤비 캡슐 알약) ── */
+/* ── 4. 탭 내비게이션 바 (캡슐 알약) ── */
 .tabs, .nav-pills {
-  background: #F2F2F2 !important;
+  background: #EEF2F6 !important;
   padding: 5px !important;
   border-radius: var(--ab-radius-pill) !important;
   display: inline-flex !important;
   gap: 4px !important;
-  border: none !important;
+  border: 1px solid #E5E9F0 !important;
 }
 
 .tab-btn {
   border-radius: var(--ab-radius-pill) !important;
-  padding: 8px 18px !important;
+  padding: 8px 16px !important;
   font-size: 14px !important;
-  color: #717171 !important;
+  color: #64748B !important;
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
 }
 
 .tab-btn:hover:not(.is-active) {
-  color: #222222 !important;
-  background: rgba(255, 255, 255, 0.6) !important;
+  color: #1E293B !important;
+  background: rgba(255, 255, 255, 0.72) !important;
 }
 
-/* ── 5. 뱃지 & 태그 (에어비앤비 감성 라운드 칩) ── */
+/* ── 5. 소프트 시맨틱 배지 & 태그 (완납 / 대기 / 미납 / 안내) ── */
 .bass-badge,
 .month-chip,
 .who-badge {
   border-radius: var(--ab-radius-pill) !important;
-  padding: 5px 12px !important;
+  padding: 4px 11px !important;
   font-weight: 700 !important;
   font-size: 12.5px !important;
   letter-spacing: -0.01em !important;
-  border: 1px solid #EBEBEB !important;
-  background: #F7F7F7 !important;
-  color: #222222 !important;
+  border: 1px solid var(--ab-border) !important;
+  background: #F4F6F9 !important;
+  color: #334155 !important;
 }
 
 .bass-badge--ok,
 .month-PAID {
-  background: #F0FDF4 !important;
-  color: #166534 !important;
-  border-color: #BBF7D0 !important;
+  background: var(--paid-soft) !important;
+  color: var(--paid) !important;
+  border-color: var(--paid-border) !important;
+}
+
+.bass-badge--warn {
+  background: var(--pending-soft) !important;
+  color: var(--pending) !important;
+  border-color: var(--pending-border) !important;
 }
 
 .bass-badge--err,
 .month-UNPAID {
-  background: #FEF2F2 !important;
-  color: #991B1B !important;
-  border-color: #FECACA !important;
+  background: var(--overdue-soft) !important;
+  color: var(--overdue) !important;
+  border-color: var(--overdue-border) !important;
+}
+
+.bass-badge--info {
+  background: var(--info-soft) !important;
+  color: var(--info-tone) !important;
+  border-color: var(--info-border) !important;
 }
 
 /* ── 6. 입력 폼 & 셀렉트 ── */
 input, select, textarea,
 .bass-input, .bass-select {
   background: #FFFFFF !important;
-  color: #222222 !important;
-  border: 1px solid #B0B0B0 !important;
+  color: #1E293B !important;
+  border: 1px solid #D5DBE3 !important;
   border-radius: 12px !important;
   padding: 10px 14px !important;
   font-family: inherit !important;
@@ -187,8 +222,8 @@ input, select, textarea,
 
 input:focus, select:focus, textarea:focus,
 .bass-input:focus, .bass-select:focus {
-  border-color: #222222 !important;
-  box-shadow: 0 0 0 1px #222222 !important;
+  border-color: #FF385C !important;
+  box-shadow: 0 0 0 3px rgba(255, 56, 92, 0.14) !important;
   outline: none !important;
 }
 

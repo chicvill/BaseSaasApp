@@ -96,8 +96,12 @@ class SmsDepositParser:
         ):
             for m in re.finditer(pat, text):
                 mo, dy = int(m.group(1)), int(m.group(2))
-                yr = today.year - 1 if (today.month == 1 and mo == 12) else today.year
+                # 연도 없는 M/D 문자 연도 경계 보정: 신년(1~2월)에 연말(11~12월) 문자를 읽으면 작년으로 귀속
+                yr = today.year - 1 if (today.month <= 2 and mo >= 11) else today.year
                 iso = _valid(yr, mo, dy)
+                if not iso and mo == 2 and dy == 29:
+                    # 평년에 윤년 2/29 문자를 지연 입력한 경우 직전 윤년으로 폴백
+                    iso = _valid(today.year - 1, mo, dy)
                 if iso:
                     return iso
 
