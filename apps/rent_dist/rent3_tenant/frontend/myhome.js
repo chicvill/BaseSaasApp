@@ -191,32 +191,31 @@
           ${item.bank_account ? `<div>잔금 입금 계좌: <strong>${esc(item.bank_account)}</strong></div>` : ""}
         </div>
 
-        <div style="padding:12px;border-radius:12px;background:#eff6ff;border:1px solid #bfdbfe;margin-bottom:12px;">
-          <div style="font-size:13.5px;font-weight:800;color:#1e3a8a;margin-bottom:6px;">① 잔금 송금 전 등기부등본 열람 · AI 검토 (필수)</div>
-          <div style="font-size:12.5px;color:#334155;line-height:1.6;margin-bottom:8px;">
-            <strong>법원 인터넷등기소에서 <span style="color:#dc2626;">당일</span> 등기부등본을 열람(1,200원)하여 AI의 검토를 받지 않으면 다음으로 진행할 수 없습니다.</strong>
-          </div>
-          <button type="button" id="tnBalIrosBtn" class="bass-btn bass-btn--primary" style="width:100%;min-height:44px;">🏛️ 주소 복사하고 법원등기소 열기 ↗</button>
-          <div id="tnBalIrosMsg" style="font-size:12px;color:#1e40af;margin-top:6px;"></div>
-
-          ${!item.registry_checked ? `
-            <div style="margin-top:10px;padding-top:10px;border-top:1px dashed #93c5fd;">
-              <div style="font-size:12.5px;font-weight:800;color:#1e3a8a;margin-bottom:6px;">📤 당일 열람한 등기부등본 파일 올리기 (PDF · 사진)</div>
-              <input type="file" id="tnBalRegFile" accept="application/pdf,image/*" class="bass-input" style="margin-bottom:6px;background:#fff;">
-              <label style="display:flex;gap:6px;align-items:center;font-size:12px;color:#334155;margin-bottom:8px;cursor:pointer;">
-                <input type="checkbox" id="tnBalRegConsent" checked> AI 읽기에 동의(파일이 AI 서비스로 전송됩니다)
-              </label>
-              <button type="button" id="tnBalRegUploadBtn" class="bass-btn bass-btn--primary" style="width:100%;min-height:44px;">🤖 파일 올려서 AI 분석하기</button>
-            </div>` : ""}
-          <div id="tnBalRegAiBox">${renderAiReadBox(item.balance_read)}</div>
-        </div>
-
         ${item.registry_checked
-          ? `<div style="padding:12px;border-radius:12px;background:#dcfce7;border:1px solid #86efac;color:#166534;font-size:13px;line-height:1.6;margin-bottom:12px;">
-               <strong>✅ 잔금 전 등기부등본 열람 확인 완료</strong>${item.registry_checked_at ? ` (${esc(String(item.registry_checked_at).slice(0, 16).replace("T", " "))})` : ""}<br>
+          ? `<div style="padding:14px;border-radius:12px;background:#dcfce7;border:1px solid #86efac;color:#166534;font-size:13.5px;line-height:1.65;margin-bottom:12px;">
+               <strong>✅ 잔금 전 등기부등본 확인 완료</strong>${item.registry_checked_at ? ` (${esc(String(item.registry_checked_at).slice(0, 16).replace("T", " "))})` : ""}<br>
                이제 위 계좌로 <strong>잔금 ${fmtWon(item.balance_due || 0)}</strong>을 송금하시면, 임대인이 입금을 확인하고 <strong>도어락 비밀번호와 최종 계약서 PDF</strong>를 바로 전달해 드립니다.
-             </div>`
-          : `<div style="padding:12px;border-radius:12px;background:#fff;border:1.5px solid #2563eb;margin-bottom:12px;">
+             </div>
+             <button type="button" id="tnBalDoneClose" class="bass-btn bass-btn--primary" style="width:100%;min-height:44px;">확인</button>`
+          : `<div style="padding:12px;border-radius:12px;background:#eff6ff;border:1px solid #bfdbfe;margin-bottom:12px;">
+               <div style="font-size:13.5px;font-weight:800;color:#1e3a8a;margin-bottom:6px;">① 잔금 송금 전 등기부등본 열람 · AI 검토 (필수)</div>
+               <div style="font-size:12.5px;color:#334155;line-height:1.6;margin-bottom:8px;">
+                 <strong>법원 인터넷등기소에서 <span style="color:#dc2626;">당일</span> 등기부등본을 열람(1,200원)하여 AI의 검토를 받지 않으면 다음으로 진행할 수 없습니다.</strong>
+               </div>
+               <button type="button" id="tnBalIrosBtn" class="bass-btn bass-btn--primary" style="width:100%;min-height:44px;">🏛️ 주소 복사하고 법원등기소 열기 ↗</button>
+               <div id="tnBalIrosMsg" style="font-size:12px;color:#1e40af;margin-top:6px;"></div>
+
+               <div style="margin-top:10px;padding-top:10px;border-top:1px dashed #93c5fd;">
+                 <div style="font-size:12.5px;font-weight:800;color:#1e3a8a;margin-bottom:6px;">📤 당일 열람한 등기부등본 파일 올리기 (PDF · 사진)</div>
+                 <input type="file" id="tnBalRegFile" accept="application/pdf,image/*" class="bass-input" style="margin-bottom:6px;background:#fff;">
+                 <label style="display:flex;gap:6px;align-items:center;font-size:12px;color:#334155;margin-bottom:8px;cursor:pointer;">
+                   <input type="checkbox" id="tnBalRegConsent" checked> AI 읽기에 동의(파일이 AI 서비스로 전송됩니다)
+                 </label>
+                 <button type="button" id="tnBalRegUploadBtn" class="bass-btn bass-btn--primary" style="width:100%;min-height:44px;">🤖 파일 올려서 AI 분석하기</button>
+               </div>
+               <div id="tnBalRegAiBox">${renderAiReadBox(item.balance_read)}</div>
+             </div>
+             <div style="padding:12px;border-radius:12px;background:#fff;border:1.5px solid #2563eb;margin-bottom:12px;">
                <div style="font-size:13.5px;font-weight:800;color:#0f172a;margin-bottom:8px;">② 등기부 열람 확인 체크</div>
                <label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;font-weight:700;color:#0f172a;cursor:pointer;line-height:1.55;margin-bottom:10px;">
                  <input type="checkbox" id="tnBalRegChk" style="margin-top:3px;width:18px;height:18px;flex:none;">
@@ -230,6 +229,8 @@
     document.body.appendChild(wrap);
     const closeBal = () => wrap.remove();
     wrap.querySelector("#tnBalClose").addEventListener("click", closeBal);
+    const doneClose = wrap.querySelector("#tnBalDoneClose");
+    if (doneClose) doneClose.addEventListener("click", closeBal);
     wrap.addEventListener("click", (e) => { if (e.target === wrap) closeBal(); });
 
     const irosBtn = wrap.querySelector("#tnBalIrosBtn");
