@@ -888,14 +888,8 @@
                </div>`}
         </div>
 
-        <div class="r3-lm-foot">
-          <button type="button" id="r3RegCancel" class="r3-lm-btn">닫기 (계속 둘러보기)</button>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            ${options.onInquiry ? `<button type="button" id="r3RegInquiry" class="r3-lm-btn">💬 1:1 방문문의</button>` : ""}
-            ${options.onRentNow
-              ? `<button type="button" id="r3RegRentNow" class="r3-lm-btn r3-lm-btn--dark" ${listing.contract_in_progress ? "disabled style='opacity:.55;cursor:not-allowed;'" : ""}>${listing.contract_in_progress ? "🔒 계약 진행 중" : esc(options.rentNowLabel || "🤝 검토 완료 · 스마트 계약 요청")}</button>`
-              : ""}
-          </div>
+        <div class="r3-lm-foot" style="justify-content:center;">
+          <button type="button" id="r3RegCancel" class="r3-lm-btn r3-lm-btn--primary" style="width:100%;justify-content:center;min-height:44px;">확인</button>
         </div>
       </div>
     `;
@@ -919,30 +913,6 @@
         .catch(() => {});
     }
 
-    const say = (t) => {
-      const m = wrap.querySelector("#r3RegIrosMsg");
-      if (m) m.textContent = t;
-    };
-    const btnIros = wrap.querySelector("#r3RegIrosOpen");
-    if (btnIros) {
-      btnIros.addEventListener("click", () => {
-        const copied = copySync(fullAddr);
-        const w = window.open(irosUrl(), "_blank");
-        if (w) { try { w.opener = null; } catch (_) {} }
-        copied.then((ok) => {
-          say(ok ? `✅ 주소(${fullAddr}) 복사 완료 — 열린 법원등기소 검색창에 붙여넣기 하세요.` : "법원등기소를 열었습니다. 위 주소를 직접 복사해 검색하세요.");
-        });
-      });
-    }
-    const btnCopy = wrap.querySelector("#r3RegAddrCopy");
-    if (btnCopy) {
-      btnCopy.addEventListener("click", () => {
-        copySync(fullAddr).then((ok) => {
-          say(ok ? `📋 주소(${fullAddr})가 복사되었습니다.` : "자동 복사에 실패했습니다. 상단 주소를 직접 복사해 주세요.");
-        });
-      });
-    }
-
     const onKey = (e) => {
       if (!document.getElementById("r3ListingRegistryModal")) {
         document.removeEventListener("keydown", onKey);
@@ -956,15 +926,6 @@
     wrap.querySelector("#r3RegClose").addEventListener("click", closeRegistryPreview);
     wrap.querySelector("#r3RegCancel").addEventListener("click", closeRegistryPreview);
     wrap.addEventListener("click", (e) => { if (e.target === wrap) closeRegistryPreview(); });
-
-    const btnInq = wrap.querySelector("#r3RegInquiry");
-    if (btnInq && options.onInquiry) {
-      btnInq.addEventListener("click", () => { closeRegistryPreview(); close(); options.onInquiry(listing); });
-    }
-    const btnRn = wrap.querySelector("#r3RegRentNow");
-    if (btnRn && options.onRentNow) {
-      btnRn.addEventListener("click", () => { closeRegistryPreview(); close(); options.onRentNow(listing); });
-    }
 
     if (window.R3Hist) R3Hist.open("listingRegistry", closeRegistryPreview);
   }
