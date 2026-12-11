@@ -280,6 +280,7 @@ def get_myhome(tenant_id: str):
                 "registry_checked": bool(p_br.get("checked_at") and not p_br.get("changed")),
                 "registry_changed": bool(p_br.get("changed")),
                 "registry_checked_at": str(p_br.get("checked_at") or ""),
+                "balance_read": p_br.get("read") or None,
                 "balance_sent": bool(p_ct.balance_sent_at),
             })
 
@@ -322,6 +323,7 @@ class BalanceRegistryReq(BaseModel):
 class BalanceRegistryReadReq(BaseModel):
     attachment_data_url: str
     consent: bool = False
+    contract_id: str = ""
 
 
 class TenantMsgReq(BaseModel):
@@ -453,17 +455,17 @@ def lessor_invite_sent(tenant_id: str):
 
 @router.post("/myhome/{tenant_id}/balance-registry-read", dependencies=[Depends(tenant_scope)])
 def balance_registry_read(tenant_id: str, req: BalanceRegistryReadReq):
-    """잔금 직전에 임차인이 인터넷등기소에서 열람한 등기부를 올리면 AI 가 읽고, 계약 때 값과 코드로 비교해 달라진 점을 알려 준다."""
+    """잔금 직전에 임차인이 인터넷등기소에서 열람한 등기부를 올리면 AI 가 읽어 주요 권리관계를 알려 준다."""
     from apps.rent_dist._rent3_core import balancecheck as bc
-    ct = _balance_contract(tenant_id)
+    ct = _balance_contract(tenant_id, req.contract_id)
     res = bc.read(ct, req.attachment_data_url, req.consent)
     if res["status"] == "unavailable":
-        return {"success": False, "available": False, "message": res["message"] + " 인터넷등기소에서 직접 확인한 뒤 '확인했음'에 체크해 기록하세요.", "read": res["read"]}
+        return {"success": False, "available": False, "message": res["message"] + " 인터넷등기소에서 직접 확인한 뒤 '확인했습니다'에 체크해 기록하세요.", "read": res["read"]}
     rd = res["read"]
     warn = bool(rd["differences"]) or not rd["recent"]
-    msg = ("계약 때와 달라진 점이 있습니다. 잔금을 보내지 말고 확인하세요." if rd["differences"]
+    msg = ("AI가 주의 항목(권리변동)을 발견했습니다. 내용을 꼭 확인하세요." if rd["differences"]
            else "열람 일시가 오래되었거나 읽지 못했습니다. 잔금 직전에 새로 열람해 다시 올려 주세요." if not rd["recent"]
-           else "AI 가 읽은 범위에서 계약 때와 달라진 점이 없습니다. 원본과 직접 대조한 뒤 '확인했음'에 체크해 주세요.")
+           else "AI 분석 결과 눈에 띄는 위험 신호가 없습니다. 아래 내용을 확인한 뒤 '확인했습니다'에 체크해 주세요.")
     return {"success": True, "available": True, "level": "warning" if warn else "success", "message": msg, "read": rd}
 
 
@@ -495,8 +497,10 @@ def balance_registry_check(tenant_id: str, req: BalanceRegistryReq):
             )
     except Exception:
         pass
-    msg = ("등기부 변동을 신고했습니다. 임대인·본사 확인 전까지 잔금 납부를 보류하세요." if req.changed
-           else "잔금일 등기부 확인을 기록했습니다. 잔금 입금 후 임대인이 확인하면 출입 정보가 열립니다.")
+    room_updated = bool(((ct.balance_registry or {}).get("evidence") or {}).get("room_registry_updated"))
+    msg = ("등기부 이상을 신고했습니다. 확인 전까지 잔금 납부를 보류하세요." if req.changed
+           else ("잔금 전 등기부 확인을 완료하고 호실의 최신 등기부등본으로 업데이트했습니다." if room_updated
+                 else "잔금 전 등기부 확인을 기록했습니다. 잔금 입금 후 임대인이 확인하면 출입 정보가 열립니다."))
     return {"success": True, "message": msg, "balance_registry": ct.balance_registry}
 
 

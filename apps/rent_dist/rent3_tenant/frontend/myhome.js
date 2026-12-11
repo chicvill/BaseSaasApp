@@ -146,6 +146,25 @@
     const irosUrl = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "")
       ? "https://m.iros.go.kr"
       : "https://www.iros.go.kr";
+    function renderAiReadBox(rd) {
+      if (!rd || rd.status !== "ok") return "";
+      const risks = (rd.risks || []).map((r) => `<li style="color:${r.level === "high" ? "#b91c1c" : "#b45309"};">${esc(r.text || "")}</li>`).join("");
+      const diffs = (rd.differences || []).map((d) => `<li style="color:#b91c1c;font-weight:700;">${esc(d)}</li>`).join("");
+      const hasWarn = Boolean((rd.differences || []).length || !rd.recent);
+      return `
+        <div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:${hasWarn ? "#fffbeb" : "#f0fdf4"};border:1px solid ${hasWarn ? "#f59e0b" : "#86efac"};font-size:12.5px;line-height:1.6;">
+          <div style="font-weight:800;color:${hasWarn ? "#92400e" : "#166534"};margin-bottom:4px;">
+            ${hasWarn ? "⚠️ AI 분석 결과 — 주의 항목 확인 필요" : "✅ AI 등기부 분석 완료"}
+          </div>
+          <div>소유자: <strong>${esc(rd.owner_name || "-")}</strong> · 유효 근저당: <strong>${Number(rd.mortgage_count || 0)}건 / ${fmtWon(rd.mortgage_total || 0)}</strong> · 압류·신탁: <strong>${esc(rd.seizure_or_trust || "없음")}</strong></div>
+          ${rd.viewed_at ? `<div>열람 일시: <strong>${esc(rd.viewed_at)}</strong>${rd.recent ? "" : " <span style='color:#b91c1c;font-weight:700;'>(최신 열람본이 아님)</span>"}</div>` : ""}
+          ${rd.plain_summary ? `<div style="margin-top:4px;color:#334155;">${esc(rd.plain_summary)}</div>` : ""}
+          ${diffs ? `<ul style="margin:6px 0 0 18px;padding:0;">${diffs}</ul>` : ""}
+          ${risks ? `<ul style="margin:6px 0 0 18px;padding:0;">${risks}</ul>` : ""}
+          <div style="margin-top:6px;font-size:12px;color:#1e40af;">📌 아래 [등기부 확인 완료]를 누르면 이 파일로 호실의 등기부등본이 최신으로 자동 업데이트됩니다.</div>
+        </div>`;
+    }
+
     const wrap = document.createElement("div");
     wrap.id = "r3TenantBalanceModal";
     wrap.style.cssText = "position:fixed;inset:0;z-index:960;background:rgba(15,23,42,.58);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:14px;";
@@ -163,12 +182,23 @@
         </div>
 
         <div style="padding:12px;border-radius:12px;background:#eff6ff;border:1px solid #bfdbfe;margin-bottom:12px;">
-          <div style="font-size:13.5px;font-weight:800;color:#1e3a8a;margin-bottom:6px;">① 잔금 송금 전 등기부등본 열람 (1회)</div>
+          <div style="font-size:13.5px;font-weight:800;color:#1e3a8a;margin-bottom:6px;">① 잔금 송금 전 등기부등본 열람 · AI 확인 (1회)</div>
           <div style="font-size:12.5px;color:#334155;line-height:1.6;margin-bottom:8px;">
-            잔금을 송금하기 전에 법원 인터넷등기소(700원)에서 최신 등기부등본을 직접 열람해 주세요.
+            법원 인터넷등기소(700원)에서 최신 등기부등본을 열람하세요. 저장한 PDF·사진을 올리면 <strong>AI가 소유자·근저당·압류 여부를 읽어 주고</strong>, 확인 완료 시 <strong>호실 등기부등본이 최신으로 자동 업데이트</strong>됩니다.
           </div>
           <button type="button" id="tnBalIrosBtn" class="bass-btn bass-btn--sm" style="width:100%;min-height:42px;">🏛️ 주소 복사하고 법원등기소 열기 ↗</button>
           <div id="tnBalIrosMsg" style="font-size:12px;color:#1e40af;margin-top:6px;"></div>
+
+          ${!item.registry_checked ? `
+            <div style="margin-top:10px;padding-top:10px;border-top:1px dashed #93c5fd;">
+              <div style="font-size:12.5px;font-weight:800;color:#1e3a8a;margin-bottom:6px;">📤 등기부등본 파일 올려서 AI 체크 받기 (선택 · 권장)</div>
+              <input type="file" id="tnBalRegFile" accept="application/pdf,image/*" class="bass-input" style="margin-bottom:6px;background:#fff;">
+              <label style="display:flex;gap:6px;align-items:center;font-size:12px;color:#334155;margin-bottom:8px;cursor:pointer;">
+                <input type="checkbox" id="tnBalRegConsent" checked> AI 읽기에 동의(파일이 AI 서비스로 전송됩니다)
+              </label>
+              <button type="button" id="tnBalRegUploadBtn" class="bass-btn bass-btn--sm" style="width:100%;min-height:40px;background:#fff;">🤖 파일 올려서 AI 분석하기</button>
+            </div>` : ""}
+          <div id="tnBalRegAiBox">${renderAiReadBox(item.balance_read)}</div>
         </div>
 
         ${item.registry_checked
@@ -201,6 +231,45 @@
         window.open(irosUrl, "_blank", "noopener");
         const msgEl = wrap.querySelector("#tnBalIrosMsg");
         if (msgEl) msgEl.textContent = fullAddr ? `✅ 주소(${fullAddr})가 복사되었습니다. 등기소 검색창에 붙여넣기 하세요.` : "법원 인터넷등기소를 열었습니다.";
+      });
+    }
+
+    const upBtn = wrap.querySelector("#tnBalRegUploadBtn");
+    if (upBtn) {
+      upBtn.addEventListener("click", function () {
+        const fileEl = wrap.querySelector("#tnBalRegFile");
+        const file = fileEl && fileEl.files && fileEl.files[0];
+        if (!file) {
+          Bass.updateAppAlert("warning", "등기부등본 파일(PDF·사진)을 먼저 선택해 주세요.");
+          return;
+        }
+        if (file.size > 10 * 1024 * 1024) {
+          Bass.updateAppAlert("warning", "파일은 10MB 이하만 올릴 수 있습니다.");
+          return;
+        }
+        const consentEl = wrap.querySelector("#tnBalRegConsent");
+        Bass.withLock(this, async () => {
+          const dataUrl = await new Promise((resolve, reject) => {
+            const rd = new FileReader();
+            rd.onload = () => resolve(rd.result);
+            rd.onerror = reject;
+            rd.readAsDataURL(file);
+          });
+          const res = await Bass.api(APP_ID, `/myhome/${encodeURIComponent(tenantId)}/balance-registry-read`, {
+            method: "POST",
+            body: {
+              contract_id: item.contract_id,
+              attachment_data_url: dataUrl,
+              consent: Boolean(consentEl && consentEl.checked),
+            },
+          });
+          const aiBox = wrap.querySelector("#tnBalRegAiBox");
+          if (aiBox && res.read) {
+            item.balance_read = res.read;
+            aiBox.innerHTML = renderAiReadBox(res.read);
+          }
+          Bass.updateAppAlert(res.level || (res.success ? "success" : "warning"), res.message || "AI 분석이 완료되었습니다.");
+        }, "AI가 등기부를 읽는 중... ⏳");
       });
     }
 
