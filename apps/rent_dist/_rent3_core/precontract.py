@@ -126,6 +126,8 @@ def create_precontract(
         raise NotFound(f"{room_no}호 정보를 찾을 수 없습니다.")
     if room.is_occupied and not room.pre_moveout_notice:
         raise Conflict(f"{room_no}호는 현재 입주 중이며 사전 매물로 공개되지 않았습니다.")
+    if room.reservation():
+        raise Conflict(f"{room_no}호는 이미 다음 입주자 본계약이 확정되어 마감되었습니다.")
 
     name = (applicant_name or "").strip()
     phone = (applicant_phone or "").strip()
@@ -452,6 +454,8 @@ def lessor_complete_precontract(
 
     if is_reserved:
         room.reserved_contract_id = ct.id
+        room.is_published = False
+        room.pre_moveout_notice = False
         room.save(action="room_reserved_by_precontract", app_source="rent3_precontract")
     else:
         room.deposit = pc.deposit

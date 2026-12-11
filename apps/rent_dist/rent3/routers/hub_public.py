@@ -131,7 +131,7 @@ def portal_landing(request: Request) -> Dict[str, Any]:
     franchise_ok = {l.branch: l.status == "ACTIVE" for l in lessors}
     listings: List[Dict[str, Any]] = []
     for idx, r in enumerate(sorted(rooms, key=lambda x: (x.branch, x.room_no))):
-        is_public_vacancy = (not r.is_occupied and r.is_published) or r.pre_moveout_notice
+        is_public_vacancy = ((not r.is_occupied and r.is_published) or r.pre_moveout_notice) and (r.reservation() is None)
         if not is_public_vacancy or not franchise_ok.get(r.branch, True):
             continue
         r = r.as_listing()          # 입주 중 사전 매물은 '다음 세입자용 조건'으로 보여 준다(현재 계약 값은 그대로)
