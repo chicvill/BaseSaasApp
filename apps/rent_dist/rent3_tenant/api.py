@@ -258,15 +258,28 @@ def get_myhome(tenant_id: str):
     for p_ct in Contract.find(id_tenant=t.id):
         if p_ct.status in ("ACTIVE", "RESERVED", "SCHEDULED") and p_ct.keys_released is False:
             p_bldg = Building.get(p_ct.id_building)
+            p_lsr = Lessor.for_branch(p_ct.branch)
             p_br = p_ct.balance_registry or {}
+            bank_str = " ".join(filter(None, [
+                getattr(p_lsr, "bank_name", "") or getattr(p_bldg, "bank_name", ""),
+                getattr(p_lsr, "bank_account", "") or getattr(p_bldg, "bank_account", ""),
+                getattr(p_lsr, "account_holder", "") or getattr(p_bldg, "account_holder", "") or (p_lsr.name if p_lsr else ""),
+            ])).strip()
             pending_balance_contracts.append({
                 "contract_id": p_ct.id,
                 "cosign_session_id": p_ct.cosign_session_id or "",
                 "room_no": p_ct.room_no,
                 "building_name": p_bldg.building_name if p_bldg else p_ct.branch,
+                "address": (p_bldg.address if p_bldg else ""),
+                "deposit": int(p_ct.deposit or 0),
+                "contract_deposit": int(p_ct.contract_deposit or 0),
                 "balance_due": max(int(p_ct.deposit) - int(p_ct.contract_deposit), 0),
                 "move_in_date": p_ct.move_in_date or "",
+                "lessor_name": p_ct.lessor_name or (p_lsr.name if p_lsr else "임대인"),
+                "bank_account": bank_str,
                 "registry_checked": bool(p_br.get("checked_at") and not p_br.get("changed")),
+                "registry_changed": bool(p_br.get("changed")),
+                "registry_checked_at": str(p_br.get("checked_at") or ""),
                 "balance_sent": bool(p_ct.balance_sent_at),
             })
 
@@ -303,6 +316,7 @@ class BalanceRegistryReq(BaseModel):
     issue_number: str = ""        # 이번에 열람한 등기부의 발급확인번호
     mortgage_cleared: bool = False  # (말소 특약 계약) 열람한 등기부에서 선순위 근저당이 모두 말소된 것을 확인했다
     checked: bool = False         # '변동 없음'일 때: 원본과 대조해 확인했음(체크 없으면 진행 불가)
+    contract_id: str = ""         # 잔금 대기 계약이 여러 건일 때 특정 계약 지정
 
 
 class BalanceRegistryReadReq(BaseModel):
@@ -377,11 +391,17 @@ def _balance_contract(tenant_id: str):
     t = Tenant.get(tenant_id) or Tenant.first(phone=tenant_id)
     if not t:
         raise NotFound(f"임차인('{tenant_id}') 정보를 찾을 수 없습니다.")
-    room = Room.get(t.current_room_id) if t.current_room_id else None
-    ct = Contract.get(room.active_contract_id) if (room and room.active_contract_id) else None
+    ct = None
+    if req.contract_id:
+        cand = Contract.get(req.contract_id.strip())
+        if cand and cand.id_tenant == t.id and cand.keys_released is False:
+            ct = cand
+    if ct is None:
+        room = Room.get(t.current_room_id) if t.current_room_id else None
+        ct = Contract.get(room.active_contract_id) if (room and room.active_contract_id) else None
     if ct is None or ct.keys_released is not False:
         ct = next(
-            (x for x in Contract.find(id_tenant=t.id) if x.status in ("ACTIVE", "SCHEDULED") and x.keys_released is False),
+            (x for x in Contract.find(id_tenant=t.id) if x.status in ("ACTIVE", "RESERVED", "SCHEDULED") and x.keys_released is False),
             None,
         )
     if ct is None or ct.keys_released is not False:
@@ -454,11 +474,17 @@ def balance_registry_check(tenant_id: str, req: BalanceRegistryReq):
     t = Tenant.get(tenant_id) or Tenant.first(phone=tenant_id)
     if not t:
         raise NotFound(f"임차인('{tenant_id}') 정보를 찾을 수 없습니다.")
-    room = Room.get(t.current_room_id) if t.current_room_id else None
-    ct = Contract.get(room.active_contract_id) if (room and room.active_contract_id) else None
+    ct = None
+    if req.contract_id:
+        cand = Contract.get(req.contract_id.strip())
+        if cand and cand.id_tenant == t.id and cand.keys_released is False:
+            ct = cand
+    if ct is None:
+        room = Room.get(t.current_room_id) if t.current_room_id else None
+        ct = Contract.get(room.active_contract_id) if (room and room.active_contract_id) else None
     if ct is None or ct.keys_released is not False:
         ct = next(
-            (x for x in Contract.find(id_tenant=t.id) if x.status in ("ACTIVE", "SCHEDULED") and x.keys_released is False),
+            (x for x in Contract.find(id_tenant=t.id) if x.status in ("ACTIVE", "RESERVED", "SCHEDULED") and x.keys_released is False),
             None,
         )
     if ct is None or ct.keys_released is not False:

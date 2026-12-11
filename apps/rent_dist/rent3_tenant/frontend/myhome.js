@@ -103,7 +103,9 @@
             : "아직 잔금 전 등기부 재확인을 마치지 않았습니다."}
           ${data.keys.insurance_proof_required ? `<div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--border);"><strong>보증보험 가입 증빙</strong> (가입 예정으로 계약하셨습니다)<br>${data.keys.insurance_proof && data.keys.insurance_proof.policy_no ? "✅ 제출 완료: " + Bass.escapeHtml(data.keys.insurance_proof.issuer) + " " + Bass.escapeHtml(data.keys.insurance_proof.policy_no) : "아직 제출하지 않았습니다. 가입이 거절되면 계약은 무효이고 계약금은 전액 반환됩니다."}<div class="bass-row" style="margin-top:6px;gap:6px;"><button class="bass-btn bass-btn--sm bass-btn--primary btn-ins-proof" type="button">증빙 제출</button></div></div>` : ""}
           <div class="bass-row" style="margin-top:8px;gap:6px;flex-wrap:wrap;">
-            <a class="bass-btn bass-btn--sm bass-btn--primary" href="${contractHref}" style="min-height:44px;display:inline-flex;align-items:center;">💰 잔금 처리 (⑪~⑬ 단계 진행) →</a>
+            ${sid
+              ? `<a class="bass-btn bass-btn--sm bass-btn--primary" href="${contractHref}" style="min-height:44px;display:inline-flex;align-items:center;">💰 잔금 처리 (⑪~⑬ 단계 진행) →</a>`
+              : `<button class="bass-btn bass-btn--sm bass-btn--primary btn-open-balance-modal" data-ct-id="${Bass.escapeHtml((data.contract && data.contract.id) || "")}" type="button" style="min-height:44px;">💰 잔금 처리 · 등기부 재확인 →</button>`}
             <a class="bass-btn bass-btn--sm" href="https://www.iros.go.kr" target="_blank" rel="noopener" style="min-height:44px;display:inline-flex;align-items:center;">🏛 인터넷등기소 ↗</a>
           </div>
         </div></div></div>`;
@@ -114,21 +116,129 @@
       html += extraPend.map((p) => {
         const href = p.cosign_session_id
           ? `/rent3_contract/?role=tenant&session=${encodeURIComponent(p.cosign_session_id)}`
-          : "/rent3_contract/?role=tenant";
+          : "";
         const st = p.balance_sent
           ? "⏳ 임대인 잔금 입금 확인 대기"
-          : (p.registry_checked ? "✅ 등기부 재확인 완료 · ⑫ 잔금 송금 차례" : "🏛️ ⑪ 잔금 전 등기부 재확인 필요");
+          : (p.registry_changed
+            ? "⚠️ 등기부 변동 신고됨 (잔금 보류)"
+            : (p.registry_checked ? "✅ 등기부 재확인 완료 · 잔금 송금 및 임대인 확인 대기" : "🏛️ 잔금 전 등기부등본 직접 재확인 필요"));
         return `<div class="bass-card no-print" style="margin-bottom:14px;border:2px solid #2563eb;background:#eff6ff;">
           <div style="font-size:14px;font-weight:900;color:#1e3a8a;margin-bottom:4px;">💰 잔금 처리 대기 계약 — ${Bass.escapeHtml(p.building_name)} ${Bass.escapeHtml(p.room_no)}호</div>
           <div style="font-size:12.5px;color:#334155;line-height:1.6;margin-bottom:8px;">
             잔금 <strong>${fmtWon(p.balance_due)}</strong> · 입주일 ${Bass.escapeHtml(p.move_in_date || "-")}<br>
             현재 상태: <strong>${st}</strong>
           </div>
-          <a class="bass-btn bass-btn--sm bass-btn--primary" href="${href}" style="min-height:44px;display:inline-flex;align-items:center;">💰 잔금 처리 (⑪ 등기부2 → ⑫ 잔금 → ⑬ 입주 안내) →</a>
+          ${href
+            ? `<a class="bass-btn bass-btn--sm bass-btn--primary" href="${href}" style="min-height:44px;display:inline-flex;align-items:center;">💰 잔금 처리 (⑪ 등기부2 → ⑫ 잔금 → ⑬ 입주 안내) →</a>`
+            : `<button class="bass-btn bass-btn--sm bass-btn--primary btn-open-balance-modal" data-ct-id="${Bass.escapeHtml(p.contract_id)}" type="button" style="min-height:44px;">💰 잔금 처리 · 등기부 재확인 →</button>`}
         </div>`;
       }).join("");
     }
     return html;
+  }
+
+  // 간편 온라인·방문 대면 계약의 잔금 처리(등기부 재확인 → 잔금 송금 안내 → 임대인 알림) 모달
+  function openBalanceProcessModal(item, tenantId) {
+    const prev = document.getElementById("r3TenantBalanceModal");
+    if (prev) prev.remove();
+    const esc = Bass.escapeHtml;
+    const fullAddr = `${String(item.address || "").trim()} ${String(item.room_no || "").trim()}호`.trim();
+    const irosUrl = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "")
+      ? "https://m.iros.go.kr"
+      : "https://www.iros.go.kr";
+    const wrap = document.createElement("div");
+    wrap.id = "r3TenantBalanceModal";
+    wrap.style.cssText = "position:fixed;inset:0;z-index:960;background:rgba(15,23,42,.58);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:14px;";
+    wrap.innerHTML = `
+      <div class="bass-card" style="width:100%;max-width:480px;max-height:90vh;overflow-y:auto;padding:18px 18px 20px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+          <h3 style="margin:0;font-size:17px;">💰 ${esc(item.building_name)} ${esc(item.room_no)}호 잔금 처리</h3>
+          <button type="button" id="tnBalClose" class="bass-btn bass-btn--sm" style="min-width:36px;padding:4px 10px;">✕</button>
+        </div>
+
+        <div style="padding:10px 12px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;font-size:13px;line-height:1.65;margin-bottom:12px;">
+          <div>입주 예정일: <strong>${esc(item.move_in_date || "-")}</strong> · 임대인: <strong>${esc(item.lessor_name || "임대인")}</strong></div>
+          <div>보증금 ${fmtWon(item.deposit || 0)} 중 계약금 ${fmtWon(item.contract_deposit || 0)} 제외 → <strong style="color:#1d4ed8;">잔금 ${fmtWon(item.balance_due || 0)}</strong></div>
+          ${item.bank_account ? `<div>잔금 입금 계좌: <strong>${esc(item.bank_account)}</strong></div>` : ""}
+        </div>
+
+        <div style="padding:12px;border-radius:12px;background:#eff6ff;border:1px solid #bfdbfe;margin-bottom:12px;">
+          <div style="font-size:13.5px;font-weight:800;color:#1e3a8a;margin-bottom:6px;">① 잔금 전 등기부등본 직접 열람 (필수)</div>
+          <div style="font-size:12.5px;color:#334155;line-height:1.6;margin-bottom:8px;">
+            계약 이후 신규 근저당·압류·신탁 등 권리변동이 없는지 법원 인터넷등기소(700원)에서 직접 열람해 확인하세요.
+          </div>
+          <button type="button" id="tnBalIrosBtn" class="bass-btn bass-btn--sm" style="width:100%;min-height:42px;">🏛️ 주소 복사하고 법원등기소 열기 ↗</button>
+          <div id="tnBalIrosMsg" style="font-size:12px;color:#1e40af;margin-top:6px;"></div>
+        </div>
+
+        ${item.registry_checked
+          ? `<div style="padding:12px;border-radius:12px;background:#dcfce7;border:1px solid #86efac;color:#166534;font-size:13px;line-height:1.6;margin-bottom:12px;">
+               <strong>✅ 잔금 전 등기부등본 확인 완료</strong>${item.registry_checked_at ? ` (${esc(String(item.registry_checked_at).slice(0, 16).replace("T", " "))})` : ""}<br>
+               이제 위 계좌로 <strong>잔금 ${fmtWon(item.balance_due || 0)}</strong>을 송금하시면, 임대인이 입금을 확인하고 <strong>도어락 비밀번호와 최종 계약서 PDF</strong>를 바로 전달해 드립니다.
+             </div>`
+          : `<div style="padding:12px;border-radius:12px;background:#fff;border:1.5px solid #2563eb;margin-bottom:12px;">
+               <div style="font-size:13.5px;font-weight:800;color:#0f172a;margin-bottom:8px;">② 등기부 확인 결과 기록</div>
+               <label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;font-weight:700;color:#0f172a;cursor:pointer;line-height:1.55;margin-bottom:10px;">
+                 <input type="checkbox" id="tnBalRegChk" style="margin-top:3px;width:18px;height:18px;flex:none;">
+                 <span>법원 인터넷등기소에서 최신 등기부등본을 직접 열람해 계약 이후 권리변동(신규 근저당·압류·신탁 등)이 없음을 확인했습니다.</span>
+               </label>
+               <button type="button" id="tnBalConfirmOk" class="bass-btn bass-btn--primary" style="width:100%;min-height:46px;margin-bottom:8px;">✅ 등기부 확인 완료 · 임대인에게 알림 보내기</button>
+               <button type="button" id="tnBalReportChange" class="bass-btn bass-btn--sm" style="width:100%;color:#b91c1c;border-color:#fecaca;">⚠️ 등기부 변동 발견 · 잔금 송금 보류 신고</button>
+             </div>`}
+      </div>
+    `;
+    document.body.appendChild(wrap);
+    const closeBal = () => wrap.remove();
+    wrap.querySelector("#tnBalClose").addEventListener("click", closeBal);
+    wrap.addEventListener("click", (e) => { if (e.target === wrap) closeBal(); });
+
+    const irosBtn = wrap.querySelector("#tnBalIrosBtn");
+    if (irosBtn) {
+      irosBtn.addEventListener("click", () => {
+        if (navigator.clipboard && fullAddr) {
+          navigator.clipboard.writeText(fullAddr).catch(() => {});
+        }
+        window.open(irosUrl, "_blank", "noopener");
+        const msgEl = wrap.querySelector("#tnBalIrosMsg");
+        if (msgEl) msgEl.textContent = fullAddr ? `✅ 주소(${fullAddr})가 복사되었습니다. 등기소 검색창에 붙여넣기 하세요.` : "법원 인터넷등기소를 열었습니다.";
+      });
+    }
+
+    const okBtn = wrap.querySelector("#tnBalConfirmOk");
+    if (okBtn) {
+      okBtn.addEventListener("click", function () {
+        const chk = wrap.querySelector("#tnBalRegChk");
+        if (!chk || !chk.checked) {
+          Bass.updateAppAlert("warning", "등기부등본 직접 열람 및 권리변동 없음 확인을 먼저 체크해 주세요.");
+          if (chk) chk.focus();
+          return;
+        }
+        Bass.withLock(this, async () => {
+          const res = await Bass.api(APP_ID, `/myhome/${encodeURIComponent(tenantId)}/balance-registry-check`, {
+            method: "POST",
+            body: { contract_id: item.contract_id, changed: false, checked: true },
+          });
+          closeBal();
+          Bass.updateAppAlert("success", res.message || "잔금 전 등기부 확인을 완료하고 임대인에게 알림을 보냈습니다.");
+          await loadMyhome();
+        }, "확인 기록 중... ⏳");
+      });
+    }
+
+    const chgBtn = wrap.querySelector("#tnBalReportChange");
+    if (chgBtn) {
+      chgBtn.addEventListener("click", function () {
+        Bass.withLock(this, async () => {
+          const res = await Bass.api(APP_ID, `/myhome/${encodeURIComponent(tenantId)}/balance-registry-check`, {
+            method: "POST",
+            body: { contract_id: item.contract_id, changed: true, checked: true },
+          });
+          closeBal();
+          Bass.updateAppAlert("warning", res.message || "등기부 변동을 신고했습니다. 확인 전까지 잔금을 송금하지 마세요.");
+          await loadMyhome();
+        }, "신고 접수 중... ⏳");
+      });
+    }
   }
 
   // 계약월부터 현재까지 전체 납부 내역을 5칸 상하 스크롤 영역에 표시
@@ -429,6 +539,13 @@
         }).catch(Bass.showError);
       });
     }
+
+    document.querySelectorAll(".btn-open-balance-modal").forEach((btn) => btn.addEventListener("click", () => {
+      const cid = btn.dataset.ctId || "";
+      const pend = Array.isArray(data.pending_balance_contracts) ? data.pending_balance_contracts : [];
+      const found = pend.find((x) => x.contract_id === cid) || pend[0];
+      if (found) openBalanceProcessModal(found, t.id);
+    }));
 
     document.querySelectorAll(".btn-ins-proof").forEach((btn) => btn.addEventListener("click", function () {
       Bass.withLock(this, async () => {
