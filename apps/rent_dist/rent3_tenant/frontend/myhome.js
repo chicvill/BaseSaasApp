@@ -194,7 +194,7 @@
         <div style="padding:12px;border-radius:12px;background:#eff6ff;border:1px solid #bfdbfe;margin-bottom:12px;">
           <div style="font-size:13.5px;font-weight:800;color:#1e3a8a;margin-bottom:6px;">① 잔금 송금 전 등기부등본 열람 · AI 검토 (필수)</div>
           <div style="font-size:12.5px;color:#334155;line-height:1.6;margin-bottom:8px;">
-            <strong>법원 인터넷등기소(700원)에서 당일 등기부등본을 열람하여 AI의 검토를 받지 않으면 다음으로 진행할 수 없습니다.</strong>
+            <strong>법원 인터넷등기소에서 <span style="color:#dc2626;">당일</span> 등기부등본을 열람(1,200원)하여 AI의 검토를 받지 않으면 다음으로 진행할 수 없습니다.</strong>
           </div>
           <button type="button" id="tnBalIrosBtn" class="bass-btn bass-btn--primary" style="width:100%;min-height:44px;">🏛️ 주소 복사하고 법원등기소 열기 ↗</button>
           <div id="tnBalIrosMsg" style="font-size:12px;color:#1e40af;margin-top:6px;"></div>
