@@ -314,7 +314,11 @@
               ${p.status === "PRE_BOOKED" ? `<button type="button" class="bass-btn bass-btn--sm js-pc-copy" data-url="${Bass.escapeHtml(resumeUrl)}" style="min-height:40px;">🔗 현장 이어하기 링크 복사</button>` : ""}
               ${(p.status === "PRE_BOOKED" || p.status === "ONSITE_READY") ? `<button type="button" class="bass-btn bass-btn--sm js-pc-cancel" data-pcid="${Bass.escapeHtml(p.id)}" style="min-height:40px;">취소</button>` : ""}
               ${(p.status === "COMPLETED" && cp) ? `<button type="button" class="bass-btn bass-btn--sm js-pc-pdf" data-cid="${Bass.escapeHtml(cp.contract_id)}" style="min-height:40px;">📥 ${cp.keys_released ? "최종 계약서(잔금 포함) PDF" : "계약서 · 계약금 영수증 PDF"}</button>` : ""}
-              ${(p.status === "COMPLETED" && cp && !cp.keys_released) ? `<button type="button" class="bass-btn bass-btn--sm bass-btn--primary js-pc-release" data-rid="${Bass.escapeHtml(cp.room_id)}" data-bal="${cp.balance_amount}" data-mi="${Bass.escapeHtml(p.move_in_date)}" style="min-height:42px;">🔑 잔금 입금 확인 · 도어락 교부 (입주)</button>` : ""}
+              ${(p.status === "COMPLETED" && cp && !cp.keys_released)
+                ? (cp.balance_registry_checked && !cp.balance_registry_changed
+                  ? `<button type="button" class="bass-btn bass-btn--sm bass-btn--primary js-pc-release" data-rid="${Bass.escapeHtml(cp.room_id)}" data-bal="${cp.balance_amount}" data-mi="${Bass.escapeHtml(p.move_in_date)}" style="min-height:42px;">🔑 잔금 입금 확인 · 도어락 교부 (입주)</button>`
+                  : `<button type="button" class="bass-btn bass-btn--sm" disabled style="min-height:42px;opacity:.6;cursor:not-allowed;">${cp.balance_registry_changed ? "⚠️ 임차인 등기부 이상 신고됨" : "⏳ 임차인 등기부 확인 대기 중"}</button>`)
+                : ""}
             </div>
           </div>`;
         }).join("") : '<div class="bass-muted" style="padding:16px;text-align:center;">접수된 가계약(방문 예약)이 없습니다.</div>';

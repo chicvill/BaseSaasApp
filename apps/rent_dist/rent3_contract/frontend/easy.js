@@ -325,23 +325,33 @@
         <div class="ez-actions"><a href="/rent3/" class="ez-btn ez-btn--pri" style="display:flex;align-items:center;justify-content:center;text-decoration:none;">다른 빈집 보기 →</a></div>`;
       return;
     }
+    if (S._waitTimer) { clearInterval(S._waitTimer); S._waitTimer = null; }
     if (p.status === "ONSITE_READY") {
       host.innerHTML = `
-        <span class="ez-step-tag" style="background:#eff6ff;color:#1d4ed8;">⏳ 임대인 최종 승인 대기</span>
+        <span class="ez-step-tag" style="background:#eff6ff;color:#1d4ed8;">⏳ 임대인 계약금 수납 확인 대기</span>
         <h2 class="ez-title">현장 확인 · 전자서명 완료</h2>
-        <p class="ez-sub">계약금 <strong>${fmtWon(p.contract_deposit)}</strong> 입금 후 임대인이 확인·승인하면 본계약과 회원가입이 즉시 완료됩니다.</p>
+        <p class="ez-sub">계약금 <strong>${fmtWon(p.contract_deposit)}</strong> 입금 후 임대인이 수납을 확인·승인할 때까지 대기 상태입니다. 승인되면 자동으로 <strong>내 집 앱 로그인 · 잔금 처리</strong> 단계로 넘어갑니다.</p>
         <div class="ez-info-list">
           <div class="ez-info-row"><span>예약번호</span><strong>${esc(p.code)}</strong></div>
           <div class="ez-info-row"><span>전자서명</span><strong>${esc(p.tenant_signature)} ✅</strong></div>
+          <div class="ez-info-row"><span>로그인 아이디(예정)</span><strong>${esc(p.applicant_phone)}</strong></div>
         </div>
         <div class="ez-actions"><button type="button" id="btnRefreshSt" class="ez-btn ez-btn--pri">🔄 승인 상태 새로고침</button></div>`;
-      document.getElementById("btnRefreshSt").addEventListener("click", async () => {
+      const doRefresh = async (silent) => {
         try {
-          const pin = S.form.pin || window.prompt("4자리 비밀번호를 입력해 주세요.") || "";
+          const pin = S.form.pin || (silent ? "" : (window.prompt("4자리 비밀번호를 입력해 주세요.") || ""));
+          if (!pin) return;
           const res = await api("/lookup", { method: "POST", body: JSON.stringify({ phone: p.applicant_phone, pin, pc_id: p.id }) });
-          S.pc = res.precontract; S.pcToken = res.pc_token; render();
-        } catch (err) { showAlert("err", err.message); }
-      });
+          if (res && res.precontract && (!silent || res.precontract.status !== "ONSITE_READY")) {
+            if (S._waitTimer) { clearInterval(S._waitTimer); S._waitTimer = null; }
+            S.pc = res.precontract; S.pcToken = res.pc_token; render();
+          }
+        } catch (err) { if (!silent) showAlert("err", err.message); }
+      };
+      document.getElementById("btnRefreshSt").addEventListener("click", () => doRefresh(false));
+      if (S.form.pin) {
+        S._waitTimer = setInterval(() => doRefresh(true), 5000);
+      }
       return;
     }
 
@@ -365,7 +375,8 @@
         • 🔁 <strong>만기 연장 · 재계약(5% 상한 보호)</strong> 비대면 간편 처리
       </div>
       <label class="ez-check-box" id="lblMemberAgree"><input type="checkbox" id="chkMemberAgree"><span>위 입주 회원 혜택을 확인했으며, 계약금 확인 시 임차인 회원 자동 등록에 동의합니다.</span></label>
-      <div class="ez-field"><label>회원가입 비밀번호 설정 <span style="font-weight:400;color:#64748b;">(영문+숫자 8자 이상 · 계약 완료 시 자동 가입)</span></label><input id="fNewPw" type="password" class="ez-input" placeholder="예: MyHome2026"></div>
+      <div class="ez-field"><label>회원가입 비밀번호 설정 <span style="font-weight:400;color:#64748b;">(영문+숫자 8자 이상 · 로그인 아이디: ${esc(p.applicant_phone)})</span></label><input id="fNewPw" type="password" class="ez-input" placeholder="예: hong1234"></div>
+      <div class="ez-field"><label>비밀번호 확인</label><input id="fNewPw2" type="password" class="ez-input" placeholder="비밀번호를 한 번 더 입력해 주세요"></div>
       <div class="ez-actions">
         <button type="button" id="btnCancelPc" class="ez-btn ez-btn--sm">취소</button>
         <button type="button" id="btnOnsiteSign" class="ez-btn ez-btn--pri">✍️ 현장 확인 완료 · 서명 제출</button>
@@ -388,10 +399,12 @@
       const sig = document.getElementById("fSig").value.trim();
       const memo = document.getElementById("fFacMemo").value.trim();
       const pw = document.getElementById("fNewPw").value.trim();
+      const pw2 = document.getElementById("fNewPw2").value.trim();
       showAlert("", "");
       if (!idOk || !facOk) { showAlert("err", "현장 신분증 확인 및 시설·옵션 확인을 모두 체크해 주세요."); return; }
       if (!memOk) { showAlert("err", "입주 회원 혜택 확인 및 자동 회원가입 동의에 체크해 주세요."); return; }
       if (sig.length < 2) { showAlert("err", "전자서명(본인 성명)을 입력해 주세요."); return; }
+      if (pw !== pw2) { showAlert("err", "비밀번호와 비밀번호 확인이 일치하지 않습니다."); return; }
       this.disabled = true;
       try {
         const res = await api(`/${encodeURIComponent(p.id)}/onsite-sign`, {
