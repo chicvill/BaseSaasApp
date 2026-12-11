@@ -387,13 +387,13 @@ def tenant_message_send(tenant_id: str, req: TenantMsgReq):
     return {"success": True, "message": "임대인에게 보냈습니다.", "item": room_messages.public(m)}
 
 
-def _balance_contract(tenant_id: str):
+def _balance_contract(tenant_id: str, contract_id: str = ""):
     t = Tenant.get(tenant_id) or Tenant.first(phone=tenant_id)
     if not t:
         raise NotFound(f"임차인('{tenant_id}') 정보를 찾을 수 없습니다.")
     ct = None
-    if req.contract_id:
-        cand = Contract.get(req.contract_id.strip())
+    if contract_id:
+        cand = Contract.get(contract_id.strip())
         if cand and cand.id_tenant == t.id and cand.keys_released is False:
             ct = cand
     if ct is None:
