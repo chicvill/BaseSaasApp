@@ -75,15 +75,26 @@
       </div>`;
   }
 
-  function safety3StageHtml() {
+  function safety2StageHtml() {
     return `
       <div style="padding:11px 13px;border-radius:12px;background:#fffbeb;border:1px solid #f59e0b;font-size:12.5px;line-height:1.65;color:#78350f;margin-bottom:12px;">
-        <div style="font-weight:800;margin-bottom:4px;">⚠️ 등기부등본 3단계 안전 확인 안내</div>
-        <div><strong>① 날짜 확인 (매물 검토 시):</strong> 임대인이 PC에서 PDF로 저장해 올린 등기부등본의 <strong>발급·확인 날짜가 최신인지</strong>와 소유자·근저당·압류 여부를 먼저 확인하세요.</div>
-        <div><strong>② 계약 전 임차인 직접 열람:</strong> 발급 이후 권리변동이 생길 수 있으므로, <strong>계약 전 임차인이 직접 법원 인터넷등기소(700원)에서 열람해 확인</strong>하세요.</div>
-        <div><strong>③ 잔금 전 임차인 직접 재열람:</strong> 계약 후 잔금일 사이 신규 대출·압류 변동이 없는지 <strong>잔금 송금 전 한 번 더 열람해 확인</strong>하세요.</div>
-        <div style="margin-top:4px;font-size:11.5px;color:#92400e;">※ 추후 하이픈(HYPHEN) API 연동 시 로그인 없이 자동 열람·확인을 지원할 예정입니다.</div>
+        <div style="font-weight:800;margin-bottom:4px;">🛡️ 등기부등본 2단계 안전 확인 (책임 분리)</div>
+        <div><strong>① 매물 · 가계약 (임대인 책임):</strong> 임대인이 현황 일치를 확인·등재한 아래 등기부등본(PDF)을 검토하고 가계약을 진행합니다.</div>
+        <div><strong>② 잔금 송금 전 (임차인 1회 직접 열람):</strong> 잔금 송금 직전 임차인이 법원 인터넷등기소(700원)에서 <strong>딱 1회 직접 열람</strong>해 변동 없음을 확인·체크합니다.</div>
+        <div style="margin-top:4px;font-size:12px;color:#92400e;">※ 임대인 제시본과 잔금 전 열람본에 변동·허위가 발견되면 임대인 귀책으로 <strong>계약금 전액 반환 및 무조건 해제</strong>됩니다.</div>
       </div>`;
+  }
+
+  function brokerAltNoticeHtml() {
+    return `
+      <div style="margin-top:12px;padding:11px 13px;border-radius:12px;background:#f8fafc;border:1px solid #cbd5e1;font-size:12.5px;line-height:1.65;color:#334155;">
+        <div style="font-weight:800;color:#0f172a;margin-bottom:3px;">🏢 온라인 계약이 부담스럽거나 신뢰하기 어려우신가요?</div>
+        <div>인근 <strong>부동산중개사무소에서 직접 대면 계약(중개보수 발생)</strong>하실 수 있습니다. 계약 후 임대인이 종이 계약서를 <strong>사진으로 촬영해 앱에 등록</strong>하면, 이후 월세·관리비·수납 관리는 동일하게 편리하게 이용하실 수 있습니다.</div>
+      </div>`;
+  }
+
+  function safety3StageHtml() {
+    return safety2StageHtml();
   }
 
   window.R3RegistryGuide = {
@@ -93,6 +104,8 @@
     openIrosWithCopy,
     pcPdfStepsHtml,
     summary3GuideHtml,
+    safety2StageHtml,
     safety3StageHtml,
+    brokerAltNoticeHtml,
   };
 })();

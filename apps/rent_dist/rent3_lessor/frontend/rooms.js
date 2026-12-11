@@ -1176,25 +1176,21 @@
 
         <details ${isConfirmed ? "" : "open"} style="border:1px solid var(--border,#e2e8f0);border-radius:12px;background:var(--surface-2,#f8fafc);padding:12px 14px;">
           <summary style="cursor:pointer;font-weight:800;font-size:13.5px;color:var(--text,#0f172a);list-style:none;display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <span>🔄 변동 시 임대인 업데이트 · 임차인 잔금 전 확인</span>
-            <span class="bass-muted" style="font-size:12px;font-weight:600;">${isConfirmed ? "필요 시 열기 ▾" : "등록하기 ▾"}</span>
+            <span>🔄 임대인 등기부등본 ${r.registry_checked ? "변동 사항 업데이트" : "최초 등록"}</span>
+            <span class="bass-muted" style="font-size:12px;font-weight:600;">${isConfirmed ? "변동 시 열기 ▾" : "등록하기 ▾"}</span>
           </summary>
 
-          <div style="margin-top:12px;display:flex;flex-direction:column;gap:10px;">
-            <div style="padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:#fff;">
-              <div style="font-weight:800;margin-bottom:6px;">${r.registry_checked ? "1) 임대인 변동 사항 업데이트 (근저당·소유권 변경 시)" : "1) 임대인 등기부등본 최초 등록"}</div>
-              <button type="button" id="rmRegGuide" class="bass-btn bass-btn--primary" style="width:100%;min-height:42px;margin-bottom:8px;">📄 등기부등본 발급 받기 (주소복사 · PDF 안내)</button>
-              <input type="file" id="rmRegFile" accept="application/pdf,image/*" class="bass-input" style="margin-bottom:6px;">
-              <label style="display:flex;gap:6px;align-items:center;font-size:12.5px;margin-bottom:8px;cursor:pointer;">
-                <input type="checkbox" id="rmRegConsent" checked> AI 읽기에 동의(파일이 AI 서비스로 전송됩니다)
-              </label>
-              <button type="button" id="rmRegUpload" class="bass-btn" style="width:100%;min-height:42px;">📤 올려서 읽기 · 업데이트</button>
+          <div style="margin-top:12px;display:flex;flex-direction:column;gap:8px;">
+            <div style="font-size:12.5px;color:var(--muted,#64748b);line-height:1.55;">
+              근저당 설정·말소·소유권 변동이 있을 때 새 등기부등본을 올리면 포털 매물 <strong>🛡️ 등기클린</strong>에 즉시 반영됩니다.
+              (잔금 송금 전에는 임차인이 마이홈에서 1회 직접 열람·확인합니다.)
             </div>
-
-            <div style="padding:10px 12px;border-radius:10px;border:1px solid #bfdbfe;background:#eff6ff;font-size:12.5px;line-height:1.6;color:#1e3a8a;">
-              <strong>2) 임차인 잔금 송금 전 직접 확인 (자동 최신화)</strong><br>
-              새 계약 잔금 송금 전 임차인이 법원 인터넷등기소에서 직접 열람·등재하면, 해당 최신 등기부등본으로 <strong>자동 덮어씌워져 항상 최신 상태로 유지</strong>됩니다.
-            </div>
+            <button type="button" id="rmRegGuide" class="bass-btn bass-btn--primary" style="width:100%;min-height:42px;">📄 등기부등본 발급 받기 (주소복사 · PDF 안내)</button>
+            <input type="file" id="rmRegFile" accept="application/pdf,image/*" class="bass-input">
+            <label style="display:flex;gap:6px;align-items:center;font-size:12.5px;cursor:pointer;">
+              <input type="checkbox" id="rmRegConsent" checked> AI 읽기에 동의(파일이 AI 서비스로 전송됩니다)
+            </label>
+            <button type="button" id="rmRegUpload" class="bass-btn" style="width:100%;min-height:42px;">📤 올려서 읽기 · 업데이트</button>
           </div>
         </details>
       </div>

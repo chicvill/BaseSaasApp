@@ -163,9 +163,10 @@
         </div>
 
         <div style="padding:12px;border-radius:12px;background:#eff6ff;border:1px solid #bfdbfe;margin-bottom:12px;">
-          <div style="font-size:13.5px;font-weight:800;color:#1e3a8a;margin-bottom:6px;">① 잔금 전 등기부등본 직접 열람 (필수)</div>
+          <div style="font-size:13.5px;font-weight:800;color:#1e3a8a;margin-bottom:6px;">① 잔금 송금 전 등기부등본 1회 직접 열람 (임차인 필수 확인)</div>
           <div style="font-size:12.5px;color:#334155;line-height:1.6;margin-bottom:8px;">
-            계약 이후 신규 근저당·압류·신탁 등 권리변동이 없는지 법원 인터넷등기소(700원)에서 직접 열람해 확인하세요.
+            임대인이 매물에 제시한 등기부등본과 달리 <strong>신규 근저당·압류·신탁 등 권리변동이 없는지</strong> 법원 인터넷등기소(700원)에서 딱 1회 직접 열람해 확인하세요.<br>
+            <span style="color:#92400e;">※ 변동이나 허위가 발견되면 잔금을 보내지 말고 아래 <strong>[변동 발견 · 보류 신고]</strong>를 눌러 계약금 전액 반환 및 해제를 진행하세요.</span>
           </div>
           <button type="button" id="tnBalIrosBtn" class="bass-btn bass-btn--sm" style="width:100%;min-height:42px;">🏛️ 주소 복사하고 법원등기소 열기 ↗</button>
           <div id="tnBalIrosMsg" style="font-size:12px;color:#1e40af;margin-top:6px;"></div>

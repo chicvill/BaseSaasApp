@@ -420,18 +420,13 @@
               </div>
             </section>
 
-            <!-- 슬라이드 4: 등기부등본 확인 -->
+            <!-- 슬라이드 4: 등기부등본 확인 (상부 전용: 매물 등기클린) -->
             <section class="r3-lm-slide" data-slide-idx="3">
-              ${window.R3RegistryGuide ? window.R3RegistryGuide.safety3StageHtml() : ""}
+              ${window.R3RegistryGuide ? window.R3RegistryGuide.safety2StageHtml() : ""}
 
               <div id="r3LmRegLiveWrap">${buildRegistryLiveHtml(pv)}</div>
 
-              <div style="margin-top:10px;padding:10px 12px;border-radius:12px;border:1px solid #bfdbfe;background:#f8fafc;">
-                <div style="font-size:12.5px;font-weight:800;color:#1e3a8a;margin-bottom:6px;">🏛️ 임차인 직접 열람 (계약 전 · 잔금 전 필수)</div>
-                <button type="button" id="r3LmRegIrosOpen" class="r3-lm-btn r3-lm-btn--primary" style="width:100%;justify-content:center;">🏛️ 주소 복사하고 법원등기소 열기 ↗</button>
-                <div id="r3LmRegIrosMsg" style="font-size:12px;color:#1e40af;margin-top:6px;"></div>
-                ${window.R3RegistryGuide ? `<details style="margin-top:8px;"><summary style="cursor:pointer;font-size:12px;font-weight:700;color:#1e3a8a;">📄 발급·확인 방법 및 3줄 요약 보기</summary>${window.R3RegistryGuide.pcPdfStepsHtml()}${window.R3RegistryGuide.summary3GuideHtml()}</details>` : ""}
-              </div>
+              ${window.R3RegistryGuide ? window.R3RegistryGuide.brokerAltNoticeHtml() : ""}
             </section>
 
             <!-- 슬라이드 5: 건축물대장 · 국토부 실거래가 확인 -->
@@ -875,30 +870,22 @@
         </div>
 
         <div style="flex:1;min-height:0;overflow-y:auto;padding:14px 18px 18px;">
-          <div style="padding:10px 12px;border-radius:12px;background:#fffbeb;border:1px solid #f59e0b;font-size:12.5px;line-height:1.65;color:#78350f;">
-            <strong>⚠️ 중요 안내 (참고용 제시본)</strong><br>
-            아래 자료는 <strong>임대인이 매물 검토용으로 제시한 등기부등본</strong>입니다. 서류 위·변조나 발급 이후 근저당·압류 변동 가능성이 있으므로,
-            <strong>① 계약서 작성 전</strong>과 <strong>② 잔금 지불 전</strong>에는 반드시 <strong>임차인 본인이 법원등기소에서 직접 열람(AI 분석)</strong>해 확인하셔야 안전합니다.
-          </div>
+          ${window.R3RegistryGuide
+            ? window.R3RegistryGuide.safety2StageHtml()
+            : `<div style="padding:10px 12px;border-radius:12px;background:#fffbeb;border:1px solid #f59e0b;font-size:12.5px;line-height:1.65;color:#78350f;margin-bottom:12px;">
+                 <strong>🛡️ 등기부등본 2단계 안전 확인 (책임 분리)</strong><br>
+                 <strong>① 매물·가계약(임대인 책임):</strong> 임대인이 현황 일치를 확인·등재한 아래 등기부등본을 확인합니다.<br>
+                 <strong>② 잔금 송금 전(임차인 1회 직접 열람):</strong> 잔금 송금 직전 임차인이 법원등기소(700원)에서 1회 직접 열람·확인합니다. <em>(변동·허위 발견 시 계약금 전액 반환·무조건 해제)</em>
+               </div>`}
 
           <div id="r3RegLiveSlot">${buildPreviewLiveHtml(pv)}</div>
 
-          <hr style="border:none;border-top:2px dashed #cbd5e1;margin:16px 0;">
-
-          <details style="border:1px solid #bfdbfe;border-radius:12px;background:#eff6ff;padding:10px 12px;">
-            <summary style="cursor:pointer;font-weight:800;font-size:13px;color:#1e3a8a;">🏛️ 임차인 잔금 송금 전 · 법원등기소 직접 열람 확인 (별도 절차 · 700원)</summary>
-            <div style="font-size:12.5px;line-height:1.65;color:#1e293b;margin-top:8px;">
-              <div><strong>1)</strong> 아래 버튼으로 주소를 복사해 법원등기소를 열고 <strong>부동산 열람(700원)</strong>에서 붙여넣기 하세요.</div>
-              <div><strong>2)</strong> 등기유형에서 <strong>현재 유효사항 + 주요 등기사항 요약 포함</strong>을 선택하세요.</div>
-              <div><strong>3)</strong> <strong>💻 PC 전용:</strong> 열람창 <strong>[인쇄] → PDF로 저장</strong>으로 보관하세요. <em>(스마트폰은 인쇄·PDF 저장 기능이 지원되지 않으므로 열람 확인만 가능)</em></div>
-              <div><strong>4)</strong> 스마트 계약 진행 시 <strong>계약 전 AI 분석</strong>과 <strong>잔금 전 임대인 확인본 비교·서버 보관</strong>을 바로 이용할 수 있습니다.</div>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
-                <button type="button" id="r3RegIrosOpen" class="r3-lm-btn r3-lm-btn--primary" style="min-height:36px;padding:6px 12px;font-size:12.5px;">🏛️ 주소 복사하고 법원등기소 열기 ↗</button>
-                <button type="button" id="r3RegAddrCopy" class="r3-lm-btn" style="min-height:36px;padding:6px 12px;font-size:12.5px;">📋 주소만 복사</button>
-              </div>
-              <div id="r3RegIrosMsg" style="font-size:12px;color:#1e40af;margin-top:6px;"></div>
-            </div>
-          </details>
+          ${window.R3RegistryGuide
+            ? window.R3RegistryGuide.brokerAltNoticeHtml()
+            : `<div style="margin-top:12px;padding:11px 13px;border-radius:12px;background:#f8fafc;border:1px solid #cbd5e1;font-size:12.5px;line-height:1.65;color:#334155;">
+                 <div style="font-weight:800;color:#0f172a;margin-bottom:3px;">🏢 온라인 계약이 부담스럽거나 신뢰하기 어려우신가요?</div>
+                 <div>인근 <strong>부동산중개사무소에서 직접 대면 계약(중개보수 발생)</strong>하실 수 있습니다. 계약 후 임대인이 종이 계약서를 <strong>사진으로 촬영해 앱에 등록</strong>하면, 이후 월세·관리비·수납 관리는 동일하게 이용하실 수 있습니다.</div>
+               </div>`}
         </div>
 
         <div class="r3-lm-foot">
