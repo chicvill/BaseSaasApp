@@ -394,7 +394,6 @@ def lessor_complete_precontract(
         mi_d = date.today()
         move_in = mi_d.isoformat()
     exp_d = (mi_d + timedelta(days=30 * max(1, int(pc.lease_term_months or 12)))).isoformat()
-    is_reserved = bool(room.is_occupied and room.pre_moveout_notice)
 
     ct_payload = json.dumps({
         "branch": pc.branch,

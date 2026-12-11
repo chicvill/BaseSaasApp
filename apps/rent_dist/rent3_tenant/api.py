@@ -471,24 +471,8 @@ def balance_registry_read(tenant_id: str, req: BalanceRegistryReadReq):
 def balance_registry_check(tenant_id: str, req: BalanceRegistryReq):
     """잔금일 등기부 재열람 결과. 임차인이 인터넷등기소에서 직접 열람한 뒤 변동 여부를 기록한다.
     변동 없음이어야 임대인이 도어락·공동현관 정보를 교부할 수 있다. 변동이 있으면 잠금이 유지되고 임대인 화면에 표시된다."""
-    t = Tenant.get(tenant_id) or Tenant.first(phone=tenant_id)
-    if not t:
-        raise NotFound(f"임차인('{tenant_id}') 정보를 찾을 수 없습니다.")
-    ct = None
-    if req.contract_id:
-        cand = Contract.get(req.contract_id.strip())
-        if cand and cand.id_tenant == t.id and cand.keys_released is False:
-            ct = cand
-    if ct is None:
-        room = Room.get(t.current_room_id) if t.current_room_id else None
-        ct = Contract.get(room.active_contract_id) if (room and room.active_contract_id) else None
-    if ct is None or ct.keys_released is not False:
-        ct = next(
-            (x for x in Contract.find(id_tenant=t.id) if x.status in ("ACTIVE", "RESERVED", "SCHEDULED") and x.keys_released is False),
-            None,
-        )
-    if ct is None or ct.keys_released is not False:
-        raise DomainError("잔금일 등기부 확인 대상 계약이 아닙니다.", hint="출입 정보 교부 전의 새 계약에서만 사용합니다.")
+    t = _tenant_by_id(tenant_id)
+    ct = _balance_contract(tenant_id, req.contract_id)
     from apps.rent_dist._rent3_core import balancecheck as bc
     bc.record(ct, req.changed, req.checked, req.issue_number, req.mortgage_cleared, app_source=APP_SRC)
     try:
