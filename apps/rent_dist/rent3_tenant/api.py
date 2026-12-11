@@ -497,10 +497,8 @@ def balance_registry_check(tenant_id: str, req: BalanceRegistryReq):
             )
     except Exception:
         pass
-    room_updated = bool(((ct.balance_registry or {}).get("evidence") or {}).get("room_registry_updated"))
     msg = ("등기부 이상을 신고했습니다. 확인 전까지 잔금 납부를 보류하세요." if req.changed
-           else ("잔금 전 등기부 확인을 완료하고 호실의 최신 등기부등본으로 업데이트했습니다." if room_updated
-                 else "잔금 전 등기부 확인을 기록했습니다. 잔금 입금 후 임대인이 확인하면 출입 정보가 열립니다."))
+           else "잔금 전 등기부 확인을 완료했습니다. 잔금 입금 후 임대인이 확인하면 출입 정보가 열립니다.")
     return {"success": True, "message": msg, "balance_registry": ct.balance_registry}
 
 

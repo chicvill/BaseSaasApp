@@ -128,13 +128,25 @@ def differences(base: Dict[str, Any], ex: Dict[str, Any], label: str = "계약 �
     return out
 
 
+def _recent_days_limit() -> int:
+    try:
+        raw = os.getenv("RENT3_BALANCE_RECENT_DAYS", "").strip()
+        if raw:
+            v = int(raw)
+            if v >= 0:
+                return v
+    except ValueError:
+        pass
+    return RECENT_DAYS
+
+
 def is_recent(viewed_at: str, today: date | None = None) -> bool:
     today = today or date.today()
     try:
         d = datetime.fromisoformat(str(viewed_at).strip()[:16]).date()
     except ValueError:
         return False
-    return -1 <= (today - d).days <= RECENT_DAYS
+    return -1 <= (today - d).days <= _recent_days_limit()
 
 
 def read(ct: Contract, data_url: str, consent: bool, app_source: str = "rent3_tenant") -> Dict[str, Any]:

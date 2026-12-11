@@ -148,20 +148,30 @@
       : "https://www.iros.go.kr";
     function renderAiReadBox(rd) {
       if (!rd || rd.status !== "ok") return "";
+      const diffs = Array.isArray(rd.differences) ? rd.differences : [];
+      const notRecent = !rd.recent;
+      if (notRecent || diffs.length) {
+        const errs = [];
+        if (notRecent) {
+          errs.push(`당일 열람한 등기부등본이 아닙니다. (열람 일시: ${rd.viewed_at || "확인 불가"}) — 오늘 법원 인터넷등기소에서 새로 열람한 파일을 올려 주세요.`);
+        }
+        diffs.forEach((d) => errs.push(String(d)));
+        return `
+          <div style="margin-top:10px;padding:12px 14px;border-radius:12px;background:#fef2f2;border:1.5px solid #ef4444;color:#991b1b;font-size:13px;line-height:1.65;">
+            <div style="font-weight:900;font-size:13.5px;margin-bottom:6px;">⛔ 등기부등본 확인 불가 — 아래 오류를 해결해 주세요</div>
+            <ul style="margin:0 0 0 18px;padding:0;font-weight:700;">
+              ${errs.map((e) => `<li>${esc(e)}</li>`).join("")}
+            </ul>
+          </div>`;
+      }
       const risks = (rd.risks || []).map((r) => `<li style="color:${r.level === "high" ? "#b91c1c" : "#b45309"};">${esc(r.text || "")}</li>`).join("");
-      const diffs = (rd.differences || []).map((d) => `<li style="color:#b91c1c;font-weight:700;">${esc(d)}</li>`).join("");
-      const hasWarn = Boolean((rd.differences || []).length || !rd.recent);
       return `
-        <div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:${hasWarn ? "#fffbeb" : "#f0fdf4"};border:1px solid ${hasWarn ? "#f59e0b" : "#86efac"};font-size:12.5px;line-height:1.6;">
-          <div style="font-weight:800;color:${hasWarn ? "#92400e" : "#166534"};margin-bottom:4px;">
-            ${hasWarn ? "⚠️ AI 분석 결과 — 주의 항목 확인 필요" : "✅ AI 등기부 분석 완료"}
-          </div>
+        <div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:#f0fdf4;border:1px solid #86efac;font-size:12.5px;line-height:1.6;">
+          <div style="font-weight:800;color:#166534;margin-bottom:4px;">✅ AI 등기부 검토 통과</div>
           <div>소유자: <strong>${esc(rd.owner_name || "-")}</strong> · 유효 근저당: <strong>${Number(rd.mortgage_count || 0)}건 / ${fmtWon(rd.mortgage_total || 0)}</strong> · 압류·신탁: <strong>${esc(rd.seizure_or_trust || "없음")}</strong></div>
-          ${rd.viewed_at ? `<div>열람 일시: <strong>${esc(rd.viewed_at)}</strong>${rd.recent ? "" : " <span style='color:#b91c1c;font-weight:700;'>(최신 열람본이 아님)</span>"}</div>` : ""}
+          ${rd.viewed_at ? `<div>열람 일시: <strong>${esc(rd.viewed_at)}</strong></div>` : ""}
           ${rd.plain_summary ? `<div style="margin-top:4px;color:#334155;">${esc(rd.plain_summary)}</div>` : ""}
-          ${diffs ? `<ul style="margin:6px 0 0 18px;padding:0;">${diffs}</ul>` : ""}
           ${risks ? `<ul style="margin:6px 0 0 18px;padding:0;">${risks}</ul>` : ""}
-          <div style="margin-top:6px;font-size:12px;color:#1e40af;">📌 아래 [등기부 확인 완료]를 누르면 이 파일로 호실의 등기부등본이 최신으로 자동 업데이트됩니다.</div>
         </div>`;
     }
 
@@ -182,21 +192,21 @@
         </div>
 
         <div style="padding:12px;border-radius:12px;background:#eff6ff;border:1px solid #bfdbfe;margin-bottom:12px;">
-          <div style="font-size:13.5px;font-weight:800;color:#1e3a8a;margin-bottom:6px;">① 잔금 송금 전 등기부등본 열람 · AI 확인 (1회)</div>
+          <div style="font-size:13.5px;font-weight:800;color:#1e3a8a;margin-bottom:6px;">① 잔금 송금 전 등기부등본 열람 · AI 검토 (필수)</div>
           <div style="font-size:12.5px;color:#334155;line-height:1.6;margin-bottom:8px;">
-            법원 인터넷등기소(700원)에서 최신 등기부등본을 열람하세요. 저장한 PDF·사진을 올리면 <strong>AI가 소유자·근저당·압류 여부를 읽어 주고</strong>, 확인 완료 시 <strong>호실 등기부등본이 최신으로 자동 업데이트</strong>됩니다.
+            <strong>법원 인터넷등기소(700원)에서 당일 등기부등본을 열람하여 AI의 검토를 받지 않으면 다음으로 진행할 수 없습니다.</strong>
           </div>
-          <button type="button" id="tnBalIrosBtn" class="bass-btn bass-btn--sm" style="width:100%;min-height:42px;">🏛️ 주소 복사하고 법원등기소 열기 ↗</button>
+          <button type="button" id="tnBalIrosBtn" class="bass-btn bass-btn--primary" style="width:100%;min-height:44px;">🏛️ 주소 복사하고 법원등기소 열기 ↗</button>
           <div id="tnBalIrosMsg" style="font-size:12px;color:#1e40af;margin-top:6px;"></div>
 
           ${!item.registry_checked ? `
             <div style="margin-top:10px;padding-top:10px;border-top:1px dashed #93c5fd;">
-              <div style="font-size:12.5px;font-weight:800;color:#1e3a8a;margin-bottom:6px;">📤 등기부등본 파일 올려서 AI 체크 받기 (선택 · 권장)</div>
+              <div style="font-size:12.5px;font-weight:800;color:#1e3a8a;margin-bottom:6px;">📤 당일 열람한 등기부등본 파일 올리기 (PDF · 사진)</div>
               <input type="file" id="tnBalRegFile" accept="application/pdf,image/*" class="bass-input" style="margin-bottom:6px;background:#fff;">
               <label style="display:flex;gap:6px;align-items:center;font-size:12px;color:#334155;margin-bottom:8px;cursor:pointer;">
                 <input type="checkbox" id="tnBalRegConsent" checked> AI 읽기에 동의(파일이 AI 서비스로 전송됩니다)
               </label>
-              <button type="button" id="tnBalRegUploadBtn" class="bass-btn bass-btn--sm" style="width:100%;min-height:40px;background:#fff;">🤖 파일 올려서 AI 분석하기</button>
+              <button type="button" id="tnBalRegUploadBtn" class="bass-btn bass-btn--primary" style="width:100%;min-height:44px;">🤖 파일 올려서 AI 분석하기</button>
             </div>` : ""}
           <div id="tnBalRegAiBox">${renderAiReadBox(item.balance_read)}</div>
         </div>
