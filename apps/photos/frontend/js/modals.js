@@ -1,5 +1,5 @@
 import { $, state, formatBytes, saveFavorites, getStorageRoot, formatPhotoPath } from './state.js?v=8.8';
-import { createFolderApi, deleteItemApi, batchDeleteApi, batchMoveApi, moveItemApi, fetchFoldersApi, fetchDuplicatesApi } from './api.js?v=8.8';
+import { createFolderApi, deleteItemApi, batchDeleteApi, batchMoveApi, moveItemApi, fetchFoldersApi, fetchDuplicatesApi } from './api.js?v=8.9';
 import { copyLinkToClipboard, renderGallery, shareItem } from './ui.js?v=8.8';
 
 // ── Lightbox Controller ────────────────────────────────────────

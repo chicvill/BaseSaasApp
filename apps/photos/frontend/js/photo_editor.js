@@ -1,8 +1,8 @@
 // apps/photos/frontend/js/photo_editor.js
 // Built-in Canvas Photo Editor (Rotate, Flip, Brightness/Contrast/Saturation, Presets, Aspect Crop, Save Copy / Overwrite)
 
-import { getApiBase } from './api.js?v=8.8';
-import { MQnetAuth } from './auth_compat.js?v=8.3';
+import { getApiBase } from './api.js?v=8.9';
+import { MQnetAuth } from './auth_compat.js?v=8.9';
 
 function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

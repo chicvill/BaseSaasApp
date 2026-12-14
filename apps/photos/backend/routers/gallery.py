@@ -25,6 +25,7 @@ import aiofiles.os  # type: ignore[import-untyped]
 from apps.photos.backend.config import settings
 from apps.photos.backend.services import pc_bridge
 from shared.core.responses import safe_file_response, build_safe_content_disposition
+from shared.core.media_guard import MediaAuthRoute
 from shared.storage.quota import (
     calculate_storage_quota,
     check_upload_quota,
@@ -41,7 +42,7 @@ except ImportError:
     Image = None
     ExifTags = None
 
-router = APIRouter(prefix="", tags=["Photos & Media Gallery"])
+router = APIRouter(prefix="", tags=["Photos & Media Gallery"], route_class=MediaAuthRoute)
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"}
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".avi", ".mkv", ".webm"}
@@ -249,8 +250,8 @@ def get_route_prefix(request: Optional[Request] = None) -> str:
 # ─── API: PC Connection Status ───────────────────────────────────────────────
 @router.get("/pc-status")
 async def get_pc_status(request: Request, force: int = 0):
-    """내 PC 사진 보관함(C:\\Users\\USER\\Pictures) 연결 상태를 반환한다."""
-    if settings.is_local_windows_pc:
+    """내 PC 사진 보관함 연결 상태를 반환한다."""
+    if settings.is_local_storage_host:
         pc_bridge.verify_incoming_bridge_token(request)
     return JSONResponse(pc_bridge.check_pc_status(force=bool(force)))
 

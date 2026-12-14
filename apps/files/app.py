@@ -1,7 +1,12 @@
 """apps/files/app.py — 통합 파일 탐색기 앱 정의서."""
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from core import BaseSaaSApp
-from .backend.routers.files_router import router
+from shared.core.media_guard import MediaAuthRoute, make_media_auth_dependency
+from .backend.config import get_settings
+from .backend.routers.files_router import router as files_router
+
+router = APIRouter(route_class=MediaAuthRoute, dependencies=[Depends(make_media_auth_dependency(get_settings))])
+router.include_router(files_router)
 
 
 class FilesApp(BaseSaaSApp):

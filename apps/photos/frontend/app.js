@@ -1,5 +1,5 @@
 import { $, state, formatBytes, saveFavorites, getStorageRoot, formatPhotoPath } from './js/state.js?v=8.8';
-import { fetchFolderData, uploadSingleFile, deleteItemApi, fetchStorageInfo, createFolderApi, batchMoveApi, fetchQuota, upgradePlan, fetchPcStatus } from './js/api.js?v=8.8';
+import { fetchFolderData, uploadSingleFile, deleteItemApi, fetchStorageInfo, createFolderApi, batchMoveApi, fetchQuota, upgradePlan, fetchPcStatus } from './js/api.js?v=8.9';
 import { renderBreadcrumb, renderSidebarStats, renderGallery, copyLinkToClipboard, shareItem, cleanupDragState } from './js/ui.js?v=8.8';
 import {
   openLightbox, closeLightbox, renderLightboxItem, rotateLightboxImage, toggleSlideshow,
@@ -9,10 +9,10 @@ import {
   openMoveModal, closeMoveModal, handleConfirmMove, handleMoveModalNewFolder, showToast,
   openDuplicatesModal, closeDuplicatesModal, handleScanDuplicates, handleDeleteSelectedDuplicates, autoSelectDuplicateCopies, deselectAllDuplicates,
   closeDuplicatesComparison, openUpgradeModal, closeUpgradeModal, renderStorageQuotaWidget
-} from './js/modals.js?v=8.8';
-import { MQnetAuth } from './js/auth_compat.js?v=8.3';
-import { createFileExplorerController, createSmartGalleryController } from './js/services_view.js?v=8.8';
-import { openPhotoEditor } from './js/photo_editor.js?v=8.7';
+} from './js/modals.js?v=8.9';
+import { MQnetAuth } from './js/auth_compat.js?v=8.9';
+import { createFileExplorerController, createSmartGalleryController } from './js/services_view.js?v=8.9';
+import { openPhotoEditor } from './js/photo_editor.js?v=8.9';
 
 // ── 500KB 스토리지 쿼터 위젯 갱신 ─────────────────────────────
 async function refreshQuota() {

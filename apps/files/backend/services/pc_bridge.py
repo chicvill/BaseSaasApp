@@ -117,18 +117,13 @@ def check_pc_status(force: bool = False) -> Dict[str, Any]:
 
 
 def verify_incoming_bridge_token(request: Request) -> None:
-    if not settings.PC_BRIDGE_TOKEN:
-        return
-    client_host = (request.client.host if request.client else "") or ""
-    if client_host in ("127.0.0.1", "::1", "localhost"):
-        return
-    got = (request.headers.get("x-photos-bridge-token") or "").strip()
-    if got != settings.PC_BRIDGE_TOKEN:
-        raise HTTPException(status_code=403, detail="Invalid PC bridge token")
+    """PC/스토리지 호스트에서 실행 중일 때 외부 프록시·터널 브릿지 요청 토큰을 강제 검증한다."""
+    from shared.core.media_guard import enforce_incoming_bridge_token
+    enforce_incoming_bridge_token(request, settings.PC_BRIDGE_TOKEN)
 
 
 async def forward_or_guard(request: Request, sub_path: str) -> Optional[Response]:
-    if settings.is_local_windows_pc:
+    if settings.is_local_storage_host:
         verify_incoming_bridge_token(request)
         if not Path(settings.STORAGE_ROOT).exists():
             raise HTTPException(status_code=503, detail=offline_detail())

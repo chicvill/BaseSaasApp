@@ -2,10 +2,10 @@
 setlocal
 cd /d "%~dp0.."
 
-set "PHOTOS_DIR=C:\"
-set "PHOTOS_PC_DISPLAY_PATH=C:\"
-set "FILES_DIR=C:\"
-set "FILES_PC_DISPLAY_PATH=C:\"
+set "PHOTOS_DIR=%USERPROFILE%\Pictures"
+set "PHOTOS_PC_DISPLAY_PATH=%USERPROFILE%\Pictures"
+set "FILES_DIR=%USERPROFILE%\Documents"
+set "FILES_PC_DISPLAY_PATH=%USERPROFILE%\Documents"
 set "PORT=8006"
 
 netstat -ano | findstr ":8080 " | findstr "LISTENING" >nul 2>&1
@@ -46,6 +46,12 @@ if errorlevel 1 (
 )
 
 echo.
+if "%PHOTOS_PC_BRIDGE_TOKEN%"=="" (
+    echo [SECURITY WARNING] PHOTOS_PC_BRIDGE_TOKEN is NOT set!
+    echo External Cloudflare Tunnel requests will be blocked ^(403^) until the same
+    echo PHOTOS_PC_BRIDGE_TOKEN is set on both Coolify and this PC.
+    echo.
+)
 if not "%CLOUDFLARE_PHOTOS_TUNNEL_TOKEN%"=="" goto RUN_NAMED
 
 :RETRY_QUICK

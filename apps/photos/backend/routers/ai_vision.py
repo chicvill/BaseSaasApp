@@ -5,8 +5,9 @@ AI Vision Analysis & Auto-tagging router.
 from fastapi import APIRouter, HTTPException, Query
 from apps.photos.backend.services.ai_engine import photos_ai_engine
 from apps.photos.backend.routers.gallery import safe_path
+from shared.core.media_guard import MediaAuthRoute
 
-router = APIRouter(prefix="/ai", tags=["Photos AI Vision"])
+router = APIRouter(prefix="/ai", tags=["Photos AI Vision"], route_class=MediaAuthRoute)
 
 
 @router.get("/analyze")

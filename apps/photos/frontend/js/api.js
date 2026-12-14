@@ -1,5 +1,14 @@
 import { state } from './state.js?v=8.8';
-import { MQnetAuth } from './auth_compat.js?v=8.3';
+import { MQnetAuth } from './auth_compat.js?v=8.9';
+
+function handleUnauthorized(res) {
+  if (res && res.status === 401) {
+    MQnetAuth.promptLogin('사진 보관함을 보려면 관리자 또는 임대인 계정으로 로그인해 주세요.');
+    const err = new Error('로그인이 필요합니다.');
+    err.authRequired = true;
+    throw err;
+  }
+}
 
 /**
  * Determine API base path adaptively:
@@ -20,8 +29,10 @@ export async function fetchQuota(userId = '') {
   if (userId) p.append('user_id', userId);
   const res = await fetch(`${base}/quota?${p.toString()}`, {
     headers: MQnetAuth.getAuthHeader(),
+    credentials: 'same-origin',
     cache: 'no-store'
   });
+  handleUnauthorized(res);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return await res.json();
 }
@@ -34,8 +45,10 @@ export async function upgradePlan(planTier = 'pro', userId = '') {
       'Content-Type': 'application/json',
       ...MQnetAuth.getAuthHeader()
     },
+    credentials: 'same-origin',
     body: JSON.stringify({ plan_tier: planTier, user_id: userId })
   });
+  handleUnauthorized(res);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return await res.json();
 }
@@ -44,8 +57,10 @@ export async function fetchPcStatus(force = false) {
   const base = getApiBase();
   const res = await fetch(`${base}/pc-status?force=${force ? 1 : 0}&t=${Date.now()}`, {
     headers: MQnetAuth.getAuthHeader(),
+    credentials: 'same-origin',
     cache: 'no-store'
   });
+  handleUnauthorized(res);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return await res.json();
 }
@@ -58,8 +73,10 @@ export async function fetchTimelineData({ q = '', year = '', folder = '', limit 
   if (folder) p.set('folder', folder);
   const res = await fetch(`${base}/timeline?${p.toString()}`, {
     headers: MQnetAuth.getAuthHeader(),
+    credentials: 'same-origin',
     cache: 'no-store'
   });
+  handleUnauthorized(res);
   if (res.status === 503) {
     let body = null;
     try { body = await res.json(); } catch (_) {}
@@ -67,7 +84,7 @@ export async function fetchTimelineData({ q = '', year = '', folder = '', limit 
     if (det && det.pc_offline) {
       const offErr = new Error(det.message || '내 PC가 현재 꺼져 있습니다.');
       offErr.pcOffline = true;
-      offErr.pcPath = det.path || 'C:\\';
+      offErr.pcPath = det.path || 'C:\\Users\\USER\\Pictures';
       throw offErr;
     }
   }
@@ -84,8 +101,10 @@ export async function fetchFolderData(folderPath) {
     try {
       const res = await fetch(url, {
         headers: MQnetAuth.getAuthHeader(),
+        credentials: 'same-origin',
         cache: 'no-store'
       });
+      handleUnauthorized(res);
       if (res.ok) {
         return await res.json();
       }
@@ -96,7 +115,7 @@ export async function fetchFolderData(folderPath) {
         if (det && det.pc_offline) {
           const offErr = new Error(det.message || '내 PC가 현재 꺼져 있어 사진 보관함(C:\\Users\\USER\\Pictures)에 연결할 수 없습니다.');
           offErr.pcOffline = true;
-          offErr.pcPath = det.path || 'C:\\';
+          offErr.pcPath = det.path || 'C:\\Users\\USER\\Pictures';
           throw offErr;
         }
       }
@@ -105,13 +124,15 @@ export async function fetchFolderData(folderPath) {
         const fbUrl = `/api/list?folder=${encodeURIComponent(folderPath)}&t=${Date.now()}`;
         const fbRes = await fetch(fbUrl, {
           headers: MQnetAuth.getAuthHeader(),
+          credentials: 'same-origin',
           cache: 'no-store'
         });
+        handleUnauthorized(fbRes);
         if (fbRes.ok) return await fbRes.json();
       }
       lastErr = new Error(`HTTP ${res.status}: 폴더 데이터를 불러올 수 없습니다.`);
     } catch (e) {
-      if (e && e.pcOffline) throw e;
+      if (e && (e.pcOffline || e.authRequired)) throw e;
       lastErr = e;
     }
     if (attempt < 2) {
@@ -152,6 +173,7 @@ export function uploadSingleFile(fileItem, mode, onProgress, targetFolder) {
     const base = getApiBase();
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `${base}/upload`);
+    xhr.withCredentials = true;
 
     const authHeaders = MQnetAuth.getAuthHeader();
     for (const [k, v] of Object.entries(authHeaders)) {
@@ -169,6 +191,9 @@ export function uploadSingleFile(fileItem, mode, onProgress, targetFolder) {
       if (xhr.status >= 200 && xhr.status < 300) {
         resolve(xhr.responseText);
       } else {
+        if (xhr.status === 401) {
+          MQnetAuth.promptLogin('사진을 업로드하려면 관리자 또는 임대인 계정으로 로그인해 주세요.');
+        }
         let msg = `HTTP ${xhr.status}`;
         let respData = {};
         try {
@@ -197,6 +222,10 @@ export function uploadSingleFile(fileItem, mode, onProgress, targetFolder) {
       if (base !== '/api') {
         const fallbackXhr = new XMLHttpRequest();
         fallbackXhr.open('POST', '/api/upload');
+        fallbackXhr.withCredentials = true;
+        for (const [k, v] of Object.entries(MQnetAuth.getAuthHeader())) {
+          fallbackXhr.setRequestHeader(k, v);
+        }
         if (xhr.upload.onprogress) fallbackXhr.upload.onprogress = xhr.upload.onprogress;
         fallbackXhr.onload = () => {
           if (fallbackXhr.status >= 200 && fallbackXhr.status < 300) {
@@ -235,10 +264,11 @@ export async function createFolderApi(folder, name) {
   const formData = new FormData();
   formData.append('folder', folder);
   formData.append('name', name);
-  let res = await fetch(`${base}/mkdir`, { method: 'POST', body: formData });
-  if (!res.ok && base !== '/api') {
-    res = await fetch('/api/mkdir', { method: 'POST', body: formData });
+  let res = await fetch(`${base}/mkdir`, { method: 'POST', headers: MQnetAuth.getAuthHeader(), credentials: 'same-origin', body: formData });
+  if (res.status === 404 && base !== '/api') {
+    res = await fetch('/api/mkdir', { method: 'POST', headers: MQnetAuth.getAuthHeader(), credentials: 'same-origin', body: formData });
   }
+  handleUnauthorized(res);
   if (!res.ok) {
     const err = await res.json();
     throw new Error(err.detail || '폴더 생성 실패');
@@ -250,10 +280,11 @@ export async function deleteItemApi(path) {
   const base = getApiBase();
   const formData = new FormData();
   formData.append('path', path);
-  let res = await fetch(`${base}/delete`, { method: 'POST', headers: MQnetAuth.getAuthHeader(), body: formData });
+  let res = await fetch(`${base}/delete`, { method: 'POST', headers: MQnetAuth.getAuthHeader(), credentials: 'same-origin', body: formData });
   if (res.status === 404 && base !== '/api') {
-    res = await fetch('/api/delete', { method: 'POST', headers: MQnetAuth.getAuthHeader(), body: formData });
+    res = await fetch('/api/delete', { method: 'POST', headers: MQnetAuth.getAuthHeader(), credentials: 'same-origin', body: formData });
   }
+  handleUnauthorized(res);
   if (!res.ok) {
     let errMsg = `삭제 실패 (HTTP ${res.status})`;
     try {
@@ -270,10 +301,11 @@ export async function batchDeleteApi(paths) {
   const base = getApiBase();
   const formData = new FormData();
   paths.forEach(p => formData.append('paths', p));
-  let res = await fetch(`${base}/batch_delete`, { method: 'POST', headers: MQnetAuth.getAuthHeader(), body: formData });
+  let res = await fetch(`${base}/batch_delete`, { method: 'POST', headers: MQnetAuth.getAuthHeader(), credentials: 'same-origin', body: formData });
   if (res.status === 404 && base !== '/api') {
-    res = await fetch('/api/batch_delete', { method: 'POST', headers: MQnetAuth.getAuthHeader(), body: formData });
+    res = await fetch('/api/batch_delete', { method: 'POST', headers: MQnetAuth.getAuthHeader(), credentials: 'same-origin', body: formData });
   }
+  handleUnauthorized(res);
   if (!res.ok) {
     let errMsg = `다중 삭제 실패 (HTTP ${res.status})`;
     try {
@@ -291,10 +323,11 @@ export async function moveItemApi(src, destFolder) {
   const formData = new FormData();
   formData.append('src', src);
   formData.append('dest_folder', destFolder || '');
-  let res = await fetch(`${base}/move`, { method: 'POST', body: formData });
-  if (!res.ok && base !== '/api') {
-    res = await fetch('/api/move', { method: 'POST', body: formData });
+  let res = await fetch(`${base}/move`, { method: 'POST', headers: MQnetAuth.getAuthHeader(), credentials: 'same-origin', body: formData });
+  if (res.status === 404 && base !== '/api') {
+    res = await fetch('/api/move', { method: 'POST', headers: MQnetAuth.getAuthHeader(), credentials: 'same-origin', body: formData });
   }
+  handleUnauthorized(res);
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.detail || '이동 실패');
@@ -307,10 +340,11 @@ export async function batchMoveApi(paths, destFolder) {
   const formData = new FormData();
   paths.forEach(p => formData.append('paths', p));
   formData.append('dest_folder', destFolder || '');
-  let res = await fetch(`${base}/batch_move`, { method: 'POST', body: formData });
-  if (!res.ok && base !== '/api') {
-    res = await fetch('/api/batch_move', { method: 'POST', body: formData });
+  let res = await fetch(`${base}/batch_move`, { method: 'POST', headers: MQnetAuth.getAuthHeader(), credentials: 'same-origin', body: formData });
+  if (res.status === 404 && base !== '/api') {
+    res = await fetch('/api/batch_move', { method: 'POST', headers: MQnetAuth.getAuthHeader(), credentials: 'same-origin', body: formData });
   }
+  handleUnauthorized(res);
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.detail || '다중 이동 실패');
@@ -320,10 +354,11 @@ export async function batchMoveApi(paths, destFolder) {
 
 export async function fetchFoldersApi() {
   const base = getApiBase();
-  let res = await fetch(`${base}/folders?t=${Date.now()}`);
-  if (!res.ok && base !== '/api') {
-    res = await fetch(`/api/folders?t=${Date.now()}`);
+  let res = await fetch(`${base}/folders?t=${Date.now()}`, { headers: MQnetAuth.getAuthHeader(), credentials: 'same-origin', cache: 'no-store' });
+  if (res.status === 404 && base !== '/api') {
+    res = await fetch(`/api/folders?t=${Date.now()}`, { headers: MQnetAuth.getAuthHeader(), credentials: 'same-origin', cache: 'no-store' });
   }
+  handleUnauthorized(res);
   if (!res.ok) {
     throw new Error('폴더 목록을 불러오지 못했습니다.');
   }
@@ -333,9 +368,9 @@ export async function fetchFoldersApi() {
 export async function fetchStorageInfo() {
   const base = getApiBase();
   try {
-    let res = await fetch(`${base}/storage`);
-    if (!res.ok && base !== '/api') {
-      res = await fetch('/api/storage');
+    let res = await fetch(`${base}/storage`, { headers: MQnetAuth.getAuthHeader(), credentials: 'same-origin' });
+    if (res.status === 404 && base !== '/api') {
+      res = await fetch('/api/storage', { headers: MQnetAuth.getAuthHeader(), credentials: 'same-origin' });
     }
     if (!res.ok) return null;
     return await res.json();
@@ -347,10 +382,11 @@ export async function fetchStorageInfo() {
 export async function analyzePhotoApi(filePath) {
   const base = getApiBase();
   try {
-    let res = await fetch(`${base}/ai/analyze?file_path=${encodeURIComponent(filePath)}`);
-    if (!res.ok && base !== '/api') {
-      res = await fetch(`/api/ai/analyze?file_path=${encodeURIComponent(filePath)}`);
+    let res = await fetch(`${base}/ai/analyze?file_path=${encodeURIComponent(filePath)}`, { headers: MQnetAuth.getAuthHeader(), credentials: 'same-origin' });
+    if (res.status === 404 && base !== '/api') {
+      res = await fetch(`/api/ai/analyze?file_path=${encodeURIComponent(filePath)}`, { headers: MQnetAuth.getAuthHeader(), credentials: 'same-origin' });
     }
+    handleUnauthorized(res);
     if (!res.ok) {
       const err = await res.json();
       throw new Error(err.detail || 'AI 분석 실패');
@@ -370,10 +406,11 @@ export async function fetchDuplicatesApi(folder = '', recursive = true, mode = '
     limit: String(limit),
     t: String(Date.now())
   });
-  let res = await fetch(`${base}/duplicates?${q.toString()}`);
-  if (!res.ok && base !== '/api') {
-    res = await fetch(`/api/duplicates?${q.toString()}`);
+  let res = await fetch(`${base}/duplicates?${q.toString()}`, { headers: MQnetAuth.getAuthHeader(), credentials: 'same-origin' });
+  if (res.status === 404 && base !== '/api') {
+    res = await fetch(`/api/duplicates?${q.toString()}`, { headers: MQnetAuth.getAuthHeader(), credentials: 'same-origin' });
   }
+  handleUnauthorized(res);
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.detail || '중복 사진 감지 실패');

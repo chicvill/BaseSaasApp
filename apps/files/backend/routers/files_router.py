@@ -45,9 +45,10 @@ from shared.storage.quota import (
     PLAN_QUOTAS
 )
 from shared.core.responses import safe_file_response
+from shared.core.media_guard import MediaAuthRoute
 from shared.auth import BaseAuthSession, resolve_session_user
 
-router = APIRouter(prefix="", tags=["MQnet Files Hub"])
+router = APIRouter(prefix="", tags=["MQnet Files Hub"], route_class=MediaAuthRoute)
 
 
 def _extract_user_id(request: Request) -> str:
@@ -72,7 +73,7 @@ def get_route_prefix(request: Optional[Request] = None) -> str:
 # ─── 내 PC 연결 상태 확인 ───
 @router.get("/pc-status")
 async def get_pc_status(request: Request, force: int = 0):
-    if settings.is_local_windows_pc:
+    if settings.is_local_storage_host:
         pc_bridge.verify_incoming_bridge_token(request)
     return JSONResponse(pc_bridge.check_pc_status(force=bool(force)))
 

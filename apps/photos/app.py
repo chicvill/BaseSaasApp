@@ -1,10 +1,12 @@
 """apps/photos/app.py — 스마트 갤러리 앱 정의서."""
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from core import BaseSaaSApp
+from shared.core.media_guard import MediaAuthRoute, make_media_auth_dependency
+from .backend.config import get_settings
 from .backend.routers.gallery import router as gallery_router
 from .backend.routers.ai_vision import router as ai_vision_router
 
-router = APIRouter()
+router = APIRouter(route_class=MediaAuthRoute, dependencies=[Depends(make_media_auth_dependency(get_settings))])
 router.include_router(gallery_router)
 router.include_router(ai_vision_router)
 
