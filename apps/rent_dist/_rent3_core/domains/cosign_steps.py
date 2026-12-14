@@ -301,6 +301,11 @@ def agree_step3(self: CoSignSession, role: str, expected_revision: Optional[int]
     self._check_pre_contract_move_in(self.terms)
     from ..contract_chat import ensure_no_open_requests   # 답하지 않은 제안·수정 요청이 있으면 최종 동의 불가
     ensure_no_open_requests(self.id)
+    if self.mode == "RENEWAL" and role == "tenant" and not self.renewal_registry_checked_at:
+        raise DomainError(
+            "연장 계약 동의 전 최신 등기부등본을 직접 열람하고 '이상 없음'을 먼저 체크해 주세요.",
+            hint="근저당·압류·신탁 등으로 경매 배당 순위가 바뀌는 상황이면 연장을 중단하고 만기 전출 계획을 세워야 합니다.",
+        )
     if expected_revision is not None and expected_revision != self.revision:
         raise Conflict(
             f"계약 조건이 방금 수정되었습니다 (현재 리비전 v{self.revision}).",
@@ -348,6 +353,11 @@ def sign_step4(
             "등기부등본을 확인한 뒤에만 전자서명할 수 있습니다.",
             hint="Step 1에서 등기부등본 권리관계 제시 및 임차인 열람 확인을 완료해 주세요.",
         )
+    if self.mode == "RENEWAL" and role == "tenant" and not self.renewal_registry_checked_at:
+        raise DomainError(
+            "연장 계약 전자서명 전 최신 등기부등본을 직접 열람하고 '이상 없음'을 먼저 체크해 주세요.",
+            hint="경매 배당 순위가 바뀌는 상황이면 연장을 중단하고 만기 전출 계획을 세워야 합니다.",
+        )
     if not (self.step3_lessor_agreed and self.step3_tenant_agreed):
         raise DomainError("양측 모두 Step 3 계약 조건 합의 잠금을 완료해야 전자서명할 수 있습니다.")
     if expected_revision is not None and expected_revision != self.revision:
@@ -375,6 +385,172 @@ def sign_step4(
             return self
 
     return self.save(action=f"step4_signed_by_{role}", app_source=app_source)
+
+
+def submit_renewal_tenant_sign(
+    self: CoSignSession,
+    signature_name: str,
+    option_checked: bool = False,
+    option_opinion: str = "",
+    app_source: str = "rent3_contract",
+) -> CoSignSession:
+    """연장 계약 임차인 옵션·의견 확인 및 전자서명 제출 — 임대인 최종 확인·승인 대기(2-A안)."""
+    if self.mode != "RENEWAL":
+        raise DomainError("연장 계약 세션에서만 사용할 수 있습니다.")
+    if self.status == "COMPLETED":
+        return self
+    self._ensure_in_progress()
+    if not self.renewal_registry_checked_at:
+        raise DomainError(
+            "당일 등기부등본 AI 검토 및 이상 없음 확인을 먼저 완료해 주세요.",
+            hint="법원 인터넷등기소에서 당일 등기부를 올려 AI 검토를 마친 뒤 이상 없음에 체크해 주세요.",
+        )
+    if not option_checked:
+        raise DomainError("호실 옵션·시설 상태 및 연장 계약 조건 확인에 체크해 주세요.")
+    sig = (signature_name or "").strip()
+    if len(sig) < 2:
+        raise DomainError("전자서명(본인 성명)을 2자 이상 입력해 주세요.")
+
+    self.ensure_renewal_ready()
+    if self.call_status == "CALLING":
+        t_info = dict(self.terms or {})
+        self.respond_to_call(
+            responder_role="tenant",
+            responder_name=str(t_info.get("tenant_name") or ""),
+            responder_phone=str(t_info.get("tenant_phone") or ""),
+            id_tenant=self.id_tenant or "",
+            app_source=app_source,
+        )
+
+    ts = now_iso()
+    opinion_clean = (option_opinion or "").strip()[:300] or "현 상태 이상 없음 (기존 옵션·시설 그대로 연장)"
+    self.tenant_option_checked_at = ts
+    self.tenant_option_opinion = opinion_clean
+    self.step3_tenant_agreed = True
+    self.tenant_verified = True
+    self.tenant_signature = sig
+    self.tenant_signed_at = ts
+    self.lessor_return_reason = ""
+    if self.current_step < 4:
+        self.current_step = 4
+
+    saved = self.save(action="renewal_tenant_signed_awaiting_lessor", app_source=app_source)
+    from .. import contract_chat
+    contract_chat.system_note(
+        saved,
+        f"✍️ 임차인({sig})이 등기부·옵션 확인 및 전자서명을 제출했습니다. [옵션·시설 의견: {opinion_clean}] 임대인의 최종 확인·승인을 기다리고 있습니다.",
+        step=4,
+    )
+    try:
+        DirectChat(
+            branch=saved.branch,
+            id_room=saved.id_room,
+            room_no=saved.room_no,
+            sender_role="tenant",
+            sender_name=sig,
+            message=(
+                f"[✍️ {saved.room_no}호 연장 계약 서명·의견 도착] 등기부 확인 및 전자서명을 완료했습니다.\n"
+                f"• 옵션·시설 의견: {opinion_clean}\n"
+                "임대인 앱에서 확인 후 최종 승인해 주세요."
+            ),
+        ).save(action="chat_auto_sent", app_source=app_source)
+    except Exception:
+        pass
+    try:
+        from .. import webpush
+        webpush.notify_lessor(
+            saved.branch,
+            title=f"🤝 {saved.room_no}호 연장 계약 최종 승인 대기",
+            body=f"{sig}님이 서명·옵션 의견('{opinion_clean}')을 제출했습니다. 확인 후 승인해 주세요.",
+            url="/rent3_lessor/",
+            tag=f"renewal-appr-{saved.id}",
+        )
+    except Exception:
+        pass
+    return saved
+
+
+def approve_renewal_by_lessor(
+    self: CoSignSession,
+    registry_checked: bool = False,
+    opinion_checked: bool = False,
+    lessor_memo: str = "",
+    signature_name: str = "",
+    app_source: str = "rent3_lessor",
+) -> Dict[str, Any]:
+    """임대인이 임차인의 등기부 확인 내역 및 옵션·시설 의견을 확인·합의하고 연장 계약을 최종 체결(봉인)한다."""
+    if self.mode != "RENEWAL":
+        raise DomainError("연장 계약 세션에서만 사용할 수 있습니다.")
+    if self.status == "COMPLETED" and self.created_contract_id:
+        ct = Contract.require(self.created_contract_id)
+        return {"session": self.model_dump(), "contract": ct.model_dump(), "already_completed": True}
+    self._ensure_in_progress()
+    if not self.tenant_signature:
+        raise DomainError("임차인의 전자서명 및 옵션 의견 제출이 완료되어야 최종 승인할 수 있습니다.")
+    if not self.renewal_registry_checked_at:
+        raise DomainError("임차인의 당일 등기부등본 AI 확인이 아직 완료되지 않았습니다.")
+    if not (registry_checked and opinion_checked):
+        raise DomainError("임차인의 등기부 확인 내역 및 옵션·시설 의견 확인·합의 체크를 모두 선택해 주세요.")
+
+    self.ensure_renewal_ready()
+    ts = now_iso()
+    memo_clean = (lessor_memo or "").strip()[:300]
+    self.lessor_opinion_approved_at = ts
+    self.lessor_opinion_memo = memo_clean
+    self.lessor_return_reason = ""
+    self.step3_lessor_agreed = True
+    self.step3_tenant_agreed = True
+    if self.current_step < 4:
+        self.current_step = 4
+    self.lessor_verified = True
+    self.lessor_signature = (signature_name or self.lessor_name or "임대인").strip()
+    self.lessor_signed_at = ts
+    self.integrity_hash = self.compute_integrity_hash()
+    if self.current_step < 5:
+        self.current_step = 5
+    self.save(action="renewal_approved_by_lessor", app_source=app_source)
+
+    res = self.complete_step5_and_seal(payment_method="RENEWAL_CARRYOVER", app_source=app_source)
+
+    if self.prev_contract_id:
+        try:
+            from .ops_expiry import ExpiryRenewalCheck
+            chk = ExpiryRenewalCheck.for_contract(self.prev_contract_id)
+            if chk is not None:
+                chk.status = "RENEWAL_ACKNOWLEDGED"
+                chk.renewal_acknowledged_at = ts
+                chk.save(action="renewal_finalized_acknowledged", app_source=app_source)
+        except Exception:
+            pass
+    return res
+
+
+def return_renewal_by_lessor(
+    self: CoSignSession,
+    reason: str,
+    app_source: str = "rent3_lessor",
+) -> CoSignSession:
+    """임대인이 임차인 옵션·시설 의견에 대해 재협의를 요청하며 임차인 서명을 초기화한다."""
+    if self.mode != "RENEWAL":
+        raise DomainError("연장 계약 세션에서만 사용할 수 있습니다.")
+    self._ensure_in_progress()
+    r = (reason or "").strip()[:300]
+    if len(r) < 2:
+        raise DomainError("재협의 요청 사유를 2자 이상 입력해 주세요.")
+    self.tenant_signature = ""
+    self.tenant_signed_at = ""
+    self.step3_tenant_agreed = False
+    self.lessor_opinion_approved_at = ""
+    self.lessor_return_reason = r
+    self.current_step = 3
+    saved = self.save(action="renewal_returned_by_lessor", app_source=app_source)
+    from .. import contract_chat
+    contract_chat.system_note(
+        saved,
+        f"↩️ 임대인이 임차인 옵션·시설 의견에 대해 재협의를 요청했습니다: {r}",
+        step=3,
+    )
+    return saved
 
 def complete_step5_and_seal(
     self: CoSignSession,
@@ -496,6 +672,33 @@ def complete_step5_and_seal(
     chat_digest, chat_digest_count = contract_chat.compute_digest(self.id)   # 안내 글까지 포함해 체결 시점의 협상 기록을 봉인
     promoted_draft = Contract.get(self.draft_contract_id) if self.draft_contract_id else None
     reuse_id = promoted_draft.id if (promoted_draft is not None and promoted_draft.status == "LISTING_DRAFT") else None
+    spec_terms = str(t_info.get("special_terms") or "")
+    if self.mode == "RENEWAL":
+        extra_lines: List[str] = []
+        if self.lessor_registry_attested_at and "[임대인 등기부 책임 확인]" not in spec_terms:
+            extra_lines.append(
+                f"※ [임대인 등기부 책임 확인] 임대인은 호실에 게시(제시)된 등기부등본이 현재 상태와 다름없음을 확인하고 이에 책임을 부담함 "
+                f"({self.lessor_registry_attested_at[:16].replace('T', ' ')})."
+            )
+        if self.renewal_registry_checked_at and "등기부등본을 직접 열람" not in spec_terms:
+            rd_sum = self.renewal_registry_read or {}
+            ai_tag = f" / AI검토 열람일 {rd_sum.get('viewed_at')}" if rd_sum.get("viewed_at") else ""
+            extra_lines.append(
+                f"※ [등기부 확인 완료] 임차인은 연장 계약 체결 전 당일 등기부등본을 직접 열람·AI 검토하여 "
+                f"소유자·근저당·압류·신탁 및 경매 배당 순위에 이상 없음을 확인·체크하였음 "
+                f"({self.renewal_registry_checked_at[:16].replace('T', ' ')}{ai_tag})."
+            )
+        if self.tenant_option_checked_at and "[옵션·시설 임차인 의견]" not in spec_terms:
+            op_txt = self.tenant_option_opinion or "현 상태 이상 없음"
+            lsr_txt = f" / 임대인 합의({self.lessor_opinion_approved_at[:16].replace('T', ' ')})" if self.lessor_opinion_approved_at else ""
+            memo_txt = f" — 합의메모: {self.lessor_opinion_memo}" if self.lessor_opinion_memo else ""
+            extra_lines.append(
+                f"※ [옵션·시설 임차인 의견] {op_txt}{lsr_txt}{memo_txt}."
+            )
+        if extra_lines:
+            spec_terms = f"{spec_terms}\n" + "\n".join(extra_lines) if spec_terms.strip() else "\n".join(extra_lines)
+            spec_terms = spec_terms.strip()
+
     ct = Contract(
         branch=self.branch,
         id_building=self.id_building,
@@ -529,7 +732,7 @@ def complete_step5_and_seal(
         monthly_rent=int(t_info.get("monthly_rent", room.monthly_rent)),
         maintenance_fee=int(t_info.get("maintenance_fee", room.maintenance_fee)),
         cleaning_fee=int(t_info.get("cleaning_fee", 0) or 0),
-        special_terms=t_info.get("special_terms", ""),
+        special_terms=spec_terms,
         option_snapshot=self.option_checks,
         registry_snapshot={
             **self.registry_data,
@@ -546,6 +749,15 @@ def complete_step5_and_seal(
             "tenant_direct_registry": self.tenant_registry,
             "tenant_identity": self._tenant_identity_evidence(),
             "tenant_recheck_at": self.tenant_recheck_at,
+            "renewal_registry_checked_at": self.renewal_registry_checked_at,
+            "renewal_registry_note": self.renewal_registry_note,
+            "lessor_registry_attested_at": self.lessor_registry_attested_at,
+            "lessor_registry_snapshot": self.lessor_registry_snapshot,
+            "renewal_registry_read": {k: v for k, v in (self.renewal_registry_read or {}).items() if k != "raw"},
+            "tenant_option_checked_at": self.tenant_option_checked_at,
+            "tenant_option_opinion": self.tenant_option_opinion,
+            "lessor_opinion_approved_at": self.lessor_opinion_approved_at,
+            "lessor_opinion_memo": self.lessor_opinion_memo,
             "registry_attachment_sha256": self.registry_attachment_sha256,
             "facility_photos": [{"id": p["id"], "sha256": p["sha256"], "caption": p["caption"], "by_role": p["by_role"],
                                  "uploaded_at": p["uploaded_at"]} for p in self.facility_photos],

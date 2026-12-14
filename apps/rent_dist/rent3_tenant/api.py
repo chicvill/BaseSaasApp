@@ -217,6 +217,17 @@ def get_myhome(tenant_id: str):
     cert = TaxAndCertificateService.build_tenant_tax_certificate(ct.id) if ct else None
     exp_win = ct.expiry_window_status() if ct else None
     exp_chk = ExpiryRenewalCheck.for_contract(ct.id) if ct else None
+    exp_chk_d = exp_chk.model_dump() if exp_chk else None
+    renewal_url = ""
+    if ct and exp_chk and exp_chk.cosign_session_id:
+        from .._rent3_core.domains.cosign_registry import issue_renewal_guest_token
+        rsess = CoSignSession.get(exp_chk.cosign_session_id)
+        if rsess is not None and rsess.mode == "RENEWAL" and rsess.status in ("IN_PROGRESS", "COMPLETED"):
+            rtok = issue_renewal_guest_token(rsess.id, (rsess.terms or {}).get("tenant_phone") or ct.tenant_phone)
+            renewal_url = f"/rent3_contract/renewal.html?t={rsess.id}.{rtok}"
+            if exp_chk_d is not None:
+                exp_chk_d["renewal_url"] = renewal_url
+                exp_chk_d["awaiting_lessor_approval"] = bool(rsess.status == "IN_PROGRESS" and rsess.tenant_signature and not rsess.lessor_opinion_approved_at)
     bill_sched = ct.billing_notice_schedule() if ct else None
     bill_notices = [bn.model_dump() for bn in RentBillingNotice.for_contract(ct.id, limit=10)] if ct else []
 
@@ -306,7 +317,8 @@ def get_myhome(tenant_id: str):
         "room": room_d,
         "contract": ct.model_dump() if ct else None,
         "expiry_window": exp_win,
-        "expiry_check": exp_chk.model_dump() if exp_chk else None,
+        "expiry_check": exp_chk_d,
+        "renewal_url": renewal_url,
         "billing_schedule": bill_sched,
         "billing_notices": bill_notices,
         "ledger": ledger,

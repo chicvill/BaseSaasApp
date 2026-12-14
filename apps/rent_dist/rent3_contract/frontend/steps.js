@@ -476,6 +476,12 @@
               <th>특약사항</th>
               <td colspan="3" style="white-space:pre-line;">${esc(t.special_terms || "-")}</td>
             </tr>
+            ${isRen ? `<tr>
+              <th>등기부등본 확인<br>(연장 필수)</th>
+              <td colspan="3">${s.renewal_registry_checked_at
+                ? `<strong style="color:#065f46;">✅ 임차인 최신 등기부등본 열람 · 이상 없음 확인 완료 (${esc(String(s.renewal_registry_checked_at).slice(0, 16).replace("T", " "))})</strong>`
+                : `<strong style="color:#b45309;">⏳ 임차인 최신 등기부등본 열람 · 이상 없음 확인 필요</strong>`}</td>
+            </tr>` : ""}
             <tr>
               <th>임대인(갑)</th>
               <td><strong>${esc(s.lessor_name || "-")}</strong> (${esc(s.lessor_phone || "-")})</td>
@@ -576,7 +582,7 @@
       ${agreedMine ? `<div class="bass-card" style="padding:10px 12px;margin-bottom:8px;border-color:var(--ok);background:#f0fdf4;font-size:13px;">✅ 나는 표준계약서 내용에 동의했습니다. 상대방이 동의하면 전자서명이 열립니다.</div>` : ""}
       ${buildStandardContractSheetHtml(s)}
       ${s.mode === "RENEWAL" ? `<div class="call-banner" style="margin:0 0 10px;border-color:var(--primary-2);background:#f0f9ff;color:#0c4a6e;">
-        <strong>🔄 비대면 재계약</strong> — 기존 계약 당사자이므로 본인 확인(신분증·등기부) 없이 바로 <strong>재계약 승인 → 전자서명</strong>으로 체결됩니다.
+        <strong>🔄 비대면 재계약</strong> — 기존 계약 당사자이므로 신분증·1원 계좌인증은 생략되지만, <strong>최신 등기부등본 열람 및 이상 없음 체크 후 재계약 승인 → 전자서명</strong>으로 체결됩니다.
         ${rc ? `<div style="font-size:12.5px;margin-top:4px;">기존 계약: 보증금 ${fmtWon(rc.prev_deposit)} · 월세 ${fmtWon(rc.prev_monthly_rent)} · 관리비 ${fmtWon(rc.prev_maintenance_fee)} (5% 상한: 보증금 ${fmtWon(rc.max_deposit)} · 월세 ${fmtWon(rc.max_monthly_rent)})${rc.notice_sent ? `<br>문자·예고 조건: 보증금 ${fmtWon(rc.notice_deposit)} · 월세 ${fmtWon(rc.notice_monthly_rent)} · 관리비 ${fmtWon(rc.notice_maintenance_fee)} (${Number(rc.notice_term_months || 12)}개월)` : ""}</div>` : ""}
       </div>` : ""}
       <p class="bass-muted" style="font-size:12.5px;margin:0 0 8px;">${isLessorEdit
@@ -650,7 +656,28 @@
         <button id="btnSaveTerms" class="bass-btn bass-btn--sm" type="button">${isLessorEdit ? "💾 임대조건 · 옵션 저장" : "💾 인적사항 · 차량 저장"}</button>
       </div>
       ${S.chatSummary.open_count > 0 ? `<div class="call-banner" style="margin:8px 0;"><div style="font-weight:800;margin-bottom:4px;">답하지 않은 제안·수정 요청이 ${S.chatSummary.open_count}건 있습니다</div>${Array.isArray(S.chatSummary.open_items) && S.chatSummary.open_items.length ? `<ul style="margin:4px 0 8px 18px;padding:0;font-size:12.5px;line-height:1.6;">${S.chatSummary.open_items.map((x) => `<li><strong>${esc(x)}</strong></li>`).join("")}</ul>` : ""}<div style="font-size:12.5px;margin-bottom:8px;">채팅에서 위 항목을 처리(수락·거절·철회)해야 최종 동의할 수 있습니다.</div><button id="btnOpenChat3" type="button" class="bass-btn bass-btn--sm bass-btn--primary">💬 채팅 열기</button></div>` : ""}
-      <button id="btnAgreeStep3" class="bass-btn bass-btn--primary" style="width:100%;" type="button"${S.chatSummary.open_count > 0 ? " disabled" : ""}>
+      ${(s.mode === "RENEWAL" && currentRole === "tenant")
+        ? (s.renewal_registry_checked_at
+          ? `<div class="bass-card" style="margin:8px 0;padding:10px 12px;border-color:var(--ok);background:#f0fdf4;color:#065f46;font-size:12.5px;">
+               ✅ <strong>최신 등기부등본 이상 없음 확인 완료</strong> (${esc(String(s.renewal_registry_checked_at).slice(0, 16).replace("T", " "))}) — 계약서에 자동 기록됩니다.
+             </div>`
+          : `<div class="bass-card" style="margin:8px 0;padding:12px;border:1.5px solid #f59e0b;background:#fffbeb;font-size:12.5px;line-height:1.6;">
+               <div style="font-weight:800;color:#92400e;margin-bottom:4px;">🏛️ 연장 계약 전 최신 등기부등본 열람 · 이상 없음 확인 (필수)</div>
+               <div style="color:#78350f;margin-bottom:8px;">
+                 근저당·압류·신탁 등으로 <strong>경매 배당 순위가 바뀌는 상황</strong>이면 연장을 중단하고 만기 전출 계획을 세워야 합니다.
+               </div>
+               <button type="button" id="btnS3RenIros" class="bass-btn bass-btn--sm" style="width:100%;min-height:40px;margin-bottom:8px;">🏛️ 주소 복사 · 법원등기소 열기 ↗</button>
+               <label class="check-row" style="margin-bottom:8px;cursor:pointer;">
+                 <span style="font-size:12.5px;font-weight:700;">최신 등기부등본을 직접 열람하고 소유자·근저당·압류·경매 순위에 이상 없음을 확인했습니다.</span>
+                 <input type="checkbox" id="s3RenRegChk">
+               </label>
+               <div style="display:flex;flex-direction:column;gap:6px;">
+                 <button type="button" id="btnS3RenRegOk" class="bass-btn bass-btn--sm bass-btn--primary" style="width:100%;min-height:40px;">✅ 등기부 이상 없음 확인 저장</button>
+                 <button type="button" id="btnS3RenRegStop" class="bass-btn bass-btn--sm" style="width:100%;border-color:#fca5a5;color:#b91c1c;">⛔ 경매 순위 변동·이상 발견 → 연장 중단 및 전출 계획</button>
+               </div>
+             </div>`)
+        : ""}
+      <button id="btnAgreeStep3" class="bass-btn bass-btn--primary" style="width:100%;" type="button"${(S.chatSummary.open_count > 0 || (s.mode === "RENEWAL" && currentRole === "tenant" && !s.renewal_registry_checked_at)) ? " disabled" : ""}>
         ${currentRole === "lessor" ? "✅ 임대인은 표준계약서 내용에 동의" : "✅ 임차인은 표준계약서 내용에 동의"} · ${s.mode === "RENEWAL" ? "재계약 승인" : "계약 조건 전체 동의"} (v${s.revision})
       </button>
     `;
@@ -778,6 +805,52 @@
         C.renderWorkspace();
       });
     });
+
+    const btnS3Iros = document.getElementById("btnS3RenIros");
+    if (btnS3Iros) {
+      btnS3Iros.addEventListener("click", () => {
+        const addr = `${s.building_address || ""} ${s.room_no || ""}호`.trim();
+        if (addr && navigator.clipboard) navigator.clipboard.writeText(addr).catch(() => {});
+        window.open("https://www.iros.go.kr", "_blank", "noopener");
+        Bass.updateAppAlert("info", addr ? `주소(${addr})를 복사했습니다. 등기소에서 열람해 확인하세요.` : "법원 인터넷등기소를 열었습니다.");
+      });
+    }
+    const btnS3Ok = document.getElementById("btnS3RenRegOk");
+    if (btnS3Ok) {
+      btnS3Ok.addEventListener("click", function () {
+        const chk = document.getElementById("s3RenRegChk");
+        if (!chk || !chk.checked) {
+          Bass.updateAppAlert("warning", "최신 등기부등본 열람 및 이상 없음 확인 체크박스를 선택해 주세요.");
+          return;
+        }
+        Bass.withLock(this, async () => {
+          const res = await Bass.api(APP_ID, `/sessions/${s.id}/renewal-registry-check`, {
+            method: "POST",
+            body: { role: "tenant", ok: true, auction_risk: false },
+          });
+          S.activeSession = res.session;
+          Bass.updateAppAlert("success", res.message);
+          C.renderWorkspace();
+          renderStep3(S.activeSession);
+        });
+      });
+    }
+    const btnS3Stop = document.getElementById("btnS3RenRegStop");
+    if (btnS3Stop) {
+      btnS3Stop.addEventListener("click", function () {
+        if (!window.confirm("신규 근저당·압류 등으로 경매 배당 순위가 바뀌어 연장 계약을 중단하고 만기 전출 계획으로 전환할까요?")) return;
+        Bass.withLock(this, async () => {
+          const res = await Bass.api(APP_ID, `/sessions/${s.id}/renewal-registry-check`, {
+            method: "POST",
+            body: { role: "tenant", ok: false, auction_risk: true },
+          });
+          S.activeSession = res.session;
+          if (C.closeStepModal) C.closeStepModal();
+          Bass.updateAppAlert("warning", res.message);
+          C.renderWorkspace();
+        });
+      });
+    }
   }
 
   // ───────────── 4단계: 전자서명 ─────────────

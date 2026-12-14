@@ -192,7 +192,7 @@
             const actionBtn = roomSess
               ? `<button class="sc-cta-btn js-open" data-sid="${esc(roomSess.id)}" type="button">${DOC_ICON_SVG}<span>계약방 입장</span><span class="sc-cta-chev">›</span></button>`
               : (r.is_occupied
-                ? `<a class="sc-cta-btn" href="/rent3_lessor/?branch=${encodeURIComponent(r.branch)}" style="text-decoration:none;">${DOC_ICON_SVG}<span>만기통보 · 촉구</span><span class="sc-cta-chev">›</span></a>`
+                ? `<button class="sc-cta-btn js-lessor-call" data-room="${esc(r.branch)}|${esc(r.room_no)}" type="button">${DOC_ICON_SVG}<span>연장 계약</span><span class="sc-cta-chev">›</span></button>`
                 : `<button class="sc-cta-btn js-copy-room-link" data-url="${esc(roomPortalUrl)}" type="button">${DOC_ICON_SVG}<span>매물 링크 복사</span><span class="sc-cta-chev">›</span></button>`);
             return `<div class="sc-room-card">
               <div class="sc-room-badge">
@@ -286,42 +286,32 @@
   function openLessorCallDialog(val) {
     const room = findRoom(val);
     if (!room) return;
-    const renewal = room.is_occupied;
-    const prospects = S.participantTenants.filter((t) => t.status === "PROSPECT");
+    if (!room.is_occupied) {
+      Bass.updateAppAlert("warning", "신규 계약은 임차인이 포털 매물에서 신청해야 시작할 수 있습니다.", "임대인은 기존 입주 호실의 연장 계약만 시작할 수 있습니다.");
+      return;
+    }
     const bd = openDialog(`
-      <h3 style="margin:0 0 4px;">${esc(room.room_no)}호 ${renewal ? "재계약" : "임대계약"}</h3>
+      <h3 style="margin:0 0 4px;">${esc(room.room_no)}호 연장 계약 (기존 임차인 재계약)</h3>
       <div class="bass-muted" style="font-size:12.5px;margin-bottom:12px;">보증금 ${fmtWon(room.deposit)} · 월 ${fmtWon(room.monthly_rent)}</div>
-      ${renewal ? "" : `
-        <label class="bass-label">계약할 임차인 선택</label>
-        <select id="dlgTenantSel" class="bass-select">
-          <option value="">-- 직접 입력 --</option>
-          ${prospects.map((t) => `<option value="${esc(t.id)}">${esc(t.name)} (${esc(t.phone)})</option>`).join("")}
-        </select>`}
       <label class="bass-label" style="margin-top:8px;">임차인 성명</label>
-      <input id="dlgName" class="bass-input" value="${renewal ? esc(room.active_tenant_name || "") : ""}" ${renewal ? "readonly" : ""}>
+      <input id="dlgName" class="bass-input" value="${esc(room.active_tenant_name || "")}" readonly>
       <label class="bass-label" style="margin-top:8px;">임차인 휴대폰</label>
-      <input id="dlgPhone" class="bass-input" value="${renewal ? esc(room.active_tenant_phone || "") : ""}" ${renewal ? "readonly" : ""} placeholder="010-0000-0000">
+      <input id="dlgPhone" class="bass-input" value="${esc(room.active_tenant_phone || "")}" readonly placeholder="010-0000-0000">
       <div class="bass-row" style="margin-top:14px;gap:8px;">
         <button id="dlgCancel" class="bass-btn" style="flex:1;" type="button">취소</button>
-        <button id="dlgGo" class="bass-btn bass-btn--primary" style="flex:2;" type="button">📞 임차인에게 계약 요청</button>
+        <button id="dlgGo" class="bass-btn bass-btn--primary" style="flex:2;" type="button">🤝 연장 계약 시작 · 임차인 호출</button>
       </div>`);
-    const sel = bd.querySelector("#dlgTenantSel");
-    if (sel) sel.addEventListener("change", () => {
-      const t = S.participantTenants.find((x) => x.id === sel.value);
-      bd.querySelector("#dlgName").value = t ? t.name : "";
-      bd.querySelector("#dlgPhone").value = t ? t.phone : "";
-    });
     bd.querySelector("#dlgCancel").addEventListener("click", closeDialog);
     bd.querySelector("#dlgGo").addEventListener("click", function () {
       const name = bd.querySelector("#dlgName").value.trim();
       const phone = bd.querySelector("#dlgPhone").value.trim();
-      const picked = sel && sel.value ? sel.value : (renewal && room.active_tenant_id ? room.active_tenant_id : "");
-      if (!name || !phone) { Bass.updateAppAlert("warning", "임차인 성명과 휴대폰을 입력해 주세요."); return; }
+      const picked = room.active_tenant_id || "";
+      if (!name || !phone) { Bass.updateAppAlert("warning", "기존 임차인 성명과 휴대폰 정보를 확인할 수 없습니다."); return; }
       Bass.withLock(this, async () => {
         const res = await Bass.api(APP_ID, "/sessions/call", {
           method: "POST",
           body: { caller_role: "lessor", branch: room.branch, room_no: room.room_no,
-                  mode: renewal ? "RENEWAL" : "NEW", tenant_name: name, tenant_phone: phone, id_tenant: picked },
+                  mode: "RENEWAL", tenant_name: name, tenant_phone: phone, id_tenant: picked },
         });
         D.elDlgHost.innerHTML = "";
         await afterCall(res);

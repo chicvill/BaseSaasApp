@@ -167,6 +167,8 @@
     return !(tok && tokenAlive(tok) && same);
   }
   var INVITE = urlParams.get("invite") || "";
+  var _rawNextSess = urlParams.get("next_session") || "";
+  var NEXT_SESSION = /^[A-Za-z0-9_-]{3,80}$/.test(_rawNextSess) ? _rawNextSess : "";
   var PIN_PENDING = needsPin() || Boolean(INVITE);
   function pinPending() { return PIN_PENDING; }
 
@@ -269,6 +271,7 @@
         '<div id="r3InvWho" style="font-size:18px;font-weight:800;color:#0f172a;">확인하는 중…</div>' +
         '<div id="r3InvLead" style="font-size:13px;color:#64748b;margin-top:4px;line-height:1.5;">1단계 · 간단한 본인 확인 후 바로 시작합니다</div>' +
       '</div>' +
+      '<div id="r3InvBenefitBox" hidden style="margin:0 0 14px;padding:11px 13px;border-radius:12px;background:#eff6ff;border:1.5px solid #bfdbfe;font-size:12.5px;line-height:1.65;color:#1e3a8a;"></div>' +
       '<div id="r3InvId" hidden>' +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
         '<div><label style="font-size:12.5px;font-weight:700;color:#334155;">호실</label><input id="r3IdRoom" type="text" inputmode="numeric" autocomplete="off" placeholder="예: 701" style="' + inp + '"></div>' +
@@ -317,6 +320,21 @@
           if (lLbl) lLbl.innerHTML = '사업자등록번호 또는 계좌번호 <span style="font-weight:400;color:#666;">(끝 4자리 이상)</span>';
         } else {
           $("r3InvWho").textContent = ((d.building_name ? d.building_name + " " : "") + "입주 안내").trim();
+          var bBox = $("r3InvBenefitBox");
+          if (bBox) {
+            var bPrefix = d.building_name ? esc(d.building_name) + " " : "";
+            bBox.innerHTML =
+              (NEXT_SESSION ? '<div style="display:inline-block;padding:3px 8px;border-radius:999px;background:#dbeafe;color:#1d4ed8;font-size:11.5px;font-weight:800;margin-bottom:6px;">🤝 연장 재계약 안내 · 회원가입 완료 즉시 연장 계약방으로 이동합니다</div><br>' : "") +
+              '<div style="font-weight:800;font-size:13px;margin-bottom:4px;">✨ ' + bPrefix + '입주 회원 특혜</div>' +
+              '• 🔁 <strong>비대면 연장 · 재계약 (법정 5% 상한 보호)</strong> 및 전자계약서 즉시 발급<br>' +
+              '• 📄 <strong>계약서 · 영수증 PDF 영구 보관</strong> 및 연말정산 납부확인서 원클릭 발급<br>' +
+              '• 💰 <strong>월세 · 관리비 수납 실시간 확인</strong> 및 임대인 1:1 채팅 · A/S';
+            bBox.hidden = false;
+          }
+          if (NEXT_SESSION) {
+            $("r3InvLead").textContent = "1단계 · 본인 확인 후 비밀번호를 설정하면 바로 연장 계약방으로 이동합니다";
+            $("r3InvGo").textContent = "회원가입 완료 · 연장 계약 진행 →";
+          }
         }
       })
       .catch(function () { $("r3InvWho").textContent = "서버에 연결하지 못했습니다"; });
@@ -357,6 +375,10 @@
           global.localStorage.setItem("bass_token", res.d.token);
           global.localStorage.setItem("rent3_session", JSON.stringify(res.d.user));
           if (res.d.refresh_token) global.localStorage.setItem("rent3_refresh_token", res.d.refresh_token);
+          if (NEXT_SESSION) {
+            global.location.replace("/rent3_contract/?session=" + encodeURIComponent(NEXT_SESSION) + "&role=tenant&chat=1");
+            return;
+          }
           global.location.replace(res.d.start_url || res.d.redirect_url);
         })
         .catch(function () { btn.disabled = false; msg.textContent = "서버에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요."; });

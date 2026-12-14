@@ -282,15 +282,24 @@
       try {
         const res = await Bass.request(`/api/rent3_contract/precontract/lessor-list?branch=${encodeURIComponent(S.currentBranch)}&room_no=${encodeURIComponent(no)}`);
         const items = res.items || [];
-        const stMap = {
-          PRE_BOOKED: { lbl: "방문 예약됨", cls: "bass-badge--info" },
-          ONSITE_READY: { lbl: "현장 확인·서명 완료 (승인 대기)", cls: "bass-badge--warn" },
-          COMPLETED: { lbl: "본계약 확정", cls: "bass-badge--ok" },
-          CLOSED_BY_OTHER: { lbl: "선착순 타계약 마감", cls: "" },
-          CANCELLED: { lbl: "취소됨", cls: "" },
-        };
         const rowsHtml = items.length ? items.map((p) => {
-          const st = stMap[p.status] || { lbl: p.status, cls: "" };
+          let st = { lbl: p.status, cls: "" };
+          if (p.status === "PRE_BOOKED") {
+            st = (p.lessor_visit_replied_at || p.lessor_visit_reply)
+              ? { lbl: "방문 응답 완료", cls: "bass-badge--ok" }
+              : { lbl: "방문 예약됨 (응답 대기)", cls: "bass-badge--info" };
+          } else if (p.status === "ONSITE_READY") {
+            st = p.lessor_onsite_approved_at
+              ? { lbl: "조건 승인 완료 (계약금 송금 대기)", cls: "bass-badge--ok" }
+              : { lbl: "현장 서명 완료 (임대인 조건 승인 대기)", cls: "bass-badge--warn" };
+          } else if (p.status === "COMPLETED") {
+            st = { lbl: "본계약 확정", cls: "bass-badge--ok" };
+          } else if (p.status === "CLOSED_BY_OTHER") {
+            st = { lbl: "선착순 타계약 마감", cls: "" };
+          } else if (p.status === "CANCELLED") {
+            st = { lbl: "취소됨", cls: "" };
+          }
+          const facMemo = (p.checks && p.checks.facility_memo) ? String(p.checks.facility_memo) : "";
           const resumeUrl = `${window.location.origin}/rent3_contract/easy.html?id=${encodeURIComponent(p.id)}`;
           const cp = p.contract_progress || null;
           const stepBarHtml = (p.status === "COMPLETED" && cp) ? `
@@ -312,9 +321,12 @@
               보증금 ${fmtWon(p.deposit)} (계약금 ${fmtWon(p.contract_deposit)}) · 월세 ${fmtWon(p.monthly_rent)}
             </div>
             ${p.lessor_visit_reply ? `<div style="margin-top:6px;padding:6px 9px;border-radius:8px;background:#ecfdf5;border:1px solid #86efac;color:#065f46;font-size:12px;">💬 임차인 응답 완료: <strong>${Bass.escapeHtml(p.lessor_visit_reply)}</strong></div>` : ""}
+            ${facMemo ? `<div style="margin-top:6px;padding:6px 9px;border-radius:8px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;font-size:12px;">📝 임차인 제시 조건: <strong>${Bass.escapeHtml(facMemo)}</strong></div>` : ""}
+            ${p.lessor_onsite_approved_at ? `<div style="margin-top:6px;padding:6px 9px;border-radius:8px;background:#ecfdf5;border:1px solid #86efac;color:#065f46;font-size:12px;">✅ 신분증 · 조건 승인 완료${p.lessor_onsite_memo ? ` · <strong>${Bass.escapeHtml(p.lessor_onsite_memo)}</strong>` : ""}</div>` : ""}
             ${stepBarHtml}
             <div class="bass-row" style="gap:6px;flex-wrap:wrap;margin-top:8px;">
-              ${p.status === "ONSITE_READY" ? `<button type="button" class="bass-btn bass-btn--sm bass-btn--primary js-pc-approve" data-pcid="${Bass.escapeHtml(p.id)}" data-cdep="${p.contract_deposit}" style="min-height:42px;">💰 계약금 입금 확인 · 본계약 승인</button>` : ""}
+              ${(p.status === "ONSITE_READY" && !p.lessor_onsite_approved_at) ? `<button type="button" class="bass-btn bass-btn--sm bass-btn--primary js-pc-onsite-approve" data-pcid="${Bass.escapeHtml(p.id)}" style="min-height:42px;">🤝 신분증 · 제시 조건 승인</button>` : ""}
+              ${(p.status === "ONSITE_READY" && p.lessor_onsite_approved_at) ? `<button type="button" class="bass-btn bass-btn--sm bass-btn--primary js-pc-approve" data-pcid="${Bass.escapeHtml(p.id)}" data-cdep="${p.contract_deposit}" style="min-height:42px;">💰 계약금 입금 확인 · 본계약 승인</button>` : ""}
               ${p.status === "PRE_BOOKED" ? `<button type="button" class="bass-btn bass-btn--sm js-pc-copy" data-url="${Bass.escapeHtml(resumeUrl)}" style="min-height:40px;">🔗 현장 이어하기 링크 복사</button>` : ""}
               ${(p.status === "PRE_BOOKED" || p.status === "ONSITE_READY") ? `<button type="button" class="bass-btn bass-btn--sm js-pc-cancel" data-pcid="${Bass.escapeHtml(p.id)}" style="min-height:40px;">취소</button>` : ""}
               ${(p.status === "COMPLETED" && cp) ? `<button type="button" class="bass-btn bass-btn--sm js-pc-pdf" data-cid="${Bass.escapeHtml(cp.contract_id)}" style="min-height:40px;">📥 ${cp.keys_released ? "최종 계약서(잔금 포함) PDF" : "계약서 · 계약금 영수증 PDF"}</button>` : ""}
@@ -390,6 +402,10 @@
         body.querySelectorAll(".js-pc-copy").forEach((b) => b.addEventListener("click", async () => {
           await copyText(b.dataset.url);
           Bass.updateAppAlert("success", "현장 이어하기 링크를 복사했습니다.");
+        }));
+        body.querySelectorAll(".js-pc-onsite-approve").forEach((b) => b.addEventListener("click", () => {
+          const item = items.find((x) => x.id === b.dataset.pcid);
+          if (item) openLessorOnsiteApproveModal(item, openPrecontractList);
         }));
         body.querySelectorAll(".js-pc-approve").forEach((b) => b.addEventListener("click", function () {
           const cdep = Number(b.dataset.cdep || 0);
@@ -531,7 +547,7 @@
             </details>`
           : `
             <div style="padding:8px 10px;border-radius:10px;background:#ecfdf5;border:1px solid #86efac;color:#065f46;font-size:13px;margin-bottom:10px;">
-              ✅ <strong>연장 희망 확정</strong> · 아래 조건 확인 후 호출하세요
+              ✅ <strong>연장 희망 확정</strong> · 아래 조건 및 등기부 확인 후 호출하세요
             </div>
             <div class="r3-grid">
               <label class="r3-fld">보증금 <span class="bass-muted">최대 ${fmtWon(maxDep)}</span><input id="exDep" class="bass-input" type="number" value="${dep0}"></label>
@@ -539,8 +555,16 @@
               <label class="r3-fld">관리비<input id="exFee" class="bass-input" type="number" value="${fee0}"></label>
               <label class="r3-fld">연장 개월<input id="exTerm" class="bass-input" type="number" value="${(ec && ec.proposed_term_months) || 12}"></label>
             </div>
+            ${r.registry_checked && r.registry_info
+              ? `<label style="display:flex;gap:8px;align-items:flex-start;padding:9px 10px;border-radius:10px;border:1.5px solid #2563eb;background:#eff6ff;margin-top:10px;cursor:pointer;font-size:12.5px;line-height:1.5;color:#1e3a8a;font-weight:700;">
+                   <input type="checkbox" id="exRegRespChk" style="margin-top:2px;width:17px;height:17px;flex:none;">
+                   <span>[필수] 호실에 게시된 등기부등본(${Bass.escapeHtml(r.registry_info.owner_name || "-")} · 확인일 ${Bass.escapeHtml(r.registry_info.verified_at || "-")})이 현재 상태와 다름없음을 확인하며 이에 책임집니다.</span>
+                 </label>`
+              : `<div style="padding:9px 10px;border-radius:10px;background:#fef2f2;border:1px solid #fca5a5;color:#991b1b;font-size:12.5px;margin-top:10px;">
+                   ⚠️ 등기부등본이 미등록 상태입니다. 먼저 호실 메뉴 <strong>[등기부등본 등재]</strong>를 완료해 주세요.
+                 </div>`}
             <div style="display:grid;gap:8px;margin-top:10px;">
-              <button id="exCopy2" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:48px;font-size:15px;">📞 재계약 조건 저장 · 임차인 호출 문자</button>
+              <button id="exCopy2" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:48px;font-size:15px;" ${r.registry_checked && r.registry_info ? "" : "disabled"}>📞 재계약 조건 저장 · 임차인 호출 문자</button>
               ${ec && ec.cosign_session_id ? `<a class="bass-btn" href="/rent3_contract/?session=${Bass.escapeHtml(ec.cosign_session_id)}&role=lessor&chat=1" style="display:flex;align-items:center;justify-content:center;width:100%;min-height:44px;text-decoration:none;box-sizing:border-box;">🤝 재계약방 바로 입장 →</a>` : ""}
             </div>
             <details style="margin-top:12px;font-size:12.5px;color:#64748b;">
@@ -612,6 +636,11 @@
           Bass.updateAppAlert("warning", `월세는 법정 5% 상한(${fmtWon(maxRent)}) 이내로 입력해 주세요.`);
           return null;
         }
+        const regChk = $m("exRegRespChk");
+        if (!r.registry_checked || !r.registry_info || !regChk || !regChk.checked) {
+          Bass.updateAppAlert("warning", "게시된 등기부등본이 현재 상태와 다름없음을 확인·책임 동의에 체크해 주세요.");
+          return null;
+        }
         return { d, rt, fe, tm };
       };
       const openOrSyncRenewal = async (v) => {
@@ -622,6 +651,7 @@
             proposed_deposit: v.d, proposed_monthly_rent: v.rt,
             proposed_maintenance_fee: v.fe, proposed_term_months: v.tm,
             renewal_note: "전출의사가 없으셔서 연장 재계약 조건을 사전 예고드립니다.", open_cosign_session: true,
+            lessor_registry_responsibility_checked: true,
           },
         });
       };
@@ -638,8 +668,9 @@
           const fe = chk.proposed_maintenance_fee != null ? Number(chk.proposed_maintenance_fee) : v.fe;
           const tm = chk.proposed_term_months != null ? Number(chk.proposed_term_months) : v.tm;
           await L.refresh();
-          const url = `${window.location.origin}/rent3_contract/?session=${encodeURIComponent(sid)}&role=tenant`;
-          const callMsg = `[${bldgName()}] ${no}호 ${ct.tenant_name}님, 계약 만기(${dotDate(ct.expiry_date)})를 앞두고 비대면 재계약 창으로 호출합니다.\n보증금 ${fmtWon(d)} / 월세 ${fmtWon(rt)} / 관리비 ${fmtWon(fe)} (${tm}개월 연장)\n본인 확인 없이 아래 링크에서 재계약 조건 승인 후 전자서명만 하시면 비대면 재계약이 완료됩니다.\n${url}`;
+          const targetPath = (res && res.guest_renewal_url) || `/rent3_contract/?session=${encodeURIComponent(sid)}&role=tenant`;
+          const url = `${window.location.origin}${targetPath}`;
+          const callMsg = `[${bldgName()}] ${no}호 ${ct.tenant_name}님, 계약 만기(${dotDate(ct.expiry_date)})를 앞두고 비대면 재계약 창으로 호출합니다.\n보증금 ${fmtWon(d)} / 월세 ${fmtWon(rt)} / 관리비 ${fmtWon(fe)} (${tm}개월 연장)\n로그인 없이 아래 링크에서 최신 등기부등본 확인 후 전자서명만 하시면 비대면 재계약이 완료됩니다.\n${url}`;
           await copyAndSms(callMsg, phone);
           Bass.updateAppAlert("success", `${no}호 재계약 조건(보증금 ${fmtWon(d)} / 월세 ${fmtWon(rt)})을 재계약 창에 반영하고 호출 문자를 준비했습니다.`);
           showExpiryModal(no);
@@ -1248,16 +1279,201 @@
     });
   }
 
-  let _autoModalBusy = false;
+  function openLessorOnsiteApproveModal(p, onApproved) {
+    const prev = document.getElementById("r3OnsiteApproveModal");
+    if (prev) prev.remove();
+    const E = Bass.escapeHtml;
+    const facMemo = (p.checks && p.checks.facility_memo) ? String(p.checks.facility_memo) : "";
+    const wrap = document.createElement("div");
+    wrap.id = "r3OnsiteApproveModal";
+    wrap.style.cssText = "position:fixed;inset:0;z-index:1100;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:16px;";
+    wrap.innerHTML = `
+      <div style="width:100%;max-width:440px;background:#fff;border-radius:16px;padding:18px;box-shadow:0 24px 60px rgba(15,23,42,.28);font-size:13.5px;line-height:1.6;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+          <h4 style="margin:0;font-size:16.5px;font-weight:900;color:#0f172a;">🤝 ${E(p.room_no)}호 현장 확인 · 임차인 조건 승인</h4>
+          <button type="button" class="bass-btn bass-btn--sm js-oa-close" style="min-width:34px;">✕</button>
+        </div>
+        <div style="padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;font-size:12.5px;line-height:1.6;margin-bottom:10px;">
+          <div><strong>${E(p.applicant_name)} (${E(p.applicant_phone)})</strong></div>
+          <div>방문: <strong>${E(p.visit_date)} ${E(p.visit_time)}</strong> · 입주: <strong>${E(p.move_in_date || "-")}</strong></div>
+          <div>보증금 ${fmtWon(p.deposit)} (계약금 <strong style="color:#1d4ed8;">${fmtWon(p.contract_deposit)}</strong>) · 월세 ${fmtWon(p.monthly_rent)}</div>
+        </div>
+        <div style="padding:10px 12px;border-radius:10px;background:#eff6ff;border:1.5px solid #93c5fd;color:#1e3a8a;font-size:13px;line-height:1.6;margin-bottom:12px;">
+          <div style="font-weight:800;margin-bottom:2px;">📝 임차인 제시 조건 (도배 · 시설 메모)</div>
+          <div>${facMemo ? E(facMemo) : '<span style="color:#475569;">별도 제시 조건 없음 (현 상태 합의)</span>'}</div>
+        </div>
+        <label style="display:flex;gap:8px;align-items:flex-start;padding:9px 10px;border-radius:10px;border:1px solid #cbd5e1;margin-bottom:8px;cursor:pointer;font-size:13px;">
+          <input type="checkbox" id="oaChkId" style="margin-top:3px;width:17px;height:17px;flex:none;">
+          <span>임차인 본인 신분증을 현장에서 직접 확인했습니다.</span>
+        </label>
+        <label style="display:flex;gap:8px;align-items:flex-start;padding:9px 10px;border-radius:10px;border:1px solid #cbd5e1;margin-bottom:10px;cursor:pointer;font-size:13px;">
+          <input type="checkbox" id="oaChkTerms" style="margin-top:3px;width:17px;height:17px;flex:none;">
+          <span>임차인이 제시한 시설·도배 조건을 확인하고 승인합니다.</span>
+        </label>
+        <input id="oaMemo" class="bass-input" placeholder="임대인 확인·합의 메모 (선택, 예: 입주 전 도배 부분 보수 합의)" style="margin-bottom:12px;">
+        <div style="display:flex;gap:8px;justify-content:flex-end;">
+          <button type="button" class="bass-btn bass-btn--sm js-oa-close">나중에</button>
+          <button type="button" id="oaSubmitBtn" class="bass-btn bass-btn--primary" style="flex:1;min-height:44px;">✅ 신분증 · 조건 승인 (계약금 송금 열기)</button>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap);
+    const closeOa = () => wrap.remove();
+    wrap.querySelectorAll(".js-oa-close").forEach((b) => b.addEventListener("click", closeOa));
+    wrap.addEventListener("click", (e) => { if (e.target === wrap) closeOa(); });
+    wrap.querySelector("#oaSubmitBtn").addEventListener("click", function () {
+      const idOk = wrap.querySelector("#oaChkId").checked;
+      const termsOk = wrap.querySelector("#oaChkTerms").checked;
+      if (!idOk) {
+        Bass.updateAppAlert("warning", "임차인 본인 신분증 확인에 먼저 체크해 주세요.");
+        return;
+      }
+      if (!termsOk) {
+        Bass.updateAppAlert("warning", "임차인이 제시한 시설·도배 조건 승인에 체크해 주세요.");
+        return;
+      }
+      const lessorMemo = (wrap.querySelector("#oaMemo").value || "").trim();
+      Bass.withLock(this, async () => {
+        const done = await Bass.request(`/api/rent3_contract/precontract/${encodeURIComponent(p.id)}/lessor-onsite-approve`, {
+          method: "POST",
+          body: { id_checked: true, terms_checked: true, lessor_memo: lessorMemo },
+        });
+        Bass.updateAppAlert("success", done.message || "신분증 및 제시 조건을 승인했습니다.");
+        closeOa();
+        await L.refresh();
+        if (typeof onApproved === "function") await onApproved();
+      }, "승인 중…");
+    });
+  }
+
+    let _autoModalBusy = false;
+  function openLessorRenewalApproveModal(rn, onApproved) {
+    const prev = document.getElementById("r3RenewalApproveModal");
+    if (prev) prev.remove();
+    const E = Bass.escapeHtml;
+    const ai = rn.renewal_registry_ai || null;
+    const opts = Array.isArray(rn.options) ? rn.options : [];
+    const wrap = document.createElement("div");
+    wrap.id = "r3RenewalApproveModal";
+    wrap.style.cssText = "position:fixed;inset:0;z-index:1110;background:rgba(15,23,42,.56);display:flex;align-items:center;justify-content:center;padding:16px;";
+    wrap.innerHTML = `
+      <div style="width:100%;max-width:450px;background:#fff;border-radius:16px;padding:18px;box-shadow:0 24px 60px rgba(15,23,42,.3);font-size:13.5px;line-height:1.6;max-height:90vh;overflow-y:auto;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+          <h4 style="margin:0;font-size:16.5px;font-weight:900;color:#0f172a;">🤝 ${E(rn.room_no)}호 연장 계약 최종 확인 · 승인</h4>
+          <button type="button" class="bass-btn bass-btn--sm js-ra-close" style="min-width:34px;">✕</button>
+        </div>
+        <div style="padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;font-size:12.5px;line-height:1.6;margin-bottom:10px;">
+          <div><strong>${E(rn.tenant_name)} (${E(rn.tenant_phone)})</strong> · 서명: <strong>${E(rn.tenant_signature || rn.tenant_name)}</strong></div>
+          <div>보증금 <strong>${fmtWon(rn.deposit)}</strong> / 월세 <strong>${fmtWon(rn.monthly_rent)}</strong> / 관리비 ${fmtWon(rn.maintenance_fee)}</div>
+          <div>적용일: <strong>${E(rn.move_in_date || "-")}</strong> · 기간: <strong>${Number(rn.lease_term_months || 12)}개월</strong></div>
+        </div>
+        <div style="padding:10px 12px;border-radius:10px;background:#ecfdf5;border:1px solid #86efac;color:#065f46;font-size:12.5px;line-height:1.55;margin-bottom:10px;">
+          <div style="font-weight:800;">🏛️ 임차인 당일 등기부등본 AI 검토 · 확인 완료</div>
+          <div>확인 시각: ${E(String(rn.renewal_registry_checked_at || "").slice(0, 16).replace("T", " ") || "-")}</div>
+          ${ai ? `<div>AI 추출: 열람일 ${E(ai.viewed_at || "-")} · 소유자 ${E(ai.owner_name || "-")} · 근저당 ${fmtWon(ai.mortgage_total)} · 압류/신탁 ${E(ai.seizure_or_trust || "없음")}</div>` : ""}
+          ${ai && ai.has_file ? `<div style="margin-top:6px;"><button type="button" id="raViewTenantRegDoc" class="bass-btn bass-btn--sm" style="background:#fff;">📄 임차인이 올린 등기부등본 보기 ↗</button></div>` : ""}
+        </div>
+        <div style="padding:10px 12px;border-radius:10px;background:#eff6ff;border:1.5px solid #93c5fd;color:#1e3a8a;font-size:13px;line-height:1.6;margin-bottom:12px;">
+          <div style="font-weight:800;margin-bottom:2px;">🛋️ 임차인 옵션 · 시설 상태 의견</div>
+          <div>${E(rn.tenant_option_opinion || "현 상태 이상 없음 (기존 옵션·시설 그대로 연장)")}</div>
+          ${opts.length ? `<div style="margin-top:4px;font-size:11.5px;color:#475569;">호실 옵션: ${E(opts.join(", "))}</div>` : ""}
+        </div>
+        <label style="display:flex;gap:8px;align-items:flex-start;padding:9px 10px;border-radius:10px;border:1px solid #cbd5e1;margin-bottom:8px;cursor:pointer;font-size:13px;">
+          <input type="checkbox" id="raChkReg" style="margin-top:3px;width:17px;height:17px;flex:none;">
+          <span>임차인의 당일 등기부등본 AI 검토 및 확인 내역을 확인했습니다.</span>
+        </label>
+        <label style="display:flex;gap:8px;align-items:flex-start;padding:9px 10px;border-radius:10px;border:1px solid #cbd5e1;margin-bottom:10px;cursor:pointer;font-size:13px;">
+          <input type="checkbox" id="raChkOpt" style="margin-top:3px;width:17px;height:17px;flex:none;">
+          <span>임차인이 제시한 옵션·시설 의견을 확인·합의하였으며 연장 계약을 최종 승인합니다.</span>
+        </label>
+        <input id="raMemo" class="bass-input" placeholder="임대인 합의 메모 (선택, 예: 에어컨 필터 청소 지원 합의)" style="margin-bottom:12px;">
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <button type="button" id="raApproveBtn" class="bass-btn bass-btn--primary" style="width:100%;min-height:46px;">✅ 의견 확인 · 연장 계약 최종 체결 (PDF 발급)</button>
+          <div style="display:flex;gap:8px;">
+            <button type="button" id="raReturnBtn" class="bass-btn bass-btn--sm" style="flex:1;color:#b45309;border-color:#fcd34d;">↩️ 의견 재협의 요청</button>
+            <button type="button" class="bass-btn bass-btn--sm js-ra-close">나중에</button>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap);
+    const closeRa = () => wrap.remove();
+    wrap.querySelectorAll(".js-ra-close").forEach((b) => b.addEventListener("click", closeRa));
+    wrap.addEventListener("click", (e) => { if (e.target === wrap) closeRa(); });
+
+    const docBtn = wrap.querySelector("#raViewTenantRegDoc");
+    if (docBtn) {
+      docBtn.addEventListener("click", function () {
+        Bass.withLock(this, async () => {
+          const headers = {};
+          const tk = Bass.token();
+          if (tk) headers["Authorization"] = "Bearer " + tk;
+          const resp = await fetch(`/api/rent3_contract/sessions/${encodeURIComponent(rn.id)}/renewal-registry-doc`, { headers });
+          if (!resp.ok) throw new Error("등기부 파일을 열 수 없습니다.");
+          const blob = await resp.blob();
+          const url = URL.createObjectURL(blob);
+          window.open(url, "_blank", "noopener");
+          setTimeout(() => URL.revokeObjectURL(url), 60000);
+        }, "여는 중…");
+      });
+    }
+
+    wrap.querySelector("#raApproveBtn").addEventListener("click", function () {
+      const rOk = wrap.querySelector("#raChkReg").checked;
+      const oOk = wrap.querySelector("#raChkOpt").checked;
+      if (!rOk || !oOk) {
+        Bass.updateAppAlert("warning", "등기부 확인 내역 및 임차인 옵션·시설 의견 합의 체크를 모두 선택해 주세요.");
+        return;
+      }
+      const memo = (wrap.querySelector("#raMemo").value || "").trim();
+      Bass.withLock(this, async () => {
+        const done = await Bass.request(`/api/rent3_contract/sessions/${encodeURIComponent(rn.id)}/lessor-renewal-approve`, {
+          method: "POST",
+          body: { registry_checked: true, opinion_checked: true, lessor_memo: memo },
+        });
+        Bass.updateAppAlert("success", done.message || "연장 계약을 최종 승인하고 PDF를 발급했습니다.");
+        closeRa();
+        await L.refresh();
+        if (typeof onApproved === "function") await onApproved();
+      }, "최종 체결 중…");
+    });
+
+    wrap.querySelector("#raReturnBtn").addEventListener("click", function () {
+      const reason = window.prompt("임차인에게 전달할 재협의 사유를 입력해 주세요.", "옵션·시설 요청 사항을 조정하여 다시 서명해 주세요.");
+      if (!reason || !reason.trim()) return;
+      Bass.withLock(this, async () => {
+        const res = await Bass.request(`/api/rent3_contract/sessions/${encodeURIComponent(rn.id)}/lessor-renewal-return`, {
+          method: "POST",
+          body: { reason: reason.trim() },
+        });
+        Bass.updateAppAlert("info", res.message || "재협의를 요청했습니다.");
+        closeRa();
+        await L.refresh();
+      }, "요청 중…");
+    });
+  }
+
   async function checkAutoActionModals() {
     if (_autoModalBusy || !S.currentBranch || L.VIA_PIN) return;
-    if (document.getElementById("r3LessorAutoModal") || document.getElementById("r3PcReplyPopup") || document.getElementById("r3Modal")) return;
+    if (document.getElementById("r3LessorAutoModal") || document.getElementById("r3OnsiteApproveModal") || document.getElementById("r3RenewalApproveModal") || document.getElementById("r3PcReplyPopup") || document.getElementById("r3Modal")) return;
     _autoModalBusy = true;
     try {
-      const res = await Bass.request(`/api/rent3_contract/precontract/lessor-list?branch=${encodeURIComponent(S.currentBranch)}`);
+      const [renRes, res] = await Promise.all([
+        Bass.request(`/api/rent3_contract/renewal-approvals/pending?branch=${encodeURIComponent(S.currentBranch)}`).catch(() => null),
+        Bass.request(`/api/rent3_contract/precontract/lessor-list?branch=${encodeURIComponent(S.currentBranch)}`).catch(() => null),
+      ]);
+      if (document.getElementById("r3LessorAutoModal") || document.getElementById("r3OnsiteApproveModal") || document.getElementById("r3RenewalApproveModal") || document.getElementById("r3Modal")) return;
+
+      const renItems = (renRes && renRes.items) || [];
+      if (renItems.length) {
+        const rnPick = renItems.find((x) => !sessionStorage.getItem(`r3_lsr_auto_ren_${x.id}_${x.tenant_signed_at || ""}`));
+        if (rnPick) {
+          sessionStorage.setItem(`r3_lsr_auto_ren_${rnPick.id}_${rnPick.tenant_signed_at || ""}`, "1");
+          openLessorRenewalApproveModal(rnPick);
+          return;
+        }
+      }
+
       const items = (res && res.items) || [];
       if (!items.length) return;
-      if (document.getElementById("r3LessorAutoModal") || document.getElementById("r3Modal")) return;
 
       let picked = null;
       let mode = "";
@@ -1277,12 +1493,23 @@
       }
 
       if (!picked) {
-        const depItem = items.find((p) => p.status === "ONSITE_READY");
+        const depItem = items.find((p) => p.status === "ONSITE_READY" && p.lessor_onsite_approved_at && p.deposit_sent_at);
         if (depItem) {
-          key = `${depItem.deposit_sent_at ? "dep_sent" : "onsite"}_${depItem.id}`;
+          key = `dep_sent_${depItem.id}`;
           if (!sessionStorage.getItem(`r3_lsr_auto_${key}`)) {
             picked = depItem;
             mode = "deposit";
+          }
+        }
+      }
+
+      if (!picked) {
+        const oaItem = items.find((p) => p.status === "ONSITE_READY" && !p.lessor_onsite_approved_at);
+        if (oaItem) {
+          key = `onsite_appr_${oaItem.id}`;
+          if (!sessionStorage.getItem(`r3_lsr_auto_${key}`)) {
+            picked = oaItem;
+            mode = "onsite_approve";
           }
         }
       }
@@ -1300,6 +1527,11 @@
 
       if (!picked) return;
       sessionStorage.setItem(`r3_lsr_auto_${key}`, "1");
+
+      if (mode === "onsite_approve") {
+        openLessorOnsiteApproveModal(picked);
+        return;
+      }
 
       const E = Bass.escapeHtml;
       const p = picked;
@@ -1417,9 +1649,276 @@
     }
   }
 
+  function showRenewalContractModal(no) {
+    const r = roomOf(no);
+    const ct = r && r.contract;
+    if (!r || !r.is_occupied || !ct) {
+      Bass.updateAppAlert("warning", "기존 입주 임차인이 있는 호실만 연장 계약을 시작할 수 있습니다.", "신규 계약은 임차인이 포털 매물에서 신청합니다.");
+      return;
+    }
+    const ec = r.expiry_check || null;
+    const nt = r.next_terms || {};
+    const liveRen = (S.cosignSessions || []).find(
+      (s) => String(s.room_no || "") === String(r.room_no || "") && s.mode === "RENEWAL" && (s.status === "IN_PROGRESS" || s.status === "PAUSED")
+    );
+    const curDep = Number(ct.deposit != null ? ct.deposit : (r.deposit || 0));
+    const curRent = Number(ct.monthly_rent != null ? ct.monthly_rent : (r.monthly_rent || 0));
+    const curFee = Number(ct.maintenance_fee != null ? ct.maintenance_fee : (r.maintenance_fee || 0));
+    const maxDep = Math.round(curDep * 1.05);
+    const maxRent = Math.round(curRent * 1.05);
+    const ecPrev = Boolean(ec && /RENEWAL_/.test(ec.status || ""));
+    const dep0 = ecPrev && ec.proposed_deposit != null ? Number(ec.proposed_deposit) : (nt.deposit != null ? Number(nt.deposit) : curDep);
+    const rent0 = ecPrev && ec.proposed_monthly_rent != null ? Number(ec.proposed_monthly_rent) : (nt.monthly_rent != null ? Number(nt.monthly_rent) : curRent);
+    const fee0 = ecPrev && ec.proposed_maintenance_fee != null ? Number(ec.proposed_maintenance_fee) : (nt.maintenance_fee != null ? Number(nt.maintenance_fee) : curFee);
+    const term0 = Number((ecPrev && ec.proposed_term_months) || nt.lease_term_months || 12);
+    const phone = ct.tenant_phone || (r.tenant && r.tenant.phone) || "";
+    const isActivated = Boolean(r.tenant_activated);
+    const hasReg = Boolean(r.registry_checked && r.registry_info);
+    const ri = r.registry_info || {};
+    const optList = (Array.isArray(r.option_list) ? r.option_list : [])
+      .map((o) => (typeof o === "string" ? o : (o && o.item ? `${o.item}${Number(o.quantity || 1) > 1 ? `×${o.quantity}` : ""}` : "")))
+      .filter(Boolean);
+    const awaitingApproval = Boolean(liveRen && liveRen.tenant_signature && !liveRen.lessor_opinion_approved_at);
+    const bname = bldgName() || S.currentBranch || "";
+    const E = Bass.escapeHtml;
+
+    const liveBanner = awaitingApproval
+      ? `<button id="rnOpenApprModalBtn" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:48px;margin-bottom:10px;font-size:14.5px;background:#059669;">
+           ✅ 임차인 서명·옵션 의견 도착! 확인 및 최종 승인하기 →
+         </button>`
+      : (liveRen ? `
+      <a class="bass-btn bass-btn--primary" href="/rent3_contract/?session=${encodeURIComponent(liveRen.id)}&role=lessor&chat=1" style="display:flex;align-items:center;justify-content:center;width:100%;min-height:46px;text-decoration:none;box-sizing:border-box;margin-bottom:10px;font-size:14.5px;">
+        ⚡ 진행 중인 연장 계약방 입장 →
+      </a>` : "");
+
+    const regCardHtml = hasReg
+      ? `<div style="padding:10px 12px;border-radius:10px;background:#f8fafc;border:1.5px solid #cbd5e1;font-size:12.5px;line-height:1.6;margin-bottom:10px;">
+           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+             <strong>🏛️ 호실 등기부등본 (${E(ri.verified_at || "확인됨")})</strong>
+             <span style="display:inline-flex;gap:4px;">
+               ${ri.file ? `<button id="rnViewRegDocBtn" type="button" class="bass-btn bass-btn--sm" style="min-height:28px;font-size:11.5px;padding:2px 8px;">📄 원본 보기</button>` : ""}
+               <button id="rnEditRegBtn" type="button" class="bass-btn bass-btn--sm" style="min-height:28px;font-size:11.5px;padding:2px 8px;">🔄 갱신</button>
+             </span>
+           </div>
+           <div>소유자: <strong>${E(ri.owner_name || "-")}</strong> · 근저당: <strong>${fmtWon(ri.mortgage_amount || 0)}</strong> · 압류·신탁: <strong>${E(ri.seizure_or_trust || "없음")}</strong></div>
+           ${optList.length ? `<div style="margin-top:4px;color:#475569;">🛋️ 호실 옵션: ${E(optList.join(", "))}</div>` : ""}
+           <label style="display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:8px;border:1.5px solid #2563eb;background:#eff6ff;margin-top:8px;cursor:pointer;font-size:12.5px;line-height:1.5;color:#1e3a8a;font-weight:700;">
+             <input type="checkbox" id="rnRegRespChk" style="margin-top:2px;width:17px;height:17px;flex:none;">
+             <span>[필수] 게시(제시)된 등기부등본이 현재 호실의 권리 상태와 다름없음을 확인하며, 사실과 다를 경우 이에 책임집니다.</span>
+           </label>
+         </div>`
+      : `<div style="padding:11px 12px;border-radius:10px;background:#fef2f2;border:1.5px solid #fca5a5;color:#991b1b;font-size:12.5px;line-height:1.6;margin-bottom:10px;">
+           <div style="font-weight:800;margin-bottom:4px;">⚠️ 확정된 등기부등본이 없습니다</div>
+           <div>임대인이 호실 등기부등본을 등록하고 책임 확인을 완료해야 연장 계약을 시작할 수 있습니다.</div>
+           <button id="rnGoRegisterRegBtn" type="button" class="bass-btn bass-btn--primary bass-btn--sm" style="margin-top:8px;">📜 등기부등본 먼저 등재하기</button>
+         </div>`;
+
+    let actionBody = "";
+    if (r.reservation) {
+      actionBody = `<div style="padding:10px 12px;border-radius:10px;background:#fffbeb;border:1px solid #fbbf24;font-size:13px;color:#92400e;">⚠️ 이미 다음 계약(연장 또는 예약)이 체결되어 있어 새로 시작할 수 없습니다.</div>`;
+    } else if (ec && ec.tenant_plan === "MOVE_OUT") {
+      actionBody = `
+        <div style="padding:10px 12px;border-radius:10px;background:#eff6ff;border:1px solid #93c5fd;font-size:13px;color:#1e3a8a;margin-bottom:10px;">
+          📦 현재 <strong>전출 예정</strong>(${E(ec.planned_move_out_date || ct.expiry_date || "")})으로 기록되어 있습니다. 임차인이 연장을 원하시면 만기통보에서 '연장 희망'으로 전환해 주세요.
+        </div>
+        <button id="rnGoExpiry" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:44px;">⚖️ 만기통보 열기</button>`;
+    } else {
+      const guideBox = isActivated
+        ? `<div style="padding:9px 11px;border-radius:10px;background:#ecfdf5;border:1px solid #86efac;color:#065f46;font-size:12.5px;line-height:1.55;margin-bottom:10px;">
+             앱 가입이 완료된 임차인입니다. 시작하면 임차인 <strong>내 집 앱</strong>에 푸시 알림과 연장 계약 자동 팝업이 즉시 전달됩니다.
+           </div>`
+        : `<div style="padding:9px 11px;border-radius:10px;background:#fffbeb;border:1px solid #fcd34d;color:#92400e;font-size:12.5px;line-height:1.55;margin-bottom:10px;">
+             아직 <strong>${E(bname)}</strong> 앱에 가입하지 않은 임차인입니다. 아래 버튼을 누르면 <strong>로그인 없이 당일 등기부 AI 확인·옵션 의견·전자서명 → 임대인 최종 승인</strong>으로 이어지는 링크 문자가 준비됩니다.
+           </div>`;
+      const disAttr = hasReg ? "" : " disabled style=\"opacity:.55;cursor:not-allowed;\"";
+      const actionBtns = isActivated
+        ? `<button id="rnStartEnter" class="bass-btn bass-btn--primary" type="button"${hasReg ? ' style="width:100%;min-height:48px;font-size:15px;"' : ' disabled style="width:100%;min-height:48px;font-size:15px;opacity:.55;"'}>🤝 ${liveRen ? "조건 갱신 · 연장 계약방 입장 →" : "연장 계약 시작 · 앱 자동 알림 &amp; 계약방 입장 →"}</button>
+           <button id="rnStartSms" class="bass-btn" type="button"${hasReg ? ' style="width:100%;min-height:42px;"' : ' disabled style="width:100%;min-height:42px;opacity:.55;"'}>📲 (보조) 연장 링크 문자 복사</button>`
+        : `<button id="rnStartInviteSms" class="bass-btn bass-btn--primary" type="button"${hasReg ? ' style="width:100%;min-height:48px;font-size:14.5px;"' : ' disabled style="width:100%;min-height:48px;font-size:14.5px;opacity:.55;"'}>📲 로그인 없는 연장 계약 링크 문자 보내기</button>
+           <button id="rnStartEnter" class="bass-btn" type="button"${hasReg ? ' style="width:100%;min-height:42px;"' : ' disabled style="width:100%;min-height:42px;opacity:.55;"'}>🤝 조건 저장 · 연장 계약방 먼저 입장 →</button>`;
+      actionBody = `
+        ${guideBox}
+        ${regCardHtml}
+        <div class="r3-grid">
+          <label class="r3-fld">연장 보증금(원) <small class="bass-muted">상한 ${fmtWon(maxDep)}</small><input id="rnDep" class="bass-input" type="number" min="0" value="${dep0}"></label>
+          <label class="r3-fld">연장 월세(원) <small class="bass-muted">상한 ${fmtWon(maxRent)}</small><input id="rnRent" class="bass-input" type="number" min="0" value="${rent0}"></label>
+          <label class="r3-fld">관리비(원)<input id="rnFee" class="bass-input" type="number" min="0" value="${fee0}"></label>
+          <label class="r3-fld">연장 기간(개월)<input id="rnTerm" class="bass-input" type="number" min="1" max="60" value="${term0}"></label>
+        </div>
+        <label class="r3-fld" style="margin-top:8px;">연장 안내 메모 (선택)<input id="rnNote" class="bass-input" value="${E((ec && ec.renewal_note) || "")}" placeholder="예: 기존 조건 유지 또는 5% 이내 조정 연장 안내"></label>
+        <div style="display:grid;gap:8px;margin-top:12px;">
+          ${actionBtns}
+          ${liveRen ? `<button id="rnCancelLive" class="bass-btn bass-btn--sm" type="button" style="width:100%;min-height:38px;color:#b91c1c;border-color:#fca5a5;">🗑️ 진행 중 연장 계약 초기화</button>` : ""}
+        </div>`;
+    }
+
+    openModal(`🤝 ${E(no)}호 연장 계약 (${E(ct.tenant_name || "임차인")}님 재계약)`, `
+      <div style="padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;font-size:12.5px;line-height:1.65;margin-bottom:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:3px;">
+          <span>임차인: <strong>${E(ct.tenant_name || "-")}</strong> (${E(phone || "-")})</span>
+          ${isActivated ? '<span class="bass-badge bass-badge--ok">✅ 앱 가입 완료</span>' : '<span class="bass-badge bass-badge--warn">⚠️ 앱 미가입 임차인</span>'}
+        </div>
+        <div>만기일: <strong>${E(dotDate(ct.expiry_date) || "-")}</strong> · 현재: 보 <strong>${fmtWon(curDep)}</strong> · 월 <strong>${fmtWon(curRent)}</strong> · 관 <strong>${fmtWon(curFee)}</strong></div>
+        <div class="bass-muted">법정 5% 상한: 보증금 ${fmtWon(maxDep)} / 월세 ${fmtWon(maxRent)} (연장 계약은 임대인이 시작합니다)</div>
+      </div>
+      ${liveBanner}
+      ${actionBody}`);
+
+    if ($m("rnOpenApprModalBtn") && liveRen) {
+      $m("rnOpenApprModalBtn").addEventListener("click", function () {
+        Bass.withLock(this, async () => {
+          const pend = await Bass.request(`/api/rent3_contract/renewal-approvals/pending?branch=${encodeURIComponent(S.currentBranch)}`);
+          const found = ((pend && pend.items) || []).find((x) => x.id === liveRen.id);
+          if (!found) {
+            Bass.updateAppAlert("warning", "승인 대기 중인 연장 계약을 찾지 못했습니다.");
+            await L.refresh();
+            return;
+          }
+          closeModal();
+          openLessorRenewalApproveModal(found);
+        });
+      });
+    }
+    if ($m("rnViewRegDocBtn")) {
+      $m("rnViewRegDocBtn").addEventListener("click", function () {
+        Bass.withLock(this, async () => {
+          const headers = {};
+          const tk = Bass.token();
+          if (tk) headers["Authorization"] = "Bearer " + tk;
+          const resp = await fetch(`${Bass.apiBase(APP_ID)}/rooms/${encodeURIComponent(r.id)}/registry/doc`, { headers });
+          if (!resp.ok) throw new Error("등록된 등기부등본 파일을 불러올 수 없습니다.");
+          const blob = await resp.blob();
+          const url = URL.createObjectURL(blob);
+          window.open(url, "_blank", "noopener");
+          setTimeout(() => URL.revokeObjectURL(url), 60000);
+        }, "여는 중…");
+      });
+    }
+    if ($m("rnEditRegBtn")) {
+      $m("rnEditRegBtn").addEventListener("click", () => {
+        closeModal();
+        if (typeof L.openRoomRegistryModal === "function") L.openRoomRegistryModal(no);
+      });
+    }
+    if ($m("rnGoRegisterRegBtn")) {
+      $m("rnGoRegisterRegBtn").addEventListener("click", () => {
+        closeModal();
+        if (typeof L.openRoomRegistryModal === "function") L.openRoomRegistryModal(no);
+      });
+    }
+    if ($m("rnGoExpiry")) {
+      $m("rnGoExpiry").addEventListener("click", () => showExpiryModal(no));
+    }
+    const readRenewalInputs = () => {
+      const regChk = $m("rnRegRespChk");
+      if (!hasReg || !regChk || !regChk.checked) {
+        Bass.updateAppAlert("warning", "게시된 등기부등본이 현재 상태와 다름없음을 확인·책임 동의에 체크해 주세요.");
+        if (regChk) regChk.focus();
+        return null;
+      }
+      const d = Number($m("rnDep").value || 0);
+      const rt = Number($m("rnRent").value || 0);
+      const fe = Number($m("rnFee").value || 0);
+      const tm = Math.max(1, Number($m("rnTerm").value || 12));
+      const note = ($m("rnNote").value || "").trim();
+      if (curDep > 0 && d > maxDep) {
+        Bass.updateAppAlert("warning", `보증금은 법정 5% 상한(${fmtWon(maxDep)}) 이내로 입력해 주세요.`);
+        return null;
+      }
+      if (curRent > 0 && rt > maxRent) {
+        Bass.updateAppAlert("warning", `월세는 법정 5% 상한(${fmtWon(maxRent)}) 이내로 입력해 주세요.`);
+        return null;
+      }
+      return { d, rt, fe, tm, note };
+    };
+    const startOrSyncRenewal = async (v) => {
+      return await Bass.api(APP_ID, "/expiry/preview-renewal", {
+        method: "POST",
+        body: {
+          branch: S.currentBranch,
+          room_no: no,
+          proposed_deposit: v.d,
+          proposed_monthly_rent: v.rt,
+          proposed_maintenance_fee: v.fe,
+          proposed_term_months: v.tm,
+          renewal_note: v.note || "기존 임차인 연장 재계약 조건을 안내드립니다.",
+          open_cosign_session: true,
+          lessor_registry_responsibility_checked: true,
+        },
+      });
+    };
+    if ($m("rnStartInviteSms")) {
+      $m("rnStartInviteSms").addEventListener("click", function () {
+        const v = readRenewalInputs();
+        if (!v) return;
+        Bass.withLock(this, async () => {
+          const res = await startOrSyncRenewal(v);
+          const chk = (res && res.check) || {};
+          const sid = chk.cosign_session_id || (liveRen && liveRen.id) || "";
+          const targetPath = (res && (res.guest_renewal_url || res.invite_url)) || `/rent3_contract/?session=${encodeURIComponent(sid)}&role=tenant`;
+          const fullUrl = `${window.location.origin}${targetPath}`;
+          const msg = `[${bname}] ${no}호 ${ct.tenant_name}님, 계약 만기(${dotDate(ct.expiry_date)})를 앞두고 비대면 연장 재계약 창을 열었습니다.\n보증금 ${fmtWon(v.d)} / 월세 ${fmtWon(v.rt)} / 관리비 ${fmtWon(v.fe)} (${v.tm}개월 연장)\n로그인 없이 아래 링크에서 최신 등기부등본 확인 후 전자서명만으로 재계약이 완료되며, 완료 후 원하시면 비밀번호를 설정해 입주 회원으로 가입하실 수 있습니다.\n${fullUrl}`;
+          await L.refresh();
+          await copyAndSms(msg, phone);
+          Bass.updateAppAlert("success", `${no}호 로그인 없는 연장 계약 링크 문자를 준비했습니다.`);
+          showRenewalContractModal(no);
+        }, "링크 생성 중…");
+      });
+    }
+    if ($m("rnStartEnter")) {
+      $m("rnStartEnter").addEventListener("click", function () {
+        const v = readRenewalInputs();
+        if (!v) return;
+        Bass.withLock(this, async () => {
+          const res = await startOrSyncRenewal(v);
+          const sid = (res && res.check && res.check.cosign_session_id) || (liveRen && liveRen.id) || "";
+          await L.refresh();
+          if (sid) {
+            window.location.href = `/rent3_contract/?session=${encodeURIComponent(sid)}&role=lessor&chat=1`;
+          } else {
+            Bass.updateAppAlert("success", (res && res.message) || "연장 계약을 시작했습니다.");
+            showRenewalContractModal(no);
+          }
+        }, "연장 계약방 여는 중…");
+      });
+    }
+    if ($m("rnStartSms")) {
+      $m("rnStartSms").addEventListener("click", function () {
+        const v = readRenewalInputs();
+        if (!v) return;
+        Bass.withLock(this, async () => {
+          const res = await startOrSyncRenewal(v);
+          const chk = (res && res.check) || {};
+          const sid = chk.cosign_session_id || (liveRen && liveRen.id) || "";
+          const targetPath = (res && res.guest_renewal_url) || `/rent3_contract/?session=${encodeURIComponent(sid)}&role=tenant`;
+          const url = `${window.location.origin}${targetPath}`;
+          const msg = `[${bldgName()}] ${no}호 ${ct.tenant_name}님, 계약 만기(${dotDate(ct.expiry_date)})를 앞두고 비대면 연장 재계약 창을 열었습니다.\n보증금 ${fmtWon(v.d)} / 월세 ${fmtWon(v.rt)} / 관리비 ${fmtWon(v.fe)} (${v.tm}개월 연장)\n아래 링크에서 등기부 확인 및 조건 승인 후 전자서명만 하시면 비대면 재계약이 완료됩니다.\n${url}`;
+          await L.refresh();
+          await copyAndSms(msg, phone);
+          Bass.updateAppAlert("success", `${no}호 연장 계약 조건을 저장하고 임차인 호출 문자를 준비했습니다.`);
+          showRenewalContractModal(no);
+        }, "저장 중…");
+      });
+    }
+    if ($m("rnCancelLive")) {
+      $m("rnCancelLive").addEventListener("click", function () {
+        if (!window.confirm(`${no}호의 진행 중인 연장 계약을 초기화할까요?`)) return;
+        Bass.withLock(this, async () => {
+          const res = await Bass.request("/api/rent3_contract/precontract/cancel-all-in-progress", {
+            method: "POST",
+            body: { branch: S.currentBranch, room_no: no, reason: `${no}호 연장 계약 초기화` },
+          });
+          Bass.updateAppAlert("success", res.message || "초기화했습니다.");
+          await L.refresh();
+          showRenewalContractModal(no);
+        });
+      });
+    }
+  }
+
   Object.assign(L, {
-    revokeShortcuts, showInviteModal, showContractModal, showSmartContractModal, showExpiryModal,
+    revokeShortcuts, showInviteModal, showContractModal, showSmartContractModal, showRenewalContractModal, showExpiryModal,
     showMoveOutModal, renderExpiryTab, renderNoticeTab,
-    buildSampleBrokerPaperDataUrl, renderBrokerTab, checkAutoActionModals,
+    buildSampleBrokerPaperDataUrl, renderBrokerTab, openLessorRenewalApproveModal, checkAutoActionModals,
   });
 })();

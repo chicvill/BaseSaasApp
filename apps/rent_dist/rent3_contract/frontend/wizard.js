@@ -91,9 +91,10 @@
     const defs = isRenewal(s)
       ? [
           { key: "enter", label: "① 입장", done: callDone },
-          { key: "terms", label: "② 표준계약서", done: agreeDone(s) || completed(s) },
-          { key: "sign", label: "③ 전자서명", done: signDone(s) || completed(s) },
-          { key: "completed", label: "④ 계약 완료", done: completed(s) },
+          { key: "renewal_reg", label: "② 등기부 확인", done: Boolean(s.renewal_registry_checked_at) || completed(s) },
+          { key: "terms", label: "③ 표준계약서", done: agreeDone(s) || completed(s) },
+          { key: "sign", label: "④ 전자서명", done: signDone(s) || completed(s) },
+          { key: "completed", label: "⑤ 계약 완료", done: completed(s) },
         ]
       : [
           { key: "enter", label: "① 입장", done: callDone },
@@ -612,7 +613,14 @@
     const canReopenTerms = !adminProxy && s.status === "IN_PROGRESS" && s.current_step >= 4;
 
     if (s.status === "CANCELLED") {
-      return `<div class="bass-card" style="border-left:4px solid var(--err);"><strong>⛔ 계약이 중단되었습니다</strong><div class="wz-hint" style="margin-top:4px;">${esc(s.cancel_reason || "")}</div></div>`;
+      const moveGuide = (tr.renewal_auction_risk && currentRole === "tenant")
+        ? `<div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:#fff7ed;border:1px solid #fdba74;color:#9a3412;font-size:13px;line-height:1.6;">
+             <strong>📦 만기 전출 계획 안내</strong><br>
+             신규 근저당·압류 등으로 경매 순위가 불리해졌으므로 만기일에 보증금을 돌려받고 안전하게 전출(이사)하시는 것을 권장합니다.
+             <div style="margin-top:8px;"><a href="/rent3_tenant/" class="bass-btn bass-btn--sm bass-btn--primary" style="text-decoration:none;">📦 내 집 앱에서 만기 전출 계획 세우기 →</a></div>
+           </div>`
+        : "";
+      return `<div class="bass-card" style="border-left:4px solid var(--err);"><strong>⛔ 계약이 중단되었습니다</strong><div class="wz-hint" style="margin-top:4px;">${esc(s.cancel_reason || "")}</div>${moveGuide}</div>`;
     }
     if (s.status === "PAUSED") {
       return `<div class="bass-card" style="border-left:4px solid var(--warn);"><strong>⏸ 계약 보류 중</strong><div class="wz-hint" style="margin:4px 0 8px;">${esc(s.pause_reason || "사유 없음")}</div>${!adminProxy ? actBtn("▶️ 이어서 진행하기", "resume", true) : ""}</div>`;
@@ -629,6 +637,36 @@
             cellFor("tenant", tIn, "입장 완료", s.initiated_by_role === "tenant" ? s.called_at : s.responded_at, actBtn("🤝 입장하기", "respond", true)),
           ],
         ]);
+      }
+
+      case "renewal_reg": {
+        const checkedAt = s.renewal_registry_checked_at || "";
+        const regTable = tableHtml(s, [
+          [
+            `<strong>연장 전 최신 등기부등본 열람 · 이상 없음 확인 (필수)</strong><div class="wz-sub">법원 인터넷등기소에서 최신 등기부를 열람하여 소유자 일치·신규 근저당·압류·신탁 및 경매 배당 순위 이상 없음을 확인합니다.</div>`,
+            dash(),
+            cellFor("tenant", Boolean(checkedAt), "이상 없음 확인", checkedAt, actBtn("🏛️ 아래에서 열람·체크", "ren_open_iros", false), "임차인 등기부 확인 대기"),
+          ],
+        ]);
+        if (checkedAt || currentRole !== "tenant" || adminProxy) {
+          return regTable;
+        }
+        return regTable + `
+          <div class="bass-card" style="margin-top:10px;border:1.5px solid #f59e0b;background:#fffbeb;padding:12px 14px;font-size:13px;line-height:1.6;">
+            <div style="font-weight:800;color:#92400e;margin-bottom:4px;">⚠️ 연장 계약 전 등기부등본 열람 및 경매 순위 확인 (필수)</div>
+            <div style="color:#78350f;margin-bottom:10px;">
+              보증금 증액이나 계약 연장 시 그사이 설정된 <strong>신규 근저당·압류·신탁 등으로 경매 배당 순위가 바뀌는 상황</strong>이라면, <strong>연장 계획을 즉시 중단하고 만기 전출 계획을 세워야 합니다.</strong>
+            </div>
+            <button type="button" class="bass-btn bass-btn--sm" data-wz="ren_open_iros" style="width:100%;min-height:42px;margin-bottom:10px;">🏛️ 주소 복사하고 법원 인터넷등기소 열기 ↗</button>
+            <label class="wz-chk" style="margin-bottom:10px;">
+              <input type="checkbox" id="wzRenRegChk">
+              <span>최신 등기부등본을 직접 열람하였으며, 소유자·근저당·압류·신탁 및 경매 배당 순위에 이상 없음을 확인합니다.</span>
+            </label>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <button type="button" class="bass-btn bass-btn--primary" data-wz="ren_reg_ok" style="width:100%;min-height:44px;">✅ 등기부 이상 없음 확인 완료</button>
+              <button type="button" class="bass-btn bass-btn--sm" data-wz="ren_reg_stop" style="width:100%;min-height:40px;border-color:#fca5a5;color:#b91c1c;">⛔ 경매 순위 변동·이상 발견 → 연장 중단 및 전출 계획 세우기</button>
+            </div>
+          </div>`;
       }
 
       case "id_check": {
@@ -902,6 +940,31 @@
         const act = this.dataset.wz;
         switch (act) {
           case "respond": C.respondToIncomingCall(this, s.id); return;
+          case "ren_open_iros": {
+            const addr = `${s.building_address || ""} ${s.room_no || ""}호`.trim();
+            if (addr && window.R3 && R3.copyText) {
+              R3.copyText(addr).then((ok) => {
+                if (ok) Bass.updateAppAlert("info", `📋 주소(${addr})를 복사했습니다. 법원 인터넷등기소에 붙여넣어 열람하세요.`);
+              });
+            }
+            const w = window.open("https://www.iros.go.kr", "_blank");
+            if (w) { try { w.opener = null; } catch (_) {} }
+            return;
+          }
+          case "ren_reg_ok": {
+            const chk = document.getElementById("wzRenRegChk");
+            if (!chk || !chk.checked) {
+              Bass.updateAppAlert("warning", "최신 등기부등본 열람 및 이상 없음 확인 체크박스를 먼저 선택해 주세요.");
+              return;
+            }
+            Bass.withLock(this, () => apiPost(`/sessions/${s.id}/renewal-registry-check`, { role: "tenant", ok: true, auction_risk: false }));
+            return;
+          }
+          case "ren_reg_stop": {
+            if (!window.confirm("신규 근저당·압류 등으로 경매 배당 순위가 바뀌어 연장 계약을 중단하고 만기 전출 계획으로 전환할까요?")) return;
+            Bass.withLock(this, () => apiPost(`/sessions/${s.id}/renewal-registry-check`, { role: "tenant", ok: false, auction_risk: true }));
+            return;
+          }
           case "id_ok": Bass.withLock(this, () => apiPost(`/sessions/${s.id}/verify-id`, { role: currentRole, checked: true })); return;
           case "open_bank": openBankModal(s); return;
           case "reg_lessor": Bass.withLock(this, () => apiPost(`/sessions/${s.id}/step1`, { role: "lessor" })); return;
@@ -1015,6 +1078,7 @@
       s.bank_verify && s.bank_verify.to_lessor_verified, s.bank_verify && s.bank_verify.to_tenant_verified,
       s.bank_verify && s.bank_verify.skip_lessor_agreed, s.bank_verify && s.bank_verify.skip_tenant_agreed,
       s.step1_lessor_confirmed, s.step1_tenant_locked, s.step2_lessor_confirmed, s.step2_tenant_locked,
+      s.renewal_registry_checked_at,
       s.step3_lessor_agreed, s.step3_tenant_agreed, Boolean(s.lessor_signature), Boolean(s.tenant_signature),
       s.deposit_sent_at, s.tenant_recheck_at, s.completed_at, (s.option_checks || []).length, (s.facility_photos || []).length,
       S.sealedContract && S.sealedContract.keys_released,

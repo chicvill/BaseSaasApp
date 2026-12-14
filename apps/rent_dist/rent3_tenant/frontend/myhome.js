@@ -196,7 +196,7 @@
                <strong>✅ 잔금 전 등기부등본 확인 완료</strong>${item.registry_checked_at ? ` (${esc(String(item.registry_checked_at).slice(0, 16).replace("T", " "))})` : ""}<br>
                이제 위 계좌로 <strong>잔금 ${fmtWon(item.balance_due || 0)}</strong>을 송금하신 뒤 아래 버튼을 눌러 주세요.
              </div>
-             <button type="button" id="tnBalCopyAcct" class="bass-btn" style="width:100%;min-height:42px;margin-bottom:8px;">📋 계좌 · 금액 복사</button>
+             <button type="button" id="tnBalCopyAcct" class="bass-btn" style="width:100%;min-height:42px;margin-bottom:8px;">📋 계좌번호 · 금액 복사</button>
              ${item.balance_sent
                ? `<div style="padding:12px;border-radius:12px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;font-size:13px;line-height:1.6;margin-bottom:10px;">
                     <strong>✅ 잔금 송금 완료 알림을 보냈습니다.</strong><br>
@@ -425,6 +425,48 @@
     }
   }
 
+  function openRenewalInviteModal(ec, data) {
+    const prev = document.getElementById("r3TenantRenewalModal");
+    if (prev) prev.remove();
+    const esc = Bass.escapeHtml;
+    const b = data.building || {};
+    const r = data.room || {};
+    const ct = data.contract || {};
+    const roomNo = ec.room_no || r.room_no || ct.room_no || "";
+    const renUrl = ec.renewal_url || data.renewal_url || `/rent3_contract/?session=${encodeURIComponent(ec.cosign_session_id)}&role=tenant&chat=1`;
+    const wrap = document.createElement("div");
+    wrap.id = "r3TenantRenewalModal";
+    wrap.style.cssText = "position:fixed;inset:0;z-index:965;background:rgba(15,23,42,.56);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;";
+    wrap.innerHTML = `
+      <div class="bass-card" style="width:100%;max-width:440px;background:#fff;border-radius:18px;padding:20px;box-shadow:0 24px 60px rgba(15,23,42,.28);font-size:13.5px;line-height:1.65;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+          <h3 style="margin:0;font-size:17px;font-weight:900;color:#0f172a;">🤝 ${esc(b.building_name || "")} ${esc(roomNo)}호 연장 재계약 도착</h3>
+          <button type="button" id="tnRenCloseX" class="bass-btn bass-btn--sm" style="min-width:36px;padding:4px 10px;">✕</button>
+        </div>
+        <div style="padding:12px 14px;border-radius:12px;background:#eff6ff;border:1.5px solid #93c5fd;color:#1e3a8a;margin-bottom:12px;">
+          <div>임대인이 만기(<strong>${esc(ct.expiry_date || "-")}</strong>) 연장 재계약 조건을 보냈습니다.</div>
+          <div style="margin-top:6px;">
+            • 보증금: <strong>${fmtWon(ec.proposed_deposit || 0)}</strong><br>
+            • 월세: <strong>${fmtWon(ec.proposed_monthly_rent || 0)}</strong> · 관리비: <strong>${fmtWon(ec.proposed_maintenance_fee || 0)}</strong><br>
+            • 연장 기간: <strong>${Number(ec.proposed_term_months || 12)}개월</strong>
+          </div>
+          ${ec.renewal_note ? `<div style="margin-top:6px;padding-top:6px;border-top:1px dashed #93c5fd;font-size:12.5px;">💬 ${esc(ec.renewal_note)}</div>` : ""}
+        </div>
+        <div style="font-size:12.5px;color:#475569;margin-bottom:14px;">
+          주택임대차보호법 5% 상한 보호 기준이 적용된 조건입니다. 연장 계약방에서 조건을 확인한 뒤 전자서명하시면 재계약이 완료됩니다.
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <a href="${renUrl}" class="bass-btn bass-btn--primary" style="display:flex;align-items:center;justify-content:center;width:100%;min-height:46px;text-decoration:none;box-sizing:border-box;">🤝 연장 계약방 입장 · 조건 확인 &amp; 서명 →</a>
+          <button type="button" id="tnRenLater" class="bass-btn bass-btn--sm" style="width:100%;">나중에 확인</button>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap);
+    const close = () => wrap.remove();
+    wrap.querySelector("#tnRenCloseX").addEventListener("click", close);
+    wrap.querySelector("#tnRenLater").addEventListener("click", close);
+    wrap.addEventListener("click", (e) => { if (e.target === wrap) close(); });
+  }
+
   // 계약월부터 현재까지 전체 납부 내역을 5칸 상하 스크롤 영역에 표시
   function buildMonthsHtml(lg) {
     const allMonths = lg.months || [];
@@ -456,9 +498,9 @@
     else if (ec && (ec.status === "RENEWAL_PREVIEWED" || ec.status === "RENEWAL_ACKNOWLEDGED") && ec.cosign_session_id) {
       todos.push({
         icon: "🔁",
-        text: ec.status === "RENEWAL_ACKNOWLEDGED" ? "연장 계약방에서 서명을 완료해 주세요" : "연장 재계약방이 열렸습니다 — 조건 확인 후 서명",
-        label: "연장계약방 입장",
-        href: `/rent3_contract/?session=${encodeURIComponent(ec.cosign_session_id)}&role=tenant&chat=1`,
+        text: ec.awaiting_lessor_approval ? "임대인이 연장 계약을 최종 확인·승인 중입니다" : (ec.status === "RENEWAL_ACKNOWLEDGED" ? "연장 계약 처리 중입니다" : "연장 재계약이 도착했습니다 — 등기부·옵션 확인 후 서명"),
+        label: ec.awaiting_lessor_approval ? "진행 상태 보기" : "연장계약 진행",
+        href: ec.renewal_url || data.renewal_url || `/rent3_contract/?session=${encodeURIComponent(ec.cosign_session_id)}&role=tenant&chat=1`,
         hot: true,
       });
     } else if (ec && ec.status === "RENEWAL_PREVIEWED") todos.push({ icon: "📝", text: "연장 재계약 예고가 도착했습니다", label: "확인하기", go: "expiry", hot: true });
@@ -1105,6 +1147,22 @@
           sessionStorage.removeItem("r3_wait_keys_ct");
           localStorage.setItem(seenKey, "1");
           openMoveInWelcomeModal(data);
+        }
+      }
+      // 연장 재계약 자동 팝업: 가입 완료 임차인이 앱을 열면 진행 중 연장 조건 모달 자동 표시
+      const ecRen = data.expiry_check;
+      if (
+        ecRen &&
+        (ecRen.status === "RENEWAL_PREVIEWED" || ecRen.status === "RENEWAL_ACKNOWLEDGED") &&
+        ecRen.cosign_session_id &&
+        !document.getElementById("r3TenantBalanceModal") &&
+        !document.getElementById("r3TenantMoveInModal") &&
+        !document.getElementById("r3TenantRenewalModal")
+      ) {
+        const renAutoKey = `r3_tn_auto_ren_${ecRen.cosign_session_id}_${ecRen.proposed_monthly_rent || 0}_${ecRen.proposed_deposit || 0}`;
+        if (!sessionStorage.getItem(renAutoKey)) {
+          sessionStorage.setItem(renAutoKey, "1");
+          openRenewalInviteModal(ecRen, data);
         }
       }
     }

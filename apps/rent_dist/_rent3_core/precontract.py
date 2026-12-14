@@ -91,6 +91,10 @@ class PreContract(PoolObj):
 
     tenant_signature: str = ""
     tenant_signed_at: str = ""
+    lessor_onsite_id_checked: bool = False
+    lessor_onsite_terms_checked: bool = False
+    lessor_onsite_approved_at: str = ""
+    lessor_onsite_memo: str = ""
     lessor_signature: str = ""
     lessor_approved_at: str = ""
     deposit_sent_at: str = ""
@@ -287,6 +291,8 @@ def submit_onsite_sign(
         raise Conflict("이미 본계약이 완료된 건입니다.")
     if pc.status in ("CANCELLED", "CLOSED_BY_OTHER"):
         raise Conflict("이미 마감되었거나 취소된 가계약 건입니다.")
+    if not pc.lessor_visit_replied_at:
+        raise DomainError("임대인의 방문(입장) 확인 응답이 완료된 후 현장 확인·서명을 진행할 수 있습니다.")
     if not onsite_facility_checked:
         raise DomainError("방문 후 시설·옵션 상태 확인에 체크해 주세요.")
     if not onsite_id_checked:
@@ -314,8 +320,8 @@ def submit_onsite_sign(
         from . import webpush
         webpush.notify_lessor(
             pc.branch,
-            title=f"💰 {pc.room_no}호 현장 서명 완료 · 입금 확인 요청",
-            body=f"{pc.applicant_name}님 서명 완료! 계약금 {pc.contract_deposit:,}원 입금 확인 후 승인해 주세요.",
+            title=f"🤝 {pc.room_no}호 현장 서명 완료 · 신분증·조건 승인 요청",
+            body=f"{pc.applicant_name}님 현장 확인·서명 완료! 신분증과 제시 조건을 확인·승인해 주세요.",
             url=f"/rent3_lessor/?branch={pc.branch}&precontract={pc.room_no}",
             tag=f"precontract-sign-{pc.id}",
         )
@@ -335,12 +341,44 @@ def reply_visit(pc: PreContract, message: str = "") -> PreContract:
     return pc
 
 
+def lessor_approve_onsite(
+    pc: PreContract,
+    lessor: Lessor,
+    id_checked: bool,
+    terms_checked: bool,
+    lessor_memo: str = "",
+) -> PreContract:
+    """임대인이 현장에서 임차인 신분증과 제시 조건(도배·시설 상태 등)을 확인·승인한다."""
+    if pc.branch != normalize_branch_id(lessor.branch):
+        raise Unauthorized("본인 건물(지점)의 가계약 건만 승인할 수 있습니다.")
+    if pc.status != "ONSITE_READY":
+        raise DomainError("임차인이 현장 확인 및 전자서명을 먼저 제출해야 합니다.")
+    if not id_checked:
+        raise DomainError("임차인 신분증 확인에 체크해 주세요.")
+    if not terms_checked:
+        raise DomainError("임차인이 제시한 시설·도배 조건 승인에 체크해 주세요.")
+    now = now_iso()
+    memo = (lessor_memo or "").strip()[:300]
+    pc.lessor_onsite_id_checked = True
+    pc.lessor_onsite_terms_checked = True
+    pc.lessor_onsite_approved_at = now
+    pc.lessor_onsite_memo = memo
+    chk = dict(pc.checks or {})
+    chk["lessor_onsite_approved_at"] = now
+    chk["lessor_onsite_memo"] = memo
+    pc.checks = chk
+    pc.save(action="precontract_lessor_onsite_approved", app_source="rent3_lessor")
+    return pc
+
+
 def mark_deposit_sent(pc: PreContract) -> PreContract:
     """임차인이 계약금(10%) 송금 완료를 알리면 기록하고 임대인에게 알림을 보낸다."""
     if pc.status == "COMPLETED":
         return pc
     if pc.status != "ONSITE_READY":
         raise DomainError("현장 확인 및 전자서명 완료 후 계약금 송금을 알릴 수 있습니다.")
+    if not pc.lessor_onsite_approved_at:
+        raise DomainError("임대인의 신분증 및 시설·조건 확인 승인이 완료된 후 계약금을 송금할 수 있습니다.")
     pc.deposit_sent_at = now_iso()
     pc.save(action="precontract_deposit_sent", app_source="rent3_precontract")
     try:
@@ -371,6 +409,8 @@ def lessor_complete_precontract(
         raise Conflict("취소되었거나 타 신청으로 마감된 건입니다.")
     if pc.status != "ONSITE_READY":
         raise DomainError("임차인이 방문 후 시설·옵션 확인 및 전자서명을 먼저 완료해야 합니다.")
+    if not pc.lessor_onsite_approved_at:
+        raise DomainError("임대인의 신분증 및 시설·조건 확인 승인을 먼저 완료해 주세요.")
     if not deposit_confirmed:
         raise DomainError("계약금(보증금 10%) 실제 입금을 확인한 뒤 체크해 주세요.")
 
@@ -459,6 +499,15 @@ def lessor_complete_precontract(
     }, sort_keys=True, ensure_ascii=False)
     seal_hash = hashlib.sha256(ct_payload.encode("utf-8")).hexdigest()
 
+    fac_memo = str((pc.checks or {}).get("facility_memo") or "").strip()
+    lsr_onsite_memo = str(pc.lessor_onsite_memo or "").strip()
+    term_parts = []
+    if fac_memo:
+        term_parts.append(f"임차인 제시: {fac_memo}")
+    if lsr_onsite_memo:
+        term_parts.append(f"임대인 확인: {lsr_onsite_memo}")
+    agreed_terms = f"[현장 합의 조건] {' / '.join(term_parts)}" if term_parts else ""
+
     lsr_sig = (lessor_signature or lessor.name or "임대인").strip()
     ct = Contract(
         branch=pc.branch,
@@ -486,11 +535,15 @@ def lessor_complete_precontract(
         keys_released=False,
         fixed_date_no=f"FIX-{str(date_today()).replace('-', '')}-{uuid4().hex[:6].upper()}",
         integrity_hash=seal_hash,
+        special_terms=agreed_terms,
         registry_snapshot={
             "lessor_checked_tenant_id": True,
             "tenant_checked_lessor_id": True,
             "precontract_code": pc.code,
             "deposit_confirmed_at": now,
+            "lessor_onsite_approved_at": pc.lessor_onsite_approved_at or "",
+            "facility_memo": fac_memo,
+            "lessor_onsite_memo": lsr_onsite_memo,
         },
         lessor_memo=f"비대면 체크리스트 계약 완료 (예약번호 {pc.code})",
     )

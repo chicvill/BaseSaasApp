@@ -183,6 +183,7 @@ def get_dashboard(request: Request, branch: str = "main", up_to_ym: Optional[str
             ],
             "is_occupied": r.is_occupied,
             "tenant": tenant.safe_dump() if tenant else None,
+            "tenant_activated": bool(connect.activated(tenant)) if tenant else False,
             "contract": ct.model_dump() if ct else None,
             "ledger": ledger,
             "expiry_window": exp_win,

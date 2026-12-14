@@ -18,6 +18,7 @@ for _sub in (sessions.router, bank.router, chat.router, registry.router, steps.r
     _authed.include_router(_sub)
 
 router.include_router(precontract.router)
+router.include_router(registry.guest_router)
 router.include_router(_authed)
 
 __all__ = ["router", "APP_SRC", "REGISTRY_AI_MAX_CALLS", "terms_lock_enabled"]

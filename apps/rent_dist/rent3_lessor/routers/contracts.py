@@ -130,6 +130,7 @@ class RenewalPreviewReq(BaseModel):
     proposed_term_months: int = 12
     renewal_note: str = ""
     open_cosign_session: bool = True
+    lessor_registry_responsibility_checked: Optional[bool] = None
 
 
 class ExpiryRemindReq(BaseModel):
@@ -481,7 +482,9 @@ def record_expiry_moveout_plan(req: RecordMoveoutPlanReq):
 
 
 @router.post("/expiry/preview-renewal")
-def send_expiry_renewal_preview(req: RenewalPreviewReq):
+def send_expiry_renewal_preview(req: RenewalPreviewReq, request: Request):
+    from apps.rent_dist._rent3_core import connect as cn, webpush
+    from apps.rent_dist._rent3_core.domains.cosign_registry import issue_renewal_guest_token
     ensure_pool_seeded()
     b_id = normalize_branch_id(req.branch)
     room = Room.first(branch=b_id, room_no=req.room_no)
@@ -497,7 +500,35 @@ def send_expiry_renewal_preview(req: RenewalPreviewReq):
         renewal_note=req.renewal_note,
         open_cosign_session=req.open_cosign_session,
         app_source=APP_SRC,
+        lessor_registry_responsibility_checked=req.lessor_registry_responsibility_checked,
     )
+    t = Tenant.get(room.id_tenant) if room.id_tenant else None
+    is_activated = bool(t and cn.activated(t))
+    guest_renewal_url = ""
+    if chk.cosign_session_id:
+        rtok = issue_renewal_guest_token(chk.cosign_session_id, ct.tenant_phone)
+        guest_renewal_url = f"/rent3_contract/renewal.html?t={chk.cosign_session_id}.{rtok}"
+    invite_url = guest_renewal_url if (t is not None and not is_activated) else ""
+    invite_expires = ""
+    if t is not None and is_activated:
+        try:
+            webpush.notify_tenant(
+                t.id,
+                title=f"🤝 {chk.room_no}호 연장 재계약 도착",
+                body=f"보 {chk.proposed_deposit:,}원 / 월 {chk.proposed_monthly_rent:,}원 ({chk.proposed_term_months}개월) 조건을 확인해 주세요.",
+                url=(
+                    guest_renewal_url
+                    if guest_renewal_url
+                    else (
+                        f"/rent3_contract/?session={chk.cosign_session_id}&role=tenant&chat=1"
+                        if chk.cosign_session_id
+                        else "/rent3_tenant/"
+                    )
+                ),
+                tag=f"renewal-{chk.id}",
+            )
+        except Exception:
+            pass
     code_hint = (
         f"공동 재계약방(참여코드 {chk.cosign_session_code})이 함께 개설되어 임차인 마이홈에 전달되었습니다."
         if chk.cosign_session_code
@@ -512,6 +543,10 @@ def send_expiry_renewal_preview(req: RenewalPreviewReq):
         ),
         "hint": code_hint,
         "check": chk.model_dump(),
+        "tenant_activated": is_activated,
+        "guest_renewal_url": guest_renewal_url,
+        "invite_url": invite_url,
+        "invite_expires": invite_expires,
     }
 
 

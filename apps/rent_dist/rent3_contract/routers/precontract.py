@@ -81,6 +81,12 @@ class LessorReplyReq(BaseModel):
     message: str = "알겠습니다. 예약하신 일정에 현장에서 뵙겠습니다."
 
 
+class LessorOnsiteApproveReq(BaseModel):
+    id_checked: bool = False
+    terms_checked: bool = False
+    lessor_memo: str = ""
+
+
 class DepositSentReq(BaseModel):
     pc_token: str = ""
     phone: str = ""
@@ -224,7 +230,7 @@ def precontract_onsite_sign(pc_id: str, req: OnsiteSignReq, request: Request) ->
     return {
         "success": True,
         "precontract": updated.public_view(),
-        "message": "현장 확인 및 전자서명이 완료되었습니다. 임대인이 계약금 입금을 확인하고 최종 승인하면 본계약과 회원가입이 완료됩니다.",
+        "message": "현장 확인 및 전자서명이 제출되었습니다. 임대인이 신분증과 제시 조건을 확인·승인하면 계약금 송금 단계로 넘어갑니다.",
     }
 
 
@@ -316,6 +322,28 @@ def precontract_lessor_reply(pc_id: str, req: LessorReplyReq, request: Request) 
         "success": True,
         "precontract": updated.public_view(),
         "message": "임차인에게 방문 확인 응답을 전달했습니다.",
+    }
+
+
+@router.post("/{pc_id}/lessor-onsite-approve")
+def precontract_lessor_onsite_approve(pc_id: str, req: LessorOnsiteApproveReq, request: Request) -> Dict[str, Any]:
+    """임대인이 임차인 신분증 확인 및 제시 조건(도배·시설 등)을 승인해 계약금 송금을 연다."""
+    ensure_pool_seeded()
+    pc = pc_mod.PreContract.get(pc_id)
+    if pc is None:
+        raise NotFound("가계약 내역을 찾을 수 없습니다.")
+    lsr = _require_lessor(request, pc.branch)
+    updated = pc_mod.lessor_approve_onsite(
+        pc=pc,
+        lessor=lsr,
+        id_checked=req.id_checked,
+        terms_checked=req.terms_checked,
+        lessor_memo=req.lessor_memo,
+    )
+    return {
+        "success": True,
+        "precontract": updated.public_view(),
+        "message": "신분증 및 임차인 제시 조건 승인을 완료했습니다. 임차인 화면에 계약금 송금 안내가 열립니다.",
     }
 
 

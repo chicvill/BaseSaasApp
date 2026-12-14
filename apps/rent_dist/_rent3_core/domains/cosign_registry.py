@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import os
 import re
 from datetime import datetime
@@ -403,7 +404,8 @@ def is_step1_fully_verified(self: CoSignSession) -> bool:
     )
 
 def ensure_renewal_ready(self: CoSignSession) -> CoSignSession:
-    """재계약 세션은 본인 확인·옵션 점검을 생략하고 바로 3단계(조건 확인·승인)부터 시작한다."""
+    """재계약 세션은 본인 확인·옵션 점검을 생략하고 바로 3단계(조건 확인·승인)부터 시작한다.
+    단, 임차인의 최신 등기부등본 열람·이상 없음 확인(renewal_registry_checked_at)은 별도 필수 확인으로 남긴다."""
     if self.mode != "RENEWAL" or self.status != "IN_PROGRESS":
         return self
     if (
@@ -428,3 +430,334 @@ def ensure_renewal_ready(self: CoSignSession) -> CoSignSession:
     if self.current_step < 3:
         self.current_step = 3
     return self.save(action="renewal_auto_skipped_id_check", app_source="rent3_contract")
+
+
+def attest_renewal_lessor_registry(
+    self: CoSignSession,
+    room: Any,
+    checked: bool = False,
+    app_source: str = "rent3_lessor",
+) -> CoSignSession:
+    """연장 계약 개시 시 임대인이 호실 등기부등본이 현재 상태와 다름없음을 확인·책임 동의하고 옵션을 스냅샷한다."""
+    if self.mode != "RENEWAL":
+        raise DomainError("연장 계약 세션에서만 사용할 수 있습니다.")
+    self._ensure_in_progress()
+    if not checked:
+        raise DomainError(
+            "게시(제시)된 등기부등본이 현재 상태와 다름없음을 확인·책임 동의에 체크해 주세요.",
+            hint="임대인이 제시한 등기부등본의 현재 상태 일치 여부를 확인해야 연장 계약을 시작할 수 있습니다.",
+        )
+    if room is None or not getattr(room, "registry_checked", False) or not (getattr(room, "registry_info", None) or {}):
+        raise DomainError(
+            "이 호실에 확정된 등기부등본이 없습니다.",
+            hint="먼저 호실 메뉴의 [등기부등본 등재]에서 최신 등기부등본을 등록·확정해 주세요.",
+        )
+    from .. import roomregistry as rr
+    pub = rr.public_summary(room) or {}
+    ri = dict(room.registry_info or {})
+    snap = {
+        **pub,
+        "room_id": room.id,
+        "issue_number": str(ri.get("issue_number") or pub.get("issue_number") or ""),
+        "owner_name": str(pub.get("owner_name") or ri.get("owner_name") or self.lessor_name or ""),
+        "mortgage_amount": int(pub.get("mortgage_amount") or ri.get("mortgage_amount") or 0),
+        "mortgage_count": int(pub.get("mortgage_count") or ri.get("mortgage_count") or 0),
+        "seizure_or_trust": str(pub.get("seizure_or_trust") or ri.get("seizure_or_trust") or "없음"),
+        "verified_at": str(pub.get("verified_at") or ri.get("verified_at") or ""),
+    }
+    ts = now_iso()
+    self.lessor_registry_attested_at = ts
+    self.lessor_registry_snapshot = snap
+    self.registry_data = {
+        **(self.registry_data or {}),
+        "owner_name": snap["owner_name"],
+        "mortgage_amount": snap["mortgage_amount"],
+        "mortgage_count": snap["mortgage_count"],
+        "seizure_or_trust": snap["seizure_or_trust"],
+        "issue_number": snap["issue_number"],
+        "checked_date": snap["verified_at"],
+    }
+    if not self.option_checks:
+        opts = list(getattr(room, "option_list", None) or [])
+        if not opts and self.prev_contract_id:
+            prev_ct = Contract.get(self.prev_contract_id)
+            if prev_ct and prev_ct.option_snapshot:
+                opts = list(prev_ct.option_snapshot)
+        norm_opts = []
+        for o in opts:
+            if isinstance(o, dict) and str(o.get("item") or "").strip():
+                norm_opts.append({
+                    "item": str(o.get("item")).strip(),
+                    "quantity": int(o.get("quantity") or 1),
+                    "condition": str(o.get("condition") or "정상"),
+                    "checked": True,
+                })
+            elif isinstance(o, str) and o.strip():
+                norm_opts.append({"item": o.strip(), "quantity": 1, "condition": "정상", "checked": True})
+        if norm_opts:
+            self.option_checks = norm_opts
+    return self.save(action="renewal_lessor_registry_attested", app_source=app_source)
+
+
+def _save_renewal_registry_file(session_id: str, binary: bytes, mime: str) -> Dict[str, str]:
+    ext = ALLOWED_MIME_TO_EXT.get(mime, ["pdf"])[0]
+    abs_dir = os.path.join(pool().pool_dir, "uploads", "renewal_registry")
+    os.makedirs(abs_dir, exist_ok=True)
+    filename = f"{session_id}.{ext}"
+    target = os.path.join(abs_dir, filename)
+    tmp = f"{target}.{os.getpid()}.tmp"
+    with open(tmp, "wb") as fp:
+        fp.write(binary)
+        fp.flush()
+        os.fsync(fp.fileno())
+    os.replace(tmp, target)
+    return {
+        "file": f"uploads/renewal_registry/{filename}",
+        "mime": mime,
+        "sha256": hashlib.sha256(binary).hexdigest(),
+        "saved_at": now_iso(),
+    }
+
+
+def renewal_registry_doc_path(self: CoSignSession):
+    rd = self.renewal_registry_read or {}
+    rel = str(rd.get("file") or "").strip().replace("\\", "/")
+    if not rel or not rel.startswith("uploads/renewal_registry/"):
+        raise NotFound("임차인이 업로드한 연장 계약 등기부등본 파일이 없습니다.")
+    base_dir = os.path.realpath(os.path.join(pool().pool_dir, "uploads", "renewal_registry"))
+    target = os.path.realpath(os.path.join(pool().pool_dir, rel))
+    if not (target == base_dir or target.startswith(base_dir + os.sep)) or not os.path.isfile(target):
+        raise NotFound("등기부등본 파일을 찾을 수 없습니다.")
+    ext = os.path.splitext(target)[1].lower()
+    mime = EXT_TO_MIME.get(ext, "application/octet-stream")
+    return target, mime, f"renewal_registry_{self.room_no or self.id}{ext or '.pdf'}"
+
+
+def read_renewal_registry_ai(
+    self: CoSignSession,
+    data_url: str,
+    consent: bool = False,
+    app_source: str = "rent3_contract",
+) -> Dict[str, Any]:
+    """연장 계약 시 임차인이 올린 당일 등기부등본(PDF·사진)을 AI로 읽고 임대인 게시본·최근 날짜·위험 여부를 코드로 검증한다."""
+    if self.mode != "RENEWAL":
+        raise DomainError("연장 계약 세션에서만 사용할 수 있습니다.")
+    self._ensure_in_progress()
+    if not consent:
+        raise DomainError(
+            "AI 검토 및 증빙 보관 동의에 체크해 주세요.",
+            hint="올린 당일 등기부등본은 AI 분석과 임대인 제시본 대조에 쓰이며 계약 증빙으로 안전하게 보관됩니다.",
+        )
+    from .. import balancecheck as _bc, registry_ai
+    from ..models import Building, Room
+
+    prev_rd = dict(self.renewal_registry_read or {})
+    calls = int(prev_rd.get("calls") or 0)
+    if calls >= _bc.MAX_AI_CALLS:
+        raise DomainError(f"AI 검토 횟수({_bc.MAX_AI_CALLS}회)를 모두 사용했습니다.", hint="이상 발견 시 연장을 중단하거나 관리인에게 문의해 주세요.")
+
+    binary, mime = registry_ai.decode_data_url(data_url)
+    room = Room.get(self.id_room) if self.id_room else None
+    bldg = Building.get(self.id_building) if self.id_building else None
+    snap = dict(self.lessor_registry_snapshot or {})
+    if not snap and room and room.registry_checked and room.registry_info:
+        ri = room.registry_info
+        snap = {
+            "owner_name": str(ri.get("owner_name") or self.lessor_name or ""),
+            "mortgage_amount": int(ri.get("mortgage_amount") or 0),
+            "seizure_or_trust": str(ri.get("seizure_or_trust") or "없음"),
+        }
+    l_base = {
+        "owner_name": str(snap.get("owner_name") or (self.registry_data or {}).get("owner_name") or self.lessor_name or ""),
+        "mortgage_amount": int(snap.get("mortgage_amount") or (self.registry_data or {}).get("mortgage_amount") or 0),
+        "seizure_or_trust": str(snap.get("seizure_or_trust") or (self.registry_data or {}).get("seizure_or_trust") or "없음"),
+    }
+    res = registry_ai.analyze(
+        binary,
+        mime,
+        lessor_names=[n for n in (self.lessor_name, l_base["owner_name"]) if n],
+        deposit=int((self.terms or {}).get("deposit") or 0),
+        property_value=int(getattr(bldg, "property_value", 0) or 0) if bldg else 0,
+    )
+    if res["status"] == "unavailable":
+        saved = _save_renewal_registry_file(self.id, binary, mime)
+        self.renewal_registry_read = {
+            "status": "unavailable",
+            "calls": calls,
+            "read_at": now_iso(),
+            "file": saved["file"],
+            "mime": saved["mime"],
+            "sha256": saved["sha256"],
+            "saved_at": saved["saved_at"],
+            "lessor_baseline": l_base,
+            "recent": True,
+            "differences": [],
+            "auction_risk_detected": False,
+        }
+        self.save(action="renewal_registry_ai_unavailable", app_source=app_source)
+        return {"status": "unavailable", "message": res["message"], "read": self.renewal_registry_read}
+    if res["status"] != "ok":
+        raise DomainError(res.get("message") or "등기부를 읽지 못했습니다.", hint="더 선명한 파일(인터넷등기소 PDF·사진)로 다시 올려 주세요.")
+
+    ex = res["extracted"]
+    if ex["document_type"] != "registry":
+        raise DomainError("등기사항증명서가 아닌 문서로 보입니다.", hint="법원 인터넷등기소에서 열람한 등기사항증명서(PDF·사진)를 올려 주세요.")
+
+    saved = _save_renewal_registry_file(self.id, binary, mime)
+    diffs = _bc.differences(l_base, ex, label="임대인 게시본")
+    recent = _bc.is_recent(ex.get("viewed_at", ""))
+    seizure_risk = (ex.get("seizure_or_trust") == "있음")
+    auction_risk = bool(diffs or seizure_risk)
+
+    self.renewal_registry_read = {
+        "status": "ok",
+        "calls": calls + 1,
+        "read_at": now_iso(),
+        "file": saved["file"],
+        "mime": saved["mime"],
+        "sha256": saved["sha256"],
+        "saved_at": saved["saved_at"],
+        "viewed_at": ex.get("viewed_at", ""),
+        "recent": recent,
+        "issue_number": ex["issue_number"],
+        "owner_name": ex["owner_name"],
+        "mortgage_total": ex["mortgage_total"],
+        "mortgage_count": ex["mortgage_count"],
+        "seizure_or_trust": ex["seizure_or_trust"],
+        "differences": diffs,
+        "auction_risk_detected": auction_risk,
+        "lessor_baseline": l_base,
+        "plain_summary": res.get("plain_summary", ""),
+        "risks": [r for r in res["risks"] if r["level"] != "info"],
+    }
+    self.save(action="renewal_registry_ai_read", app_source=app_source)
+    return {"status": "ok", "message": "", "read": self.renewal_registry_read}
+
+
+def confirm_renewal_registry(
+    self: CoSignSession,
+    role: str,
+    ok: bool = False,
+    auction_risk: bool = False,
+    note: str = "",
+    app_source: str = "rent3_contract",
+) -> CoSignSession:
+    """연장 계약 전 임차인이 당일 등기부등본을 올려 AI 검토 후 이상 없음을 확인하거나, 위험 발견 시 연장을 중단한다."""
+    if self.mode != "RENEWAL":
+        raise DomainError("연장 계약 세션에서만 사용할 수 있습니다.")
+    self._ensure_in_progress()
+    if role != "tenant":
+        raise DomainError("연장 계약 등기부등본 이상 없음 확인은 임차인 본인만 체크할 수 있습니다.")
+
+    from .. import balancecheck as _bc, contract_chat, roomregistry as rr
+    from ..models import Room
+    ts = now_iso()
+    if auction_risk:
+        self.status = "CANCELLED"
+        self.cancelled_by = "tenant"
+        self.cancelled_at = ts
+        self.cancel_reason = (
+            "임차인이 연장 전 등기부등본 열람 결과 경매 순위 변동(근저당·압류·신탁 등) 위험을 확인하여 "
+            "연장 계획을 중단하고 만기 전출 계획으로 전환했습니다."
+        )
+        self.tenant_registry = {
+            **(self.tenant_registry or {}),
+            "renewal_auction_risk": True,
+            "renewal_checked_at": ts,
+        }
+        saved = self.save(action="renewal_cancelled_auction_risk", app_source=app_source)
+        if self.prev_contract_id:
+            try:
+                from .ops_expiry import ExpiryRenewalCheck
+                prev_ct = Contract.get(self.prev_contract_id)
+                if prev_ct is not None:
+                    ExpiryRenewalCheck.ensure_for_contract(prev_ct).respond_moveout_plan(
+                        tenant_plan="MOVE_OUT",
+                        planned_move_out_date=prev_ct.expiry_date or "",
+                        tenant_memo="연장 전 등기부 확인 결과 경매 순위 변동 위험으로 연장 중단 · 만기 전출 계획 수립",
+                        prelist_vacancy=False,
+                        app_source=app_source,
+                    )
+            except Exception:
+                pass
+        contract_chat.system_note(
+            saved,
+            "⛔ 임차인이 등기부등본 확인 결과 경매 순위 변동 위험으로 연장 계약을 중단하고 만기 전출 계획으로 전환했습니다.",
+            step=saved.current_step,
+        )
+        return saved
+
+    rd = self.renewal_registry_read or {}
+    if not rd or not rd.get("file"):
+        raise DomainError(
+            "법원 인터넷등기소에서 당일 등기부등본(PDF·사진)을 먼저 올려 AI 검토를 받아야 다음으로 진행할 수 있습니다.",
+            hint="주소 복사 후 인터넷등기소에서 열람한 파일을 업로드하고 [AI 검토]를 실행해 주세요.",
+        )
+    if rd.get("status") == "ok":
+        if rd.get("differences") or rd.get("seizure_or_trust") == "있음":
+            detail = " / ".join(rd.get("differences") or ["압류·가압류·신탁 등 위험 등기 발견"])
+            raise DomainError(
+                f"AI 검토 결과 권리 변동(경매 순위 위험)이 발견되어 연장을 계속할 수 없습니다: {detail}",
+                hint="아래 [⛔ 경매 순위 변동·이상 발견 → 연장 중단 및 전출 계획]을 눌러 연장을 중단하세요.",
+            )
+        if not rd.get("recent"):
+            raise DomainError(
+                f"열람 일시({rd.get('viewed_at') or '미확인'})가 당일({_bc.RECENT_DAYS}일 이내) 기준과 맞지 않아 통과할 수 없습니다.",
+                hint="법원 인터넷등기소에서 당일 등기부등본을 새로 열람해 다시 업로드·AI 검토를 받아 주세요.",
+            )
+
+    if not ok:
+        raise DomainError("최신 등기부등본을 직접 열람하고 AI 검토 결과 이상 없음을 확인했다는 항목에 체크해 주세요.")
+
+    self.renewal_registry_checked_at = ts
+    self.renewal_registry_note = (note or "").strip()[:200]
+    self.tenant_recheck_at = ts
+    self.tenant_registry = {
+        **(self.tenant_registry or {}),
+        "renewal_checked_at": ts,
+        "renewal_clean_confirmed": True,
+        "renewal_ai_status": str(rd.get("status") or ""),
+        "renewal_viewed_at": str(rd.get("viewed_at") or ""),
+        "renewal_issue_number": str(rd.get("issue_number") or ""),
+        "renewal_sha256": str(rd.get("sha256") or ""),
+    }
+    if self.id_room:
+        try:
+            rm = Room.get(self.id_room)
+            if rm is not None and rd.get("file"):
+                rr.overwrite_from_verified_read(
+                    rm,
+                    self.prev_contract_id or self.id,
+                    rd,
+                    source="tenant_renewal",
+                    allowed_prefix="uploads/renewal_registry/",
+                    app_source=app_source,
+                )
+        except Exception:
+            pass
+    saved = self.save(action="renewal_registry_confirmed", app_source=app_source)
+    contract_chat.system_note(
+        saved,
+        "✅ 임차인이 당일 등기부등본 AI 검토 및 경매 순위·권리관계 이상 없음 확인을 완료했습니다.",
+        step=saved.current_step,
+    )
+    return saved
+
+
+def _ren_secret() -> bytes:
+    return (os.getenv("BASS_SECRET") or os.getenv("SECRET_KEY") or "rent3_precontract_dev_secret").encode("utf-8")
+
+
+def issue_renewal_guest_token(session_id: str, phone: str) -> str:
+    """로그인 없는 연장 재계약 링크용 HMAC 토큰."""
+    dig = re.sub(r"\D", "", str(phone or ""))
+    msg = f"ren:{session_id}:{dig}".encode("utf-8")
+    return hmac.new(_ren_secret(), msg, hashlib.sha256).hexdigest()[:24]
+
+
+def verify_renewal_guest_token(token: str, sess: "CoSignSession") -> bool:
+    if not token or not sess:
+        return False
+    phone = str((sess.terms or {}).get("tenant_phone") or "")
+    expected = issue_renewal_guest_token(sess.id, phone)
+    return hmac.compare_digest(str(token).strip(), expected)

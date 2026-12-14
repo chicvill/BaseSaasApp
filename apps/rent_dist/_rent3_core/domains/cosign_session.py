@@ -325,15 +325,21 @@ def call_counterparty(
 ) -> CoSignSession:
     """임대인 또는 임차인 중 먼저 공동계약 화면에서 매물을 선택한 측이 상대를 호출(CALLING)하여 세션을 시작한다."""
     role_norm = "tenant" if caller_role == "tenant" else "lessor"
+    mode_norm = "RENEWAL" if str(mode or "").upper() == "RENEWAL" else "NEW"
+    if role_norm == "lessor" and mode_norm != "RENEWAL":
+        raise DomainError(
+            "신규 계약은 임차인이 포털 매물에서 신청해야 시작할 수 있습니다.",
+            hint="임대인은 기존 입주 임차인과의 연장 계약만 직접 시작할 수 있습니다.",
+        )
+    if role_norm == "tenant" and mode_norm == "RENEWAL":
+        raise DomainError(
+            "연장 계약은 임대인이 먼저 조건을 제시해야 시작할 수 있습니다.",
+            hint="임대인이 연장 계약을 시작하면 내 집 앱에서 연장계약방에 입장할 수 있습니다.",
+        )
     if role_norm == "tenant" and (not tenant_name.strip() or not tenant_phone.strip()) and not id_tenant:
         raise DomainError(
             "임차인 로그인 본인인증 정보(성명·연락처)가 필요합니다.",
             hint="먼저 임차인 계정으로 로그인한 뒤 매물을 선택해 임대인을 호출해 주세요.",
-        )
-    if role_norm == "lessor" and mode == "NEW" and not (tenant_name.strip() or tenant_phone.strip() or id_tenant):
-        raise DomainError(
-            "호출할 임차인(예비 세입자)을 선택하거나 성명·연락처를 입력해 주세요.",
-            hint="가입된 임차인 목록에서 선택하거나 연락처를 입력하면 해당 임차인에게 호출이 전송됩니다.",
         )
 
     if not Lessor.franchise_open(normalize_branch_id(branch)):
@@ -359,9 +365,9 @@ def call_counterparty(
             )
 
     room0 = Room.first(branch=normalize_branch_id(branch), room_no=room_no)
-    if room0 is not None and mode == "RENEWAL" and room0.reservation() is not None:
+    if room0 is not None and mode_norm == "RENEWAL" and room0.reservation() is not None:
         raise DomainError(f"{room_no}호는 이미 다음 계약(연장 또는 예약)이 체결되어 있습니다.", hint="체결된 계약을 취소한 뒤에 다시 진행해 주세요.")
-    if room0 is not None and mode != "RENEWAL":
+    if room0 is not None and mode_norm != "RENEWAL":
         if room0.reservation() is not None:
             raise DomainError(f"{room_no}호는 이미 다음 입주자와 예약 계약이 체결되었습니다.",
                               hint="예약이 취소되면 다시 계약을 시작할 수 있습니다.")
@@ -374,7 +380,7 @@ def call_counterparty(
     cls.expire_idle(branch, room_no)
     b_id = normalize_branch_id(branch)
     live = next(
-        (x for x in cls.find(branch=b_id, room_no=room_no) if x.status in ("IN_PROGRESS", "PAUSED") and x.mode == mode),
+        (x for x in cls.find(branch=b_id, room_no=room_no) if x.status in ("IN_PROGRESS", "PAUSED") and x.mode == mode_norm),
         None,
     )
     if live:
@@ -391,7 +397,7 @@ def call_counterparty(
         room_no=room_no,
         tenant_name=tenant_name.strip(),
         tenant_phone=tenant_phone.strip(),
-        mode=mode,
+        mode=mode_norm,
         initiated_by_role=role_norm,
         call_status="CALLING",
         lessor_login_verified=(role_norm == "lessor"),

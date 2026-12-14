@@ -448,6 +448,8 @@
       : (regFromBalance ? "잔금 최신" : (ri.verified_at ? ri.verified_at.slice(5) : "등재됨"));
     const carNo = (r.tenant && r.tenant.car_number) ? String(r.tenant.car_number).trim() : "";
 
+    const liveRen = liveSess && liveSess.mode === "RENEWAL" ? liveSess : null;
+    const liveNew = liveSess && liveSess.mode !== "RENEWAL" ? liveSess : null;
     const items = [];
     if (isOcc) {
       items.push({ key: "ledger", label: "💰 수납내역" });
@@ -456,7 +458,10 @@
         items.push({ key: "expiry", label: "⚖️ 만기통보", badge: needExpiry ? "통보 필요" : "" });
         items.push({ key: "moveout", label: "📦 전출정산" });
         items.push({ key: "listing", label: "🏷️ 매물등록 · PDF", badge: r.is_published ? "공개중" : "", badgeCls: "bass-badge--ok" });
-        items.push({ key: "smartcontract", label: liveSess ? "⚡ 스마트 계약방 입장" : "🤝 스마트 계약 · 가계약 승인", badge: liveSess ? "진행 중" : (r.pre_moveout_notice ? "가계약 확인" : ""), badgeCls: "bass-badge--info" });
+        items.push({ key: "renewal", label: liveRen ? "⚡ 연장 계약방 입장" : "🤝 연장 계약", badge: liveRen ? "진행 중" : "", badgeCls: "bass-badge--info" });
+        if (r.pre_moveout_notice || liveNew) {
+          items.push({ key: "smartcontract", label: liveNew ? "⚡ 신규 계약방 입장" : "📋 가계약 · 방문 승인", badge: liveNew ? "진행 중" : "가계약 확인", badgeCls: "bass-badge--info" });
+        }
       }
       items.push({ key: "chat", label: "💬 임차인과 채팅" });
       if (!VIA_PIN) {
@@ -472,7 +477,7 @@
       items.push({ key: "ledger", label: "🏠 호실 상세 · 매물 상태" });
       if (!VIA_PIN) {
         items.push({ key: "listing", label: "🏷️ 매물등록 · PDF", badge: r.is_published ? "공개중" : "", badgeCls: "bass-badge--ok" });
-        items.push({ key: "smartcontract", label: liveSess ? "⚡ 스마트 계약방 입장" : "🤝 스마트 계약 · 가계약 승인", badge: liveSess ? "진행 중" : "가계약 확인", badgeCls: "bass-badge--info" });
+        items.push({ key: "smartcontract", label: liveNew ? "⚡ 신규 계약방 입장" : "📋 가계약 · 방문 승인", badge: liveNew ? "진행 중" : "가계약 확인", badgeCls: "bass-badge--info" });
         items.push({ key: "registry", label: "📜 등기부등본 등재", pink: !regRegistered, badge: regBadge, badgeCls: !regRegistered ? "rl-ctx-badge--pink" : "bass-badge--ok" });
         items.push({ key: "doorlock", label: "🔑 도어락 · 주차" });
         items.push({ key: "pubtoggle", label: r.is_published ? "🙈 매물 비공개 전환" : "👁️ 직거래 매물 공개" });
@@ -555,6 +560,7 @@
       else if (key === "contract") L.showContractModal(r.room_no);
       else if (key === "expiry") L.showExpiryModal(r.room_no);
       else if (key === "moveout") L.showMoveOutModal(r.room_no);
+      else if (key === "renewal") L.showRenewalContractModal(r.room_no);
       else if (key === "smartcontract") L.showSmartContractModal(r.room_no);
       else if (key === "chat") { S.msgRoom = r.room_no; L.switchTab("messages"); }
       else if (key === "registry") L.openRoomRegistryModal(r.room_no);

@@ -408,6 +408,7 @@ class ExpiryRenewalCheck(PoolObj):
         open_cosign_session: bool = True,
         app_source: str = "rent3_lessor",
         proposed_cleaning_fee: Optional[int] = None,
+        lessor_registry_responsibility_checked: Optional[bool] = None,
     ) -> "ExpiryRenewalCheck":
         if self.tenant_plan == "MOVE_OUT":
             raise DomainError(
@@ -515,6 +516,24 @@ class ExpiryRenewalCheck(PoolObj):
                     f"임대인이 재계약 예고 조건을 업데이트했습니다 (보증금 {dep:,}원 · 월세 {rent:,}원 · 관리비 {maint:,}원 · {months}개월).",
                     step=min(sess.current_step, 3),
                 )
+            if lessor_registry_responsibility_checked is not None:
+                sess.attest_renewal_lessor_registry(
+                    room_now,
+                    checked=bool(lessor_registry_responsibility_checked),
+                    app_source=app_source,
+                )
+            elif room_now is not None and not sess.option_checks and getattr(room_now, "option_list", None):
+                sess.option_checks = [
+                    {
+                        "item": str(x.get("item") if isinstance(x, dict) else x).strip(),
+                        "quantity": int(x.get("quantity") or 1) if isinstance(x, dict) else 1,
+                        "condition": str(x.get("condition") or "정상") if isinstance(x, dict) else "정상",
+                        "checked": True,
+                    }
+                    for x in (room_now.option_list or [])
+                    if (isinstance(x, dict) and str(x.get("item") or "").strip()) or (isinstance(x, str) and x.strip())
+                ]
+                sess.save(action="renewal_options_synced", app_source=app_source)
             self.cosign_session_id = sess.id
             self.cosign_session_code = sess.session_code
 

@@ -177,19 +177,30 @@ def public_summary(room: Room) -> Optional[Dict[str, Any]]:
     }
 
 
-def overwrite_from_balance(room: Room, ct: Any, br_read: Dict[str, Any], *, app_source: str = "rent3_contract") -> bool:
-    """잔금 처리 시 임차인이 직접 열람·등재한 최신 등기부등본으로 호실 등기부를 덮어씌워 최신화한다."""
+def overwrite_from_balance(
+    room: Room,
+    ct: Any,
+    br_read: Dict[str, Any],
+    *,
+    app_source: str = "rent3_contract",
+    source: str = "tenant_balance",
+    allowed_prefix: str = "uploads/balance_registry/",
+) -> bool:
+    """임차인이 직접 열람·등재한 최신 등기부등본으로 호실 등기부를 덮어씌워 최신화한다."""
     rd = br_read or {}
     prev = dict(room.registry_info or {})
     saved_file = str(prev.get("file") or "")
     saved_sha = str(prev.get("sha256") or "")
 
-    # 1) 잔금 시 서버 보관 파일이 있으면 호실 등기부 폴더로 원자적 복사(덮어쓰기)
+    # 1) 서버 보관 파일이 있으면 호실 등기부 폴더로 원자적 복사(덮어쓰기)
     rel_src = str(rd.get("file") or "").strip().replace("\\", "/")
-    if rel_src.startswith("uploads/balance_registry/"):
-        bal_base = os.path.realpath(os.path.join(pool().pool_dir, "uploads", "balance_registry"))
+    prefixes = tuple(p for p in (allowed_prefix, "uploads/balance_registry/", "uploads/renewal_registry/") if p)
+    matched_prefix = next((p for p in prefixes if rel_src.startswith(p)), "")
+    if matched_prefix:
+        src_folder = matched_prefix.strip("/").split("/")[-1]
+        src_base = os.path.realpath(os.path.join(pool().pool_dir, "uploads", src_folder))
         src_abs = os.path.realpath(os.path.join(pool().pool_dir, rel_src))
-        if (src_abs == bal_base or src_abs.startswith(bal_base + os.sep)) and os.path.isfile(src_abs):
+        if (src_abs == src_base or src_abs.startswith(src_base + os.sep)) and os.path.isfile(src_abs):
             ext = os.path.splitext(src_abs)[1].lower()
             mime = _EXT_TO_MIME.get(ext, "")
             if mime:
@@ -215,7 +226,7 @@ def overwrite_from_balance(room: Room, ct: Any, br_read: Dict[str, Any], *, app_
         info = {
             **prev,
             "status": "confirmed",
-            "source": "tenant_balance",
+            "source": source,
             "updated_from_contract_id": str(getattr(ct, "id", "") or ""),
             "issue_number": issue_no,
             "owner_name": owner_name,
@@ -235,7 +246,7 @@ def overwrite_from_balance(room: Room, ct: Any, br_read: Dict[str, Any], *, app_
         info = {
             **prev,
             "status": "confirmed",
-            "source": "tenant_balance",
+            "source": source,
             "updated_from_contract_id": str(getattr(ct, "id", "") or ""),
             "verified_at": today,
             "read_at": now_iso(),
@@ -246,3 +257,27 @@ def overwrite_from_balance(room: Room, ct: Any, br_read: Dict[str, Any], *, app_
     room.registry_checked = True
     room.save(action="room_registry_overwritten_from_balance", app_source=app_source)
     return True
+
+
+def overwrite_from_verified_read(
+    room: Room,
+    ct_or_id: Any,
+    rd: Dict[str, Any],
+    *,
+    source: str = "tenant_renewal",
+    allowed_prefix: str = "uploads/renewal_registry/",
+    app_source: str = "rent3_contract",
+) -> bool:
+    """검증된 임차인 등기부 읽기로 호실 등기부를 최신화한다(내부 보관)."""
+    class _Ref:
+        def __init__(self, cid: str):
+            self.id = cid
+    ref = ct_or_id if hasattr(ct_or_id, "id") else _Ref(str(ct_or_id or ""))
+    return overwrite_from_balance(
+        room,
+        ref,
+        rd,
+        app_source=app_source,
+        source=source,
+        allowed_prefix=allowed_prefix,
+    )

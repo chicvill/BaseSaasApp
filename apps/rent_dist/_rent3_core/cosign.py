@@ -111,6 +111,16 @@ class CoSignSession(PoolObj):
     registry_attachment_name: str = ""
     registry_attachment_sha256: str = ""
     tenant_recheck_at: str = ""              # 체결 직전 재열람(변동 없음) 확인 시각
+    renewal_registry_checked_at: str = ""    # 연장 계약 전 임차인 등기부등본 열람·이상 없음 확인 시각
+    renewal_registry_note: str = ""
+    lessor_registry_attested_at: str = ""    # 연장 계약 개시 시 임대인 등기부 책임 확인 시각
+    lessor_registry_snapshot: Dict[str, Any] = Field(default_factory=dict)  # 연장 계약 개시 시점 임대인 게시 등기부 요약
+    renewal_registry_read: Dict[str, Any] = Field(default_factory=dict)     # 연장 계약 임차인 당일 등기부 AI 검토 및 증빙
+    tenant_option_checked_at: str = ""       # 연장 계약 임차인 옵션·시설 확인 시각
+    tenant_option_opinion: str = ""          # 연장 계약 임차인 옵션·시설 의견/요청사항
+    lessor_opinion_approved_at: str = ""     # 연장 계약 임대인 임차인 의견 확인·최종 승인 시각
+    lessor_opinion_memo: str = ""            # 연장 계약 임대인 합의 메모
+    lessor_return_reason: str = ""           # 연장 계약 임대인 재협의 요청 사유
     cancel_reason: str = ""                  # 취소 사유(당사자 취소·재열람 변동·자동 해제) — 상대방 화면에 그대로 보인다
     cancelled_by: str = ""                   # lessor / tenant / system
     cancelled_at: str = ""
@@ -196,6 +206,10 @@ class CoSignSession(PoolObj):
     recheck_registry = _reg.recheck_registry
     is_step1_fully_verified = _reg.is_step1_fully_verified
     ensure_renewal_ready = _reg.ensure_renewal_ready
+    attest_renewal_lessor_registry = _reg.attest_renewal_lessor_registry
+    renewal_registry_doc_path = _reg.renewal_registry_doc_path
+    read_renewal_registry_ai = _reg.read_renewal_registry_ai
+    confirm_renewal_registry = _reg.confirm_renewal_registry
 
     # ── 세션 개설·호출/응답·보류/재개·신분확인·1~2단계 (`domains/cosign_session.py`) ──
     open_session = classmethod(_sess.open_session)
@@ -226,6 +240,9 @@ class CoSignSession(PoolObj):
     _check_pre_contract_move_in = _steps._check_pre_contract_move_in
     agree_step3 = _steps.agree_step3
     sign_step4 = _steps.sign_step4
+    submit_renewal_tenant_sign = _steps.submit_renewal_tenant_sign
+    approve_renewal_by_lessor = _steps.approve_renewal_by_lessor
+    return_renewal_by_lessor = _steps.return_renewal_by_lessor
     complete_step5_and_seal = _steps.complete_step5_and_seal
     mark_deposit_sent = _steps.mark_deposit_sent
     _ensure_in_progress = _steps._ensure_in_progress

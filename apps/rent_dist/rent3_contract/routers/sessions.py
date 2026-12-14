@@ -310,12 +310,20 @@ def list_sessions(request: Request, branch: Optional[str] = None):
 @router.post("/sessions")
 def create_session(req: SessionCreateReq, request: Request):
     ensure_pool_seeded()
+    c = claims_from(request) or {}
+    role = str(c.get("r") or "").strip().lower()
+    mode_norm = "RENEWAL" if str(req.mode or "").upper() == "RENEWAL" else "NEW"
+    if c and not is_admin(c):
+        if role in LESSOR_ROLES and mode_norm != "RENEWAL":
+            raise DomainError("신규 계약은 임차인으로부터만 시작할 수 있습니다.")
+        if role == "tenant" and mode_norm == "RENEWAL":
+            raise DomainError("연장 계약은 임대인으로부터만 시작할 수 있습니다.")
     s = CoSignSession.open_session(
         branch=req.branch,
         room_no=req.room_no,
         tenant_name=req.tenant_name,
         tenant_phone=req.tenant_phone,
-        mode=req.mode,
+        mode=mode_norm,
         app_source=APP_SRC,
     )
     return {

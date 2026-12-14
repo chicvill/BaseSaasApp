@@ -151,6 +151,12 @@ def build_contract_pdf(
         )
     if reg.get("tenant_recheck_at"):
         verify_parts.append(f"체결 직전 재열람 확인({str(reg.get('tenant_recheck_at'))[:16].replace('T', ' ')})")
+    if reg.get("lessor_registry_attested_at"):
+        verify_parts.append(f"임대인 등기부등본 현재 상태 일치·책임 확인({str(reg.get('lessor_registry_attested_at'))[:16].replace('T', ' ')})")
+    if reg.get("renewal_registry_checked_at"):
+        verify_parts.append(f"임차인 연장 전 당일 등기부등본 AI 검토·이상 없음 확인({str(reg.get('renewal_registry_checked_at'))[:16].replace('T', ' ')})")
+    if reg.get("lessor_opinion_approved_at"):
+        verify_parts.append(f"옵션·시설 임차인 의견 확인 및 임대인 최종 합의({str(reg.get('lessor_opinion_approved_at'))[:16].replace('T', ' ')})")
 
     # 상단 헤더
     header_tbl = Table(
