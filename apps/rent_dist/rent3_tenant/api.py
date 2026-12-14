@@ -260,11 +260,18 @@ def get_myhome(tenant_id: str):
             p_bldg = Building.get(p_ct.id_building)
             p_lsr = Lessor.for_branch(p_ct.branch)
             p_br = p_ct.balance_registry or {}
-            bank_str = " ".join(filter(None, [
-                getattr(p_lsr, "bank_name", "") or getattr(p_bldg, "bank_name", ""),
-                getattr(p_lsr, "bank_account", "") or getattr(p_bldg, "bank_account", ""),
-                getattr(p_lsr, "account_holder", "") or getattr(p_bldg, "account_holder", "") or (p_lsr.name if p_lsr else ""),
-            ])).strip()
+            acct_raw = str(
+                getattr(p_lsr, "account_number", "")
+                or getattr(p_lsr, "bank_account", "")
+                or getattr(p_bldg, "bank_account", "")
+                or ""
+            ).strip()
+            holder = str(
+                getattr(p_lsr, "account_holder", "")
+                or getattr(p_bldg, "account_holder", "")
+                or (p_lsr.name if p_lsr else "")
+            ).strip()
+            bank_str = f"{acct_raw} ({holder})" if (acct_raw and holder) else (acct_raw or holder)
             pending_balance_contracts.append({
                 "contract_id": p_ct.id,
                 "cosign_session_id": p_ct.cosign_session_id or "",
@@ -277,6 +284,7 @@ def get_myhome(tenant_id: str):
                 "move_in_date": p_ct.move_in_date or "",
                 "lessor_name": p_ct.lessor_name or (p_lsr.name if p_lsr else "임대인"),
                 "bank_account": bank_str,
+                "bank_account_raw": acct_raw,
                 "registry_checked": bool(p_br.get("checked_at") and not p_br.get("changed")),
                 "registry_changed": bool(p_br.get("changed")),
                 "registry_checked_at": str(p_br.get("checked_at") or ""),
@@ -500,6 +508,38 @@ def balance_registry_check(tenant_id: str, req: BalanceRegistryReq):
     msg = ("등기부 이상을 신고했습니다. 확인 전까지 잔금 납부를 보류하세요." if req.changed
            else "잔금 전 등기부 확인을 완료했습니다. 잔금 입금 후 임대인이 확인하면 출입 정보가 열립니다.")
     return {"success": True, "message": msg, "balance_registry": ct.balance_registry}
+
+
+class BalanceSentReq(BaseModel):
+    contract_id: str = ""
+
+
+@router.post("/myhome/{tenant_id}/balance-sent", dependencies=[Depends(tenant_scope)])
+def balance_sent(tenant_id: str, req: BalanceSentReq):
+    """임차인이 잔금 송금을 완료했음을 기록하고 임대인에게 알림을 보낸다."""
+    t = _tenant_by_id(tenant_id)
+    ct = _balance_contract(tenant_id, req.contract_id)
+    br = ct.balance_registry or {}
+    if not br.get("checked_at") or br.get("changed"):
+        raise DomainError("잔금 전 등기부등본 확인을 먼저 완료해 주세요.")
+    ct.balance_sent_at = now_iso()
+    ct.save(action="balance_sent", app_source=APP_SRC)
+    try:
+        from apps.rent_dist._rent3_core import webpush
+        webpush.notify_lessor(
+            ct.branch,
+            title=f"💸 {ct.room_no}호 잔금 송금 완료",
+            body=f"{t.name}님이 잔금을 송금했습니다. 입금 확인 후 도어락을 교부해 주세요.",
+            url=f"/rent3_lessor/?branch={ct.branch}&precontract={ct.room_no}",
+            tag=f"bal-sent-{ct.id}",
+        )
+    except Exception:
+        pass
+    return {
+        "success": True,
+        "balance_sent_at": ct.balance_sent_at,
+        "message": "잔금 송금 완료를 임대인에게 알렸습니다. 입금 확인 후 도어락 비밀번호가 바로 열립니다.",
+    }
 
 
 class InsuranceProofReq(BaseModel):

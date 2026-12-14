@@ -81,6 +81,12 @@ class LessorReplyReq(BaseModel):
     message: str = "알겠습니다. 예약하신 일정에 현장에서 뵙겠습니다."
 
 
+class DepositSentReq(BaseModel):
+    pc_token: str = ""
+    phone: str = ""
+    pin: str = ""
+
+
 class CancelReq(BaseModel):
     pc_token: str = ""
     reason: str = ""
@@ -247,12 +253,32 @@ def precontract_lessor_list(request: Request, branch: str = "main", room_no: str
                     "balance_amount": max(int(ct.deposit or 0) - int(ct.contract_deposit or 0), 0),
                     "balance_registry_checked": bool(br.get("checked_at")),
                     "balance_registry_changed": bool(br.get("changed")),
+                    "balance_sent": bool(ct.balance_sent_at),
+                    "balance_sent_at": ct.balance_sent_at or "",
                 }
         out.append(item)
     return {
         "success": True,
         "branch": lsr.branch,
         "items": out,
+    }
+
+
+@router.post("/{pc_id}/deposit-sent")
+def precontract_deposit_sent(pc_id: str, req: DepositSentReq) -> Dict[str, Any]:
+    """임차인이 계약금(10%) 송금 완료를 알린다."""
+    ensure_pool_seeded()
+    pc = pc_mod.PreContract.get(pc_id)
+    if pc is None:
+        raise NotFound("가계약 내역을 찾을 수 없습니다.")
+    ok_tok = bool(req.pc_token and pc_mod.verify_pc_token(req.pc_token, pc))
+    if not ok_tok:
+        pc_mod.lookup_precontract(req.phone, req.pin, pc.id)
+    updated = pc_mod.mark_deposit_sent(pc)
+    return {
+        "success": True,
+        "precontract": updated.public_view(),
+        "message": "계약금 송금 완료 알림을 임대인에게 전달했습니다.",
     }
 
 

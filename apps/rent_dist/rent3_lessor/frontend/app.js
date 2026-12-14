@@ -204,7 +204,16 @@
         window.history.replaceState({}, "", window.location.pathname + (nextQs ? `?${nextQs}` : ""));
       } catch (_) {}
       L.showSmartContractModal(_initPreRoom);
+    } else if (!VIA_PIN && typeof L.checkAutoActionModals === "function") {
+      L.checkAutoActionModals();
     }
   }).catch(Bass.showError);
+  if (!VIA_PIN) {
+    setInterval(() => {
+      if (document.visibilityState === "visible" && typeof L.checkAutoActionModals === "function") {
+        L.checkAutoActionModals();
+      }
+    }, 6000);
+  }
   L.watchConnect();
 })();

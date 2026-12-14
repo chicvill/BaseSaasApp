@@ -194,9 +194,17 @@
         ${item.registry_checked
           ? `<div style="padding:14px;border-radius:12px;background:#dcfce7;border:1px solid #86efac;color:#166534;font-size:13.5px;line-height:1.65;margin-bottom:12px;">
                <strong>✅ 잔금 전 등기부등본 확인 완료</strong>${item.registry_checked_at ? ` (${esc(String(item.registry_checked_at).slice(0, 16).replace("T", " "))})` : ""}<br>
-               이제 위 계좌로 <strong>잔금 ${fmtWon(item.balance_due || 0)}</strong>을 송금하시면, 임대인이 입금을 확인하고 <strong>도어락 비밀번호와 최종 계약서 PDF</strong>를 바로 전달해 드립니다.
+               이제 위 계좌로 <strong>잔금 ${fmtWon(item.balance_due || 0)}</strong>을 송금하신 뒤 아래 버튼을 눌러 주세요.
              </div>
-             <button type="button" id="tnBalDoneClose" class="bass-btn bass-btn--primary" style="width:100%;min-height:44px;">확인</button>`
+             <button type="button" id="tnBalCopyAcct" class="bass-btn" style="width:100%;min-height:42px;margin-bottom:8px;">📋 계좌 · 금액 복사</button>
+             ${item.balance_sent
+               ? `<div style="padding:12px;border-radius:12px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;font-size:13px;line-height:1.6;margin-bottom:10px;">
+                    <strong>✅ 잔금 송금 완료 알림을 보냈습니다.</strong><br>
+                    임대인이 입금을 확인하면 이 화면에 <strong>공동현관 · 도어락 비밀번호와 최종 계약서 PDF</strong>가 자동으로 열립니다.
+                  </div>
+                  <button type="button" id="tnBalDoneClose" class="bass-btn bass-btn--primary" style="width:100%;min-height:44px;">확인</button>`
+               : `<button type="button" id="tnBalMarkSent" class="bass-btn bass-btn--primary" style="width:100%;min-height:46px;margin-bottom:8px;">💸 잔금 송금 완료 알리기</button>
+                  <button type="button" id="tnBalDoneClose" class="bass-btn bass-btn--sm" style="width:100%;">닫기</button>`}`
           : `<div style="padding:12px;border-radius:12px;background:#eff6ff;border:1px solid #bfdbfe;margin-bottom:12px;">
                <div style="font-size:13.5px;font-weight:800;color:#1e3a8a;margin-bottom:6px;">① 잔금 송금 전 등기부등본 열람 · AI 검토 (필수)</div>
                <div style="font-size:12.5px;color:#334155;line-height:1.6;margin-bottom:8px;">
@@ -231,6 +239,44 @@
     wrap.querySelector("#tnBalClose").addEventListener("click", closeBal);
     const doneClose = wrap.querySelector("#tnBalDoneClose");
     if (doneClose) doneClose.addEventListener("click", closeBal);
+    const copyAcctBtn = wrap.querySelector("#tnBalCopyAcct");
+    if (copyAcctBtn) {
+      copyAcctBtn.addEventListener("click", () => {
+        const cpTxt = `${item.bank_account_raw || item.bank_account || ""} ${item.balance_due || 0}원`.trim();
+        const doneCopy = (ok) => Bass.updateAppAlert("success", ok ? `입금 정보(${cpTxt})를 복사했습니다.` : `입금 정보: ${cpTxt}`);
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(cpTxt).then(() => doneCopy(true), () => doneCopy(false));
+        } else {
+          try {
+            const ta = document.createElement("textarea");
+            ta.value = cpTxt;
+            ta.style.cssText = "position:fixed;opacity:0;";
+            document.body.appendChild(ta);
+            ta.select();
+            const ok = document.execCommand("copy");
+            ta.remove();
+            doneCopy(ok);
+          } catch (_) {
+            doneCopy(false);
+          }
+        }
+      });
+    }
+    const markSentBtn = wrap.querySelector("#tnBalMarkSent");
+    if (markSentBtn) {
+      markSentBtn.addEventListener("click", function () {
+        Bass.withLock(this, async () => {
+          const res = await Bass.api(APP_ID, `/myhome/${encodeURIComponent(tenantId)}/balance-sent`, {
+            method: "POST",
+            body: { contract_id: item.contract_id },
+          });
+          item.balance_sent = true;
+          Bass.updateAppAlert("success", res.message || "잔금 송금 완료를 임대인에게 알렸습니다.");
+          openBalanceProcessModal(item, tenantId);
+          loadMyhome();
+        }, "전달 중... ⏳");
+      });
+    }
     wrap.addEventListener("click", (e) => { if (e.target === wrap) closeBal(); });
 
     const irosBtn = wrap.querySelector("#tnBalIrosBtn");
@@ -298,9 +344,11 @@
             method: "POST",
             body: { contract_id: item.contract_id, changed: false, checked: true },
           });
-          closeBal();
-          Bass.updateAppAlert("success", res.message || "잔금 전 등기부 확인을 완료하고 임대인에게 알림을 보냈습니다.");
-          await loadMyhome();
+          item.registry_checked = true;
+          item.registry_checked_at = (res.balance_registry && res.balance_registry.checked_at) || new Date().toISOString();
+          Bass.updateAppAlert("success", res.message || "등기부 확인이 완료되었습니다. 아래에서 잔금 계좌를 확인해 송금해 주세요.");
+          openBalanceProcessModal(item, tenantId);
+          loadMyhome();
         }, "확인 기록 중... ⏳");
       });
     }
@@ -317,6 +365,62 @@
           Bass.updateAppAlert("warning", res.message || "등기부 변동을 신고했습니다. 확인 전까지 잔금을 송금하지 마세요.");
           await loadMyhome();
         }, "신고 접수 중... ⏳");
+      });
+    }
+  }
+
+  function openMoveInWelcomeModal(data) {
+    const prev = document.getElementById("r3TenantMoveInModal");
+    if (prev) prev.remove();
+    const esc = Bass.escapeHtml;
+    const t = data.tenant || {};
+    const b = data.building || {};
+    const r = data.room || {};
+    const ct = data.contract || {};
+    const roomNo = r.room_no || ct.room_no || t.room_no || "";
+    const dlPwd = r.doorlock_pwd || t.doorlock_pwd || "*1234*";
+    const entPwd = b.common_entrance_pwd || "#1004*";
+    const wrap = document.createElement("div");
+    wrap.id = "r3TenantMoveInModal";
+    wrap.style.cssText = "position:fixed;inset:0;z-index:1060;background:rgba(15,23,42,.56);display:flex;align-items:center;justify-content:center;padding:16px;";
+    wrap.innerHTML = `
+      <div style="width:100%;max-width:440px;background:#fff;border-radius:18px;padding:20px;box-shadow:0 24px 60px rgba(15,23,42,.3);font-size:14px;line-height:1.65;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <h3 style="margin:0;font-size:17px;font-weight:900;color:#0f172a;">🎉 입주 안내 — ${esc(b.building_name || "")} ${esc(roomNo)}호</h3>
+          <button type="button" id="tnMoveInX" class="bass-btn bass-btn--sm" style="min-width:36px;padding:4px 10px;">✕</button>
+        </div>
+        <div style="padding:12px 14px;border-radius:12px;background:#f0fdf4;border:1.5px solid #86efac;color:#166534;margin-bottom:12px;">
+          <strong>잔금 입금 확인 완료!</strong> 입주를 환영합니다. 아래 출입 비밀번호와 최종 계약서를 확인해 주세요.
+        </div>
+        <div style="padding:12px 14px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;margin-bottom:14px;">
+          <div style="margin-bottom:6px;">🏢 공동현관 비밀번호: <code style="font-size:15px;font-weight:900;color:#0f172a;">${esc(entPwd)}</code></div>
+          <div>🔑 세대 도어락 비밀번호: <code style="font-size:15px;font-weight:900;color:#dc2626;">${esc(dlPwd)}</code></div>
+          ${b.wifi_info ? `<div style="margin-top:6px;font-size:12.5px;color:#475569;">📶 Wi-Fi: <code>${esc(b.wifi_info)}</code></div>` : ""}
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${ct.id ? `<button type="button" id="tnMoveInPdfBtn" class="bass-btn" style="width:100%;min-height:42px;">📥 최종 계약서 PDF 보기 · 저장</button>` : ""}
+          <button type="button" id="tnMoveInClose" class="bass-btn bass-btn--primary" style="width:100%;min-height:44px;">확인</button>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap);
+    const close = () => wrap.remove();
+    wrap.querySelector("#tnMoveInX").addEventListener("click", close);
+    wrap.querySelector("#tnMoveInClose").addEventListener("click", close);
+    wrap.addEventListener("click", (e) => { if (e.target === wrap) close(); });
+    const pdfBtn = wrap.querySelector("#tnMoveInPdfBtn");
+    if (pdfBtn && ct.id) {
+      pdfBtn.addEventListener("click", function () {
+        Bass.withLock(this, async () => {
+          const tk = Bass.token();
+          const resp = await fetch(`${Bass.apiBase(APP_ID)}/contracts/${encodeURIComponent(ct.id)}/contract.pdf`, {
+            headers: tk ? { Authorization: "Bearer " + tk } : {},
+          });
+          if (!resp.ok) throw new Error("최종 계약서 PDF를 불러올 수 없습니다.");
+          const blob = await resp.blob();
+          const url = URL.createObjectURL(blob);
+          window.open(url, "_blank", "noopener");
+          setTimeout(() => URL.revokeObjectURL(url), 60000);
+        }, "PDF 불러오는 중…");
       });
     }
   }
@@ -955,6 +1059,55 @@
     if (msgMenuBtn) msgMenuBtn.textContent = "💬 임대인과 채팅" + ((data.messages_unread || 0) > 0 ? ` (${data.messages_unread})` : "");   // 안 읽은 수는 메뉴에도 보인다
     T.applyView();
     bindMyhomeEvents(t, ct, data);
+
+    // ── 단계별 자동 액션 모달 (관리자 대리 접속 제외) ──
+    if (!R3Shell.isAdminSession()) {
+      const pendList = Array.isArray(data.pending_balance_contracts) ? data.pending_balance_contracts : [];
+      // Stage ③: 잔금 전 등기부 확인이 아직 없는 대기 계약이 있으면 자동 팝업 (세션 1회)
+      const needReg = pendList.find((p) => !p.registry_checked && !p.registry_changed);
+      if (needReg && !document.getElementById("r3TenantBalanceModal")) {
+        const autoKey = `r3_tn_auto_reg_${needReg.contract_id}`;
+        if (!sessionStorage.getItem(autoKey)) {
+          sessionStorage.setItem(autoKey, "1");
+          openBalanceProcessModal(needReg, t.id);
+        }
+      }
+      // Stage ④: 등기부 확인이 끝난 잔금 대기 건이 있으면 5초마다 도어락 교부 여부를 확인
+      if (T._keysPollTimer) { clearInterval(T._keysPollTimer); T._keysPollTimer = null; }
+      const waitKeys = pendList.find((p) => p.registry_checked && !p.registry_changed);
+      if (waitKeys) {
+        sessionStorage.setItem("r3_wait_keys_ct", waitKeys.contract_id);
+        T._keysPollTimer = setInterval(async () => {
+          if (document.visibilityState !== "visible") return;
+          try {
+            const latest = await Bass.api(APP_ID, `/myhome/${encodeURIComponent(t.id)}`);
+            const stillWait = (latest.pending_balance_contracts || []).some((x) => x.contract_id === waitKeys.contract_id);
+            if (!stillWait) {
+              clearInterval(T._keysPollTimer);
+              T._keysPollTimer = null;
+              const bm = document.getElementById("r3TenantBalanceModal");
+              if (bm) bm.remove();
+              loadMyhome();
+            }
+          } catch (_) {}
+        }, 5000);
+      }
+      // Stage ⑤: 임대인이 도어락 교부를 완료하면 입주 안내 모달 자동 표시 (1회)
+      if (ct && ct.id && data.keys && !data.keys.locked) {
+        const waited = sessionStorage.getItem("r3_wait_keys_ct") === ct.id;
+        let recentRelease = false;
+        if (data.keys.released_at) {
+          const relMs = Date.parse(String(data.keys.released_at));
+          if (!Number.isNaN(relMs) && (Date.now() - relMs) < 86400000) recentRelease = true;
+        }
+        const seenKey = `r3_movein_seen_${ct.id}`;
+        if ((waited || recentRelease) && !localStorage.getItem(seenKey) && !document.getElementById("r3TenantMoveInModal")) {
+          sessionStorage.removeItem("r3_wait_keys_ct");
+          localStorage.setItem(seenKey, "1");
+          openMoveInWelcomeModal(data);
+        }
+      }
+    }
   }
 
   async function loadListings() {

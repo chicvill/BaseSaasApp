@@ -34,7 +34,28 @@
     },
     pc: null,
     pcToken: "",
+    _waitTimer: null,
   };
+
+  function copyTextToClipboard(text) {
+    const t = String(text || "").trim();
+    if (!t) return Promise.resolve(false);
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(t).then(() => true, () => false);
+    }
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = t;
+      ta.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return Promise.resolve(ok);
+    } catch (_) {
+      return Promise.resolve(false);
+    }
+  }
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -354,16 +375,52 @@
     }
     if (S._waitTimer) { clearInterval(S._waitTimer); S._waitTimer = null; }
     if (p.status === "ONSITE_READY") {
+      const depSent = Boolean(p.deposit_sent_at);
+      const acctTxt = p.lessor_account || "임대인 안내 계좌";
+      const copyTarget = `${p.lessor_account_raw || acctTxt} ${p.contract_deposit}원`.trim();
       host.innerHTML = `
-        <span class="ez-step-tag" style="background:#eff6ff;color:#1d4ed8;">⏳ 임대인 계약금 수납 확인 대기</span>
+        <span class="ez-step-tag" style="background:#eff6ff;color:#1d4ed8;">${depSent ? "⏳ 임대인 계약금 입금 확인 대기" : "💸 계약금 송금 단계"}</span>
         <h2 class="ez-title">현장 확인 · 전자서명 완료</h2>
-        <p class="ez-sub">계약금 <strong>${fmtWon(p.contract_deposit)}</strong> 입금 후 임대인이 수납을 확인·승인할 때까지 대기 상태입니다. 승인되면 자동으로 <strong>내 집 앱 로그인 · 잔금 처리</strong> 단계로 넘어갑니다.</p>
+        <p class="ez-sub">아래 계좌로 계약금 <strong>${fmtWon(p.contract_deposit)}</strong>을 송금하신 뒤 <strong>[계약금 송금 완료 알리기]</strong>를 눌러 주세요. 임대인이 입금을 확인하면 본계약과 회원가입이 자동으로 완료됩니다.</p>
         <div class="ez-info-list">
           <div class="ez-info-row"><span>예약번호</span><strong>${esc(p.code)}</strong></div>
-          <div class="ez-info-row"><span>전자서명</span><strong>${esc(p.tenant_signature)} ✅</strong></div>
+          <div class="ez-info-row"><span>입금 계좌</span><strong>${esc(acctTxt)}</strong></div>
+          <div class="ez-info-row"><span>계약금 (10%)</span><strong style="color:#dc2626;">${fmtWon(p.contract_deposit)}</strong></div>
           <div class="ez-info-row"><span>로그인 아이디(예정)</span><strong>${esc(p.applicant_phone)}</strong></div>
         </div>
-        <div class="ez-actions"><button type="button" id="btnRefreshSt" class="ez-btn ez-btn--pri">🔄 승인 상태 새로고침</button></div>`;
+        <div class="ez-actions" style="flex-direction:column;gap:8px;margin-top:12px;">
+          <button type="button" id="btnCopyDepAcct" class="ez-btn">📋 계좌 · 금액 복사</button>
+          ${depSent
+            ? `<div style="padding:11px 13px;border-radius:12px;background:#dcfce7;border:1px solid #86efac;color:#166534;font-size:13px;line-height:1.6;">
+                 <strong>✅ 계약금 송금 완료 알림을 보냈습니다.</strong><br>
+                 임대인이 입금을 확인·승인하면 이 화면이 자동으로 본계약 완료 단계로 넘어갑니다.
+               </div>`
+            : `<button type="button" id="btnMarkDepSent" class="ez-btn ez-btn--pri">💸 계약금 송금 완료 알리기</button>`}
+          <button type="button" id="btnRefreshSt" class="ez-btn ez-btn--sm">🔄 승인 상태 새로고침</button>
+        </div>`;
+      document.getElementById("btnCopyDepAcct").addEventListener("click", () => {
+        copyTextToClipboard(copyTarget).then((ok) => {
+          showAlert("ok", ok ? `입금 계좌와 금액(${copyTarget})을 복사했습니다. 은행 앱에 붙여넣기 하세요.` : `입금 정보: ${copyTarget}`);
+        });
+      });
+      const markBtn = document.getElementById("btnMarkDepSent");
+      if (markBtn) {
+        markBtn.addEventListener("click", async function () {
+          this.disabled = true;
+          try {
+            const res = await api(`/${encodeURIComponent(p.id)}/deposit-sent`, {
+              method: "POST",
+              body: JSON.stringify({ pc_token: S.pcToken, phone: p.applicant_phone, pin: S.form.pin || "" }),
+            });
+            S.pc = res.precontract;
+            showAlert("ok", res.message || "계약금 송금 완료를 임대인에게 알렸습니다.");
+            render();
+          } catch (err) {
+            showAlert("err", err.message);
+            this.disabled = false;
+          }
+        });
+      }
       const doRefresh = async (silent) => {
         try {
           const pin = S.form.pin || (silent ? "" : (window.prompt("4자리 비밀번호를 입력해 주세요.") || ""));

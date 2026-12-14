@@ -93,6 +93,7 @@ class PreContract(PoolObj):
     tenant_signed_at: str = ""
     lessor_signature: str = ""
     lessor_approved_at: str = ""
+    deposit_sent_at: str = ""
     deposit_confirmed_at: str = ""
     created_contract_id: str = ""
     created_tenant_id: str = ""
@@ -106,7 +107,21 @@ class PreContract(PoolObj):
             dig = _digits(d["applicant_phone"])
             if len(dig) >= 8:
                 d["applicant_phone"] = f"{dig[:3]}-****-{dig[-4:]}"
+        acct, acct_raw = _lessor_bank_info(self.branch)
+        d["lessor_account"] = acct
+        d["lessor_account_raw"] = acct_raw
         return d
+
+
+def _lessor_bank_info(branch: str) -> tuple[str, str]:
+    try:
+        lsr = Lessor.for_branch(normalize_branch_id(branch))
+        raw = str(getattr(lsr, "account_number", "") or "").strip() if lsr else ""
+        name = str(getattr(lsr, "name", "") or "").strip() if lsr else ""
+        disp = f"{raw} ({name})".strip() if raw and name else (raw or name)
+        return disp, raw
+    except Exception:
+        return "", ""
 
 
 def create_precontract(
@@ -317,6 +332,28 @@ def reply_visit(pc: PreContract, message: str = "") -> PreContract:
     pc.lessor_visit_reply = msg[:300]
     pc.lessor_visit_replied_at = now_iso()
     pc.save(action="precontract_lessor_reply", app_source="rent3_lessor")
+    return pc
+
+
+def mark_deposit_sent(pc: PreContract) -> PreContract:
+    """임차인이 계약금(10%) 송금 완료를 알리면 기록하고 임대인에게 알림을 보낸다."""
+    if pc.status == "COMPLETED":
+        return pc
+    if pc.status != "ONSITE_READY":
+        raise DomainError("현장 확인 및 전자서명 완료 후 계약금 송금을 알릴 수 있습니다.")
+    pc.deposit_sent_at = now_iso()
+    pc.save(action="precontract_deposit_sent", app_source="rent3_precontract")
+    try:
+        from . import webpush
+        webpush.notify_lessor(
+            pc.branch,
+            title=f"💸 {pc.room_no}호 계약금 송금 완료",
+            body=f"{pc.applicant_name}님이 계약금 {pc.contract_deposit:,}원을 송금했습니다. 입금 확인 후 승인해 주세요.",
+            url=f"/rent3_lessor/?branch={pc.branch}&precontract={pc.room_no}",
+            tag=f"precontract-dep-{pc.id}",
+        )
+    except Exception:
+        pass
     return pc
 
 

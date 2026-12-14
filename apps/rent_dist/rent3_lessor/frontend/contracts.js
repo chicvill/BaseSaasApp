@@ -297,12 +297,15 @@
             <div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;font-size:12.5px;line-height:1.6;">
               <div>① 계약금(${fmtWon(p.contract_deposit)}) 입금 확인 · 영수증 PDF 발행 <strong>✅</strong></div>
               <div>② 임차인 잔금 전 등기부 직접 확인: <strong>${cp.balance_registry_changed ? "⚠️ 변동 신고됨" : (cp.balance_registry_checked ? "✅ 변동 없음 확인 완료" : "⏳ 임차인 내 집 앱 확인 대기")}</strong></div>
-              <div>③ 잔금(${fmtWon(cp.balance_amount)}) 확인 · 도어락 교부 · 입주: <strong>${cp.keys_released ? `🎉 완료 (${Bass.escapeHtml(String(cp.keys_released_at || "").slice(0, 10))})` : "⏳ 잔금 확인 대기"}</strong></div>
+              <div>③ 잔금(${fmtWon(cp.balance_amount)}) 확인 · 도어락 교부 · 입주: <strong>${cp.keys_released ? `🎉 완료 (${Bass.escapeHtml(String(cp.keys_released_at || "").slice(0, 10))})` : (cp.balance_sent ? "💸 임차인 잔금 송금 완료 · 입금 확인 대기" : "⏳ 잔금 확인 대기")}</strong></div>
             </div>` : "";
           return `<div class="bass-card" style="padding:10px 12px;margin-bottom:8px;font-size:13px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
               <strong>${Bass.escapeHtml(p.applicant_name)} (${Bass.escapeHtml(p.applicant_phone)})</strong>
-              <span class="bass-badge ${st.cls}" style="font-size:12px;">${Bass.escapeHtml(st.lbl)}</span>
+              <span>
+                ${(p.status === "ONSITE_READY" && p.deposit_sent_at) ? `<span class="bass-badge bass-badge--warn" style="font-size:11.5px;margin-right:4px;">💸 계약금 송금 완료</span>` : ""}
+                <span class="bass-badge ${st.cls}" style="font-size:12px;">${Bass.escapeHtml(st.lbl)}</span>
+              </span>
             </div>
             <div class="bass-muted" style="font-size:12.5px;line-height:1.5;">
               예약번호 <code>${Bass.escapeHtml(p.code)}</code> · 방문 ${Bass.escapeHtml(p.visit_date)} ${Bass.escapeHtml(p.visit_time)} · 입주 ${Bass.escapeHtml(p.move_in_date)}<br>
@@ -1245,9 +1248,178 @@
     });
   }
 
+  let _autoModalBusy = false;
+  async function checkAutoActionModals() {
+    if (_autoModalBusy || !S.currentBranch || L.VIA_PIN) return;
+    if (document.getElementById("r3LessorAutoModal") || document.getElementById("r3PcReplyPopup") || document.getElementById("r3Modal")) return;
+    _autoModalBusy = true;
+    try {
+      const res = await Bass.request(`/api/rent3_contract/precontract/lessor-list?branch=${encodeURIComponent(S.currentBranch)}`);
+      const items = (res && res.items) || [];
+      if (!items.length) return;
+      if (document.getElementById("r3LessorAutoModal") || document.getElementById("r3Modal")) return;
+
+      let picked = null;
+      let mode = "";
+      let key = "";
+
+      const balItem = items.find((p) => {
+        const cp = p.contract_progress;
+        return p.status === "COMPLETED" && cp && !cp.keys_released && cp.balance_registry_checked && !cp.balance_registry_changed;
+      });
+      if (balItem) {
+        const cp = balItem.contract_progress;
+        key = `${cp.balance_sent ? "bal_sent" : "bal_ready"}_${balItem.id}`;
+        if (!sessionStorage.getItem(`r3_lsr_auto_${key}`)) {
+          picked = balItem;
+          mode = "balance";
+        }
+      }
+
+      if (!picked) {
+        const depItem = items.find((p) => p.status === "ONSITE_READY");
+        if (depItem) {
+          key = `${depItem.deposit_sent_at ? "dep_sent" : "onsite"}_${depItem.id}`;
+          if (!sessionStorage.getItem(`r3_lsr_auto_${key}`)) {
+            picked = depItem;
+            mode = "deposit";
+          }
+        }
+      }
+
+      if (!picked) {
+        const bookItem = items.find((p) => p.status === "PRE_BOOKED" && !p.lessor_visit_replied_at);
+        if (bookItem) {
+          key = `book_${bookItem.id}`;
+          if (!sessionStorage.getItem(`r3_lsr_auto_${key}`)) {
+            picked = bookItem;
+            mode = "booking";
+          }
+        }
+      }
+
+      if (!picked) return;
+      sessionStorage.setItem(`r3_lsr_auto_${key}`, "1");
+
+      const E = Bass.escapeHtml;
+      const p = picked;
+      const cp = p.contract_progress || {};
+      const wrap = document.createElement("div");
+      wrap.id = "r3LessorAutoModal";
+      wrap.style.cssText = "position:fixed;inset:0;z-index:1050;background:rgba(15,23,42,.54);display:flex;align-items:center;justify-content:center;padding:16px;";
+
+      let bodyHtml = "";
+      if (mode === "balance") {
+        bodyHtml = `
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <h4 style="margin:0;font-size:16.5px;font-weight:900;color:#0f172a;">🔑 ${E(p.room_no)}호 잔금 입금 확인 · 도어락 교부</h4>
+            <button type="button" class="bass-btn bass-btn--sm js-auto-close" style="min-width:34px;">✕</button>
+          </div>
+          <div style="padding:10px 12px;border-radius:10px;background:#eff6ff;border:1px solid #bfdbfe;font-size:13px;line-height:1.6;margin-bottom:10px;">
+            <div><strong>${E(p.applicant_name)} (${E(p.applicant_phone)})</strong></div>
+            <div>입주일: <strong>${E(p.move_in_date)}</strong> · 잔금: <strong style="color:#dc2626;">${fmtWon(cp.balance_amount)}</strong></div>
+            <div style="margin-top:4px;">${cp.balance_sent ? "💸 <strong>임차인이 잔금 송금 완료를 알렸습니다!</strong>" : "✅ 임차인이 잔금 전 등기부 확인을 완료했습니다."}</div>
+          </div>
+          <div style="font-size:12.5px;color:#475569;line-height:1.55;margin-bottom:12px;">
+            은행 앱에서 <strong>${fmtWon(cp.balance_amount)}</strong> 입금을 확인하신 뒤 아래 버튼을 누르면, 최종 계약서가 발급되고 임차인 화면에 도어락 비밀번호가 바로 열립니다.
+          </div>
+          <div style="display:flex;gap:8px;justify-content:flex-end;">
+            <button type="button" class="bass-btn bass-btn--sm js-auto-close">나중에</button>
+            <button type="button" id="autoLsrAct" class="bass-btn bass-btn--primary" style="flex:1;min-height:44px;">🔑 입금 확인 · 도어락 교부 (입주)</button>
+          </div>`;
+      } else if (mode === "deposit") {
+        bodyHtml = `
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <h4 style="margin:0;font-size:16.5px;font-weight:900;color:#0f172a;">💰 ${E(p.room_no)}호 계약금 입금 확인 · 본계약 승인</h4>
+            <button type="button" class="bass-btn bass-btn--sm js-auto-close" style="min-width:34px;">✕</button>
+          </div>
+          <div style="padding:10px 12px;border-radius:10px;background:#fffbeb;border:1px solid #f59e0b;font-size:13px;line-height:1.6;margin-bottom:10px;">
+            <div><strong>${E(p.applicant_name)} (${E(p.applicant_phone)})</strong></div>
+            <div>입주 예정일: <strong>${E(p.move_in_date)}</strong> · 계약금(10%): <strong style="color:#dc2626;">${fmtWon(p.contract_deposit)}</strong></div>
+            <div style="margin-top:4px;">${p.deposit_sent_at ? "💸 <strong>임차인이 계약금 송금 완료를 알렸습니다!</strong>" : "✍️ 현장 확인 · 전자서명을 완료했습니다."}</div>
+          </div>
+          <div style="font-size:12.5px;color:#475569;line-height:1.55;margin-bottom:12px;">
+            은행 앱에서 <strong>${fmtWon(p.contract_deposit)}</strong> 입금을 확인하신 뒤 승인하면 본계약 체결 및 임차인 자동 회원가입이 완료됩니다.
+          </div>
+          <div style="display:flex;gap:8px;justify-content:flex-end;">
+            <button type="button" class="bass-btn bass-btn--sm js-auto-close">나중에</button>
+            <button type="button" id="autoLsrAct" class="bass-btn bass-btn--primary" style="flex:1;min-height:44px;">💰 입금 확인 · 본계약 승인</button>
+          </div>`;
+      } else {
+        const chips = [
+          "알겠습니다. 예약하신 일정에 현장에서 뵙겠습니다.",
+          "알겠습니다. 도착하시면 연락 주세요.",
+          "일정 조율이 필요합니다. 연락 부탁드립니다.",
+        ];
+        bodyHtml = `
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <h4 style="margin:0;font-size:16.5px;font-weight:900;color:#0f172a;">📅 ${E(p.room_no)}호 방문 예약 도착</h4>
+            <button type="button" class="bass-btn bass-btn--sm js-auto-close" style="min-width:34px;">✕</button>
+          </div>
+          <div style="padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;font-size:13px;line-height:1.6;margin-bottom:10px;">
+            <div><strong>${E(p.applicant_name)} (${E(p.applicant_phone)})</strong></div>
+            <div>방문 일정: <strong>${E(p.visit_date)} ${E(p.visit_time)}</strong> · 입주 ${E(p.move_in_date)}</div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+            ${chips.map((c) => `<button type="button" class="bass-btn bass-btn--sm js-auto-chip" data-msg="${E(c)}" style="font-size:12px;text-align:left;white-space:normal;height:auto;padding:5px 9px;">${E(c)}</button>`).join("")}
+          </div>
+          <input id="autoLsrMsg" class="bass-input" value="${E(chips[0])}" placeholder="임차인에게 전달할 응답 메시지" style="margin-bottom:12px;">
+          <div style="display:flex;gap:8px;justify-content:flex-end;">
+            <button type="button" class="bass-btn bass-btn--sm js-auto-close">나중에</button>
+            <button type="button" id="autoLsrAct" class="bass-btn bass-btn--primary" style="flex:1;min-height:44px;">✅ 확인 (임차인에게 응답)</button>
+          </div>`;
+      }
+
+      wrap.innerHTML = `<div style="width:100%;max-width:430px;background:#fff;border-radius:16px;padding:18px;box-shadow:0 24px 60px rgba(15,23,42,.28);">${bodyHtml}</div>`;
+      document.body.appendChild(wrap);
+      const closeAuto = () => wrap.remove();
+      wrap.querySelectorAll(".js-auto-close").forEach((b) => b.addEventListener("click", closeAuto));
+      wrap.addEventListener("click", (e) => { if (e.target === wrap) closeAuto(); });
+      wrap.querySelectorAll(".js-auto-chip").forEach((ch) => {
+        ch.addEventListener("click", () => {
+          const inp = wrap.querySelector("#autoLsrMsg");
+          if (inp) inp.value = ch.dataset.msg || "";
+        });
+      });
+
+      const actBtn = wrap.querySelector("#autoLsrAct");
+      if (actBtn) {
+        actBtn.addEventListener("click", function () {
+          Bass.withLock(this, async () => {
+            if (mode === "balance") {
+              const done = await Bass.api(APP_ID, `/rooms/${encodeURIComponent(cp.room_id)}/release-keys`, {
+                method: "POST",
+                body: { balance_checked: true },
+              });
+              Bass.updateAppAlert("success", done.message || "잔금 확인 및 도어락 교부를 완료했습니다.");
+            } else if (mode === "deposit") {
+              const done = await Bass.request(`/api/rent3_contract/precontract/${encodeURIComponent(p.id)}/lessor-complete`, {
+                method: "POST",
+                body: { deposit_confirmed: true },
+              });
+              Bass.updateAppAlert("success", done.message || "본계약 승인 및 임차인 회원가입을 완료했습니다.");
+            } else {
+              const msg = (wrap.querySelector("#autoLsrMsg").value || "").trim() || "알겠습니다. 예약하신 일정에 현장에서 뵙겠습니다.";
+              await Bass.request(`/api/rent3_contract/precontract/${encodeURIComponent(p.id)}/lessor-reply`, {
+                method: "POST",
+                body: { message: msg },
+              });
+              Bass.updateAppAlert("success", "임차인에게 방문 확인 응답을 전달했습니다.");
+            }
+            closeAuto();
+            await L.refresh();
+          }, "처리 중…");
+        });
+      }
+    } catch (_) {
+    } finally {
+      _autoModalBusy = false;
+    }
+  }
+
   Object.assign(L, {
     revokeShortcuts, showInviteModal, showContractModal, showSmartContractModal, showExpiryModal,
     showMoveOutModal, renderExpiryTab, renderNoticeTab,
-    buildSampleBrokerPaperDataUrl, renderBrokerTab,
+    buildSampleBrokerPaperDataUrl, renderBrokerTab, checkAutoActionModals,
   });
 })();
