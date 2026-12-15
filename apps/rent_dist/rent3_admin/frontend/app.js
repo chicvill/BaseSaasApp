@@ -81,6 +81,50 @@
   }
 
   syncActiveNav(S.currentTab);
-  if (window.R3Notify) R3Notify.start({ url: "/api/rent3_admin/notifications" });     // 🔔 알림 센터: 문의·가맹 심사·홈택스 확인·가맹비 연체·세금계산서 발행
+  if (window.R3Notify) {
+    R3Notify.start({
+      url: "/api/rent3_admin/notifications",
+      isViewingChat: (it) => {
+        const k = String((it && it.kind) || "");
+        if (k === "support" && S.currentTab === "support" && S.sp && S.sp.user) {
+          try {
+            const lk = String(it.link || "");
+            const q = lk.indexOf("?") >= 0 ? new URLSearchParams(lk.slice(lk.indexOf("?"))) : null;
+            const targetUser = q ? q.get("user") : "";
+            return !targetUser || String(S.sp.user) === targetUser;
+          } catch (_) {
+            return true;
+          }
+        }
+        return false;
+      },
+      openChat: (it) => {
+        const k = String((it && it.kind) || "");
+        if (k === "support") {
+          let targetUser = "";
+          try {
+            const lk = String(it.link || "");
+            const q = lk.indexOf("?") >= 0 ? new URLSearchParams(lk.slice(lk.indexOf("?"))) : null;
+            targetUser = q ? (q.get("user") || "") : "";
+          } catch (_) {}
+          if (window.R3ChatHub) {
+            R3ChatHub.open({ tid: targetUser ? `support:${targetUser}` : "" });
+            return true;
+          }
+          if (targetUser) {
+            try {
+              const u = new URL(window.location.href);
+              u.searchParams.set("tab", "support");
+              u.searchParams.set("user", targetUser);
+              window.history.replaceState(window.history.state, "", u.toString());
+            } catch (_) {}
+          }
+          switchAdminTab("support");
+          return true;
+        }
+        return false;
+      },
+    });
+  }     // 🔔 알림 센터: 채팅·문의·가맹 심사·홈택스 확인·가맹비 연체·세금계산서 발행
   refresh().catch(Bass.showError);
 })();

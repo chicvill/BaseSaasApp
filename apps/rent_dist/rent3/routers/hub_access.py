@@ -4,18 +4,22 @@ apps/rent_dist/rent3/routers/hub_access.py — 지원 채팅 · 스마트폰 바
 from __future__ import annotations
 
 import hashlib
-from typing import Any, Dict
+from typing import Any, Dict, List
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from core.auth import Unauthorized, User as CoreUser
-from core.errors import DomainError, NotFound
+from core.errors import DomainError, Forbidden, NotFound
 from apps.rent_dist._rent3_core import (
     Admin,
     Building,
+    Contract,
+    DirectChat,
     Lessor,
+    Room,
+    Tenant,
     chatsessions as chat_sessions,
     connect as cn,
     consent as cs,
@@ -28,9 +32,10 @@ from apps.rent_dist._rent3_core import (
     quicklogin as ql,
     ratelimit,
     refresh_sessions as rfs,
+    room_messages,
     support as sup,
 )
-from apps.rent_dist._rent3_core.authz import lessor_token, need_claims, tenant_token, unrevoke_token
+from apps.rent_dist._rent3_core.authz import LESSOR_ROLES, is_admin, lessor_token, need_claims, tenant_token, unrevoke_token
 from apps.rent_dist._rent3_core.pool import now_iso
 from ._hub_deps import _client_ip, demo_login_allowed
 
@@ -735,3 +740,506 @@ def push_test(request: Request) -> Dict[str, Any]:
     if n == 0:
         raise DomainError("이 계정에 등록된 알림 기기가 없습니다.", hint="먼저 [🔔 팝업 알림 켜기] 버튼을 눌러 알림을 허용해 주세요.")
     return {"success": True, "sent": n, "message": f"등록된 기기 {n}대로 테스트 팝업 알림을 보냈습니다."}
+
+
+# ── Data Pool 기반 3자 통합 채팅 허브 (임차인↔임대인 · 임차인↔관리인 · 임대인↔관리인) ──
+CLOSE_PREFIX = "[대화종료]"
+
+
+class ChatHubSendReq(BaseModel):
+    tid: str
+    body: str
+
+
+class ChatHubCloseReq(BaseModel):
+    tid: str
+
+
+def _fmt_ymdh(iso: Any) -> str:
+    s = str(iso or "")
+    if len(s) >= 16:
+        return f"{s[:4]}.{s[5:7]}.{s[8:10]} {s[11:16]}"
+    return s
+
+
+def _chat_actor(request: Request) -> Dict[str, Any]:
+    ensure_pool_seeded()
+    c = need_claims(request)
+    role = str(c.get("r") or "")
+    if is_admin(c):
+        admins = sorted(Admin.all(), key=lambda a: (a.role != "superadmin", a.created_at))
+        adm_name = (admins[0].name if admins and admins[0].name else "관리인")
+        return {"role": "admin", "claims": c, "user": None, "name": adm_name, "branch": ""}
+    if role in LESSOR_ROLES:
+        b_id = normalize_branch_id(c.get("b"))
+        uid = str(c.get("u") or "").removeprefix("lessor:")
+        lsr = Lessor.get(uid) or Lessor.for_branch(b_id)
+        if not lsr:
+            raise NotFound("임대인 계정을 찾을 수 없습니다.")
+        return {"role": "lessor", "claims": c, "user": lsr, "name": lsr.name or "임대인", "branch": normalize_branch_id(lsr.branch)}
+    if role == "tenant":
+        uid = str(c.get("u") or "").removeprefix("tenant:")
+        t = Tenant.get(uid)
+        if not t:
+            raise NotFound("임차인 계정을 찾을 수 없습니다.")
+        return {"role": "tenant", "claims": c, "user": t, "name": t.name or "임차인", "branch": normalize_branch_id(t.branch)}
+    raise Forbidden("채팅 권한이 없습니다.")
+
+
+def _bldg_name(branch: str) -> str:
+    b_id = normalize_branch_id(branch)
+    b = Building.first(branch=b_id) if b_id else None
+    return (b.building_name if b and b.building_name else b_id) or "건물"
+
+
+def _room_ctx_for_tenant(room: Room, t: Optional[Tenant]) -> tuple[List[DirectChat], Optional[Contract]]:
+    ct = Contract.get(room.active_contract_id) if room.active_contract_id else None
+    since = ct.created_at if ct else ""
+    msgs = room_messages.room_messages(room.branch, room.room_no, t, since) if t is not None else room_messages.room_messages(room.branch, room.room_no)
+    return msgs, ct
+
+
+def _support_label(user: Any) -> tuple[str, str]:
+    b_name = _bldg_name(getattr(user, "branch", ""))
+    if isinstance(user, Lessor):
+        return f"{b_name}[임대인]", (user.name or "임대인")
+    room_no = str(getattr(user, "room_no", "") or "").strip()
+    label = f"{b_name}[{room_no}호]" if room_no else f"{b_name}[임차인]"
+    return label, (getattr(user, "name", "") or "임차인")
+
+
+def _resolve_chat_thread(actor: Dict[str, Any], tid: str) -> Dict[str, Any]:
+    raw = str(tid or "").strip()
+    if not raw:
+        raise DomainError("채팅 대상을 선택해 주세요.")
+
+    if raw.startswith("room:"):
+        if actor["role"] == "admin":
+            raise Forbidden("관리인은 호실 1:1 채팅방에 직접 참여할 수 없습니다.")
+        parts = raw.split(":", 2)
+        if len(parts) != 3 or not parts[2].strip():
+            raise DomainError("올바른 호실 채팅 주소가 아닙니다.")
+        b_id = normalize_branch_id(parts[1])
+        room_no = parts[2].strip()
+        room = Room.first(branch=b_id, room_no=room_no)
+        if not room:
+            raise NotFound(f"{room_no}호를 찾을 수 없습니다.")
+        if actor["role"] == "lessor":
+            if actor["branch"] != b_id:
+                raise Forbidden("다른 건물 호실의 대화에는 접근할 수 없습니다.")
+            tenant = Tenant.get(room.id_tenant) if room.id_tenant else None
+            b_name = _bldg_name(b_id)
+            return {
+                "kind": "room",
+                "id": f"room:{b_id}:{room_no}",
+                "branch": b_id,
+                "room": room,
+                "tenant": tenant,
+                "label": f"{b_name}[{room_no}호]",
+                "sub": (tenant.name if tenant else "공실"),
+                "channel_label": "호실 채팅",
+            }
+        me: Tenant = actor["user"]
+        if normalize_branch_id(me.branch) != b_id or (str(me.room_no or "").strip() != room_no and room.id_tenant != me.id):
+            raise Forbidden("본인 호실의 임대인 채팅만 열 수 있습니다.")
+        b_name = _bldg_name(b_id)
+        lsr = Lessor.for_branch(b_id)
+        return {
+            "kind": "room",
+            "id": f"room:{b_id}:{room_no}",
+            "branch": b_id,
+            "room": room,
+            "tenant": me,
+            "label": f"{b_name}[임대인]",
+            "sub": (lsr.name if lsr else "임대인"),
+            "channel_label": "호실 채팅",
+        }
+
+    if raw == "support:me":
+        if actor["role"] == "admin":
+            raise DomainError("관리인은 대화 상대를 선택해 주세요.")
+        t_user = actor["user"]
+        t_key = sup.thread_key(t_user)
+        return {
+            "kind": "support",
+            "id": f"support:{t_key}",
+            "target_user": t_user,
+            "thread_user": t_key,
+            "label": "🛡️ 관리인",
+            "sub": "원격 지원 · 운영 문의",
+            "channel_label": "관리인 채팅",
+        }
+
+    if raw.startswith("support:branch:"):
+        b_id = normalize_branch_id(raw.split(":", 2)[2])
+        if actor["role"] != "admin" and actor["branch"] != b_id:
+            raise Forbidden("해당 건물 임대인 지원 채팅 권한이 없습니다.")
+        lsr = Lessor.for_branch(b_id)
+        if not lsr:
+            raise NotFound(f"{b_id} 건물의 임대인을 찾을 수 없습니다.")
+        t_key = sup.thread_key(lsr)
+        if actor["role"] == "admin":
+            lbl, sub = _support_label(lsr)
+        else:
+            lbl, sub = "🛡️ 관리인", "원격 지원 · 운영 문의"
+        return {
+            "kind": "support",
+            "id": f"support:{t_key}",
+            "target_user": lsr,
+            "thread_user": t_key,
+            "label": lbl,
+            "sub": sub,
+            "channel_label": "관리인 채팅",
+        }
+
+    if raw.startswith("support:"):
+        t_key = raw.split(":", 1)[1].strip()
+        target_user = sup.user_by_thread(t_key)
+        if actor["role"] != "admin":
+            if sup.thread_key(actor["user"]) != t_key:
+                raise Forbidden("본인의 관리인 지원 채팅만 열 수 있습니다.")
+            lbl, sub = "🛡️ 관리인", "원격 지원 · 운영 문의"
+        else:
+            lbl, sub = _support_label(target_user)
+        return {
+            "kind": "support",
+            "id": f"support:{t_key}",
+            "target_user": target_user,
+            "thread_user": t_key,
+            "label": lbl,
+            "sub": sub,
+            "channel_label": "관리인 채팅",
+        }
+
+    raise DomainError("알 수 없는 채팅 스레드 형식입니다.")
+
+
+def _room_thread_summary(room: Room, role: str, b_name: str, tenant_me: Optional[Tenant] = None) -> Dict[str, Any]:
+    if role == "lessor":
+        msgs = room_messages.room_messages(room.branch, room.room_no)
+        unread_msgs = [m for m in msgs if room_messages._unread(m, "lessor")]
+        t = Tenant.get(room.id_tenant) if room.id_tenant else None
+        lbl = f"{b_name}[{room.room_no}호]"
+        sub = (t.name if t else "공실")
+    else:
+        msgs, _ = _room_ctx_for_tenant(room, tenant_me)
+        unread_msgs = [m for m in msgs if room_messages._unread(m, "tenant")]
+        lsr = Lessor.for_branch(room.branch)
+        lbl = f"{b_name}[임대인]"
+        sub = (lsr.name if lsr else "임대인")
+    last_m = msgs[-1] if msgs else None
+    closed = bool(last_m and last_m.kind == "system" and str(last_m.message or "").startswith(CLOSE_PREFIX))
+    return {
+        "id": f"room:{normalize_branch_id(room.branch)}:{room.room_no}",
+        "kind": "room",
+        "label": lbl,
+        "sub": sub,
+        "channel_label": "호실 채팅",
+        "room_no": room.room_no,
+        "branch": normalize_branch_id(room.branch),
+        "unread": len(unread_msgs),
+        "closed": closed,
+        "last_at": last_m.created_at if last_m else "",
+        "display_last_at": _fmt_ymdh(last_m.created_at) if last_m else "",
+        "first_unread_at": unread_msgs[0].created_at if unread_msgs else "",
+        "count": len(msgs),
+    }
+
+
+def _support_thread_summary(target_user: Any, viewer_role: str) -> Dict[str, Any]:
+    t_key = sup.thread_key(target_user)
+    msgs = sup.thread_messages(t_key)
+    by = "admin" if viewer_role == "admin" else "user"
+    if by == "admin":
+        unread_msgs = [m for m in msgs if m.sender_role == "user" and not m.read_by_admin]
+        lbl, sub = _support_label(target_user)
+    else:
+        unread_msgs = [m for m in msgs if m.sender_role != "user" and not m.read_by_user]
+        lbl, sub = "🛡️ 관리인", "원격 지원 · 운영 문의"
+    last_m = msgs[-1] if msgs else None
+    closed = bool(last_m and last_m.sender_role == "system" and str(last_m.body or "").startswith(CLOSE_PREFIX))
+    return {
+        "id": f"support:{t_key}",
+        "kind": "support",
+        "label": lbl,
+        "sub": sub,
+        "channel_label": "관리인 채팅",
+        "room_no": str(getattr(target_user, "room_no", "") or ""),
+        "branch": normalize_branch_id(getattr(target_user, "branch", "")),
+        "unread": len(unread_msgs),
+        "closed": closed,
+        "last_at": last_m.created_at if last_m else "",
+        "display_last_at": _fmt_ymdh(last_m.created_at) if last_m else "",
+        "first_unread_at": unread_msgs[0].created_at if unread_msgs else "",
+        "count": len(msgs),
+    }
+
+
+def _sort_threads(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    # unread 우선(0<1), 미종료 우선(0<1), last_at 내림차순
+    items.sort(key=lambda x: str(x.get("last_at") or ""), reverse=True)
+    items.sort(key=lambda x: (0 if x["unread"] > 0 else 1, 0 if not x["closed"] else 1))
+    return items
+
+
+@router.get("/chat/threads")
+def chat_hub_threads(request: Request) -> Dict[str, Any]:
+    """역할별 통합 채팅자 목록 (안 읽음 우선 · 최근순, Data Pool 기반)."""
+    actor = _chat_actor(request)
+    sup.purge_expired()
+    role = actor["role"]
+    threads: List[Dict[str, Any]] = []
+
+    if role == "lessor":
+        b_id = actor["branch"]
+        b_name = _bldg_name(b_id)
+        for room in Room.find(branch=b_id):
+            s = _room_thread_summary(room, "lessor", b_name)
+            if s["count"] > 0 or room.is_occupied:
+                threads.append(s)
+        threads.append(_support_thread_summary(actor["user"], "lessor"))
+    elif role == "tenant":
+        me: Tenant = actor["user"]
+        if me.room_no:
+            room = Room.first(branch=normalize_branch_id(me.branch), room_no=me.room_no)
+            if room is not None:
+                threads.append(_room_thread_summary(room, "tenant", _bldg_name(me.branch), tenant_me=me))
+        threads.append(_support_thread_summary(me, "tenant"))
+    else:
+        seen_keys = set()
+        for m in sorted(sup.SupportMessage.all(), key=lambda x: str(x.created_at or ""), reverse=True):
+            if not m.thread_user or m.thread_user in seen_keys:
+                continue
+            try:
+                u = sup.user_by_thread(m.thread_user)
+            except Exception:
+                continue
+            seen_keys.add(m.thread_user)
+            threads.append(_support_thread_summary(u, "admin"))
+        for lsr in Lessor.all():
+            tk = sup.thread_key(lsr)
+            if tk not in seen_keys:
+                seen_keys.add(tk)
+                threads.append(_support_thread_summary(lsr, "admin"))
+
+    _sort_threads(threads)
+    return {
+        "success": True,
+        "role": role,
+        "threads": threads,
+        "total_unread": sum(int(t.get("unread") or 0) for t in threads),
+    }
+
+
+@router.get("/chat/thread")
+def chat_hub_thread(request: Request, tid: str, mark_read: bool = True) -> Dict[str, Any]:
+    """선택한 채팅 상대의 Data Pool 전체 히스토리 반환 (YYYY.MM.DD HH:MM)."""
+    actor = _chat_actor(request)
+    sup.purge_expired()
+    ctx = _resolve_chat_thread(actor, tid)
+    role = actor["role"]
+
+    if ctx["kind"] == "room":
+        room: Room = ctx["room"]
+        tenant: Optional[Tenant] = ctx["tenant"]
+        if role == "lessor":
+            msgs = room_messages.room_messages(room.branch, room.room_no)
+            if mark_read:
+                room_messages.mark_read(msgs, "lessor")
+                chat_sessions.touch(f"lessor:{actor['user'].id}", "room", room.room_no, f"{room.room_no}호 임차인", room.branch)
+            peer_phone = ((tenant.phone if tenant else "") or "").strip()
+        else:
+            msgs, _ = _room_ctx_for_tenant(room, tenant)
+            if mark_read:
+                room_messages.mark_read(msgs, "tenant")
+                chat_sessions.touch(f"tenant:{tenant.id}", "room", room.room_no, f"{_bldg_name(room.branch)} 임대인", room.branch)
+            lsr = Lessor.for_branch(room.branch)
+            peer_phone = ((lsr.phone if lsr else "") or "").strip()
+
+        out_msgs = []
+        for m in msgs:
+            pub = room_messages.public(m)
+            pub["display_at"] = _fmt_ymdh(m.created_at)
+            pub["mine"] = (m.sender_role == role)
+            pub["closed_notice"] = (m.kind == "system" and str(m.message or "").startswith(CLOSE_PREFIX))
+            out_msgs.append(pub)
+        closed = bool(msgs and msgs[-1].kind == "system" and str(msgs[-1].message or "").startswith(CLOSE_PREFIX))
+        return {
+            "success": True,
+            "thread": {
+                "id": ctx["id"],
+                "kind": "room",
+                "label": ctx["label"],
+                "sub": ctx["sub"],
+                "channel_label": ctx["channel_label"],
+                "closed": closed,
+                "phone": peer_phone,
+                "support_access": None,
+            },
+            "messages": out_msgs,
+        }
+
+    target_user = ctx["target_user"]
+    t_key = ctx["thread_user"]
+    msgs = sup.thread_messages(t_key)
+    if mark_read:
+        if role == "admin":
+            sup.mark_read(t_key, "admin")
+            chat_sessions.touch("admin", "support", t_key, ctx["label"], getattr(target_user, "branch", "main"))
+        else:
+            sup.mark_read(t_key, "user")
+            chat_sessions.touch(t_key, "support", t_key, "관리인", getattr(target_user, "branch", "main"))
+
+    if role == "admin":
+        peer_phone = (getattr(target_user, "phone", "") or "").strip()
+        sup_access = cs.support_allowed(target_user)
+    else:
+        peer_phone = _admin_phone()
+        sup_access = cs.support_allowed(actor["user"])
+
+    out_msgs = []
+    for m in msgs:
+        pub = sup.public_message(m)
+        pub["display_at"] = _fmt_ymdh(m.created_at)
+        pub["mine"] = (m.sender_role == "admin") if role == "admin" else (m.sender_role == "user")
+        pub["closed_notice"] = (m.sender_role == "system" and str(m.body or "").startswith(CLOSE_PREFIX))
+        out_msgs.append(pub)
+    closed = bool(msgs and msgs[-1].sender_role == "system" and str(msgs[-1].body or "").startswith(CLOSE_PREFIX))
+    return {
+        "success": True,
+        "thread": {
+            "id": ctx["id"],
+            "kind": "support",
+            "label": ctx["label"],
+            "sub": ctx["sub"],
+            "channel_label": ctx["channel_label"],
+            "closed": closed,
+            "phone": peer_phone,
+            "support_access": sup_access,
+            "retention_days": sup.SUPPORT_CHAT_DAYS,
+        },
+        "messages": out_msgs,
+    }
+
+
+@router.post("/chat/send")
+def chat_hub_send(req: ChatHubSendReq, request: Request) -> Dict[str, Any]:
+    """통합 채팅 모달에서 Data Pool로 메시지 전송 및 웹푸시 발송."""
+    actor = _chat_actor(request)
+    ctx = _resolve_chat_thread(actor, req.tid)
+    role = actor["role"]
+
+    if ctx["kind"] == "room":
+        room: Room = ctx["room"]
+        tenant: Optional[Tenant] = ctx["tenant"]
+        msg = room_messages.post(
+            room.branch,
+            room.room_no,
+            role,
+            actor["name"],
+            req.body,
+            tenant_id=(tenant.id if tenant else (room.id_tenant or "")),
+        )
+        try:
+            from apps.rent_dist._rent3_core import webpush
+            preview = (req.body or "").strip().replace("\n", " ")[:50] or "새 채팅이 도착했습니다."
+            if role == "lessor" and (tenant or room.id_tenant):
+                tid_target = tenant.id if tenant else room.id_tenant
+                webpush.notify_tenant(
+                    tid_target,
+                    title=f"💬 {room.room_no}호 임대인 채팅",
+                    body=f"{actor['name']}: {preview}",
+                    url=f"/rent3_tenant/?tenant={tid_target}",
+                    tag=f"rent3-chat-{room.branch}-{room.room_no}",
+                )
+            elif role == "tenant":
+                webpush.notify_lessor(
+                    room.branch,
+                    title=f"💬 {room.room_no}호 임차인 채팅",
+                    body=f"{actor['name']}: {preview}",
+                    url=f"/rent3_lessor/?branch={room.branch}&tab=messages&room={room.room_no}",
+                    tag=f"rent3-chat-{room.branch}-{room.room_no}",
+                )
+        except Exception:
+            pass
+        pub = room_messages.public(msg)
+        pub["display_at"] = _fmt_ymdh(msg.created_at)
+        pub["mine"] = True
+        return {"success": True, "item": pub}
+
+    target_user = ctx["target_user"]
+    if role == "admin":
+        msg = sup.post_admin_message(target_user, actor["name"], req.body)
+        try:
+            from apps.rent_dist._rent3_core import webpush
+            preview = (req.body or "").strip().replace("\n", " ")[:50] or "관리인 답변이 도착했습니다."
+            if isinstance(target_user, Lessor):
+                webpush.notify_lessor(
+                    target_user.branch,
+                    title="💬 관리인 답변 도착",
+                    body=preview,
+                    url=f"/rent3_lessor/?branch={target_user.branch}",
+                    tag=f"rent3-support-{target_user.id}",
+                )
+            else:
+                webpush.notify_tenant(
+                    target_user.id,
+                    title="💬 관리인 답변 도착",
+                    body=preview,
+                    url=f"/rent3_tenant/?tenant={target_user.id}",
+                    tag=f"rent3-support-{target_user.id}",
+                )
+        except Exception:
+            pass
+    else:
+        msg = sup.post_user_message(actor["user"], req.body)
+        try:
+            from apps.rent_dist._rent3_core import webpush
+            preview = (req.body or "").strip().replace("\n", " ")[:50] or "새 문의 메시지가 도착했습니다."
+            webpush.notify_admin(
+                title=f"💬 {actor['name']}님 문의 채팅",
+                body=preview,
+                url="/rent3_admin/?tab=support",
+                tag=f"rent3-support-{actor['user'].id}",
+            )
+        except Exception:
+            pass
+
+    pub = sup.public_message(msg)
+    pub["display_at"] = _fmt_ymdh(msg.created_at)
+    pub["mine"] = True
+    return {"success": True, "item": pub}
+
+
+@router.post("/chat/close")
+def chat_hub_close(req: ChatHubCloseReq, request: Request) -> Dict[str, Any]:
+    """대화 당사자 중 한 명이 대화를 종료 처리한다(기록 보존, 새 글 시 자동 재오픈)."""
+    actor = _chat_actor(request)
+    ctx = _resolve_chat_thread(actor, req.tid)
+    role = actor["role"]
+    who_ko = {"admin": "관리인", "lessor": "임대인", "tenant": "임차인"}.get(role, "사용자")
+    notice_body = f"{CLOSE_PREFIX} {who_ko}님이 대화를 종료했습니다. 추가 문의가 있으면 메시지를 보내 다시 시작할 수 있습니다."
+
+    if ctx["kind"] == "room":
+        room: Room = ctx["room"]
+        tenant: Optional[Tenant] = ctx["tenant"]
+        m = DirectChat(
+            branch=room.branch,
+            id_room=room.id,
+            room_no=room.room_no,
+            tenant_id=(tenant.id if tenant else (room.id_tenant or "")),
+            sender_role="system",
+            sender_name="안내",
+            message=notice_body,
+            kind="system",
+            read_by_lessor=True,
+            read_by_tenant=True,
+        ).save(action="room_chat_closed", app_source="rent3_messages")
+        return {"success": True, "closed": True, "item": {**room_messages.public(m), "display_at": _fmt_ymdh(m.created_at)}}
+
+    target_user = ctx["target_user"]
+    m = sup.post_admin_message(target_user, "안내", notice_body, kind="message", sender_role="system")
+    m.read_by_user = True
+    m.read_by_admin = True
+    m.save(action="support_chat_closed", app_source="rent3_support")
+    return {"success": True, "closed": True, "item": {**sup.public_message(m), "display_at": _fmt_ymdh(m.created_at)}}

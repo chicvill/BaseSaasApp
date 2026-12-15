@@ -12,7 +12,8 @@
 (function (global) {
   "use strict";
 
-  var state = { data: { total: 0, urgent: 0, items: [] }, opts: null, timer: null, bell: null };
+  var state = { data: { total: 0, urgent: 0, items: [] }, opts: null, timer: null, bell: null, lastPollAt: 0 };
+  var POLL_MS = 8000;
   var CSS = [
     ".r3-nbadge{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#e11d48;color:#fff;",
     "font-size:12px;font-weight:800;line-height:20px;text-align:center;box-sizing:border-box;pointer-events:none}",
@@ -35,7 +36,11 @@
     ".r3-today button{flex:none;min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid #fb923c;background:#fff;color:#9a3412;font:inherit;font-size:14px;font-weight:700;cursor:pointer}",
     ".r3-push-box{margin-bottom:12px;padding:10px 12px;border-radius:12px;border:1px solid #bfdbfe;background:#eff6ff;color:#1e3a8a;font-size:13px;line-height:1.55}",
     ".r3-push-box--on{border-color:#86efac;background:#f0fdf4;color:#065f46}",
-    ".r3-push-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px}"
+    ".r3-push-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px}",
+    ".r3-chat-pop-bd{position:fixed;inset:0;z-index:1060;background:rgba(15,23,42,.54);display:flex;align-items:center;justify-content:center;padding:16px}",
+    ".r3-chat-pop-box{width:100%;max-width:440px;background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 24px 60px rgba(15,23,42,.28);border:1px solid rgba(29,78,216,.18)}",
+    ".r3-chat-pop-hd{background:linear-gradient(135deg,#0b3bb8 0%,#1d4ed8 55%,#2563eb 100%);color:#fff;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px}",
+    ".r3-chat-pop-body{padding:14px 16px 16px;display:grid;gap:10px;max-height:72vh;overflow-y:auto}"
   ].join("");
 
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -90,12 +95,151 @@
     strip.innerHTML = '<span class="r3-today__t">🔔 오늘 할 일: ' + shown + more + '</span><button type="button">확인하기</button>';
   }
 
+  function isChatItem(it) {
+    var k = String((it && it.kind) || "");
+    return k === "messages" || k.indexOf("messages:") === 0 ||
+      k === "support" || k.indexOf("support:") === 0 ||
+      k.indexOf("contract_chat:") === 0 || k.indexOf("contract_call:") === 0;
+  }
+
+  function hasOtherOpenModal() {
+    var ids = [
+      "r3ChatHubModal", "r3ChatAlertModal", "r3Modal", "r3SupList",
+      "r3LessorAutoModal", "r3OnsiteApproveModal", "r3RenewalApproveModal", "r3PcReplyPopup",
+      "r3TenantBalanceModal", "r3TenantMoveInModal", "r3TenantRenewalModal", "r3TenantResumeModal"
+    ];
+    for (var i = 0; i < ids.length; i++) {
+      if (document.getElementById(ids[i])) return true;
+    }
+    return Boolean(document.querySelector(".or-modal-backdrop.is-open"));
+  }
+
+  function isAlreadyViewing(it) {
+    if (global.R3ChatHub && typeof global.R3ChatHub.isOpen === "function" && global.R3ChatHub.isOpen()) return true;
+    var o = state.opts;
+    if (o && typeof o.isViewingChat === "function" && o.isViewingChat(it)) return true;
+    var k = String((it && it.kind) || "");
+    if (it && it.action === "support" && document.getElementById("r3SupList")) return true;
+    if (k.indexOf("contract_chat:") === 0 || k.indexOf("contract_call:") === 0) {
+      var sid = k.split(":")[1] || "";
+      if (sid && String(global.location.pathname || "").indexOf("/rent3_contract") >= 0) {
+        try {
+          var qs = new URLSearchParams(global.location.search || "");
+          if (qs.get("session") === sid) return true;
+        } catch (_) {}
+      }
+    }
+    return false;
+  }
+
+  function chatPopKey(it) {
+    return "r3_chat_pop_" + String((it && it.kind) || "") + "_" + String((it && it.count) || 0);
+  }
+
+  function markChatDismissed(list) {
+    for (var i = 0; i < list.length; i++) {
+      try { sessionStorage.setItem(chatPopKey(list[i]), "1"); } catch (_) {}
+    }
+  }
+
+  function openChatTarget(it) {
+    markChatDismissed([it]);
+    var modal = document.getElementById("r3ChatAlertModal");
+    if (modal) modal.remove();
+    var o = state.opts;
+    if (o && typeof o.openChat === "function" && o.openChat(it) === true) {
+      return;
+    }
+    if (it.action === "support" && o && typeof o.openSupport === "function") {
+      o.openSupport();
+      return;
+    }
+    if (it.link) {
+      global.location.href = it.link;
+    }
+  }
+
+  function maybeOpenChatModal() {
+    if (document.hidden || hasOtherOpenModal()) return;
+    var items = (state.data && Array.isArray(state.data.items)) ? state.data.items : [];
+    var pending = [];
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      if (!isChatItem(it) || !(Number(it.count || 0) > 0)) continue;
+      if (isAlreadyViewing(it)) continue;
+      try {
+        if (sessionStorage.getItem(chatPopKey(it))) continue;
+      } catch (_) {}
+      pending.push(it);
+    }
+    if (!pending.length) return;
+
+    var totalNew = 0;
+    for (var j = 0; j < pending.length; j++) totalNew += Number(pending[j].count || 0);
+
+    var wrap = document.createElement("div");
+    wrap.id = "r3ChatAlertModal";
+    wrap.className = "r3-chat-pop-bd";
+    wrap.setAttribute("role", "dialog");
+    wrap.setAttribute("aria-modal", "true");
+
+    var cardsHtml = pending.map(function (it, idx) {
+      var detailLine = it.detail
+        ? '<div style="font-size:12.5px;color:#475569;margin-top:2px;">' + esc(it.detail) + "</div>"
+        : "";
+      return '<div style="border:1.5px solid #bfdbfe;background:#f8fbff;border-radius:14px;padding:12px;">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">' +
+          '<div style="min-width:0;flex:1;">' +
+            '<div style="font-weight:900;font-size:14.5px;color:#0f172a;">' + esc(it.title) + "</div>" +
+            detailLine +
+          "</div>" +
+          '<span style="flex:none;min-width:34px;height:26px;padding:0 9px;border-radius:999px;background:#e11d48;color:#fff;font-size:12.5px;font-weight:900;display:inline-flex;align-items:center;justify-content:center;">' + esc(badgeText(it.count)) + "건</span>" +
+        "</div>" +
+        '<button type="button" class="bass-btn bass-btn--sm bass-btn--primary js-chat-go" data-cidx="' + idx + '" style="width:100%;min-height:42px;">💬 바로 응답하기 →</button>' +
+      "</div>";
+    }).join("");
+
+    wrap.innerHTML =
+      '<div class="r3-chat-pop-box">' +
+        '<div class="r3-chat-pop-hd">' +
+          '<strong style="font-size:16px;font-weight:900;">💬 새 채팅 메시지 도착 (' + esc(badgeText(totalNew)) + '건)</strong>' +
+          '<button type="button" class="js-chat-close" style="border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:999px;width:32px;height:32px;font-weight:900;cursor:pointer;">✕</button>' +
+        "</div>" +
+        '<div class="r3-chat-pop-body">' +
+          '<div style="font-size:12.5px;color:#475569;line-height:1.5;">상대방이 채팅 메시지를 보냈습니다. 아래 버튼을 누르면 바로 대화창이 열립니다.</div>' +
+          cardsHtml +
+          '<div style="display:flex;justify-content:flex-end;margin-top:2px;">' +
+            '<button type="button" class="bass-btn bass-btn--sm js-chat-close" style="width:100%;">나중에 확인</button>' +
+          "</div>" +
+        "</div>" +
+      "</div>";
+
+    document.body.appendChild(wrap);
+    var closeAll = function () {
+      markChatDismissed(pending);
+      wrap.remove();
+    };
+    wrap.querySelectorAll(".js-chat-close").forEach(function (b) {
+      b.addEventListener("click", closeAll);
+    });
+    wrap.addEventListener("click", function (e) {
+      if (e.target === wrap) closeAll();
+    });
+    wrap.querySelectorAll(".js-chat-go").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var it = pending[Number(btn.getAttribute("data-cidx"))];
+        if (it) openChatTarget(it);
+      });
+    });
+  }
+
   function render() {
     renderToday();
     var d = state.data, urgent = d.urgent > 0;
     ensureBell();
     setBadge(state.bell, d.total, urgent);
     state.bell.setAttribute("aria-label", d.total > 0 ? "알림 " + d.total + "건" : "알림 없음");
+    maybeOpenChatModal();
   }
 
   function acked(it) { return it.detail === "확인하면 사라집니다" && state.opts && state.opts.seenUrl; }
@@ -171,8 +315,11 @@
     }).catch(function () {});
   }
 
-  function poll() {
+  function poll(force) {
     if (document.hidden || !global.Bass || !global.Bass.token() || !state.opts) return;
+    var nowMs = Date.now();
+    if (!force && (nowMs - state.lastPollAt) < 2000) return;
+    state.lastPollAt = nowMs;
     global.Bass.request(state.opts.url).then(function (r) {
       if (r && Array.isArray(r.items)) { state.data = r; render(); }
     }).catch(function () { /* 알림을 못 불러와도 화면 사용은 막지 않는다 */ });
@@ -303,14 +450,15 @@
     ensureStyle();
     state.opts = opts;
     if (state.timer) clearInterval(state.timer);
-    poll();
+    poll(true);
     if (pushSupported() && Notification.permission === "granted") {
       syncPushSubscription(false);
     }
-    state.timer = setInterval(poll, 30000);
+    state.timer = setInterval(function () { poll(false); }, POLL_MS);
     if (!state.visBound) {
       state.visBound = true;
-      document.addEventListener("visibilitychange", function () { if (!document.hidden) poll(); });
+      document.addEventListener("visibilitychange", function () { if (!document.hidden) poll(false); });
+      global.addEventListener("focus", function () { poll(false); });
     }
   }
 

@@ -143,7 +143,10 @@
       el.dataset.bound = "1";
       el.addEventListener("click", () => { closeDrawer(); fn(); });
     };
-    bind("btnSupportChat", () => R3Shell.openSupportChat());
+    bind("btnSupportChat", () => {
+      if (window.R3ChatHub) R3ChatHub.open({ tid: "support:me" });
+      else R3Shell.openSupportChat();
+    });
     bind("btnSupportSetting", () => R3Shell.openSupportSettings());
     bind("btnMyAccount", () => R3Shell.openAccountSettings());
     bind("btnShortcut", () => R3Shell.openShortcutSettings());
@@ -170,12 +173,22 @@
   if (bNav) {
     bNav.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-ltab]");
-      if (btn) switchTab(btn.dataset.ltab);
+      if (!btn) return;
+      if (btn.dataset.ltab === "messages" && window.R3ChatHub) {
+        R3ChatHub.open({});
+        return;
+      }
+      switchTab(btn.dataset.ltab);
     });
   }
   document.getElementById("tabBar").addEventListener("click", (e) => {
     const btn = e.target.closest(".tab-btn");
-    if (btn) switchTab(btn.dataset.tab);
+    if (!btn) return;
+    if (btn.dataset.tab === "messages" && window.R3ChatHub) {
+      R3ChatHub.open({});
+      return;
+    }
+    switchTab(btn.dataset.tab);
   });
   document.getElementById("btnBackLedger").addEventListener("click", () => switchTab("ledger"));
 
@@ -187,7 +200,36 @@
       url: `/api/rent3_lessor/notifications?branch=${encodeURIComponent(S.currentBranch)}`,
       seenUrl: "/api/rent3_lessor/notifications/seen",
       seenBody: { branch: S.currentBranch },
-      openSupport: () => R3Shell.openSupportChat(),
+      openSupport: () => {
+        if (window.R3ChatHub) R3ChatHub.open({ tid: "support:me" });
+        else R3Shell.openSupportChat();
+      },
+      isViewingChat: (it) => {
+        const k = String((it && it.kind) || "");
+        if (k.indexOf("messages:") === 0) {
+          const room = k.slice("messages:".length);
+          return S.currentTab === "messages" && String(S.msgRoom || "") === room;
+        }
+        return false;
+      },
+      openChat: (it) => {
+        const k = String((it && it.kind) || "");
+        if (k.indexOf("messages:") === 0) {
+          const room = k.slice("messages:".length);
+          if (window.R3ChatHub) {
+            R3ChatHub.open({ tid: `room:${S.currentBranch}:${room}` });
+            return true;
+          }
+          S.msgRoom = room;
+          switchTab("messages");
+          return true;
+        }
+        if (k === "support" && window.R3ChatHub) {
+          R3ChatHub.open({ tid: "support:me" });
+          return true;
+        }
+        return false;
+      },
     });
   }
   const _qp = new URLSearchParams(window.location.search);

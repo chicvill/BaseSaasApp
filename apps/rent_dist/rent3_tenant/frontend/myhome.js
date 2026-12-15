@@ -798,10 +798,26 @@
       });
     });
     document.getElementById("btnSvcBack").addEventListener("click", () => T.go("home"));
+    const qLsrBtn = document.getElementById("btnQuickChatLessor");
+    if (qLsrBtn) {
+      qLsrBtn.addEventListener("click", () => {
+        if (window.R3ChatHub && S.tenantChatTid) R3ChatHub.open({ tid: S.tenantChatTid });
+        else T.go("messages");
+      });
+    }
+    const qAdmBtn = document.getElementById("btnQuickChatAdmin");
+    if (qAdmBtn) {
+      qAdmBtn.addEventListener("click", () => {
+        if (window.R3ChatHub) R3ChatHub.open({ tid: "support:me" });
+        else R3Shell.openSupportChat();
+      });
+    }
     elMyhome.querySelectorAll(".btn-todo").forEach((bt) => bt.addEventListener("click", () => {
       if (bt.dataset.go === "pay") {
         const inp = document.getElementById("payAmtInput");
         if (inp) { inp.scrollIntoView({ behavior: "smooth", block: "center" }); inp.focus(); }
+      } else if (bt.dataset.go === "messages" && window.R3ChatHub && S.tenantChatTid) {
+        R3ChatHub.open({ tid: S.tenantChatTid });
       } else {
         T.go(bt.dataset.go);
       }
@@ -1081,6 +1097,9 @@
     const monthsHtml = buildMonthsHtml(lg);
     const todoHtml = buildTodoHtml(data, lg, co, ew, ec, activeBns);
 
+    const roomNo = r.room_no || t.room_no || "";
+    const branchId = t.branch || "main";
+    S.tenantChatTid = roomNo ? `room:${branchId}:${roomNo}` : "";
     R3Shell.proxyBanner(`${b.building_name || ""} ${r.room_no || ""}호 ${t.name} (임차인 입장)`);   // 관리인 대리 접속 때만 보인다
     elMyhome.innerHTML = `
       <div class="svc-home-only">${openCosignHtml}${keysLockHtml}</div>
@@ -1095,6 +1114,10 @@
             <span class="bass-badge ${ew && ew.in_6_to_2_months_window ? "bass-badge--warn" : "bass-badge--info"}">만기 D-${lg.days_to_expiry ?? "-"}${ew && ew.in_6_to_2_months_window ? " (6~2개월 통지구간)" : ""}</span>
             ${(data.messages_unread || 0) > 0 ? `<span class="bass-badge bass-badge--info">✉️ 새 채팅 ${data.messages_unread}</span>` : ""}
           </div>
+        </div>
+        <div class="bass-row" style="gap:8px;flex-wrap:wrap;margin-top:10px;">
+          <button type="button" id="btnQuickChatLessor" class="bass-btn bass-btn--sm" style="flex:1;min-width:140px;">💬 임대인과 채팅${(data.messages_unread || 0) > 0 ? ` (${data.messages_unread})` : ""}</button>
+          <button type="button" id="btnQuickChatAdmin" class="bass-btn bass-btn--sm" style="flex:1;min-width:140px;">🛡️ 관리인과 채팅</button>
         </div>
       </div>
 

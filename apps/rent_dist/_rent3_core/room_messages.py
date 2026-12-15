@@ -39,7 +39,7 @@ def room_messages(branch: str, room_no: str, tenant: Optional[Tenant] = None, si
             if not (mine or legacy):
                 continue
         out.append(m)
-    return sorted(out, key=lambda m: (m.created_at, m.id))
+    return sorted(out, key=lambda m: str(m.created_at or ""))
 
 
 def public(m: DirectChat) -> Dict[str, Any]:

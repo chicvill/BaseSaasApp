@@ -121,7 +121,7 @@ def _room_of(user: Any) -> str:
 
 
 def thread_messages(thread_user: str) -> List[SupportMessage]:
-    return sorted(SupportMessage.find(thread_user=thread_user), key=lambda m: (m.created_at, m.id))
+    return sorted(SupportMessage.find(thread_user=thread_user), key=lambda m: str(m.created_at or ""))
 
 
 def public_message(m: SupportMessage) -> Dict[str, Any]:

@@ -577,9 +577,12 @@
         <h3>🏛️ 전 지점 건물별 가동률 · 총수입 · 공용경비 · NOI 비교</h3>
         ${branches.map((b) => `
           <div class="item-card" style="margin-top:10px;">
-            <div class="bass-row" style="justify-content:space-between;">
+            <div class="bass-row" style="justify-content:space-between;flex-wrap:wrap;gap:6px;">
               <strong>${Bass.escapeHtml(b.building_name)} (<code>${Bass.escapeHtml(b.branch)}</code>)</strong>
-              <span class="bass-badge bass-badge--info">가동률 ${b.occupancy_rate}% (${b.occupied_rooms}/${b.total_rooms}실) · Cap Rate ${b.cap_rate_pct}%</span>
+              <div class="bass-row" style="gap:6px;flex-wrap:wrap;">
+                <span class="bass-badge bass-badge--info">가동률 ${b.occupancy_rate}% (${b.occupied_rooms}/${b.total_rooms}실) · Cap Rate ${b.cap_rate_pct}%</span>
+                <button type="button" class="bass-btn bass-btn--sm btn-adm-branch-chat" data-branch="${Bass.escapeHtml(b.branch)}">⋯ 💬 임대인 채팅</button>
+              </div>
             </div>
             <div class="bass-muted" style="font-size:13px;margin-top:4px;">
               총수입 ${fmtWon(b.gross_revenue)} − 공용경비 ${fmtWon(b.total_operating_expense)} = <strong>순이익(NOI) ${fmtWon(b.noi)}</strong> (부가세 예수금 ${fmtWon(b.vat_collected)})
@@ -606,6 +609,12 @@
         `).join("")}
       </div>
     `;
+    elTabContent.querySelectorAll(".btn-adm-branch-chat").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const br = btn.dataset.branch || "";
+        if (window.R3ChatHub && br) R3ChatHub.open({ tid: `support:branch:${br}` });
+      });
+    });
   }
 
   Object.assign(A, { loadFeeBox, renderLessorsTab, renderPortfolioTab });

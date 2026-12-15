@@ -16,7 +16,7 @@ from datetime import date, datetime
 from typing import Any, Callable, Dict, List, Optional
 
 from . import support as sup
-from .models import Admin, Contract, Lessor, Room, Tenant, normalize_branch_id
+from .models import Admin, Building, Contract, Lessor, Room, Tenant, normalize_branch_id
 from .ops import (CheckOutSettlement, ConnectRequest, ExpiryRenewalCheck, MaintenanceTicket, RentBillingNotice, TransferNotice)
 from .pool import now_iso, pool
 
@@ -307,6 +307,7 @@ LESSOR_COLLECTORS: List[Callable[[Lessor], Any]] = [_l_precontracts, _l_prelist_
 
 # ───────────────────────── 관리인 ─────────────────────────
 def _a_all(_: Any) -> List[Optional[Dict[str, Any]]]:
+    from urllib.parse import quote
     from .feebilling import FranchiseFee
     from .support import SupportMessage
     today = date.today().isoformat()
@@ -316,10 +317,28 @@ def _a_all(_: Any) -> List[Optional[Dict[str, Any]]]:
     fees = FranchiseFee.all()
     overdue = sum(1 for f in fees if f.status == "NOTICED" and f.due_date and f.due_date < today)
     invoice = sum(1 for f in fees if f.status == "PAID" and f.invoice_status in ("NONE", "FAILED"))
-    unread = sum(1 for m in SupportMessage.all() if m.sender_role == "user" and not m.read_by_admin)
+    unread_msgs = sorted(
+        [m for m in SupportMessage.all() if m.sender_role == "user" and not m.read_by_admin],
+        key=lambda m: str(getattr(m, "created_at", "") or ""),
+        reverse=True,
+    )
+    unread = len(unread_msgs)
     base = "/rent3_admin/?tab="
+    sup_link = base + "support"
+    sup_detail = ""
+    if unread_msgs:
+        latest = unread_msgs[0]
+        b = Building.first(branch=normalize_branch_id(latest.branch)) if latest.branch else None
+        b_name = b.building_name if b else (latest.branch or "")
+        seen_users = list(dict.fromkeys(m.thread_user for m in unread_msgs if m.thread_user))
+        who_role = "임대인" if latest.thread_role == "lessor" else (f"{latest.room_no}호 임차인" if latest.room_no else "임차인")
+        who_name = (latest.sender_name or "").strip()
+        who_label = f"{b_name} {who_role}".strip() + (f" {who_name}" if who_name else "")
+        sup_detail = f"{who_label} · 바로 응답하기" if len(seen_users) <= 1 else f"{who_label} 외 {len(seen_users) - 1}명"
+        if latest.thread_user:
+            sup_link = base + f"support&user={quote(str(latest.thread_user))}"
     return [
-        _item("support", "임대인·임차인 채팅 — 안 읽음", unread, base + "support", "urgent"),
+        _item("support", "임대인·임차인 채팅 — 안 읽음", unread, sup_link, "urgent", detail=sup_detail),
         _item("franchise_review", "가맹 심사 대기", review, base + "lessors", "urgent"),
         _item("hometax_verify", "홈택스 사업자 상태 확인 대기", hometax, base + "lessors", "urgent"),
         _item("fee_overdue", "가맹비 연체", overdue, base + "lessors", "urgent"),

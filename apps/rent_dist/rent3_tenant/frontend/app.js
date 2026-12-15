@@ -76,7 +76,11 @@
 
   Object.entries(MENU_VIEWS).forEach(([id, view]) => {
     const el = document.getElementById(id);
-    if (el) el.addEventListener("click", () => { closeDrawer(); go(view); });
+    if (el) el.addEventListener("click", () => {
+      closeDrawer();
+      if (view === "messages" && window.R3ChatHub && S.tenantChatTid) R3ChatHub.open({ tid: S.tenantChatTid });
+      else go(view);
+    });
   });
 
   const bindMenu = (id, fn) => {
@@ -84,7 +88,11 @@
     if (el) el.addEventListener("click", fn);
   };
   bindMenu("btnMenuListings", () => { closeDrawer(); setMode("listings"); });
-  bindMenu("btnSupportChat", () => { closeDrawer(); R3Shell.openSupportChat(); });
+  bindMenu("btnSupportChat", () => {
+    closeDrawer();
+    if (window.R3ChatHub) R3ChatHub.open({ tid: "support:me" });
+    else R3Shell.openSupportChat();
+  });
   bindMenu("btnMyAccount", () => { closeDrawer(); R3Shell.openAccountSettings(); });
   bindMenu("btnShortcut", () => { closeDrawer(); R3Shell.openShortcutSettings(); });
   bindMenu("btnLessorInvite", () => T.openLessorInviteModal());
@@ -97,7 +105,33 @@
     R3Notify.start({
       url: `/api/rent3_tenant/myhome/${encodeURIComponent(S.selectedTenantId)}/notifications`,
       seenUrl: `/api/rent3_tenant/myhome/${encodeURIComponent(S.selectedTenantId)}/notifications/seen`,
-      openSupport: () => R3Shell.openSupportChat(),
+      openSupport: () => {
+        if (window.R3ChatHub) R3ChatHub.open({ tid: "support:me" });
+        else R3Shell.openSupportChat();
+      },
+      isViewingChat: (it) => {
+        const k = String((it && it.kind) || "");
+        if (k === "messages") {
+          return S.mode === "myhome" && S.svcView === "messages";
+        }
+        return false;
+      },
+      openChat: (it) => {
+        const k = String((it && it.kind) || "");
+        if (k === "messages") {
+          if (window.R3ChatHub) {
+            R3ChatHub.open({ tid: S.tenantChatTid || "" });
+            return true;
+          }
+          go("messages");
+          return true;
+        }
+        if (k === "support" && window.R3ChatHub) {
+          R3ChatHub.open({ tid: "support:me" });
+          return true;
+        }
+        return false;
+      },
     });
   }
   if (params.get("welcome")) {    // 입주 안내 링크로 가입을 마친 직후: 화면을 가리는 큰 모달 대신 상단 슬림 앱 설치 배너 표시

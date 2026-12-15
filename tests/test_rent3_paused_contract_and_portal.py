@@ -16,8 +16,8 @@ os.environ.setdefault("BASS_SEED_PASSWORD", "seed-test-pw")
 from fastapi.testclient import TestClient
 
 from core.gateway import create_gateway
-from apps.rent_dist._rent3_core import CoSignSession, Lessor, Room, Tenant, ensure_pool_seeded, precontract, use_pool_dir
-from apps.rent_dist._rent3_core.authz import lessor_token, tenant_token
+from apps.rent_dist._rent3_core import Building, CoSignSession, Lessor, Room, Tenant, ensure_pool_seeded, precontract, use_pool_dir
+from apps.rent_dist._rent3_core.authz import issue_claims_token, lessor_token, tenant_token
 
 
 class TestRent3PausedContractAndPortal(unittest.TestCase):
@@ -52,12 +52,29 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
 
         rl = self.client.get("/rent3_lessor/")
         self.assertEqual(rl.status_code, 200)
-        self.assertIn("ledger.js?v=20261215b", rl.text)
+        self.assertIn("ledger.js?v=20261216a", rl.text)
         self.assertIn("contracts.js?v=20261215c", rl.text)
+        self.assertIn("r3_notify.js?v=20261216a", rl.text)
+        self.assertIn("r3_chat_hub.js?v=20261216a", rl.text)
+        self.assertIn("app.js?v=20261216a", rl.text)
 
         rt = self.client.get("/rent3_tenant/")
         self.assertEqual(rt.status_code, 200)
-        self.assertIn("myhome.js?v=20261215b", rt.text)
+        self.assertIn("myhome.js?v=20261216a", rt.text)
+        self.assertIn("r3_notify.js?v=20261216a", rt.text)
+        self.assertIn("r3_chat_hub.js?v=20261216a", rt.text)
+        self.assertIn("app.js?v=20261216a", rt.text)
+
+        ra = self.client.get("/rent3_admin/")
+        self.assertEqual(ra.status_code, 200)
+        self.assertIn("r3_notify.js?v=20261216a", ra.text)
+        self.assertIn("r3_chat_hub.js?v=20261216a", ra.text)
+        self.assertIn("lessors.js?v=20261216a", ra.text)
+        self.assertIn("app.js?v=20261216a", ra.text)
+
+        rc = self.client.get("/rent3_contract/")
+        self.assertEqual(rc.status_code, 200)
+        self.assertIn("r3_notify.js?v=20261215c", rc.text)
 
     def test_paused_contract_visible_on_lessor_and_tenant_apis(self):
         lsr = Lessor.first(branch="main")
@@ -177,6 +194,145 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
             any(it.get("kind") == f"precontract_book:{pc2.id}" for it in items),
             items,
         )
+
+    def test_chat_notifications_all_roles_and_modal_support(self):
+        lsr = Lessor.first(branch="main")
+        t = Tenant.first(branch="main", status="ACTIVE")
+        self.assertIsNotNone(lsr)
+        self.assertIsNotNone(t)
+        lsr_hdr = {"Authorization": f"Bearer {lessor_token(lsr)}"}
+        tn_hdr = {"Authorization": f"Bearer {tenant_token(t)}"}
+        adm_hdr = {"Authorization": f"Bearer {issue_claims_token('admin', 'admin', None)}"}
+
+        secret_tn = "비공개_임차인_메시지_123"
+        r1 = self.client.post(f"/api/rent3_tenant/myhome/{t.id}/messages", headers=tn_hdr, json={"body": secret_tn})
+        self.assertEqual(r1.status_code, 200, r1.text)
+        n_lsr = self.client.get("/api/rent3_lessor/notifications?branch=main", headers=lsr_hdr)
+        self.assertEqual(n_lsr.status_code, 200, n_lsr.text)
+        self.assertTrue(
+            any(it.get("kind") == f"messages:{t.room_no}" and it.get("count", 0) >= 1 for it in n_lsr.json().get("items", [])),
+            n_lsr.json(),
+        )
+        self.assertNotIn(secret_tn, n_lsr.text)
+
+        secret_lsr = "비공개_임대인_답변_456"
+        r2 = self.client.post(
+            "/api/rent3_lessor/chats",
+            headers=lsr_hdr,
+            json={"branch": "main", "room_no": t.room_no, "message": secret_lsr},
+        )
+        self.assertEqual(r2.status_code, 200, r2.text)
+        n_tn = self.client.get(f"/api/rent3_tenant/myhome/{t.id}/notifications", headers=tn_hdr)
+        self.assertEqual(n_tn.status_code, 200, n_tn.text)
+        self.assertTrue(
+            any(it.get("kind") == "messages" and it.get("count", 0) >= 1 for it in n_tn.json().get("items", [])),
+            n_tn.json(),
+        )
+        self.assertNotIn(secret_lsr, n_tn.text)
+
+        secret_sup = "비공개_관리인_문의_789"
+        r3 = self.client.post("/api/rent3/pool/support/messages", headers=tn_hdr, json={"body": secret_sup})
+        self.assertEqual(r3.status_code, 200, r3.text)
+        n_adm = self.client.get("/api/rent3_admin/notifications", headers=adm_hdr)
+        self.assertEqual(n_adm.status_code, 200, n_adm.text)
+        sup_items = [it for it in n_adm.json().get("items", []) if it.get("kind") == "support"]
+        self.assertTrue(sup_items, n_adm.json())
+        self.assertIn(f"tab=support&user=tenant%3A{t.id}", sup_items[0].get("link", ""))
+        self.assertTrue(sup_items[0].get("detail"), sup_items[0])
+        self.assertNotIn(secret_sup, n_adm.text)
+
+        r4 = self.client.post(
+            "/api/rent3_admin/support/messages",
+            headers=adm_hdr,
+            json={"user": f"lessor:{lsr.id}", "body": "관리인_안내_답변"},
+        )
+        self.assertEqual(r4.status_code, 200, r4.text)
+        n_lsr2 = self.client.get("/api/rent3_lessor/notifications?branch=main", headers=lsr_hdr)
+        self.assertEqual(n_lsr2.status_code, 200, n_lsr2.text)
+        self.assertTrue(
+            any(it.get("kind") == "support" and it.get("action") == "support" and it.get("count", 0) >= 1 for it in n_lsr2.json().get("items", [])),
+            n_lsr2.json(),
+        )
+
+        with open(os.path.join(ROOT, "shared_ui", "r3_notify.js"), encoding="utf-8") as nf:
+            notify_js = nf.read()
+        for needle in (
+            "r3ChatAlertModal",
+            "maybeOpenChatModal",
+            "openChat",
+            "isViewingChat",
+            "최근 대화",
+            "recent_chats",
+            "bindChats",
+            "openFresh",
+            "r3-nitem--unread",
+            "이력을 남기지 않습니다",
+        ):
+            self.assertIn(needle, notify_js, needle)
+
+    def test_unified_chat_hub_threads_history_close_and_authz(self):
+        lsr = Lessor.first(branch="main")
+        other_lsr = Lessor.first(branch="sinbi")
+        t = Tenant.first(branch="main", status="ACTIVE")
+        self.assertIsNotNone(lsr)
+        self.assertIsNotNone(other_lsr)
+        self.assertIsNotNone(t)
+        lsr_hdr = {"Authorization": f"Bearer {lessor_token(lsr)}"}
+        other_lsr_hdr = {"Authorization": f"Bearer {lessor_token(other_lsr)}"}
+        tn_hdr = {"Authorization": f"Bearer {tenant_token(t)}"}
+        adm_hdr = {"Authorization": f"Bearer {issue_claims_token('admin', 'admin', None)}"}
+
+        # 1) 임차인 → 임대인 메시지 전송 후 각자 목록 라벨·안읽음·일시 포맷 확인
+        room_tid = f"room:main:{t.room_no}"
+        s1 = self.client.post("/api/rent3/pool/chat/send", headers=tn_hdr, json={"tid": room_tid, "body": "통합채팅 테스트 1"})
+        self.assertEqual(s1.status_code, 200, s1.text)
+        self.assertRegex(s1.json()["item"]["display_at"], r"^\d{4}\.\d{2}\.\d{2} \d{2}:\d{2}$")
+
+        b_main = Building.first(branch="main")
+        b_name = b_main.building_name if b_main else "main"
+
+        lt = self.client.get("/api/rent3/pool/chat/threads", headers=lsr_hdr).json()
+        l_labels = [x["label"] for x in lt["threads"]]
+        self.assertIn(f"{b_name}[{t.room_no}호]", l_labels)
+        self.assertIn("🛡️ 관리인", l_labels)
+        room_row = next(x for x in lt["threads"] if x["id"] == room_tid)
+        self.assertGreaterEqual(room_row["unread"], 1)
+
+        tt = self.client.get("/api/rent3/pool/chat/threads", headers=tn_hdr).json()
+        t_labels = [x["label"] for x in tt["threads"]]
+        self.assertIn(f"{b_name}[임대인]", t_labels)
+        self.assertIn("🛡️ 관리인", t_labels)
+
+        # 2) 임대인이 히스토리 조회(mark_read) → 종료 → 재메시지로 자동 재오픈
+        hist = self.client.get(f"/api/rent3/pool/chat/thread?tid={room_tid}", headers=lsr_hdr)
+        self.assertEqual(hist.status_code, 200, hist.text)
+        self.assertTrue(any(m["body"] == "통합채팅 테스트 1" for m in hist.json()["messages"]))
+        self.assertRegex(hist.json()["messages"][-1]["display_at"], r"^\d{4}\.\d{2}\.\d{2} \d{2}:\d{2}$")
+
+        cl = self.client.post("/api/rent3/pool/chat/close", headers=lsr_hdr, json={"tid": room_tid})
+        self.assertEqual(cl.status_code, 200, cl.text)
+        self.assertTrue(cl.json()["closed"])
+        hist_closed = self.client.get(f"/api/rent3/pool/chat/thread?tid={room_tid}", headers=tn_hdr)
+        self.assertTrue(hist_closed.json()["thread"]["closed"])
+
+        self.client.post("/api/rent3/pool/chat/send", headers=tn_hdr, json={"tid": room_tid, "body": "추가 문의로 재오픈"})
+        hist_reopen = self.client.get(f"/api/rent3/pool/chat/thread?tid={room_tid}", headers=lsr_hdr)
+        self.assertFalse(hist_reopen.json()["thread"]["closed"])
+
+        # 3) 관리인 건물별 임대인 직통 시작(support:branch:main) & 목록 라벨 확인
+        adm_b = self.client.get("/api/rent3/pool/chat/thread?tid=support:branch:main", headers=adm_hdr)
+        self.assertEqual(adm_b.status_code, 200, adm_b.text)
+        self.assertEqual(adm_b.json()["thread"]["label"], f"{b_name}[임대인]")
+        s_adm = self.client.post("/api/rent3/pool/chat/send", headers=adm_hdr, json={"tid": "support:branch:main", "body": "관리인 건물지원 확인"})
+        self.assertEqual(s_adm.status_code, 200, s_adm.text)
+
+        at = self.client.get("/api/rent3/pool/chat/threads", headers=adm_hdr).json()
+        self.assertTrue(any(x["label"] == f"{b_name}[임대인]" for x in at["threads"]), at["threads"])
+
+        # 4) 타 지점/타 호실 무단 접근 차단(403)
+        self.assertEqual(self.client.get(f"/api/rent3/pool/chat/thread?tid={room_tid}", headers=other_lsr_hdr).status_code, 403)
+        self.assertEqual(self.client.get(f"/api/rent3/pool/chat/thread?tid=support:lessor:{lsr.id}", headers=tn_hdr).status_code, 403)
+        self.assertEqual(self.client.get(f"/api/rent3/pool/chat/thread?tid={room_tid}", headers=adm_hdr).status_code, 403)
 
 
 if __name__ == "__main__":

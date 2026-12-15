@@ -572,7 +572,10 @@
       else if (key === "moveout") L.showMoveOutModal(r.room_no);
       else if (key === "renewal") L.showRenewalContractModal(r.room_no);
       else if (key === "smartcontract") L.showSmartContractModal(r.room_no);
-      else if (key === "chat") { S.msgRoom = r.room_no; L.switchTab("messages"); }
+      else if (key === "chat") {
+        if (window.R3ChatHub) R3ChatHub.open({ tid: `room:${S.currentBranch}:${r.room_no}` });
+        else { S.msgRoom = r.room_no; L.switchTab("messages"); }
+      }
       else if (key === "registry") L.openRoomRegistryModal(r.room_no);
       else if (key === "building_ledger") L.openRoomBuildingLedgerModal(r.room_no);
       else if (key === "doorlock") L.openRoomDoorlockParkingModal(r.room_no);
