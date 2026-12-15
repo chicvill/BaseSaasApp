@@ -153,6 +153,60 @@ class TestRent3PromoDomain(unittest.TestCase):
             with self.assertRaises(DomainError):
                 domain.diagnose_registry_free(SAMPLE_DATA_URL, agreed_disclaimer=True, client_key="9.9.9.9")
 
+    def test_diagnose_building_ledger_free(self):
+        with self.assertRaises(DomainError):
+            domain.diagnose_building_ledger_free(SAMPLE_DATA_URL, agreed_disclaimer=False)
+
+        safe_raw = {
+            "document_type": "building_ledger",
+            "readable": True,
+            "ledger_kind": "집합건축물대장(전유부)",
+            "property_address": "서울시 강남구 역삼동 100",
+            "ho_name": "403호",
+            "is_violating_building": False,
+            "main_use": "공동주택(다세대주택)",
+            "unit_use": "다세대주택",
+            "housing_type": "다세대주택",
+            "exclusive_area_sqm": 33.058,
+            "approval_date": "2020-05-10",
+            "owner_name": "김임대",
+        }
+        with patch("apps.rent3_promo.backend.domain.read_building_ledger",
+                   return_value={"status": "ok", "raw": safe_raw, "message": ""}):
+            res_safe = domain.diagnose_building_ledger_free(
+                SAMPLE_DATA_URL, lessor_name="김임대", intended_use="residential",
+                agreed_disclaimer=True, client_key="10.0.0.1",
+            )
+            self.assertEqual(res_safe["grade"], "SAFE")
+            self.assertEqual(res_safe["extracted"]["exclusive_area_pyeong"], 10.0)
+
+        violating_raw = dict(safe_raw, is_violating_building=True, violation_detail="무단 증축 12㎡")
+        with patch("apps.rent3_promo.backend.domain.read_building_ledger",
+                   return_value={"status": "ok", "raw": violating_raw, "message": ""}):
+            res_viol = domain.diagnose_building_ledger_free(
+                SAMPLE_DATA_URL, agreed_disclaimer=True, client_key="10.0.0.2",
+            )
+            self.assertEqual(res_viol["grade"], "DANGER")
+            self.assertTrue(any(r["code"] == "VIOLATING_BUILDING" for r in res_viol["risks"]))
+
+        geunsaeng_raw = dict(safe_raw, main_use="제2종근린생활시설", unit_use="근린생활시설(사무소)", housing_type="근린생활시설")
+        with patch("apps.rent3_promo.backend.domain.read_building_ledger",
+                   return_value={"status": "ok", "raw": geunsaeng_raw, "message": ""}):
+            res_gs = domain.diagnose_building_ledger_free(
+                SAMPLE_DATA_URL, intended_use="residential", agreed_disclaimer=True, client_key="10.0.0.3",
+            )
+            self.assertEqual(res_gs["grade"], "DANGER")
+            self.assertTrue(any(r["code"] == "NON_RESIDENTIAL_USE" for r in res_gs["risks"]))
+
+        dagagu_raw = dict(safe_raw, ledger_kind="일반건축물대장", main_use="단독주택(다가구주택)", unit_use="다가구주택", housing_type="다가구주택")
+        with patch("apps.rent3_promo.backend.domain.read_building_ledger",
+                   return_value={"status": "ok", "raw": dagagu_raw, "message": ""}):
+            res_dg = domain.diagnose_building_ledger_free(
+                SAMPLE_DATA_URL, intended_use="residential", agreed_disclaimer=True, client_key="10.0.0.4",
+            )
+            self.assertEqual(res_dg["grade"], "CAUTION")
+            self.assertTrue(any(r["code"] == "DAGAGU_WARNING" for r in res_dg["risks"]))
+
 
 class TestRent3PromoGateway(unittest.TestCase):
     def setUp(self):
@@ -208,6 +262,34 @@ class TestRent3PromoGateway(unittest.TestCase):
             })
             self.assertEqual(diag.status_code, 200)
             self.assertEqual(diag.json()["grade"], "SAFE")
+
+        bld_raw = {
+            "document_type": "building_ledger",
+            "readable": True,
+            "ledger_kind": "집합건축물대장(전유부)",
+            "is_violating_building": False,
+            "main_use": "공동주택(다세대주택)",
+            "unit_use": "다세대주택",
+            "housing_type": "다세대주택",
+            "exclusive_area_sqm": 42.5,
+            "approval_date": "2021-03-15",
+            "owner_name": "김임대",
+        }
+        with patch("apps.rent3_promo.backend.domain.read_building_ledger",
+                   return_value={"status": "ok", "raw": bld_raw, "message": ""}):
+            bdiag = self.client.post("/api/rent3_promo/ai-building-diagnose", json={
+                "data_url": SAMPLE_DATA_URL,
+                "lessor_name": "김임대",
+                "intended_use": "residential",
+                "agreed_disclaimer": True,
+            })
+            self.assertEqual(bdiag.status_code, 200)
+            self.assertEqual(bdiag.json()["grade"], "SAFE")
+
+        with patch.dict(os.environ, {"PUBLIC_BASE_URL": "https://mqnet.example.com/"}):
+            gp = self.client.get("/api/rent3_promo/guides")
+            self.assertEqual(gp.status_code, 200)
+            self.assertEqual(gp.json()["public_base_url"], "https://mqnet.example.com")
 
 
 if __name__ == "__main__":

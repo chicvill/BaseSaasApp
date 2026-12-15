@@ -504,8 +504,15 @@
         아래 문구와 링크가 함께 복사됩니다. 카카오톡 대화방에 그대로 붙여넣기(Ctrl+V / 길게 눌러 붙여넣기) 해주세요.
       </p>
       <textarea id="sharePreviewText" readonly style="width:100%; min-height:190px; padding:10px 12px; border:1.5px solid #cbd5e1; border-radius:12px; font-size:0.83rem; line-height:1.55; background:#f8fafc; color:#0f172a; font-family:inherit; resize:vertical;"></textarea>
+      <div id="sharePublicUrlBox" style="display:none; margin-top:10px; padding:10px; border-radius:12px; background:#eff6ff; border:1px solid #bfdbfe;">
+        <div style="font-size:0.78rem; font-weight:800; color:#1e3a8a; margin-bottom:5px;">🌐 공인 도메인 자동 치환 (localhost 공유 시)</div>
+        <div style="display:flex; gap:6px;">
+          <input type="url" id="sharePublicBaseInput" placeholder="https://your-domain.com" style="flex:1; padding:7px 10px; border:1px solid #93c5fd; border-radius:8px; font-size:0.8rem;">
+          <button type="button" id="btnApplyPublicBase" class="btn-primary" style="width:auto; min-height:34px; padding:6px 12px; font-size:0.8rem;">적용</button>
+        </div>
+      </div>
       <div id="shareLocalhostNotice" style="display:none; margin-top:8px; padding:8px 10px; border-radius:10px; background:#fffbeb; border:1px solid #fde68a; color:#92400e; font-size:0.78rem; line-height:1.5;">
-        💡 현재 로컬 테스트 주소(localhost)입니다. 외부 배포 도메인(https://...)에서 공유하면 카카오톡에서 링크 미리보기 카드가 자동으로 생성됩니다.
+        💡 현재 로컬 주소(localhost)입니다. 위 칸에 배포 도메인(<code>https://...</code>)을 입력해 <strong>[적용]</strong>하거나 배포 주소에서 공유하면 카톡에서 바로 클릭 가능한 링크가 생성됩니다.
       </div>
       <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
         <button type="button" id="btnCopyShareText" class="btn-emerald" style="flex:1;">📋 설명 + 링크 복사</button>

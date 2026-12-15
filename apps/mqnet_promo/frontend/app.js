@@ -2,6 +2,7 @@
   "use strict";
 
   const APP_ID = "mqnet_promo";
+  const PUBLIC_BASE_KEY = "mqnet_public_base_url";
   let showcaseData = null;
   let activeCategory = "all";
   let deferredInstallPrompt = null;
@@ -209,15 +210,31 @@
     const shareModal = document.getElementById("sharePreviewModal");
     const shareTextarea = document.getElementById("sharePreviewText");
     const shareLocalNotice = document.getElementById("shareLocalhostNotice");
+    const sharePublicBox = document.getElementById("sharePublicUrlBox");
+    const sharePublicInput = document.getElementById("sharePublicBaseInput");
     const btnNativeShare = document.getElementById("btnNativeShare");
 
+    const isLocalHost = () => {
+      const h = (window.location.hostname || "").toLowerCase();
+      return h === "localhost" || h === "127.0.0.1";
+    };
+
+    const resolveShareOrigin = () => {
+      if (!isLocalHost()) return window.location.origin;
+      const saved = (localStorage.getItem(PUBLIC_BASE_KEY) || "").trim().replace(/\/+$/, "");
+      if (/^https?:\/\/[^/\s]+$/i.test(saved)) return saved;
+      const srv = (showcaseData?.public_base_url || "").trim().replace(/\/+$/, "");
+      if (/^https?:\/\/[^/\s]+$/i.test(srv)) return srv;
+      return window.location.origin;
+    };
+
     const buildShareMessage = () => {
-      const shareUrl = window.location.href.split("#")[0];
+      const shareUrl = `${resolveShareOrigin()}${window.location.pathname}`;
       return [
         "🌐 MQnet 스마트 SaaS 쇼케이스",
         "",
-        "• 🏡 Rent3: 복비 0원 직거래 계약 · 당일 등기부 AI 검증 · 비대면 연장계약",
-        "• 🛡️ 무료 AI 등기부 위험 진단 & 임대차 3종 계산기",
+        "• 🏡 Rent3: 복비 0원 직거래 계약 · 당일 등기부/건축물대장 AI 검증 · 비대면 연장계약",
+        "• 🛡️ 무료 AI 서류(등기부·건축물대장) 위험 진단 & 임대차 3종 계산기",
         "• ⚖️ 부동산 세무(부가세·종부세) · 무인빨래방 · 스터디카페 · 건설장비 직거래",
         "• 🔮 무료 AI 관상 · 테토/에겐 얼굴분석 체험",
         "",
@@ -239,17 +256,42 @@
 
     document.getElementById("btnShareHub")?.addEventListener("click", async () => {
       trackEvent("share_click");
+      const local = isLocalHost();
+      const resolved = resolveShareOrigin();
+      if (sharePublicBox) sharePublicBox.style.display = local ? "block" : "none";
+      if (sharePublicInput && local) {
+        sharePublicInput.value = (resolved !== window.location.origin) ? resolved : "";
+      }
+      if (shareLocalNotice) {
+        shareLocalNotice.style.display = (local && resolved === window.location.origin) ? "block" : "none";
+      }
       const fullMessage = buildShareMessage();
       if (shareTextarea) shareTextarea.value = fullMessage;
-      if (shareLocalNotice) {
-        const host = (window.location.hostname || "").toLowerCase();
-        shareLocalNotice.style.display = (host === "localhost" || host === "127.0.0.1") ? "block" : "none";
-      }
       if (btnNativeShare) {
         btnNativeShare.style.display = typeof navigator.share === "function" ? "inline-flex" : "none";
       }
       await copyShareMessage(fullMessage);
       shareModal?.classList.add("open");
+    });
+
+    document.getElementById("btnApplyPublicBase")?.addEventListener("click", async () => {
+      const raw = (sharePublicInput?.value || "").trim().replace(/\/+$/, "");
+      if (raw && !/^https?:\/\/[^/\s]+$/i.test(raw)) {
+        Bass.updateAppAlert("warning", "공인 도메인은 https:// 또는 http://로 시작하는 기본 주소여야 합니다.", "예: https://mqnet.sslip.io");
+        return;
+      }
+      if (raw) {
+        localStorage.setItem(PUBLIC_BASE_KEY, raw);
+      } else {
+        localStorage.removeItem(PUBLIC_BASE_KEY);
+      }
+      const resolved = resolveShareOrigin();
+      if (shareLocalNotice) {
+        shareLocalNotice.style.display = (isLocalHost() && resolved === window.location.origin) ? "block" : "none";
+      }
+      const updated = buildShareMessage();
+      if (shareTextarea) shareTextarea.value = updated;
+      await copyShareMessage(updated);
     });
 
     document.getElementById("btnCopyShareText")?.addEventListener("click", async () => {

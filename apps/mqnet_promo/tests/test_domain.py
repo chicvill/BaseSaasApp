@@ -120,6 +120,11 @@ class TestMqnetPromoGateway(unittest.TestCase):
         self.assertEqual(gi.status_code, 200)
         self.assertTrue(gi.json()["success"])
 
+        with patch.dict(os.environ, {"PUBLIC_BASE_URL": "https://mqnet.example.com/"}):
+            sp = self.client.get("/api/mqnet_promo/showcase")
+            self.assertEqual(sp.status_code, 200)
+            self.assertEqual(sp.json()["public_base_url"], "https://mqnet.example.com")
+
 
 if __name__ == "__main__":
     unittest.main()

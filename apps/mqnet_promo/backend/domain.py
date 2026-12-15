@@ -344,6 +344,7 @@ def get_showcase_payload(category: str = "all") -> Dict[str, Any]:
             {"icon": "🔗", "title": "도메인 간 자동 연동", "desc": "Rent3 임대 수납이 스마트 세무(Tax) 부가세 집계로 바로 이어집니다."},
         ],
         "stats": get_stats_summary(),
+        "public_base_url": os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/"),
     }
 
 

@@ -4,6 +4,7 @@
   const APP_ID = "rent3_promo";
   const CHECKLIST_KEY = "rent3_promo_checklist_v1";
   const GAME_BEST_KEY = "rent3_promo_game_best_v1";
+  const PUBLIC_BASE_KEY = "mqnet_public_base_url";
 
   let guidesData = null;
   let deferredInstallPrompt = null;
@@ -62,6 +63,16 @@
   function initTabs() {
     document.querySelectorAll(".nav-tab").forEach((btn) => {
       btn.addEventListener("click", () => activateTab(btn.dataset.tab));
+    });
+
+    document.querySelectorAll("[data-doc-sub]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const sub = btn.dataset.docSub;
+        document.querySelectorAll("[data-doc-sub]").forEach((b) => b.classList.toggle("active", b === btn));
+        document.querySelectorAll(".doc-panel").forEach((p) => {
+          p.style.display = p.id === `doc-${sub}` ? "" : "none";
+        });
+      });
     });
 
     document.querySelectorAll("[data-calc-sub]").forEach((btn) => {
@@ -139,14 +150,35 @@
     const shareModal = document.getElementById("sharePreviewModal");
     const shareTextarea = document.getElementById("sharePreviewText");
     const shareLocalNotice = document.getElementById("shareLocalhostNotice");
+    const sharePublicBox = document.getElementById("sharePublicUrlBox");
+    const sharePublicInput = document.getElementById("sharePublicBaseInput");
     const btnNativeShare = document.getElementById("btnNativeShare");
 
+    const isLocalHost = () => {
+      const h = (window.location.hostname || "").toLowerCase();
+      return h === "localhost" || h === "127.0.0.1";
+    };
+
+    const resolveShareOrigin = () => {
+      if (!isLocalHost()) return window.location.origin;
+      const saved = (localStorage.getItem(PUBLIC_BASE_KEY) || "").trim().replace(/\/+$/, "");
+      if (/^https?:\/\/[^/\s]+$/i.test(saved)) return saved;
+      const srv = (guidesData?.public_base_url || "").trim().replace(/\/+$/, "");
+      if (/^https?:\/\/[^/\s]+$/i.test(srv)) return srv;
+      return window.location.origin;
+    };
+
+    const buildShareUrl = () => {
+      const origin = resolveShareOrigin();
+      return `${origin}${window.location.pathname}`;
+    };
+
     const buildShareMessage = () => {
-      const shareUrl = window.location.href.split("#")[0];
+      const shareUrl = buildShareUrl();
       return [
-        "🛡️ 임대차 안심 허브 · 무료 AI 등기부 진단 & 계산기 (Rent3)",
+        "🛡️ 임대차 안심 허브 · 무료 AI 등기부/건축물대장 진단 & 계산기 (Rent3)",
         "",
-        "• 🔍 등기부등본 PDF/사진 올리면 10초 무료 AI 위험 진단 (파일 비저장)",
+        "• 🔍 등기부등본 · 건축물대장(위반건축물) 10초 무료 AI 위험 진단 (파일 비저장)",
         "• 🧮 5% 인상 상한 · 전월세 전환 · 연말정산 월세 환급 계산기",
         "• 📋 계약 체크리스트 · 주택임대차보호법 7조 · 입주 후 행정조치 가이드",
         "• 🎮 전세사기 예방 OX 퀴즈 · 미니게임 · AI 관상/얼굴분석",
@@ -170,17 +202,42 @@
 
     document.getElementById("btnShareHub")?.addEventListener("click", async () => {
       trackEvent("share_click");
+      const local = isLocalHost();
+      const resolved = resolveShareOrigin();
+      if (sharePublicBox) sharePublicBox.style.display = local ? "block" : "none";
+      if (sharePublicInput && local) {
+        sharePublicInput.value = (resolved !== window.location.origin) ? resolved : "";
+      }
+      if (shareLocalNotice) {
+        shareLocalNotice.style.display = (local && resolved === window.location.origin) ? "block" : "none";
+      }
       const fullMessage = buildShareMessage();
       if (shareTextarea) shareTextarea.value = fullMessage;
-      if (shareLocalNotice) {
-        const host = (window.location.hostname || "").toLowerCase();
-        shareLocalNotice.style.display = (host === "localhost" || host === "127.0.0.1") ? "block" : "none";
-      }
       if (btnNativeShare) {
         btnNativeShare.style.display = typeof navigator.share === "function" ? "inline-flex" : "none";
       }
       await copyShareMessage(fullMessage);
       shareModal?.classList.add("open");
+    });
+
+    document.getElementById("btnApplyPublicBase")?.addEventListener("click", async () => {
+      const raw = (sharePublicInput?.value || "").trim().replace(/\/+$/, "");
+      if (raw && !/^https?:\/\/[^/\s]+$/i.test(raw)) {
+        Bass.updateAppAlert("warning", "공인 도메인은 https:// 또는 http://로 시작하는 기본 주소여야 합니다.", "예: https://mqnet.sslip.io");
+        return;
+      }
+      if (raw) {
+        localStorage.setItem(PUBLIC_BASE_KEY, raw);
+      } else {
+        localStorage.removeItem(PUBLIC_BASE_KEY);
+      }
+      const resolved = resolveShareOrigin();
+      if (shareLocalNotice) {
+        shareLocalNotice.style.display = (isLocalHost() && resolved === window.location.origin) ? "block" : "none";
+      }
+      const updated = buildShareMessage();
+      if (shareTextarea) shareTextarea.value = updated;
+      await copyShareMessage(updated);
     });
 
     document.getElementById("btnCopyShareText")?.addEventListener("click", async () => {
@@ -321,6 +378,103 @@
       renderRegistryResult(res);
       Bass.updateAppAlert("success", "AI 등기부등본 위험 진단을 완료했습니다.", "업로드된 파일은 서버에서 즉시 폐기되었습니다.");
     }, "AI가 등기부등본을 분석 중입니다... ⏳"));
+  }
+
+  function renderBuildingResult(data) {
+    const box = document.getElementById("buildingResultCard");
+    if (!box) return;
+    const ex = data.extracted || {};
+    const risks = Array.isArray(data.risks) ? data.risks : [];
+
+    const riskHtml = risks.map((r) => {
+      const cls = r.level === "high" ? "risk-high" : (r.level === "caution" ? "risk-caution" : "risk-info");
+      const icon = r.level === "high" ? "🚨" : (r.level === "caution" ? "⚠️" : "ℹ️");
+      return `<div class="risk-item ${cls}">${icon} ${esc(r.text)}</div>`;
+    }).join("");
+
+    const areaText = ex.exclusive_area_sqm
+      ? `${ex.exclusive_area_sqm}㎡${ex.exclusive_area_pyeong ? ` (약 ${ex.exclusive_area_pyeong}평)` : ""}`
+      : "미확인";
+
+    box.innerHTML = `
+      <div class="grade-banner grade-${esc(data.grade)}">
+        <div style="font-size:1.05rem;">${data.grade === "SAFE" ? "✅" : (data.grade === "CAUTION" ? "⚠️" : "🚨")} ${esc(data.grade_label)}</div>
+        <div style="font-size:0.78rem; font-weight:600; margin-top:4px; opacity:0.9;">
+          남은 시간당 무료 진단 횟수: ${esc(data.remaining_quota)}회 · ${esc(data.privacy_notice)}
+        </div>
+      </div>
+
+      <div class="result-grid" style="margin-bottom:12px;">
+        <div class="stat-box">
+          <div class="stat-label">위반건축물 여부</div>
+          <div class="stat-val" style="font-size:1rem; color:${ex.is_violating_building ? "var(--rose)" : "var(--emerald)"};">
+            ${ex.is_violating_building ? "🚨 위반 표기 있음" : "✅ 위반 표기 없음"}
+          </div>
+          <div class="stat-sub">${esc(ex.violation_detail || ex.ledger_kind || "건축물대장")}</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">주용도 · 호실 용도</div>
+          <div class="stat-val" style="font-size:0.98rem;">${esc(ex.unit_use || ex.main_use || "미확인")}</div>
+          <div class="stat-sub">${esc(ex.housing_type || "")} ${ex.ho_name ? `· ${esc(ex.ho_name)}` : ""}</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">전용면적 · 사용승인일</div>
+          <div class="stat-val" style="font-size:0.98rem;">${esc(areaText)}</div>
+          <div class="stat-sub">사용승인: ${esc(ex.approval_date || "미확인")} · 소유자: ${esc(ex.owner_name || "미기재")}</div>
+        </div>
+      </div>
+
+      <div style="margin-bottom:12px;">
+        <div style="font-weight:800; font-size:0.88rem; margin-bottom:6px;">📌 AI 건축물대장 점검 상세</div>
+        ${riskHtml}
+      </div>
+
+      ${data.plain_summary ? `
+        <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:12px; padding:12px; font-size:0.84rem; white-space:pre-line; margin-bottom:14px;">
+          ${esc(data.plain_summary)}
+        </div>
+      ` : ""}
+
+      <div style="background:linear-gradient(135deg,#0f172a,#1e3a8a); color:#fff; border-radius:14px; padding:14px;">
+        <div style="font-weight:800; font-size:0.98rem;">🏡 ${esc(data.rent3_cta?.title || "등기·대장 안심 계약은 Rent3에서 복비 0원으로")}</div>
+        <div style="font-size:0.8rem; color:#cbd5e1; margin:4px 0 10px;">${esc(data.rent3_cta?.subtitle || "")}</div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <a href="/rent3/" class="btn-emerald" style="flex:1; font-size:0.84rem;">임차인 매물·계약 보기 ↗</a>
+          <a href="/rent3_lessor/" class="btn-secondary" style="flex:1; font-size:0.84rem;">임대인 등기·수납 관리 ↗</a>
+        </div>
+      </div>
+    `;
+    box.style.display = "block";
+    box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  function initBuildingDiag() {
+    const btn = document.getElementById("btnDiagnoseBuilding");
+    if (!btn) return;
+    btn.addEventListener("click", () => Bass.withLock(btn, async () => {
+      const fileEl = document.getElementById("bldFile");
+      const file = fileEl?.files?.[0];
+      if (!file) {
+        Bass.updateAppAlert("warning", "건축물대장 PDF 또는 이미지 파일을 먼저 선택해 주세요.");
+        return;
+      }
+      if (!document.getElementById("bldAgree")?.checked) {
+        Bass.updateAppAlert("warning", "참고용 안내 및 파일 비저장 동의에 체크해 주세요.");
+        return;
+      }
+      const dataUrl = await readFileAsDataUrl(file);
+      const res = await Bass.api(APP_ID, "/ai-building-diagnose", {
+        method: "POST",
+        body: {
+          data_url: dataUrl,
+          intended_use: document.getElementById("bldIntendedUse")?.value || "residential",
+          lessor_name: document.getElementById("bldLessor")?.value || "",
+          agreed_disclaimer: true,
+        },
+      });
+      renderBuildingResult(res);
+      Bass.updateAppAlert("success", "AI 건축물대장 위험 진단을 완료했습니다.", "업로드된 파일은 서버에서 즉시 폐기되었습니다.");
+    }, "AI가 건축물대장을 분석 중입니다... ⏳"));
   }
 
   // ── 4. Calculators ────────────────────────────────────────────────────────────
@@ -731,6 +885,7 @@
     initTabs();
     initPwaAndShare();
     initRegistryDiag();
+    initBuildingDiag();
     initCalculators();
     initArcadeGame();
     initDemo();

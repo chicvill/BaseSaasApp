@@ -33,13 +33,16 @@ description: Operational business rules, statutory calculation formulas, AI regi
      - 연간 월세 합계 인정 한도: 최대 `10,000,000원`
      - 무주택 세대주 기준 총급여 `5,500만 원 이하` → `17%`, `5,500만 원 초과 ~ 8,000만 원 이하` → `15%`, `8,000만 원 초과` → 세액공제 제외 안내.
 
-2. **무료 AI 등기부등본 위험 진단 (`diagnose_registry_free`)**
+2. **무료 AI 등기부등본 · 건축물대장 위험 진단 (`diagnose_registry_free`, `diagnose_building_ledger_free`)**
    - **면책 동의 필수**: `agreed_disclaimer=True` 미체크 시 분석 거부.
-   - **Zero Disk Persistence**: 사용자가 업로드한 등기부 PDF/이미지는 메모리(`decode_data_url`)로만 디코딩해 Gemini 분석 후 즉시 폐기하며, 디스크나 DB에 절대 저장하지 않는다.
+   - **Zero Disk Persistence**: 사용자가 업로드한 등기부·건축물대장 PDF/이미지는 메모리(`decode_data_url`)로만 디코딩해 Gemini 분석 후 즉시 폐기하며, 디스크나 DB에 절대 저장하지 않는다.
    - **레이트 제한**: `RENT3_PROMO_AI_HOURLY_LIMIT` 환경변수(기본 `5`회/시간, IP 기준)로 Gemini 쿼터 남용 방지.
-   - **재사용 원칙**: 분석 엔진은 반드시 `apps.rent_dist._rent3_core.registry_ai` (`decode_data_url`, `analyze`)를 호출하며 중복 파서를 작성하지 않는다.
+   - **재사용 원칙**: 등기부 분석 엔진은 `apps.rent_dist._rent3_core.registry_ai` (`decode_data_url`, `analyze`)를 호출하고, 건축물대장은 `decode_data_url` 재사용 + 코드 기반 위험 판정(`assess_building_risks`: 위반건축물·비주거용 근생빌라·다가구 선순위 경고·오피스텔·소유자 대조)을 수행한다.
 
-3. **바이럴 퍼널 & 재미 요소**
+3. **공인 도메인 자동 치환 (`PUBLIC_BASE_URL`)**
+   - `localhost`/`127.0.0.1`에서 카톡 공유 시 서버 `PUBLIC_BASE_URL` 또는 사용자 입력(`localStorage` `mqnet_public_base_url`)으로 origin을 자동 치환해 클릭 가능한 링크를 생성한다.
+
+4. **바이럴 퍼널 & 재미 요소**
    - **OX 퀴즈 & 15초 미니게임**: 순수 프론트엔드 + 익명 카운터(`PromoStat`)만 저장하여 서버 부담 최소화.
    - **AI 관상(`/ai_gwansang/`) · AI 얼굴분석(`/face_analy/`)**: 플랫폼 내 기존 마운트된 앱으로 자연스럽게 연결.
    - **Rent3 체험 시현**: 신규계약 5단계 & 연장계약 6단계 인터랙티브 시뮬레이션 및 실제 `/rent3/`, `/rent3_lessor/`, `/rent3_tenant/` 링크 제공.

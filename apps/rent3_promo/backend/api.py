@@ -40,6 +40,13 @@ class RegistryDiagnoseReq(BaseModel):
     agreed_disclaimer: bool = Field(False, description="참고용 안내 및 파일 비저장 동의")
 
 
+class BuildingDiagnoseReq(BaseModel):
+    data_url: str = Field(..., description="base64 data URL (PDF/JPG/PNG/WEBP)")
+    lessor_name: str = Field("", description="계약 예정 임대인 성명(선택)")
+    intended_use: str = Field("residential", description="residential | commercial")
+    agreed_disclaimer: bool = Field(False, description="참고용 안내 및 파일 비저장 동의")
+
+
 class StatEventReq(BaseModel):
     event: str = Field(..., description="통계 이벤트 키")
 
@@ -86,6 +93,18 @@ def post_ai_registry_diagnose(req: RegistryDiagnoseReq, request: Request) -> Dic
         deposit=req.deposit,
         property_value=req.property_value,
         lessor_name=req.lessor_name,
+        agreed_disclaimer=req.agreed_disclaimer,
+        client_key=_client_ip(request),
+    )
+
+
+@router.post("/ai-building-diagnose")
+def post_ai_building_diagnose(req: BuildingDiagnoseReq, request: Request) -> Dict[str, Any]:
+    """무료 AI 건축물대장 위험 진단 (동기 def 라우트: asyncio.run 호환)."""
+    return domain.diagnose_building_ledger_free(
+        req.data_url,
+        lessor_name=req.lessor_name,
+        intended_use=req.intended_use,
         agreed_disclaimer=req.agreed_disclaimer,
         client_key=_client_ip(request),
     )
