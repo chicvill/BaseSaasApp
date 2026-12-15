@@ -147,20 +147,27 @@ class YTDLPEngine:
 
             ydl_opts['progress_hooks'] = [_yt_progress_hook]
 
+        self._setup_ffmpeg_path()
+        has_ffmpeg = bool(shutil.which("ffmpeg"))
+        if not has_ffmpeg:
+            logger.warning("ffmpeg not found; falling back to single-stream format without merging.")
+
         if mode == 'audio':
             ydl_opts['format'] = 'ba[ext=m4a]/bestaudio[ext=m4a]/bestaudio/best'
-            ydl_opts['postprocessors'] = [{
-                'key': 'FFmpegExtractAudio',
-                'preferredcodec': 'm4a',
-                'preferredquality': '192',
-            }]
+            if has_ffmpeg:
+                ydl_opts['postprocessors'] = [{
+                    'key': 'FFmpegExtractAudio',
+                    'preferredcodec': 'm4a',
+                    'preferredquality': '192',
+                }]
         else:
             # 숏폼 및 일반 비디오 코덱 제한 해제 (VP9, AV01, AVC1 모두 수용)
-            if quality == '1080p':
-                ydl_opts['format'] = 'bestvideo[height<=1080]+bestaudio/best[height<=1080]/best'
+            max_h = '1080' if quality == '1080p' else '720'
+            if has_ffmpeg:
+                ydl_opts['format'] = f'bestvideo[height<={max_h}]+bestaudio/best[height<={max_h}]/best'
+                ydl_opts['merge_output_format'] = 'mp4'
             else:
-                ydl_opts['format'] = 'bestvideo[height<=720]+bestaudio/best[height<=720]/best'
-            ydl_opts['merge_output_format'] = 'mp4'
+                ydl_opts['format'] = f'best[ext=mp4][height<={max_h}]/best[height<={max_h}]/best'
 
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             info = ydl.extract_info(target_url, download=True)

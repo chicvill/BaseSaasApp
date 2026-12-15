@@ -313,9 +313,9 @@ export default function DownloaderPage() {
                       : '4px solid #fbbf24'
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <strong>{job.title || job.url}</strong>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px', flexWrap: 'wrap' }}>
+                  <strong style={{ flex: '1 1 180px', minWidth: 0, wordBreak: 'break-word' }}>{job.title || job.url}</strong>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0, marginLeft: 'auto' }}>
                     <span style={{
                       fontSize: '0.8rem',
                       fontWeight: 'bold',
@@ -326,7 +326,8 @@ export default function DownloaderPage() {
                           ? '#f43f5e'
                           : '#fbbf24',
                       display: 'inline-flex',
-                      alignItems: 'center'
+                      alignItems: 'center',
+                      whiteSpace: 'nowrap'
                     }}>
                       {(job.status === 'COMPLETED' || job.status === 'DELIVERED') && (
                         <CheckCircle2 size={14} style={{ verticalAlign: 'middle', marginRight: '4px' }} />
