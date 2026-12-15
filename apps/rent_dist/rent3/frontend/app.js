@@ -31,27 +31,6 @@
     ).join("");
     brSel.value = prevBr;
 
-    // 진행중 공동계약 호출/응답 현황 요약 바인딩 (로그인한 사용자에게만 표시)
-    const sessWrap = $("openSessionsWrap");
-    const sessSummary = $("openSessionsSummary");
-    const loggedIn = Boolean(getSession() && getSession().name);
-    if (loggedIn && state.openSessions.length && sessWrap && sessSummary) {
-      sessWrap.style.display = "block";
-      sessSummary.innerHTML = state.openSessions.slice(0, 3).map((s) => {
-        const isCalling = s.call_status === "CALLING";
-        const callerKo = s.initiated_by_role === "lessor" ? "임대인" : "임차인";
-        const calleeKo = s.initiated_by_role === "lessor" ? "임차인" : "임대인";
-        return `
-          <div style="padding:6px 9px; border-radius:6px; background:${isCalling ? "#fef3c7" : "#eef2ff"}; color:${isCalling ? "#92400e" : "#1e3a8a"}; font-weight:600;">
-            ${isCalling ? "🔔 호출 응답 대기" : "🤝 양측 연결됨"} · [${esc(s.building_name)} ${esc(s.room_no)}호]
-            ${isCalling ? `${callerKo} 호출 → ${calleeKo} 응답 대기` : `Step ${s.current_step}/5 진행 중`}
-          </div>
-        `;
-      }).join("");
-    } else if (sessWrap) {
-      sessWrap.style.display = "none";
-    }
-
     renderListings();
     renderDemoAccounts();
   }
@@ -96,10 +75,6 @@
         openAuthModal({ tab: "login", preset });
       }
     });
-  });
-
-  $("btnQuickCosignGo").addEventListener("click", () => {
-    navigateToCoSignOrLogin();
   });
 
   // 모달 바깥 배경 클릭 시 닫기
@@ -193,9 +168,6 @@
         const frm = $("heroSearchForm");
         if (frm) frm.scrollIntoView({ behavior: "smooth", block: "center" });
         if (kw) setTimeout(() => kw.focus(), 200);
-      } else if (act === "cosign") {
-        const rn = $("rentNowSection");
-        if (rn) rn.scrollIntoView({ behavior: "smooth", block: "start" });
       } else if (act === "account") {
         const u = getSession();
         if (u && u.redirect_url) window.location.href = u.redirect_url;

@@ -410,31 +410,7 @@ body.or-body .or-prop-actions .or-btn--primary {
   font-weight: 800;
 }
 
-/* ── 5. Dark Slate Smart Co-sign Banner ── */
-body.or-body .or-cosign-banner {
-  background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%) !important;
-  border-radius: 20px !important;
-  border: 1px solid rgba(255, 255, 255, 0.12) !important;
-  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.2) !important;
-  color: #ffffff !important;
-}
-
-body.or-body .or-cosign-banner h2,
-body.or-body .or-cosign-banner h3,
-body.or-body .or-cosign-banner p {
-  color: #ffffff !important;
-}
-
-body.or-body #btnQuickCosignGo {
-  background: #ffffff !important;
-  color: var(--r3p-ink) !important;
-  border: none !important;
-  border-radius: 999px !important;
-  font-weight: 900 !important;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
-}
-
-/* ── 6. Mobile Layout Refinements & 5-Column Frosted Bottom Nav ── */
+/* ── 5. Mobile Layout Refinements & 4-Column Frosted Bottom Nav ── */
 @media (max-width: 640px) {
   body.or-body {
     padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important;
@@ -506,7 +482,7 @@ body.or-body #btnQuickCosignGo {
 
   body.or-body .or-bottom-nav {
     display: grid !important;
-    grid-template-columns: repeat(5, 1fr) !important;
+    grid-template-columns: repeat(4, 1fr) !important;
     gap: 2px;
     position: fixed;
     left: 0;

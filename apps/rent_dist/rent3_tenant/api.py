@@ -1,7 +1,7 @@
 """
 apps/rent3_tenant/api.py — 임차인 및 예비 세입자 전용 API 라우터.
 """
-from typing import Optional
+from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
@@ -97,6 +97,66 @@ def get_status():
     }
 
 
+def _digits(val: Any) -> str:
+    return "".join(ch for ch in str(val or "") if ch.isdigit())
+
+
+def _tenant_open_cosign_sessions(
+    t: Optional[Tenant], claims: Optional[Dict[str, Any]] = None
+) -> List[Dict[str, Any]]:
+    """임차인에게 연결된 진행 중(IN_PROGRESS) 또는 중단/보류(PAUSED) 스마트 계약 목록."""
+    from .._rent3_core.domains.cosign_registry import issue_renewal_guest_token
+
+    t_id = t.id if t is not None else ""
+    t_phone = _digits(t.phone) if t is not None else ""
+    bldgs = {b.id: b for b in Building.all()}
+    matched: List[CoSignSession] = []
+    for s in CoSignSession.all():
+        if s.status not in ("IN_PROGRESS", "PAUSED"):
+            continue
+        is_mine = False
+        if t is not None:
+            s_tphone = _digits((s.terms or {}).get("tenant_phone"))
+            if (s.id_tenant and s.id_tenant == t_id) or (len(t_phone) >= 8 and s_tphone == t_phone):
+                is_mine = True
+        if not is_mine and claims and claims.get("r") == "tenant":
+            is_mine = bool(session_party_ok(claims, s))
+        if is_mine:
+            matched.append(s)
+
+    matched.sort(key=lambda x: str(x.updated_at or x.created_at or ""), reverse=True)
+    out: List[Dict[str, Any]] = []
+    for s in matched:
+        b = bldgs.get(s.id_building)
+        b_name = s.building_name or (b.building_name if b else s.branch)
+        if s.mode == "RENEWAL":
+            try:
+                rtok = issue_renewal_guest_token(
+                    s.id,
+                    (s.terms or {}).get("tenant_phone") or (t.phone if t is not None else ""),
+                )
+                resume_url = f"/rent3_contract/renewal.html?t={s.id}.{rtok}"
+            except Exception:
+                resume_url = f"/rent3_contract/?session={s.id}&role=tenant"
+        else:
+            resume_url = f"/rent3_contract/?session={s.id}&role=tenant"
+        out.append({
+            "id": s.id,
+            "session_code": s.session_code,
+            "branch": s.branch,
+            "building_name": b_name,
+            "room_no": s.room_no,
+            "mode": s.mode,
+            "status": s.status,
+            "call_status": s.call_status,
+            "current_step": int(getattr(s, "current_step", 1) or 1),
+            "updated_at": s.updated_at,
+            "paused_at": getattr(s, "paused_at", "") or "",
+            "resume_url": resume_url,
+        })
+    return out
+
+
 @router.get("/listings")
 def list_open_listings(request: Request, branch: Optional[str] = None):
     ensure_pool_seeded()
@@ -104,6 +164,9 @@ def list_open_listings(request: Request, branch: Optional[str] = None):
     CoSignSession.expire_idle()                 # 기한이 지난 미응답·보류 세션을 먼저 해제한다
     from apps.rent_dist._rent3_core.demo_sandbox import is_demo_branch
     c = claims_from(request)
+    caller_tenant = None
+    if c and c.get("r") == "tenant":
+        caller_tenant = Tenant.get(str(c.get("u") or "").removeprefix("tenant:"))
     caller_branch = normalize_branch_id(c.get("b")) if (c and c.get("b")) else ""
     is_demo_user = is_demo_branch(caller_branch)
     req_branch = normalize_branch_id(branch) if branch else ""
@@ -162,6 +225,7 @@ def list_open_listings(request: Request, branch: Optional[str] = None):
         "success": True,
         "pool_revision": pool().overview()["total_revision"],
         "listings": cards,
+        "my_open_sessions": _tenant_open_cosign_sessions(caller_tenant, c),
     }
 
 
@@ -313,6 +377,7 @@ def get_myhome(tenant_id: str):
                  "balance_due": balance if keys_locked else 0,
                  "move_in_date": ct.move_in_date if ct else "", "released_at": ct.keys_released_at if ct else ""},
         "pending_balance_contracts": pending_balance_contracts,
+        "active_cosign_sessions": _tenant_open_cosign_sessions(t),
         "building": bldg_d,
         "room": room_d,
         "contract": ct.model_dump() if ct else None,

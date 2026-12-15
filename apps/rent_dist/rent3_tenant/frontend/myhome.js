@@ -84,6 +84,73 @@
     });
   }
 
+  function buildOpenCosignHtml(sessions) {
+    const list = Array.isArray(sessions) ? sessions : [];
+    if (!list.length) return "";
+    const E = Bass.escapeHtml;
+    return `
+      <div class="bass-card no-print" style="margin-bottom:14px;border:2px solid #d97706;background:#fffbeb;">
+        <div style="font-weight:900;font-size:14.5px;color:#92400e;margin-bottom:6px;">⏸️ 중단·진행 중인 스마트 계약 ${list.length}건</div>
+        ${list.map((s) => {
+          const modeLabel = s.mode === "RENEWAL" ? "연장 재계약" : "신규 계약";
+          const stBadge = s.status === "PAUSED" ? "⏸️ 보류·중단됨" : `⏳ Step ${Number(s.current_step || 1)} 진행 중`;
+          const href = s.resume_url || `/rent3_contract/?session=${encodeURIComponent(s.id)}&role=tenant`;
+          return `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-top:1px solid rgba(217,119,6,.25);font-size:13px;line-height:1.5;">
+              <div>
+                <strong>${E(s.building_name || "")} ${E(s.room_no || "")}호</strong>
+                <span class="bass-badge ${s.status === "PAUSED" ? "bass-badge--warn" : "bass-badge--info"}" style="margin-left:4px;">${E(stBadge)}</span>
+                <div class="bass-muted" style="font-size:12.5px;">${E(modeLabel)} · 중단된 단계부터 바로 이어서 진행할 수 있습니다.</div>
+              </div>
+              <a class="bass-btn bass-btn--sm bass-btn--primary" href="${href}" style="min-height:42px;display:inline-flex;align-items:center;white-space:nowrap;">▶ 계약 이어하기 →</a>
+            </div>`;
+        }).join("")}
+      </div>`;
+  }
+
+  function openResumeContractModal(sess) {
+    if (!sess || !sess.id) return;
+    if (document.getElementById("r3TenantBalanceModal") || document.getElementById("r3TenantMoveInModal") || document.getElementById("r3TenantRenewalModal") || document.getElementById("r3TenantResumeModal")) return;
+    const E = Bass.escapeHtml;
+    const modeLabel = sess.mode === "RENEWAL" ? "연장 재계약" : "신규 계약";
+    const stLabel = sess.status === "PAUSED" ? "⏸️ 보류·중단됨" : `⏳ Step ${Number(sess.current_step || 1)} 진행 중`;
+    const href = sess.resume_url || `/rent3_contract/?session=${encodeURIComponent(sess.id)}&role=tenant`;
+    const wrap = document.createElement("div");
+    wrap.id = "r3TenantResumeModal";
+    wrap.style.cssText = "position:fixed;inset:0;z-index:1050;background:rgba(15,23,42,.54);display:flex;align-items:center;justify-content:center;padding:16px;";
+    wrap.innerHTML = `
+      <div style="width:100%;max-width:420px;background:#fff;border-radius:16px;padding:18px;box-shadow:0 24px 60px rgba(15,23,42,.28);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <h4 style="margin:0;font-size:16.5px;font-weight:900;color:#92400e;">⏸️ 중단·진행 중 계약 안내</h4>
+          <button type="button" class="bass-btn bass-btn--sm js-res-close" style="min-width:34px;">✕</button>
+        </div>
+        <div style="padding:10px 12px;border-radius:10px;background:#fffbeb;border:1px solid #f59e0b;font-size:13px;line-height:1.6;margin-bottom:10px;">
+          <div><strong>${E(sess.building_name || "")} ${E(sess.room_no || "")}호</strong> (${E(modeLabel)})</div>
+          <div style="margin-top:4px;">현재 상태: <strong>${E(stLabel)}</strong></div>
+        </div>
+        <div style="font-size:12.5px;color:#475569;line-height:1.55;margin-bottom:12px;">
+          중단되었거나 진행 중인 스마트 계약이 있습니다. 아래 버튼을 누르면 멈춘 단계부터 바로 이어서 진행할 수 있습니다.
+        </div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;">
+          <button type="button" class="bass-btn bass-btn--sm js-res-close">나중에</button>
+          <a href="${href}" class="bass-btn bass-btn--primary" style="flex:1;min-height:44px;display:inline-flex;align-items:center;justify-content:center;">▶ 중단된 계약 이어하기 →</a>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap);
+    const close = () => wrap.remove();
+    wrap.querySelectorAll(".js-res-close").forEach((b) => b.addEventListener("click", close));
+    wrap.addEventListener("click", (e) => { if (e.target === wrap) close(); });
+  }
+
+  function maybeAutoOpenResumeModal(sessions) {
+    const list = Array.isArray(sessions) ? sessions : [];
+    const pick = list.find((s) => !sessionStorage.getItem(`r3_tn_auto_resume_${s.id}_${s.status}_${s.current_step || 0}`));
+    if (!pick) return;
+    if (document.getElementById("r3TenantBalanceModal") || document.getElementById("r3TenantMoveInModal") || document.getElementById("r3TenantRenewalModal") || document.getElementById("r3TenantResumeModal")) return;
+    sessionStorage.setItem(`r3_tn_auto_resume_${pick.id}_${pick.status}_${pick.current_step || 0}`, "1");
+    openResumeContractModal(pick);
+  }
+
   // 잔금 전에는 도어락·공동현관이 잠긴다 — 계약 완료 후 잔금 미완료 계약이 있으면 '잔금 처리' 버튼으로 11~13단계를 바로 연다
   function buildKeysLockHtml(data) {
     const pendList = Array.isArray(data.pending_balance_contracts) ? data.pending_balance_contracts : [];
@@ -1008,13 +1075,15 @@
     const activeBns = (data.billing_notices || []).filter((x) => x.status !== "RESOLVED_PAID");
     const showExpiryCard = Boolean((ew && ew.in_6_to_2_months_window) || ec);
 
+    const openCosignSessions = Array.isArray(data.active_cosign_sessions) ? data.active_cosign_sessions : [];
+    const openCosignHtml = buildOpenCosignHtml(openCosignSessions);
     const keysLockHtml = buildKeysLockHtml(data);
     const monthsHtml = buildMonthsHtml(lg);
     const todoHtml = buildTodoHtml(data, lg, co, ew, ec, activeBns);
 
     R3Shell.proxyBanner(`${b.building_name || ""} ${r.room_no || ""}호 ${t.name} (임차인 입장)`);   // 관리인 대리 접속 때만 보인다
     elMyhome.innerHTML = `
-      <div class="svc-home-only">${keysLockHtml}</div>
+      <div class="svc-home-only">${openCosignHtml}${keysLockHtml}</div>
       <div id="svcBack" class="bass-row no-print" style="gap:8px;margin:0 0 12px;display:none;"><button id="btnSvcBack" class="bass-btn bass-btn--sm" type="button">← 내 집</button><strong id="svcTitle" style="font-size:15px;"></strong></div>
       <section class="svc" data-svc="home">
       <div class="bass-card no-print" style="margin-bottom:14px;">
@@ -1165,6 +1234,13 @@
           openRenewalInviteModal(ecRen, data);
         }
       }
+      if (openCosignSessions.length) {
+        const ecSid = ecRen && ecRen.cosign_session_id ? String(ecRen.cosign_session_id) : "";
+        const filteredResume = document.getElementById("r3TenantRenewalModal")
+          ? []
+          : openCosignSessions.filter((s) => !(document.getElementById("r3TenantRenewalModal") && String(s.id) === ecSid));
+        maybeAutoOpenResumeModal(filteredResume);
+      }
     }
   }
 
@@ -1172,6 +1248,8 @@
     const data = await Bass.api(APP_ID, "/listings");
     document.getElementById("poolBadge").textContent = `JSON Pool v${data.pool_revision}`;
     const allList = data.listings || [];
+    const myOpen = Array.isArray(data.my_open_sessions) ? data.my_open_sessions : [];
+    const myOpenHtml = buildOpenCosignHtml(myOpen);
 
     const extractRegion = (addr) => {
       const parts = String(addr || "").trim().split(/\s+/).filter(Boolean);
@@ -1236,6 +1314,7 @@
           <span class="tn-top-div">|</span>
           <strong class="tn-top-title">빈집 찾기</strong>
         </div>
+        ${myOpenHtml}
         <div class="tn-flt-card">
           <div class="tn-flt-head">
             <div class="tn-flt-head__left">
@@ -1312,6 +1391,7 @@
     if (clrBtn) clrBtn.addEventListener("click", () => { flt.incomeMan = ""; flt.budgetWon = 0; loadListings(); });
 
     drawFiltered();
+    if (myOpen.length) maybeAutoOpenResumeModal(myOpen);
   }
 
   function bindListingCards(root, list) {

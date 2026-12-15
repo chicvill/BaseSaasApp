@@ -1473,7 +1473,6 @@
       }
 
       const items = (res && res.items) || [];
-      if (!items.length) return;
 
       let picked = null;
       let mode = "";
@@ -1522,6 +1521,22 @@
             picked = bookItem;
             mode = "booking";
           }
+        }
+      }
+
+      if (!picked) {
+        const renIds = new Set(renItems.map((x) => String(x.id || "")));
+        const sessList = ((S.dash && S.dash.cosign_sessions) || []).filter(
+          (s) => (s.status === "PAUSED" || s.status === "IN_PROGRESS") && !renIds.has(String(s.id || ""))
+        );
+        const sessPick = sessList.find((s) => {
+          const rk = `resume_${s.id}_${s.status}_${s.current_step || 0}`;
+          return !sessionStorage.getItem(`r3_lsr_auto_${rk}`);
+        });
+        if (sessPick) {
+          key = `resume_${sessPick.id}_${sessPick.status}_${sessPick.current_step || 0}`;
+          picked = sessPick;
+          mode = "resume";
         }
       }
 
@@ -1576,6 +1591,27 @@
           <div style="display:flex;gap:8px;justify-content:flex-end;">
             <button type="button" class="bass-btn bass-btn--sm js-auto-close">나중에</button>
             <button type="button" id="autoLsrAct" class="bass-btn bass-btn--primary" style="flex:1;min-height:44px;">💰 입금 확인 · 본계약 승인</button>
+          </div>`;
+      } else if (mode === "resume") {
+        const tName = (p.terms && p.terms.tenant_name) || "임차인";
+        const modeLabel = p.mode === "RENEWAL" ? "연장 재계약" : "신규 계약";
+        const stLabel = p.status === "PAUSED" ? "⏸️ 보류·중단됨" : `⏳ Step ${Number(p.current_step || 1)} 진행 중`;
+        const resumeHref = `/rent3_contract/?session=${encodeURIComponent(p.id)}&role=lessor`;
+        bodyHtml = `
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <h4 style="margin:0;font-size:16.5px;font-weight:900;color:#92400e;">⏸️ ${E(p.room_no)}호 중단·진행 중 계약 안내</h4>
+            <button type="button" class="bass-btn bass-btn--sm js-auto-close" style="min-width:34px;">✕</button>
+          </div>
+          <div style="padding:10px 12px;border-radius:10px;background:#fffbeb;border:1px solid #f59e0b;font-size:13px;line-height:1.6;margin-bottom:10px;">
+            <div><strong>${E(p.room_no)}호 · ${E(tName)}</strong> (${E(modeLabel)})</div>
+            <div style="margin-top:4px;">현재 상태: <strong>${E(stLabel)}</strong></div>
+          </div>
+          <div style="font-size:12.5px;color:#475569;line-height:1.55;margin-bottom:12px;">
+            중단되거나 진행 중인 스마트 계약이 있습니다. 아래 버튼을 누르면 멈춘 단계부터 바로 이어서 진행할 수 있습니다.
+          </div>
+          <div style="display:flex;gap:8px;justify-content:flex-end;">
+            <button type="button" class="bass-btn bass-btn--sm js-auto-close">나중에</button>
+            <a href="${resumeHref}" class="bass-btn bass-btn--primary" style="flex:1;min-height:44px;display:inline-flex;align-items:center;justify-content:center;">▶ 중단된 계약 이어하기 →</a>
           </div>`;
       } else {
         const chips = [

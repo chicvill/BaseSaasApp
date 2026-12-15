@@ -642,6 +642,27 @@
           </div>
         `).join("")}
       </div>` : "";
+    const resumableSessions = ((S.dash && S.dash.cosign_sessions) || []).filter((s) =>
+      s.status === "PAUSED" || (s.status === "IN_PROGRESS" && !(s.call_status === "CALLING" && s.initiated_by_role === "tenant"))
+    );
+    const resumableSessionsHtml = resumableSessions.length ? `
+      <div class="bass-card" style="padding:10px 12px;margin-bottom:12px;border:2px solid #d97706;background:#fffbeb;">
+        <div style="font-weight:800;font-size:14px;color:#92400e;margin-bottom:6px;">⏸️ 중단·진행 중인 스마트 계약 ${resumableSessions.length}건</div>
+        ${resumableSessions.map((s) => {
+          const tName = (s.terms && s.terms.tenant_name) || "임차인";
+          const modeLabel = s.mode === "RENEWAL" ? "연장 재계약" : "신규 계약";
+          const stBadge = s.status === "PAUSED" ? "⏸️ 보류·중단됨" : `⏳ Step ${Number(s.current_step || 1)} 진행 중`;
+          return `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-top:1px solid rgba(217,119,6,.25);font-size:13px;line-height:1.5;">
+              <div>
+                <strong>${Bass.escapeHtml(s.room_no)}호 · ${Bass.escapeHtml(tName)}님</strong>
+                <span class="bass-badge ${s.status === "PAUSED" ? "bass-badge--warn" : "bass-badge--info"}" style="margin-left:4px;">${Bass.escapeHtml(stBadge)}</span>
+                <div class="bass-muted" style="font-size:12.5px;">${Bass.escapeHtml(modeLabel)} · 중단된 단계부터 바로 이어서 진행할 수 있습니다.</div>
+              </div>
+              <a class="bass-btn bass-btn--sm bass-btn--primary" href="/rent3_contract/?session=${encodeURIComponent(s.id)}&role=lessor" style="min-height:42px;display:inline-flex;align-items:center;white-space:nowrap;">▶ 계약 이어하기 →</a>
+            </div>`;
+        }).join("")}
+      </div>` : "";
     const listingAlerts = S.dash.listing_alerts || [];
     const listingAlertsHtml = listingAlerts.length ? `
       <div class="bass-card" style="padding:10px 12px;margin-bottom:12px;border-left:4px solid var(--primary,#2563eb);background:rgba(37,99,235,.06);">
@@ -743,6 +764,7 @@
       </div>
 
       ${incomingCallsHtml}
+      ${resumableSessionsHtml}
       ${listingAlertsHtml}
       ${coHtml}
       ${connHtml}

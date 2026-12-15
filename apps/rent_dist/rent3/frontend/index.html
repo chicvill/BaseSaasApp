@@ -18,7 +18,7 @@
   <link rel="stylesheet" href="/shared/ui/airbnb_theme.css?v=20261211a">
 <script src="/shared/ui/auth_fetch.js"></script>
   <link rel="stylesheet" href="/shared/ui/r3_readable.css">
-  <link rel="stylesheet" href="portal_theme.css?v=20261215a">
+  <link rel="stylesheet" href="portal_theme.css?v=20261215b">
 </head>
 <body class="or-body">
 
@@ -283,30 +283,6 @@
 
       <div id="listingsGrid" class="or-listings-grid">
         <div style="grid-column:1/-1; text-align:center; padding:44px; color:var(--or-muted);">실시간 공실 매물을 불러오는 중입니다...</div>
-      </div>
-    </section>
-
-    <!-- 6. Rent Now 5-Step Digital Tenancy & Authenticated Call/Respond Entry -->
-    <section id="rentNowSection" class="or-section" style="padding-top:10px;">
-      <div class="or-cosign-banner">
-        <div>
-          <h2 style="font-size:24px; font-weight:800; margin:0 0 8px;">🤝 스마트 계약하기</h2>
-          <p style="font-size:14px; color:#dbeafe; margin:0;">임대인과 임차인이 각자 로그인한 뒤, 채팅창에서 AI 도우미와 함께 조건을 협의하고 전자서명으로 계약을 마칩니다.</p>
-        </div>
-
-        <div id="quickCosignPanel" style="background:#ffffff; color:var(--or-text); padding:20px; border-radius:12px;">
-          <div style="font-size:15px; font-weight:800; color:var(--or-navy); margin-bottom:8px;">📞 스마트 계약 시작 · 응답 · 보류 재개</div>
-          <div id="quickCosignAuthStatus" style="font-size:12.5px; background:#f8fafc; border:1px solid var(--or-border); border-radius:8px; padding:10px 12px; margin-bottom:10px;">
-            🔒 임대인 또는 임차인으로 본인인증 로그인하면 신규·이사·연장 스마트 계약을 시작하거나 보류 중인 계약을 이어서 진행할 수 있습니다.
-          </div>
-          <div id="openSessionsWrap" style="display:none; margin-bottom:12px;">
-            <div style="font-size:12px; font-weight:700; color:#334155; margin-bottom:4px;">🔔 현재 호출 대기 / 진행 중 스마트 계약 현황</div>
-            <div id="openSessionsSummary" style="font-size:12.5px; color:var(--or-muted); display:grid; gap:5px;"></div>
-          </div>
-          <button type="button" id="btnQuickCosignGo" class="or-btn or-btn--green" style="width:100%;">
-            🤝 스마트 계약 열기 →
-          </button>
-        </div>
       </div>
     </section>
 
@@ -586,7 +562,6 @@
   <nav class="or-bottom-nav" aria-label="빠른 이동">
     <button type="button" class="or-bottom-nav__item is-active" data-bnav="listings"><span>🏠</span><span>매물</span></button>
     <button type="button" class="or-bottom-nav__item" data-bnav="search"><span>🔍</span><span>검색</span></button>
-    <button type="button" class="or-bottom-nav__item" data-bnav="cosign"><span>🤝</span><span>스마트 계약</span></button>
     <button type="button" class="or-bottom-nav__item" id="bnavAccount" data-bnav="account"><span>🔐</span><span id="bnavAccountLabel">로그인</span></button>
     <a href="/rent3_promo/" class="or-bottom-nav__item"><span>🛡️</span><span>AI진단</span></a>
   </nav>
@@ -614,7 +589,7 @@
   <script src="listings.js"></script>
   <script src="auth.js"></script>
   <script src="connect.js"></script>
-  <script src="app.js"></script>
+  <script src="app.js?v=20261215b"></script>
 <script src="/shared/ui/phone_fmt.js"></script>
 </body>
 </html>
