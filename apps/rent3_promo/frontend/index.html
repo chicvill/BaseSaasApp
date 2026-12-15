@@ -186,6 +186,11 @@
       background: linear-gradient(135deg, #10b981, #059669);
       border-color: rgba(255, 255, 255, 0.45);
     }
+    .btn-chip--share {
+      background: #fef08a;
+      border-color: #fde047;
+      color: #422006;
+    }
 
     /* Main Shell & Floating Pill Nav */
     .shell {
@@ -719,7 +724,7 @@
         </div>
         <div class="top-actions">
           <button type="button" id="btnInstallPwa" class="btn-chip btn-chip--accent">📲 앱 설치</button>
-          <button type="button" id="btnShareHub" class="btn-chip">🔗 카톡 공유</button>
+          <button type="button" id="btnShareHub" class="btn-chip btn-chip--share">🔗 SNS 공유</button>
           <a href="/rent3_promo/manual.html" class="btn-chip">📖 매뉴얼</a>
         </div>
       </div>
@@ -1245,12 +1250,12 @@
     </div>
   </div>
 
-  <!-- 카카오톡 공유 미리보기 모달 -->
+  <!-- SNS 공유 미리보기 모달 -->
   <div id="sharePreviewModal" class="modal-backdrop">
     <div class="modal-box" style="max-width:460px;">
-      <h3 style="margin:0 0 6px;">🔗 카카오톡 공유 메시지 (설명 + 링크)</h3>
+      <h3 style="margin:0 0 6px;">🔗 SNS 공유 메시지 (설명 + 링크)</h3>
       <p style="margin:0 0 10px; font-size:0.82rem; color:#475569;">
-        아래 문구와 링크가 함께 복사됩니다. 카카오톡 대화방에 그대로 붙여넣기(Ctrl+V / 길게 눌러 붙여넣기) 해주세요.
+        아래 문구와 링크가 함께 복사됩니다. 카카오톡·문자·SNS 대화방에 그대로 붙여넣기(Ctrl+V / 길게 눌러 붙여넣기) 해주세요.
       </p>
       <textarea id="sharePreviewText" readonly style="width:100%; min-height:200px; padding:10px 12px; border:1.5px solid #cbd5e1; border-radius:12px; font-size:0.83rem; line-height:1.55; background:#f8fafc; color:#0f172a; font-family:inherit; resize:vertical;"></textarea>
       <div id="sharePublicUrlBox" style="display:none; margin-top:10px; padding:10px; border-radius:12px; background:#eff6ff; border:1px solid #bfdbfe;">
@@ -1272,6 +1277,6 @@
   </div>
 
   <script src="/shared/ui/bass.js"></script>
-  <script src="/rent3_promo/app.js?v=6"></script>
+  <script src="/rent3_promo/app.js?v=7"></script>
 </body>
 </html>

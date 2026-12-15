@@ -246,7 +246,7 @@
     const copyShareMessage = async (msg) => {
       try {
         await navigator.clipboard.writeText(msg);
-        Bass.updateAppAlert("success", "설명과 링크를 함께 복사했습니다!", "카카오톡 대화방에 그대로 붙여넣기 해보세요.");
+        Bass.updateAppAlert("success", "설명과 링크를 함께 복사했습니다!", "카카오톡·SNS 대화방에 그대로 붙여넣기 해보세요.");
         return true;
       } catch (_) {
         Bass.updateAppAlert("warning", "아래 공유 창의 텍스트를 전체 선택해 복사해 주세요.");
