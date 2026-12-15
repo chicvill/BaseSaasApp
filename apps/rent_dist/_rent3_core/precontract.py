@@ -208,11 +208,31 @@ def create_precontract(
         pc.applicant_memo = (applicant_memo or "").strip()[:300]
         pc.checks = {**chk, "precontract_checked_at": now_iso()}
         pc.status = "PRE_BOOKED"
+        pc.lessor_visit_reply = ""
+        pc.lessor_visit_replied_at = ""
+        pc.tenant_signature = ""
+        pc.tenant_signed_at = ""
+        pc.lessor_onsite_id_checked = False
+        pc.lessor_onsite_terms_checked = False
+        pc.lessor_onsite_approved_at = ""
+        pc.lessor_onsite_memo = ""
+        pc.deposit_sent_at = ""
         pc.save(action="precontract_updated", app_source="rent3_precontract")
         for dup in existing[1:]:
             dup.status = "CANCELLED"
             dup.close_reason = "동일 신청인 재신청으로 최신 건에 통합됨"
             dup.save(action="precontract_deduped", app_source="rent3_precontract")
+        try:
+            from . import webpush
+            webpush.notify_lessor(
+                b_id,
+                title=f"📝 {room.room_no}호 온라인 가계약 재접수",
+                body=f"{name}님 방문 예약 ({pc.visit_date} {pc.visit_time})",
+                url=f"/rent3_lessor/?branch={b_id}&precontract={room.room_no}",
+                tag=f"precontract-{pc.id}",
+            )
+        except Exception:
+            pass
         return pc
 
     code = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(6))

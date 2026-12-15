@@ -1516,7 +1516,7 @@
       if (!picked) {
         const bookItem = items.find((p) => p.status === "PRE_BOOKED" && !p.lessor_visit_replied_at);
         if (bookItem) {
-          key = `book_${bookItem.id}`;
+          key = `book_${bookItem.id}_${bookItem.updated_at || ""}`;
           if (!sessionStorage.getItem(`r3_lsr_auto_${key}`)) {
             picked = bookItem;
             mode = "booking";
