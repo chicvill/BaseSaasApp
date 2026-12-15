@@ -4,7 +4,7 @@ apps/rent_dist/rent3/routers/hub_access.py — 지원 채팅 · 스마트폰 바
 from __future__ import annotations
 
 import hashlib
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
