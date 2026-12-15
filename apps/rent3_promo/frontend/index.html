@@ -579,11 +579,12 @@
       <button type="button" class="nav-tab" data-tab="demo">🚀 Rent3 체험·시현</button>
     </nav>
 
-    <!-- TAB 1: 무료 AI 서류 진단 (등기부등본 / 건축물대장 · 토지대장) -->
+    <!-- TAB 1: 무료 AI 서류 진단 (등기부등본 / 건축물대장 / 토지대장) -->
     <section id="tab-registry" class="tab-panel">
       <div class="sub-tabs">
         <button type="button" class="sub-tab active" data-doc-sub="registry">📜 등기부등본 AI 진단</button>
-        <button type="button" class="sub-tab" data-doc-sub="building">🏢 건축물·토지대장 AI 진단 (무료발급)</button>
+        <button type="button" class="sub-tab" data-doc-sub="building">🏢 건축물대장 AI 진단 (무료)</button>
+        <button type="button" class="sub-tab" data-doc-sub="land">🗺️ 토지대장 AI 진단 (무료)</button>
       </div>
 
       <div id="doc-registry" class="doc-panel">
@@ -649,15 +650,15 @@
       <div id="doc-building" class="doc-panel" style="display:none;">
         <div class="card">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
-            <h2 class="card-title" style="margin:0;">🏢 무료 AI 건축물대장 · 토지대장 진단기</h2>
+            <h2 class="card-title" style="margin:0;">🏢 무료 AI 건축물대장 위험 진단기</h2>
             <span class="privacy-pill">🔒 파일 서버 비저장 · 분석 후 즉시 폐기</span>
           </div>
           <p class="card-sub">
-            건축물대장(위반건축물·근생빌라·다가구 경고)과 토지대장(지목·면적·공시지가·소유자)을 자동으로 구분해 AI가 진단합니다.
+            위반건축물 표기(전세대출·보증보험 거절 사유), 불법 근린생활시설(근생빌라) 여부, 다가구 선순위 보증금 확인 필요 여부와 전용면적을 AI가 진단합니다.
           </p>
 
           <div class="notice-box" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-            <span>🆓 건축물대장·토지대장은 정부24·세움터에서 <strong>무료(0원)</strong>로 발급받을 수 있습니다.<br>
+            <span>🆓 건축물대장은 정부24·세움터에서 <strong>무료(0원)</strong>로 PDF 발급받을 수 있습니다.<br>
             <small style="color:#1e40af;">💡 정부24 보안 PDF는 암호화로 오류가 날 수 있으니, 오류 시 화면 캡처(사진) 또는 [PDF로 인쇄] 파일로 올려 주세요.</small></span>
             <div style="display:flex; gap:6px; flex-wrap:wrap;">
               <a href="https://www.gov.kr" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="padding:6px 11px; font-size:0.78rem;">정부24 무료발급 ↗</a>
@@ -680,7 +681,7 @@
           </div>
 
           <div class="field">
-            <label for="bldFile">건축물대장 또는 토지대장 PDF·사진 (최대 10MB)</label>
+            <label for="bldFile">건축물대장 PDF 또는 사진 (최대 10MB)</label>
             <input type="file" id="bldFile" accept="application/pdf,image/jpeg,image/png,image/webp">
           </div>
 
@@ -691,10 +692,58 @@
             </span>
           </label>
 
-          <button type="button" id="btnDiagnoseBuilding" class="btn-primary">🏢 무료 AI 건축물대장 · 토지대장 진단 시작</button>
+          <button type="button" id="btnDiagnoseBuilding" class="btn-primary">🏢 무료 AI 건축물대장 위험 진단 시작</button>
         </div>
 
         <div id="buildingResultCard" class="card" style="display:none;"></div>
+      </div>
+
+      <div id="doc-land" class="doc-panel" style="display:none;">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+            <h2 class="card-title" style="margin:0;">🗺️ 무료 AI 토지대장 위험 진단기</h2>
+            <span class="privacy-pill">🔒 파일 서버 비저장 · 분석 후 즉시 폐기</span>
+          </div>
+          <p class="card-sub">
+            지목(대지 여부·비주거 지목 경고), 토지 면적(㎡·평), 개별공시지가 및 공시지가 기준 추정 가액, 소유자·공유지분 동의 필요 여부를 AI가 정리합니다.
+          </p>
+
+          <div class="notice-box" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span>🆓 토지대장은 정부24에서 <strong>무료(0원)</strong>로 PDF 열람/발급할 수 있습니다.<br>
+            <small style="color:#1e40af;">💡 정부24 보안 PDF는 암호화로 오류가 날 수 있으니, 오류 시 화면 캡처(사진) 또는 [PDF로 인쇄] 파일로 올려 주세요.</small></span>
+            <a href="https://www.gov.kr" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="padding:6px 11px; font-size:0.78rem;">정부24 무료발급 ↗</a>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="landIntendedUse">계약 용도</label>
+              <select id="landIntendedUse">
+                <option value="residential">🏡 주거용 전·월세 (대지 여부 확인)</option>
+                <option value="commercial">🏪 상가 · 토지 · 업무용</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="landLessor">계약 예정 임대인 성명 (선택 — 소유자 대조용)</label>
+              <input type="text" id="landLessor" placeholder="예: 홍길동 (비워두면 대조 생략)">
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="landFile">토지대장 PDF 또는 사진 (최대 10MB)</label>
+            <input type="file" id="landFile" accept="application/pdf,image/jpeg,image/png,image/webp">
+          </div>
+
+          <label class="check-row" for="landAgree" style="margin-bottom:12px;">
+            <input type="checkbox" id="landAgree" checked>
+            <span style="font-size:0.84rem;">
+              <strong>[필수]</strong> 본 AI 진단은 참고용이며 서류 진위나 법률 책임을 대신하지 않음에 동의합니다. (업로드 파일은 저장하지 않고 분석 즉시 폐기됩니다)
+            </span>
+          </label>
+
+          <button type="button" id="btnDiagnoseLand" class="btn-primary">🗺️ 무료 AI 토지대장 진단 시작</button>
+        </div>
+
+        <div id="landResultCard" class="card" style="display:none;"></div>
       </div>
     </section>
 
@@ -969,6 +1018,6 @@
   </div>
 
   <script src="/shared/ui/bass.js"></script>
-  <script src="/rent3_promo/app.js?v=3"></script>
+  <script src="/rent3_promo/app.js?v=4"></script>
 </body>
 </html>

@@ -446,6 +446,14 @@
     const regBadge = !regRegistered
       ? (ri.status === "pending" ? "확정 대기" : "미등록")
       : (regFromBalance ? "잔금 최신" : (ri.verified_at ? ri.verified_at.slice(5) : "등재됨"));
+    const bi = r.building_ledger_info || {};
+    const bldRegistered = Boolean(r.building_ledger_checked);
+    const bldBadge = bi.is_violating_building
+      ? "위반 주의"
+      : (!bldRegistered
+        ? (bi.status === "pending" ? "확정 대기" : "미등록")
+        : (bi.verified_at ? bi.verified_at.slice(5) : "등재됨"));
+    const bldWarn = !bldRegistered || Boolean(bi.is_violating_building);
     const carNo = (r.tenant && r.tenant.car_number) ? String(r.tenant.car_number).trim() : "";
 
     const liveRen = liveSess && liveSess.mode === "RENEWAL" ? liveSess : null;
@@ -467,6 +475,7 @@
       if (!VIA_PIN) {
         items.push({ sep: true });
         items.push({ key: "registry", label: "📜 등기부등본 등재", pink: !regRegistered, badge: regBadge, badgeCls: !regRegistered ? "rl-ctx-badge--pink" : "bass-badge--ok" });
+        items.push({ key: "building_ledger", label: "🏢 건축물대장 등재", pink: bldWarn, badge: bldBadge, badgeCls: bldWarn ? "rl-ctx-badge--pink" : "bass-badge--ok" });
         items.push({ key: "doorlock", label: "🔑 도어락 · 주차", badge: carNo, badgeCls: "bass-badge--info" });
         items.push({ key: "invite", label: "📲 입주안내 카드" });
         if (nUnpaid > 0) items.push({ key: "unpaidmsg", label: "📨 미납 안내 문자", badge: `미납 ${nUnpaid}` });
@@ -479,6 +488,7 @@
         items.push({ key: "listing", label: "🏷️ 매물등록 · PDF", badge: r.is_published ? "공개중" : "", badgeCls: "bass-badge--ok" });
         items.push({ key: "smartcontract", label: liveNew ? "⚡ 신규 계약방 입장" : "📋 가계약 · 방문 승인", badge: liveNew ? "진행 중" : "가계약 확인", badgeCls: "bass-badge--info" });
         items.push({ key: "registry", label: "📜 등기부등본 등재", pink: !regRegistered, badge: regBadge, badgeCls: !regRegistered ? "rl-ctx-badge--pink" : "bass-badge--ok" });
+        items.push({ key: "building_ledger", label: "🏢 건축물대장 등재", pink: bldWarn, badge: bldBadge, badgeCls: bldWarn ? "rl-ctx-badge--pink" : "bass-badge--ok" });
         items.push({ key: "doorlock", label: "🔑 도어락 · 주차" });
         items.push({ key: "pubtoggle", label: r.is_published ? "🙈 매물 비공개 전환" : "👁️ 직거래 매물 공개" });
         items.push({ key: "promo", label: "📢 홍보글 복사" });
@@ -564,6 +574,7 @@
       else if (key === "smartcontract") L.showSmartContractModal(r.room_no);
       else if (key === "chat") { S.msgRoom = r.room_no; L.switchTab("messages"); }
       else if (key === "registry") L.openRoomRegistryModal(r.room_no);
+      else if (key === "building_ledger") L.openRoomBuildingLedgerModal(r.room_no);
       else if (key === "doorlock") L.openRoomDoorlockParkingModal(r.room_no);
       else if (key === "invite") L.showInviteModal(r.room_no);
       else if (key === "lostphone") L.revokeShortcuts(r.room_no);

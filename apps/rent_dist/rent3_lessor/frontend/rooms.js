@@ -1214,6 +1214,134 @@
     });
   }
 
+  function openRoomBuildingLedgerModal(roomNo) {
+    const rooms = (S.dash && S.dash.rooms) || [];
+    const r = rooms.find((x) => String(x.room_no) === String(roomNo));
+    if (!r) return;
+    const bldg = (S.dash && S.dash.building) || {};
+    const bldgAddr = String(bldg.address || "").trim();
+    const roomAddr = roomAddressForIros(bldgAddr, r.room_no);
+    const bi = r.building_ledger_info || {};
+    const st = bi.status || "";
+    const E = Bass.escapeHtml;
+
+    const risks = (bi.risks || []).map((x) =>
+      `<li style="color:${x.level === "high" ? "var(--err)" : x.level === "caution" ? "var(--warn, #b45309)" : "inherit"};">${E(x.text)}</li>`
+    ).join("");
+    const areaText = bi.exclusive_area_sqm
+      ? `${bi.exclusive_area_sqm}㎡${bi.exclusive_area_pyeong ? ` (약 ${bi.exclusive_area_pyeong}평)` : ""}`
+      : "-";
+
+    const confirmedBox = (r.building_ledger_checked && st === "confirmed")
+      ? `<div style="padding:11px 13px;border-radius:12px;background:${bi.is_violating_building ? "#fef2f2" : "#ecfdf5"};border:1px solid ${bi.is_violating_building ? "#fecaca" : "#86efac"};margin-bottom:12px;line-height:1.65;">
+           <div style="font-weight:800;color:${bi.is_violating_building ? "#991b1b" : "#166534"};margin-bottom:4px;">
+             ${bi.is_violating_building ? "🚨 위반건축물 표기 감지" : "✅ 건축물대장 확인 완료"} (${E(bi.verified_at || "-")})
+           </div>
+           <div>용도: <strong>${E(bi.unit_use || bi.main_use || "-")}</strong> · 전용면적: <strong>${E(areaText)}</strong> · 사용승인: <strong>${E(bi.approval_date || "-")}</strong></div>
+           ${bi.file ? `<button type="button" id="rmBldViewDoc" class="bass-btn bass-btn--sm" style="margin-top:8px;">📄 등재된 원본 보기</button>` : ""}
+         </div>`
+      : "";
+
+    const pendingBox = st === "pending"
+      ? `<div style="padding:12px 14px;border-radius:12px;background:#fffbeb;border:1.5px solid var(--primary);margin-bottom:12px;line-height:1.65;">
+           <div style="font-weight:800;color:#92400e;margin-bottom:4px;">🤖 AI 분석 결과 — 확인 후 완료해 주세요</div>
+           <div>위반건축물: <strong>${bi.is_violating_building ? "🚨 있음" + (bi.violation_detail ? ` (${E(bi.violation_detail)})` : "") : "✅ 없음"}</strong></div>
+           <div>주용도 · 호실용도: <strong>${E(bi.unit_use || bi.main_use || "읽지 못함")}</strong> · 전용면적: <strong>${E(areaText)}</strong></div>
+           <div>사용승인일: <strong>${E(bi.approval_date || "-")}</strong> · 소유자: <strong>${E(bi.owner_name || "-")}</strong></div>
+           ${risks ? `<ul style="margin:6px 0 6px 18px;padding:0;">${risks}</ul>` : ""}
+           ${bi.file ? `<button type="button" id="rmBldViewDoc" class="bass-btn bass-btn--sm" style="margin:4px 0 6px;">📄 업로드 파일 확인</button>` : ""}
+           <label style="display:flex;gap:8px;align-items:flex-start;min-height:36px;margin-top:6px;font-weight:700;cursor:pointer;">
+             <input type="checkbox" id="rmBldOrig" style="margin-top:3px;width:18px;height:18px;flex:none;">
+             <span>이상 없음을 확인합니다.</span>
+           </label>
+           <label style="display:flex;gap:8px;align-items:center;min-height:34px;cursor:pointer;">
+             <input type="checkbox" id="rmBldAll" style="width:17px;height:17px;">
+             <span>같은 건물의 모든 호실에 적용 (다가구·원룸 1회 등록)</span>
+           </label>
+           <button id="rmBldConfirm" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:44px;margin-top:8px;">✅ 완료</button>
+         </div>`
+      : "";
+
+    const body = openModal(`🏢 ${E(r.room_no)}호 건축물대장 등록`, `
+      <div style="font-size:13px;line-height:1.65;">
+        ${roomAddr ? `<div class="bass-muted" style="font-size:12.5px;margin-bottom:10px;">📍 ${E(roomAddr)}</div>` : ""}
+        ${confirmedBox}
+        ${pendingBox}
+        <div style="padding:12px 14px;border-radius:12px;border:1px solid var(--border,#e2e8f0);background:var(--surface-2,#f8fafc);display:flex;flex-direction:column;gap:8px;">
+          <button type="button" id="rmBldGovOpen" class="bass-btn bass-btn--primary" style="width:100%;min-height:44px;">🏛️ 주소 복사하고 정부24 열기 ↗</button>
+          <div class="bass-muted" style="font-size:12px;line-height:1.5;">
+            정부24에서 무료 발급 후 <strong>PDF</strong> 또는 <strong>화면 캡처 사진</strong>을 선택해 올려 주세요. (보안 PDF 오류 시 캡처 사진·[PDF로 인쇄] 권장)
+          </div>
+          <input type="file" id="rmBldFile" accept="application/pdf,image/*" class="bass-input">
+          <label style="display:flex;gap:6px;align-items:center;font-size:12.5px;cursor:pointer;">
+            <input type="checkbox" id="rmBldConsent" checked> AI 읽기에 동의(파일이 AI 서비스로 전송됩니다)
+          </label>
+          <button type="button" id="rmBldUpload" class="bass-btn" style="width:100%;min-height:42px;">📤 업로드 · AI 분석</button>
+        </div>
+      </div>
+    `);
+
+    const govBtn = body.querySelector("#rmBldGovOpen");
+    if (govBtn) govBtn.addEventListener("click", () => {
+      const addr = roomAddr || bldgAddr;
+      if (addr) copyAddressSync(addr);
+      const w = window.open("https://www.gov.kr", "_blank");
+      if (w) { try { w.opener = null; } catch (_) {} }
+      Bass.updateAppAlert("success", addr ? `${r.room_no}호 주소(${addr})를 복사하고 정부24를 열었습니다.` : "정부24를 열었습니다.");
+    });
+
+    const viewBtn = body.querySelector("#rmBldViewDoc");
+    if (viewBtn) viewBtn.addEventListener("click", function () {
+      Bass.withLock(this, async () => {
+        const headers = {};
+        const tk = Bass.token();
+        if (tk) headers["Authorization"] = "Bearer " + tk;
+        const resp = await fetch(`/api/rent3_lessor/rooms/${encodeURIComponent(r.id)}/building-ledger/doc`, { headers });
+        if (!resp.ok) throw new Error("건축물대장 원본 파일을 열 수 없습니다.");
+        const blob = await resp.blob();
+        const url = URL.createObjectURL(blob);
+        window.open(url, "_blank", "noopener");
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      }, "여는 중…");
+    });
+
+    const confBtn = body.querySelector("#rmBldConfirm");
+    if (confBtn) confBtn.addEventListener("click", function () {
+      const origChk = body.querySelector("#rmBldOrig");
+      if (!origChk || !origChk.checked) {
+        Bass.updateAppAlert("warning", "'이상 없음을 확인합니다.'에 체크해 주세요.");
+        if (origChk) origChk.focus();
+        return;
+      }
+      Bass.withLock(this, async () => {
+        const res = await Bass.api(APP_ID, `/rooms/${r.id}/building-ledger/confirm`, {
+          method: "POST",
+          body: { checked_original: true, all_rooms: body.querySelector("#rmBldAll").checked },
+        });
+        Bass.updateAppAlert("success", res.message);
+        await L.refresh();
+        closeModal();
+      });
+    });
+
+    const upBtn = body.querySelector("#rmBldUpload");
+    if (upBtn) upBtn.addEventListener("click", function () {
+      Bass.withLock(this, async () => {
+        const file = body.querySelector("#rmBldFile").files[0];
+        if (!file) { Bass.updateAppAlert("warning", "건축물대장 파일(PDF·사진)을 먼저 골라 주세요."); return; }
+        if (file.size > 10 * 1024 * 1024) { Bass.updateAppAlert("warning", "파일은 10MB 이하만 가능합니다."); return; }
+        const dataUrl = await new Promise((res, rej) => { const rd = new FileReader(); rd.onload = () => res(rd.result); rd.onerror = rej; rd.readAsDataURL(file); });
+        const res = await Bass.api(APP_ID, `/rooms/${r.id}/building-ledger/read`, {
+          method: "POST",
+          body: { attachment_data_url: dataUrl, consent: body.querySelector("#rmBldConsent").checked },
+        });
+        Bass.updateAppAlert("success", res.message);
+        await L.refresh();
+        openRoomBuildingLedgerModal(r.room_no);
+      });
+    });
+  }
+
   function openRoomDoorlockParkingModal(roomNo) {
     const rooms = (S.dash && S.dash.rooms) || [];
     const r = rooms.find((x) => String(x.room_no) === String(roomNo));
@@ -1288,7 +1416,7 @@
     bizPickerHtml, bindBizPicker, bizDataUrl,
     renderApplication, renderFranchiseBanner,
     showPromoModal, showBuildingModal, showBizRegModal, showTenantBizRegModal,
-    openRoomRegistryModal, openRoomDoorlockParkingModal,
+    openRoomRegistryModal, openRoomBuildingLedgerModal, openRoomDoorlockParkingModal,
     renderRoomsTab,
   });
 })();

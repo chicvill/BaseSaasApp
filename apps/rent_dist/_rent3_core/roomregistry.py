@@ -281,3 +281,160 @@ def overwrite_from_verified_read(
         source=source,
         allowed_prefix=allowed_prefix,
     )
+
+
+# ── 건축물대장 등재 · AI 위반건축물 확인 · 공개 요약 ────────────────────────────────
+
+def _save_building_file(room_id: str, binary: bytes, mime: str) -> Dict[str, str]:
+    from .broker import ALLOWED_MIME_TO_EXT
+    ext = ALLOWED_MIME_TO_EXT[mime][0]
+    abs_dir = os.path.join(pool().pool_dir, "uploads", "room_building")
+    os.makedirs(abs_dir, exist_ok=True)
+    filename = f"{room_id}.{ext}"
+    target = os.path.join(abs_dir, filename)
+    tmp = f"{target}.{os.getpid()}.tmp"
+    with open(tmp, "wb") as fp:
+        fp.write(binary)
+        fp.flush()
+        os.fsync(fp.fileno())
+    os.replace(tmp, target)
+    return {"file": f"uploads/room_building/{filename}", "sha256": hashlib.sha256(binary).hexdigest()}
+
+
+def read_building_ledger(
+    room: Room,
+    data_url: str,
+    consent: bool,
+    app_source: str = "rent3_lessor",
+) -> Dict[str, Any]:
+    """건축물대장 파일을 보관하고 AI 로 읽어 '확인 대기(pending)'로 저장한다(확정은 confirm_building_ledger)."""
+    if not consent:
+        raise DomainError("AI 읽기에 동의해 주세요.", hint="올린 건축물대장이 AI 서비스로 전송되어 글자를 읽는 데 쓰입니다.")
+    prev = getattr(room, "building_ledger_info", None) or {}
+    if int(prev.get("ai_calls") or 0) >= MAX_AI_CALLS:
+        raise DomainError(f"이 호실의 건축물대장 AI 읽기 횟수({MAX_AI_CALLS}회)를 모두 썼습니다.", hint="관리인에게 문의해 주세요.")
+    binary, mime = registry_ai.decode_data_url(data_url)
+    res = registry_ai.analyze_building_ledger(
+        binary,
+        mime,
+        lessor_names=_lessor_names(room),
+        is_commercial=bool(getattr(room, "vat_applicable", False)),
+    )
+    if res["status"] != "ok":
+        raise DomainError(
+            res.get("message") or "건축물대장을 읽지 못했습니다.",
+            hint="정부24 보안 PDF는 화면 캡처(사진) 또는 [PDF로 인쇄]한 파일로 올려 주세요.",
+        )
+    ex = res["extracted"]
+    if ex["document_type"] != "building_ledger":
+        raise DomainError("건축물대장이 아닌 문서로 보입니다.", hint="정부24/세움터에서 발급한 건축물대장(PDF·사진)을 올려 주세요.")
+    saved = _save_building_file(room.id, binary, mime)
+    risks = res.get("risks") or []
+    clean_building = (not ex["is_violating_building"]) and (not any(r.get("level") == "high" for r in risks)) and bool(ex["readable"])
+    room.building_ledger_info = {
+        "status": "pending",
+        "ledger_kind": ex["ledger_kind"],
+        "property_address": ex["property_address"],
+        "building_name": ex["building_name"],
+        "ho_name": ex["ho_name"],
+        "is_violating_building": bool(ex["is_violating_building"]),
+        "violation_detail": ex["violation_detail"],
+        "main_use": ex["main_use"],
+        "unit_use": ex["unit_use"],
+        "housing_type": ex["housing_type"],
+        "exclusive_area_sqm": ex["exclusive_area_sqm"],
+        "exclusive_area_pyeong": ex["exclusive_area_pyeong"],
+        "approval_date": ex["approval_date"],
+        "owner_name": ex["owner_name"],
+        "readable": bool(ex["readable"]),
+        "clean_building": bool(clean_building),
+        "risks": risks,
+        "file": saved["file"],
+        "sha256": saved["sha256"],
+        "ai_calls": int(prev.get("ai_calls") or 0) + 1,
+        "read_at": now_iso(),
+        "verified_at": "",
+    }
+    room.building_ledger_checked = False
+    room.save(action="room_building_ledger_read", app_source=app_source)
+    return room.building_ledger_info
+
+
+def confirm_building_ledger(
+    room: Room,
+    all_rooms: bool = False,
+    app_source: str = "rent3_lessor",
+) -> Dict[str, Any]:
+    """임대인이 건축물대장 내용을 확인해 확정 → building_ledger_checked=True."""
+    info = dict(getattr(room, "building_ledger_info", None) or {})
+    if info.get("status") != "pending":
+        raise DomainError("확정할 건축물대장 읽기 결과가 없습니다.", hint="먼저 건축물대장을 올려 읽어 주세요.")
+    today = date_today().isoformat()
+    info.update({
+        "status": "confirmed",
+        "verified_at": today,
+        "lessor_accuracy_confirmed": True,
+        "lessor_accuracy_confirmed_at": now_iso(),
+    })
+    room.building_ledger_info = info
+    room.building_ledger_checked = True
+    room.save(action="room_building_ledger_confirmed", app_source=app_source)
+    shared = 0
+    if all_rooms:
+        copy = {k: v for k, v in info.items() if k not in ("risks", "ai_calls", "read_at")}
+        copy["shared_from"] = room.id
+        for o in Room.find(branch=room.branch):
+            if o.id != room.id:
+                o.building_ledger_info = dict(copy)
+                o.building_ledger_checked = True
+                o.save(action="room_building_ledger_shared", app_source=app_source)
+                shared += 1
+    return {"verified_at": today, "shared": shared}
+
+
+def building_doc_path(room: Room, *, allow_pending: bool = False) -> Optional[Tuple[str, str, str]]:
+    """임대인이 올린 건축물대장 파일의 (절대경로, MIME, 다운로드 파일명)을 반환한다."""
+    info = getattr(room, "building_ledger_info", None) or {}
+    if not allow_pending and not getattr(room, "building_ledger_checked", False):
+        return None
+    rel = str(info.get("file") or "").strip().replace("\\", "/")
+    if not rel or not rel.startswith("uploads/room_building/"):
+        return None
+    base_dir = os.path.realpath(os.path.join(pool().pool_dir, "uploads", "room_building"))
+    target = os.path.realpath(os.path.join(pool().pool_dir, rel))
+    if not (target == base_dir or target.startswith(base_dir + os.sep)) or not os.path.isfile(target):
+        return None
+    ext = os.path.splitext(target)[1].lower()
+    mime = _EXT_TO_MIME.get(ext, "application/octet-stream")
+    fname = f"building_{room.room_no}{ext or '.pdf'}"
+    return target, mime, fname
+
+
+def public_building_summary(room: Room) -> Optional[Dict[str, Any]]:
+    """공개 매물 상세(슬라이드 5)에 제시할 안전한 임대인 등록 건축물대장 요약."""
+    info = getattr(room, "building_ledger_info", None) or {}
+    if not getattr(room, "building_ledger_checked", False) or not info:
+        return None
+    doc = building_doc_path(room)
+    ver = str(info.get("sha256") or "")[:12] or str(info.get("read_at") or info.get("verified_at") or "").replace(":", "").replace("-", "").replace("T", "")
+    doc_url = f"/api/rent3/pool/listings/{room.id}/building-doc" + (f"?v={ver}" if ver else "") if doc else ""
+    return {
+        "verified_at": str(info.get("verified_at") or ""),
+        "ledger_kind": str(info.get("ledger_kind") or "건축물대장"),
+        "is_violating_building": bool(info.get("is_violating_building")),
+        "violation_detail": str(info.get("violation_detail") or ""),
+        "main_use": str(info.get("main_use") or ""),
+        "unit_use": str(info.get("unit_use") or ""),
+        "housing_type": str(info.get("housing_type") or ""),
+        "exclusive_area_sqm": info.get("exclusive_area_sqm"),
+        "exclusive_area_pyeong": info.get("exclusive_area_pyeong"),
+        "approval_date": str(info.get("approval_date") or ""),
+        "owner_name": str(info.get("owner_name") or ""),
+        "clean_building": bool(info.get("clean_building")),
+        "lessor_accuracy_confirmed": bool(info.get("lessor_accuracy_confirmed")),
+        "lessor_accuracy_confirmed_at": str(info.get("lessor_accuracy_confirmed_at") or ""),
+        "has_file": doc is not None,
+        "doc_mime": doc[1] if doc else "",
+        "doc_url": doc_url,
+    }
+

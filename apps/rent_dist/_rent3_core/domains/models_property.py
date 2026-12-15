@@ -116,6 +116,8 @@ class Room(PoolObj):
     doorlock_pwd: str = ""
     registry_checked: bool = False
     registry_info: Dict[str, Any] = Field(default_factory=dict)
+    building_ledger_checked: bool = False
+    building_ledger_info: Dict[str, Any] = Field(default_factory=dict)
     status_description: str = ""
     option_list: List[Dict[str, Any]] = Field(default_factory=list)
     listing_spec: Dict[str, Any] = Field(default_factory=dict)  # 표준임대차계약서 참조 매물 세부조건(케이블TV·인터넷·엘리베이터·관리비포함·특약 등)

@@ -282,6 +282,48 @@
       return summaryHtml + pdfHtml;
     }
 
+    function buildBuildingLiveHtml(curBld) {
+      const docUrl = (curBld && curBld.has_file && curBld.doc_url) ? curBld.doc_url : "";
+      const docDownloadUrl = docUrl ? `${docUrl}${docUrl.includes("?") ? "&" : "?"}download=1` : "";
+      const areaSqmBld = Number(curBld && curBld.exclusive_area_sqm || 0);
+      const areaText = areaSqmBld > 0
+        ? `${areaSqmBld}㎡${curBld.exclusive_area_pyeong ? ` (약 ${curBld.exclusive_area_pyeong}평)` : ""}`
+        : "-";
+      const summaryHtml = curBld
+        ? `<div class="r3-lm-sec">
+             <h4>🏢 임대인 등록 건축물대장 요약</h4>
+             <table class="r3-lm-table">
+               <tr><th>확인일 · 위반여부</th><td><strong>${esc(curBld.verified_at || "-")}</strong> ${curBld.is_violating_building ? `<span class="r3-lm-pill r3-lm-pill--no" style="margin-left:6px;">🚨 위반건축물 표기 있음${curBld.violation_detail ? ` (${esc(curBld.violation_detail)})` : ""}</span>` : `<span class="r3-lm-pill r3-lm-pill--ok" style="margin-left:6px;">✅ 위반건축물 없음</span>`}</td></tr>
+               <tr><th>주용도 · 호실용도</th><td><strong>${esc(curBld.unit_use || curBld.main_use || "-")}</strong>${curBld.housing_type ? ` (${esc(curBld.housing_type)})` : ""}</td></tr>
+               <tr><th>전용면적 · 사용승인</th><td>${esc(areaText)} · 승인일 <strong>${esc(curBld.approval_date || "-")}</strong></td></tr>
+               <tr><th>대장 소유자</th><td><strong>${esc(curBld.owner_name || "-")}</strong></td></tr>
+               ${curBld.lessor_accuracy_confirmed
+                 ? `<tr><th>임대인 확인</th><td><strong style="color:#15803d;">✅ 건축물대장 이상 없음 확인 완료</strong></td></tr>`
+                 : ""}
+             </table>
+           </div>`
+        : "";
+      const pdfHtml = `
+        <div class="r3-lm-pdf-box" style="margin-bottom:12px;">
+          <div style="font-size:13.5px;font-weight:800;color:#1e3a8a;margin-bottom:6px;">🏢 임대인 등록 건축물대장 (${curBld && curBld.ledger_kind ? esc(curBld.ledger_kind) : "정부24 무료발급"})</div>
+          ${docUrl
+            ? `<div style="font-size:12.5px;color:#334155;margin-bottom:10px;">
+                 임대인이 등록한 건축물대장 참고본입니다. 전세대출·보증보험 가입 시 <strong>위반건축물 없음</strong>과 <strong>주용도</strong>를 확인하세요.
+               </div>
+               <div style="display:flex;flex-wrap:nowrap;gap:8px;">
+                 <a href="${esc(docUrl)}" target="_blank" rel="noopener" class="r3-lm-btn r3-lm-btn--primary" style="flex:1;justify-content:center;white-space:nowrap;">📄 PDF 미리보기</a>
+                 <a href="${esc(docDownloadUrl)}" download class="r3-lm-btn" style="flex:1;justify-content:center;white-space:nowrap;">⬇️ PDF 다운로드</a>
+               </div>`
+            : `<div style="font-size:12.5px;color:#475569;line-height:1.6;">
+                 임대인이 아직 건축물대장을 등록하지 않았습니다. 정부24에서 누구나 무료로 직접 확인하실 수 있습니다.
+                 <div style="margin-top:8px;">
+                   <a href="https://www.gov.kr" target="_blank" rel="noopener noreferrer" class="r3-lm-btn" style="padding:6px 12px;font-size:12.5px;">정부24 무료발급 ↗</a>
+                 </div>
+               </div>`}
+        </div>`;
+      return summaryHtml + pdfHtml;
+    }
+
     const wrap = document.createElement("div");
     wrap.id = "r3ListingDetailModal";
     wrap.className = "r3-lm-backdrop";
@@ -431,6 +473,7 @@
 
             <!-- 슬라이드 5: 건축물대장 · 국토부 실거래가 확인 -->
             <section class="r3-lm-slide" data-slide-idx="4">
+              <div id="r3LmBuildingLiveWrap">${buildBuildingLiveHtml(listing.lessor_building_preview || null)}</div>
               <div style="padding:10px 12px;border-radius:12px;border:1px solid #bfdbfe;background:#eff6ff;font-size:12.5px;line-height:1.6;color:#1e3a8a;margin-bottom:10px;">
                 <div style="font-weight:800;margin-bottom:4px;">📌 계약 전 건축물대장 · 실거래가에서 꼭 확인할 사항</div>
                 <div><strong>1) 건축물대장:</strong> ① <strong>위반건축물</strong> 등재 여부(전세대출·보증보험 거절 사유) ② <strong>주용도</strong>(근린생활시설 등 비주거 불법 용도 여부) ③ <strong>전용면적·층수</strong> 일치 여부</div>

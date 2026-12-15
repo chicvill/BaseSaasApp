@@ -380,8 +380,8 @@
     }, "AI가 등기부등본을 분석 중입니다... ⏳"));
   }
 
-  function renderBuildingResult(data) {
-    const box = document.getElementById("buildingResultCard");
+  function renderBuildingResult(data, targetCardId = "buildingResultCard") {
+    const box = document.getElementById(targetCardId);
     if (!box) return;
     const ex = data.extracted || {};
     const risks = Array.isArray(data.risks) ? data.risks : [];
@@ -501,9 +501,38 @@
           agreed_disclaimer: true,
         },
       });
-      renderBuildingResult(res);
-      Bass.updateAppAlert("success", "AI 대장 위험 진단을 완료했습니다.", "업로드된 파일은 서버에서 즉시 폐기되었습니다.");
-    }, "AI가 대장 서류를 분석 중입니다... ⏳"));
+      renderBuildingResult(res, "buildingResultCard");
+      Bass.updateAppAlert("success", "AI 건축물대장 위험 진단을 완료했습니다.", "업로드된 파일은 서버에서 즉시 폐기되었습니다.");
+    }, "AI가 건축물대장을 분석 중입니다... ⏳"));
+  }
+
+  function initLandDiag() {
+    const btn = document.getElementById("btnDiagnoseLand");
+    if (!btn) return;
+    btn.addEventListener("click", () => Bass.withLock(btn, async () => {
+      const fileEl = document.getElementById("landFile");
+      const file = fileEl?.files?.[0];
+      if (!file) {
+        Bass.updateAppAlert("warning", "토지대장 PDF 또는 이미지 파일을 먼저 선택해 주세요.");
+        return;
+      }
+      if (!document.getElementById("landAgree")?.checked) {
+        Bass.updateAppAlert("warning", "참고용 안내 및 파일 비저장 동의에 체크해 주세요.");
+        return;
+      }
+      const dataUrl = await readFileAsDataUrl(file);
+      const res = await Bass.api(APP_ID, "/ai-building-diagnose", {
+        method: "POST",
+        body: {
+          data_url: dataUrl,
+          intended_use: document.getElementById("landIntendedUse")?.value || "residential",
+          lessor_name: document.getElementById("landLessor")?.value || "",
+          agreed_disclaimer: true,
+        },
+      });
+      renderBuildingResult(res, "landResultCard");
+      Bass.updateAppAlert("success", "AI 토지대장 위험 진단을 완료했습니다.", "업로드된 파일은 서버에서 즉시 폐기되었습니다.");
+    }, "AI가 토지대장을 분석 중입니다... ⏳"));
   }
 
   // ── 4. Calculators ────────────────────────────────────────────────────────────
@@ -915,6 +944,7 @@
     initPwaAndShare();
     initRegistryDiag();
     initBuildingDiag();
+    initLandDiag();
     initCalculators();
     initArcadeGame();
     initDemo();

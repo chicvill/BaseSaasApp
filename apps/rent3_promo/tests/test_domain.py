@@ -284,6 +284,9 @@ class TestRent3PromoGateway(unittest.TestCase):
         r_index = self.client.get("/rent3_promo/")
         self.assertEqual(r_index.status_code, 200)
         self.assertIn("임대차 안심 허브", r_index.text)
+        self.assertIn("등기부등본 AI 진단", r_index.text)
+        self.assertIn("건축물대장 AI 진단", r_index.text)
+        self.assertIn("토지대장 AI 진단", r_index.text)
 
         r_manual = self.client.get("/rent3_promo/manual.html")
         self.assertEqual(r_manual.status_code, 200)

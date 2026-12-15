@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rent3-promo-v3';
+const CACHE_NAME = 'rent3-promo-v4';
 const APP_SHELL = [
   '/rent3_promo/',
   '/rent3_promo/index.html',

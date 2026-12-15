@@ -345,3 +345,219 @@ def analyze_bizreg(binary: bytes, mime: str) -> Dict[str, Any]:
         "analyzed_at": datetime.now().isoformat(timespec="seconds"),
     }
 
+
+BUILDING_LEDGER_PROMPT = """당신은 한국 건축물대장(총괄표제부, 일반건축물대장, 집합건축물대장 표제부·전유부 등) 문서를 읽어 항목을 추출하는 도구입니다.
+첨부된 문서를 읽고 아래 JSON 스키마로만 답하세요. 설명이나 마크다운 없이 순수 JSON만 출력합니다.
+
+규칙:
+- 문서에 적힌 내용만 옮기세요. 읽을 수 없거나 없는 값은 null 또는 빈 문자열로 두세요.
+- 상단이나 우측, 변동사항란에 '위반건축물' 표기 또는 시정명령·무단증축·불법용도변경 등 위반 내역이 적혀 있으면 "is_violating_building": true 로 표시하세요.
+- 면적은 숫자만(㎡ 단위 실수). 평수로 환산하지 마세요.
+- 날짜는 YYYY-MM-DD (사용승인일).
+- 이 문서가 건축물대장이 아니면 "document_type": "other" 로 하세요.
+
+스키마:
+{
+  "document_type": "building_ledger" 또는 "other",
+  "readable": true 또는 false,
+  "ledger_kind": "집합건축물대장(전유부)|집합건축물대장(표제부)|일반건축물대장|총괄표제부|기타",
+  "property_address": "대지위치 / 도로명주소",
+  "building_name": "건물명(없으면 null)",
+  "ho_name": "호명칭(예: 403호, 없으면 null)",
+  "is_violating_building": true 또는 false,
+  "violation_detail": "위반건축물 표기 또는 위반 내용 요약(없으면 null)",
+  "main_use": "주용도(예: 단독주택(다가구주택), 공동주택(다세대주택), 업무시설(오피스텔), 제2종근린생활시설)",
+  "unit_use": "전유부/해당 호실 용도(예: 다세대주택, 사무소, 근린생활시설, 없으면 null)",
+  "housing_type": "다가구주택|다세대주택|연립주택|아파트|오피스텔|단독주택|근린생활시설|기타",
+  "exclusive_area_sqm": 전유면적 숫자(㎡, 없으면 null),
+  "approval_date": "사용승인일 YYYY-MM-DD(없으면 null)",
+  "owner_name": "소유자 성명(복수면 쉼표 구분, 없으면 null)",
+  "notes": "읽기 어려웠던 부분이나 특이사항(없으면 null)"
+}"""
+
+
+def _to_float_sqm(val: Any) -> Optional[float]:
+    if val in (None, ""):
+        return None
+    m = re.search(r"\d+(?:\.\d+)?", str(val).replace(",", ""))
+    if not m:
+        return None
+    try:
+        return round(float(m.group(0)), 2)
+    except ValueError:
+        return None
+
+
+def read_building_ledger(binary: bytes, mime: str) -> Dict[str, Any]:
+    """Gemini 에 건축물대장 문서를 보내 항목을 추출한다."""
+    client = _client()
+    if not client.is_available:
+        return {
+            "status": "unavailable",
+            "raw": None,
+            "message": "서버에 GEMINI_API_KEY가 설정되어 있지 않아 AI 읽기를 쓸 수 없습니다.",
+        }
+    b64 = base64.b64encode(binary).decode("ascii")
+    try:
+        text = asyncio.run(client.generate_with_image(BUILDING_LEDGER_PROMPT, b64, mime_type=mime))
+    except Exception as exc:
+        return {"status": "failed", "raw": None, "message": f"AI 호출에 실패했습니다: {type(exc).__name__}"}
+    try:
+        raw = json.loads(clean_json_markdown(text))
+    except Exception:
+        return {"status": "failed", "raw": None, "message": "AI 응답을 해석하지 못했습니다. 선명한 파일로 다시 시도해 주세요."}
+    if not isinstance(raw, dict) or raw.get("mock"):
+        detail = (client.last_error or (raw.get("error_message") if isinstance(raw, dict) else "") or "").strip()
+        lower = detail.lower()
+        if (mime == "application/pdf" and b"/Encrypt" in binary) or any(
+            k in lower for k in ("400", "invalid_argument", "password", "encrypt", "document has no pages")
+        ):
+            return {
+                "status": "failed",
+                "raw": None,
+                "message": "보안(암호화) 처리된 PDF 문서여서 AI가 읽지 못했습니다. 화면 캡처(사진) 또는 [PDF로 인쇄]한 파일로 올려 주세요.",
+            }
+        return {
+            "status": "unavailable",
+            "raw": None,
+            "message": detail or "AI 서비스를 쓸 수 없는 상태입니다(키 또는 쿼터).",
+        }
+    return {"status": "ok", "raw": raw, "message": ""}
+
+
+def normalize_building_ledger(raw: Dict[str, Any]) -> Dict[str, Any]:
+    sqm = _to_float_sqm(raw.get("exclusive_area_sqm"))
+    pyeong = round(sqm / 3.3058, 1) if sqm and sqm > 0 else None
+    app_d = _parse_date(raw.get("approval_date"))
+    return {
+        "document_type": "building_ledger" if raw.get("document_type") == "building_ledger" else "other",
+        "readable": bool(raw.get("readable", True)),
+        "ledger_kind": str(raw.get("ledger_kind") or "").strip(),
+        "property_address": str(raw.get("property_address") or "").strip(),
+        "building_name": str(raw.get("building_name") or "").strip(),
+        "ho_name": str(raw.get("ho_name") or "").strip(),
+        "is_violating_building": bool(raw.get("is_violating_building")),
+        "violation_detail": str(raw.get("violation_detail") or "").strip(),
+        "main_use": str(raw.get("main_use") or "").strip(),
+        "unit_use": str(raw.get("unit_use") or "").strip(),
+        "housing_type": str(raw.get("housing_type") or "").strip(),
+        "exclusive_area_sqm": sqm,
+        "exclusive_area_pyeong": pyeong,
+        "approval_date": app_d.isoformat() if app_d else str(raw.get("approval_date") or "").strip(),
+        "owner_name": str(raw.get("owner_name") or "").strip(),
+        "notes": str(raw.get("notes") or "").strip(),
+    }
+
+
+def assess_building_risks(
+    ex: Dict[str, Any],
+    *,
+    lessor_names: List[str],
+    is_commercial: bool = False,
+    today: Optional[date] = None,
+) -> List[Dict[str, str]]:
+    today = today or date.today()
+    risks: List[Dict[str, str]] = []
+
+    if ex["document_type"] != "building_ledger":
+        risks.append({
+            "level": "high",
+            "code": "NOT_BUILDING_LEDGER",
+            "text": "건축물대장이 아닌 문서로 보입니다. 정부24/세움터에서 발급한 건축물대장을 올려 주세요.",
+        })
+        return risks
+
+    if not ex["readable"]:
+        risks.append({
+            "level": "caution",
+            "code": "UNREADABLE",
+            "text": "글자가 흐려 일부를 읽지 못했습니다. 원본과 대조해 주세요.",
+        })
+
+    if ex["is_violating_building"]:
+        detail = f" ({ex['violation_detail']})" if ex["violation_detail"] else ""
+        risks.append({
+            "level": "high",
+            "code": "VIOLATING_BUILDING",
+            "text": f"위반건축물 표기가 감지되었습니다{detail}. 전세대출·보증보험 가입이 제한될 수 있습니다.",
+        })
+
+    combined_use = f"{ex['main_use']} {ex['unit_use']} {ex['housing_type']}"
+    residential_keywords = ("주택", "아파트", "다세대", "다가구", "연립", "도시형")
+    commercial_keywords = ("근린생활", "근생", "사무소", "소매점", "점포", "상가", "업무시설")
+
+    if not is_commercial:
+        unit_text = ex["unit_use"] or ex["main_use"]
+        has_commercial = any(k in unit_text for k in commercial_keywords)
+        has_residential = any(k in unit_text for k in residential_keywords)
+        if has_commercial and not has_residential and "오피스텔" not in combined_use:
+            risks.append({
+                "level": "high",
+                "code": "NON_RESIDENTIAL_USE",
+                "text": f"용도가 '{unit_text}'(비주거용 근린생활시설 등)입니다. 주거용 임대 시 불법 용도변경 위험을 확인하세요.",
+            })
+
+    if "다가구" in combined_use:
+        risks.append({
+            "level": "caution",
+            "code": "DAGAGU_WARNING",
+            "text": "다가구주택입니다. 계약 시 타 호실 선순위 보증금 합계(전입세대열람내역) 안내가 필요합니다.",
+        })
+
+    if "오피스텔" in combined_use and not is_commercial:
+        risks.append({
+            "level": "caution",
+            "code": "OFFICETEL_CHECK",
+            "text": "오피스텔입니다. 주거용 전입신고 가능 여부 및 특약을 명시하세요.",
+        })
+
+    names = {_norm_name(n) for n in lessor_names if n}
+    if ex["owner_name"] and names:
+        owners = [_norm_name(o) for o in ex["owner_name"].split(",") if o.strip()]
+        if owners and not any(o in names for o in owners):
+            risks.append({
+                "level": "caution",
+                "code": "OWNER_MISMATCH",
+                "text": f"건축물대장 소유자({ex['owner_name']})가 임대인과 다를 수 있습니다. 등기부등본과 대조해 주세요.",
+            })
+
+    app_d = _parse_date(ex["approval_date"])
+    if app_d and (today - app_d).days >= 365 * 30:
+        years = (today - app_d).days // 365
+        risks.append({
+            "level": "info",
+            "code": "OLD_BUILDING",
+            "text": f"사용승인일({app_d.isoformat()}) 기준 약 {years}년 경과 건물입니다.",
+        })
+
+    if not any(r["level"] in ("high", "caution") for r in risks):
+        risks.append({
+            "level": "info",
+            "code": "NO_FLAG",
+            "text": "위반건축물이나 용도 위반 위험이 보이지 않습니다.",
+        })
+
+    return risks
+
+
+def analyze_building_ledger(
+    binary: bytes,
+    mime: str,
+    *,
+    lessor_names: List[str],
+    is_commercial: bool = False,
+) -> Dict[str, Any]:
+    res = read_building_ledger(binary, mime)
+    if res["status"] != "ok":
+        return {"status": res["status"], "message": res["message"], "extracted": None, "risks": []}
+    ex = normalize_building_ledger(res["raw"] or {})
+    risks = assess_building_risks(ex, lessor_names=lessor_names, is_commercial=is_commercial)
+    return {
+        "status": "ok",
+        "message": "",
+        "extracted": ex,
+        "risks": risks,
+        "analyzed_at": datetime.now().isoformat(timespec="seconds"),
+    }
+
+

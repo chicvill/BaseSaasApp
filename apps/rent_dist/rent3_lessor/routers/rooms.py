@@ -650,6 +650,57 @@ def get_lessor_room_registry_doc(room_id: str, download: int = 0):
     )
 
 
+@router.post("/rooms/{room_id}/building-ledger/read")
+def room_building_ledger_read(room_id: str, req: RoomRegistryReadReq):
+    """건축물대장(PDF·사진)을 올리면 보관하고 AI 로 읽어 '확인 대기'로 저장한다(확정은 /building-ledger/confirm)."""
+    from apps.rent_dist._rent3_core import roomregistry as rr
+    room = Room.require(room_id)
+    info = rr.read_building_ledger(room, req.attachment_data_url, req.consent)
+    return {
+        "success": True,
+        "message": "건축물대장을 읽었습니다. 아래 내용을 확인한 뒤 [완료]를 눌러 주세요.",
+        "building_ledger": info,
+    }
+
+
+@router.post("/rooms/{room_id}/building-ledger/confirm")
+def room_building_ledger_confirm(room_id: str, req: RoomRegistryConfirmReq):
+    from apps.rent_dist._rent3_core import roomregistry as rr
+    room = Room.require(room_id)
+    if not req.checked_original:
+        raise DomainError("이상 없음을 확인했는지 체크해 주세요.", hint="정부24 원본과 AI 가 읽은 값을 비교한 뒤 체크해 주세요.")
+    res = rr.confirm_building_ledger(room, all_rooms=req.all_rooms)
+    return {
+        "success": True,
+        "message": f"{room.room_no}호 건축물대장을 확인 완료로 기록했습니다" + (f" (같은 건물 {res['shared']}개 호실에도 적용)." if res["shared"] else "."),
+        **res,
+    }
+
+
+@router.get("/rooms/{room_id}/building-ledger/doc")
+def get_lessor_room_building_doc(room_id: str, download: int = 0):
+    """임대인이 자기 호실에 올려 둔 건축물대장 파일(PDF·사진)을 미리보기/다운로드한다."""
+    from apps.rent_dist._rent3_core import roomregistry as rr
+    room = Room.require(room_id)
+    doc = rr.building_doc_path(room, allow_pending=True)
+    if not doc:
+        raise DomainError("등록된 건축물대장 파일이 없습니다.", hint="먼저 건축물대장(PDF·사진)을 올려서 읽어 주세요.")
+    path, mime, fname = doc
+    with open(path, "rb") as fp:
+        raw = fp.read()
+    disp = "attachment" if download else "inline"
+    fname_utf8 = quote(f"건축물대장_{room.room_no}호{fname[fname.rfind('.'):] if '.' in fname else '.pdf'}")
+    return Response(
+        content=raw,
+        media_type=mime,
+        headers={
+            "Content-Disposition": f'{disp}; filename="{fname}"; filename*=UTF-8\'\'{fname_utf8}',
+            "X-Frame-Options": "SAMEORIGIN",
+            "Cache-Control": "no-store, max-age=0",
+        },
+    )
+
+
 @router.post("/rooms/{room_id}/release-keys")
 def release_keys(room_id: str, req: ReleaseKeysReq, request: Request):
     """입주일 잔금 입금을 확인하고 도어락·공동현관 정보를 임차인에게 교부한다 (임차인 화면에서 즉시 열림)."""
