@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>임대차 안심 허브 · Rent3 공식 매뉴얼 | BaseSaasApp</title>
+  <meta name="description" content="무료 AI 등기부 위험 진단기, 임대차 3종 계산기, 임대차보호법·입주 가이드 및 Rent3 스마트 직거래 체험 공식 사용 매뉴얼.">
+  <style>
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff !important; color: #000 !important; font-size: 10.5pt; padding: 0 !important; }
+      .container { max-width: 100% !important; padding: 0 !important; }
+      .card { border: 1px solid #cbd5e1 !important; box-shadow: none !important; page-break-inside: avoid; }
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", -apple-system, sans-serif;
+      line-height: 1.65;
+      background: #f8fafc;
+      color: #0f172a;
+      margin: 0;
+      padding: 24px 16px 48px;
+    }
+    .container { max-width: 880px; margin: 0 auto; }
+    .header-box {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 2px solid #cbd5e1;
+      padding-bottom: 16px;
+      margin-bottom: 22px;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .btn-print {
+      background: #2563eb;
+      color: #fff;
+      border: 0;
+      padding: 10px 18px;
+      border-radius: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    .btn-back {
+      background: #fff;
+      color: #0f172a;
+      border: 1px solid #cbd5e1;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-weight: 700;
+      text-decoration: none;
+      font-size: 14px;
+    }
+    .card {
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 18px;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+    }
+    h1 { margin: 0; font-size: 23px; }
+    h2 { margin: 0 0 10px; font-size: 18px; color: #0f172a; }
+    table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13.5px; }
+    th, td { border: 1px solid #cbd5e1; padding: 10px; text-align: left; }
+    th { background: #f1f5f9; }
+    ul { margin: 8px 0; padding-left: 20px; }
+    li { margin-bottom: 6px; font-size: 14px; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 700; background: #eff6ff; color: #1d4ed8; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header-box">
+      <div>
+        <h1>🛡️ 임대차 안심 허브 · Rent3 공식 매뉴얼</h1>
+        <p style="margin:4px 0 0; color:#475569; font-size:13.5px;">무료 AI 등기부 진단 · 임대차 3종 계산기 · 법령/입주가이드 · 5역할 협업 표준</p>
+      </div>
+      <div class="no-print" style="display:flex; gap:8px; flex-wrap:wrap;">
+        <a class="btn-back" href="/rent3_promo/">← 앱으로 돌아가기</a>
+        <button class="btn-print" onclick="window.print()">🖨️ 매뉴얼 인쇄 / PDF 저장</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>1. 서비스 개요 및 5대 핵심 기능</h2>
+      <ul>
+        <li><strong>🛡️ 무료 AI 등기부등본 위험 진단기</strong>: 인터넷등기소 PDF/사진을 업로드하면 소유자·근저당 채권최고액·압류/신탁 여부와 LTV 위험도를 즉시 요약합니다. <span class="badge">서버 비저장·즉시 폐기</span></li>
+        <li><strong>🧮 임대차 3종 계산기</strong>: ① 계약갱신 5% 상한(동일비율/보증금동결/월세동결 대안) ② 전·월세 전환율 환산 ③ 연말정산 월세 세액공제(17%/15%, 연 1,000만 원 한도)</li>
+        <li><strong>📋 계약·법령·입주 가이드</strong>: 4단계 16개 계약 체크리스트(자동 저장), 주택임대차보호법 핵심 7조, 입주 당일~D+30 행정조치(전입신고·확정일자·임대차신고·반환보증·공과금)</li>
+        <li><strong>🎮 재미·바이럴 콘텐츠</strong>: 보증금 지킴이 OX 퀴즈 8문항, 15초 위험등기 피하기 미니게임, <strong>AI 관상(/ai_gwansang/)</strong> & <strong>AI 얼굴분석(/face_analy/)</strong> 바로가기</li>
+        <li><strong>🚀 Rent3 체험·시현</strong>: 중개보수 0원 신규 스마트계약(5단계) 및 비대면 연장 재계약(6단계) 인터랙티브 시뮬레이터 + 실사용 포털 연결</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>2. 임대차 계산 공식 및 법령 기준</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>항목</th>
+            <th>적용 기준 / 공식</th>
+            <th>근거 및 참고사항</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>5% 인상 상한</strong></td>
+            <td>보증금·월세 각각 최대 <code>+5%</code> (증액 후 1년 재증액 금지)</td>
+            <td>주택임대차보호법 제7조 (전환율 적용 상계 대안 병행 계산)</td>
+          </tr>
+          <tr>
+            <td><strong>전·월세 전환율</strong></td>
+            <td>월세 = (보증금 감액 × 전환율) ÷ 12<br>보증금 = (월세 감액 × 12) ÷ 전환율</td>
+            <td>시행령 기준: 연 10%와 (기준금리 + 2%p) 중 낮은 비율</td>
+          </tr>
+          <tr>
+            <td><strong>월세 세액공제</strong></td>
+            <td>총급여 5,500만 이하 <strong>17%</strong> / 8,000만 이하 <strong>15%</strong><br>(연 납입액 최대 1,000만 원 한도)</td>
+            <td>무주택 세대주, 85㎡ 이하 또는 기준시가 4억 이하, 전입신고 필수</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>3. 5역할 협업 거버넌스 (BaseSaasApp 표준)</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>역할</th>
+            <th>책임 범위</th>
+            <th>운영 기준</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Planner</strong></td><td>바이럴 유입 & Rent3 전환 설계</td><td>유튜브/저작권 리스크 없는 100% 합법 부동산 유틸리티 제공</td></tr>
+          <tr><td><strong>Architect</strong></td><td>비로그인 무상태 공개 API</td><td>업로드 PDF/사진 디스크 미저장, 기존 <code>registry_ai</code> 재사용</td></tr>
+          <tr><td><strong>Domain Dev</strong></td><td>법령 산식 & 레이트 제한</td><td>시간당 AI 무료진단 횟수 제한(<code>RENT3_PROMO_AI_HOURLY_LIMIT</code>)</td></tr>
+          <tr><td><strong>UI/UX</strong></td><td>PWA · 카톡 공유 · 접근성</td><td>카톡 인앱 탈출 안내, <code>Bass.updateAppAlert</code> 배너 알림 표준 준수</td></tr>
+          <tr><td><strong>QA Verifier</strong></td><td>자동 회귀 검증</td><td><code>apps/rent3_promo/tests/test_domain.py</code> 상시 통과 유지</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>4. 개인정보 보호 및 법적 고지</h2>
+      <ul>
+        <li>무료 AI 등기부등본 위험 진단에 업로드된 파일은 AI 판독 직후 서버 메모리에서 즉시 폐기되며 파일 시스템 또는 데이터베이스에 보관되지 않습니다.</li>
+        <li>본 허브의 모든 계산 결과, 체크리스트, AI 분석 요약, 법령 가이드는 사용자 이해를 돕기 위한 참고 자료이며, 최종 법률 판단 및 계약 확인 책임은 계약 당사자에게 있습니다.</li>
+      </ul>
+    </div>
+  </div>
+</body>
+</html>

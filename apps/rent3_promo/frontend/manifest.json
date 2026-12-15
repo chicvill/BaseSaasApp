@@ -1,0 +1,25 @@
+{
+  "name": "임대차 안심 허브 · Rent3",
+  "short_name": "임대차안심",
+  "description": "무료 AI 등기부 위험 진단, 임대차 3종 계산기(5%·전월세·월세환급), 임대차보호법·입주 가이드, 전세사기 예방 게임 및 AI 관상·얼굴분석과 Rent3 직거래 체험을 한곳에서 제공합니다.",
+  "start_url": "/rent3_promo/",
+  "scope": "/rent3_promo/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "/rent3_promo/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/rent3_promo/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

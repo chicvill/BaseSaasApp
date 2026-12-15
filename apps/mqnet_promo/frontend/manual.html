@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MQnet 스마트 SaaS 쇼케이스 공식 매뉴얼 | BaseSaasApp</title>
+  <meta name="description" content="Rent3 대표 주력 직거래 플랫폼 및 MQnet 통합 SaaS 라인업 공식 소개·운영 매뉴얼.">
+  <style>
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff !important; color: #000 !important; font-size: 10.5pt; padding: 0 !important; }
+      .container { max-width: 100% !important; padding: 0 !important; }
+      .card { border: 1px solid #cbd5e1 !important; box-shadow: none !important; page-break-inside: avoid; }
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", -apple-system, sans-serif;
+      line-height: 1.65;
+      background: #f8fafc;
+      color: #0f172a;
+      margin: 0;
+      padding: 24px 16px 48px;
+    }
+    .container { max-width: 880px; margin: 0 auto; }
+    .header-box {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 2px solid #cbd5e1;
+      padding-bottom: 16px;
+      margin-bottom: 22px;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .btn-print { background: #4f46e5; color: #fff; border: 0; padding: 10px 18px; border-radius: 10px; font-weight: 700; cursor: pointer; font-size: 14px; }
+    .btn-back { background: #fff; color: #0f172a; border: 1px solid #cbd5e1; padding: 10px 16px; border-radius: 10px; font-weight: 700; text-decoration: none; font-size: 14px; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 20px; margin-bottom: 18px; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04); }
+    h1 { margin: 0; font-size: 23px; }
+    h2 { margin: 0 0 10px; font-size: 18px; }
+    table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13.5px; }
+    th, td { border: 1px solid #cbd5e1; padding: 10px; text-align: left; }
+    th { background: #f1f5f9; }
+    ul { margin: 8px 0; padding-left: 20px; }
+    li { margin-bottom: 6px; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header-box">
+      <div>
+        <h1>🌐 MQnet 스마트 SaaS 쇼케이스 공식 매뉴얼</h1>
+        <p style="margin:4px 0 0; color:#475569; font-size:13.5px;">Rent3 대표 주력 · 무인매장 · AI 생활 서비스 통합 소개 및 5역할 거버넌스</p>
+      </div>
+      <div class="no-print" style="display:flex; gap:8px; flex-wrap:wrap;">
+        <a class="btn-back" href="/mqnet_promo/">← 쇼케이스로 돌아가기</a>
+        <button class="btn-print" onclick="window.print()">🖨️ 매뉴얼 인쇄 / PDF 저장</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>1. 2-Track 홍보 아키텍처</h2>
+      <ul>
+        <li><strong>임대차 전용 유입 (<a href="/rent3_promo/">/rent3_promo/</a>)</strong>: 세입자·임대인이 실생활에서 바로 쓰는 무료 AI 등기부 진단, 임대차 3종 계산기, 법령·입주 가이드에 집중해 Rent3 직거래 전환율을 극대화합니다.</li>
+        <li><strong>MQnet 종합 쇼케이스 (<a href="/mqnet_promo/">/mqnet_promo/</a>)</strong>: 건물주·소상공인·파트너에게 MQnet 전체 SaaS 라인업을 소개하며, 최상단 Hero에 <strong>Rent3</strong>를 대표 주력으로 배치합니다.</li>
+        <li><strong>공개 제외 원칙</strong>: 저작권·약관 리스크가 있는 외부 미디어 다운로더(<code>ytdownloader</code>) 및 내부 운영/관리 도구는 공식 홍보 카탈로그에 절대 포함하지 않습니다.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>2. 5역할 협업 거버넌스 (BaseSaasApp 표준)</h2>
+      <table>
+        <thead>
+          <tr><th>역할</th><th>핵심 임무</th><th>운영 원칙</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Planner</strong></td><td>브랜드·대표서비스 정렬</td><td>Rent3를 Hero로 세우고 타깃별(세입자/임대인/소상공인/일반) 퍼널 분리</td></tr>
+          <tr><td><strong>Architect</strong></td><td>검증된 라우트만 노출</td><td>실제 마운트된 합법 앱 경로만 카탈로그에 등록</td></tr>
+          <tr><td><strong>Domain Dev</strong></td><td>제외 정책 &amp; 문의 보호</td><td><code>ytdownloader</code> 영구 제외 + 문의 API 시간당 IP 제한(<code>MQNET_PROMO_INQUIRY_HOURLY_LIMIT</code>)</td></tr>
+          <tr><td><strong>UI/UX</strong></td><td>PWA · 카톡 공유 최적화</td><td><code>Bass.updateAppAlert</code> / <code>Bass.withLock</code> 표준 준수 (<code>alert()</code> 금지)</td></tr>
+          <tr><td><strong>QA Verifier</strong></td><td>카탈로그 &amp; 마운트 검증</td><td><code>apps/mqnet_promo/tests/test_domain.py</code> 자동 회귀 테스트</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</body>
+</html>

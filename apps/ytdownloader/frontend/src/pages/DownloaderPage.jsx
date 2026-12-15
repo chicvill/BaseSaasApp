@@ -33,11 +33,7 @@ export default function DownloaderPage() {
   }, []);
 
   useEffect(() => {
-    if (!adOpen) return;
-    if (adCountdown <= 0) {
-      setAdOpen(false);
-      return;
-    }
+    if (!adOpen || adCountdown <= 0) return;
     const t = setTimeout(() => setAdCountdown((c) => Math.max(0, c - 1)), 1000);
     return () => clearTimeout(t);
   }, [adOpen, adCountdown]);
@@ -604,9 +600,31 @@ export default function DownloaderPage() {
               }}>
                 AD · Rent3 스마트 임대차 직거래
               </span>
-              <span style={{ fontSize: '0.78rem', color: '#22d3ee', fontWeight: 700 }}>
-                {adCountdown}초 후 자동 닫힘
-              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span style={{ fontSize: '0.78rem', color: adCountdown > 0 ? '#22d3ee' : '#4ade80', fontWeight: 700 }}>
+                  {adCountdown > 0 ? `${adCountdown}초 후 닫기 가능` : '✅ 닫기 가능'}
+                </span>
+                {adCountdown <= 0 && (
+                  <button
+                    type="button"
+                    aria-label="광고 닫기"
+                    onClick={() => setAdOpen(false)}
+                    style={{
+                      background: 'rgba(148, 163, 184, 0.16)',
+                      border: '1px solid rgba(148, 163, 184, 0.35)',
+                      borderRadius: '8px',
+                      color: '#f8fafc',
+                      cursor: 'pointer',
+                      padding: '4px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center'
+                    }}
+                  >
+                    <X size={16} />
+                  </button>
+                )}
+              </div>
             </div>
 
             <div style={{
@@ -667,14 +685,18 @@ export default function DownloaderPage() {
                 onClick={() => setAdOpen(false)}
                 className="btn-primary"
                 style={{
-                  background: 'rgba(51, 65, 85, 0.6)',
-                  color: '#94a3b8',
+                  background: adCountdown > 0 ? 'rgba(51, 65, 85, 0.6)' : '#334155',
+                  color: adCountdown > 0 ? '#94a3b8' : '#f8fafc',
+                  border: adCountdown > 0 ? 'none' : '1px solid rgba(148, 163, 184, 0.5)',
                   cursor: adCountdown > 0 ? 'not-allowed' : 'pointer',
                   minHeight: '42px',
-                  fontSize: '0.86rem'
+                  fontSize: '0.86rem',
+                  fontWeight: 700
                 }}
               >
-                잠시 후 자동으로 닫힙니다 ({adCountdown}초)
+                {adCountdown > 0
+                  ? `잠시만 기다려 주세요 (${adCountdown}초 후 닫기 가능)`
+                  : '✕ 닫고 변환 화면 보기'}
               </button>
             </div>
           </div>

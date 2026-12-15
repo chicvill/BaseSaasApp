@@ -1,0 +1,25 @@
+{
+  "name": "MQnet 스마트 SaaS 쇼케이스",
+  "short_name": "MQnet허브",
+  "description": "Rent3 스마트 직거래 임대차를 대표 주력으로 부동산 세무, 무인매장 SaaS, 생활 AI 서비스를 한눈에 체험하는 MQnet 공식 쇼케이스.",
+  "start_url": "/mqnet_promo/",
+  "scope": "/mqnet_promo/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "/mqnet_promo/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/mqnet_promo/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

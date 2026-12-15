@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>MQnet 스마트 SaaS 쇼케이스 · Rent3 · 무인매장 · AI 서비스</title>
+  <meta name="description" content="복비 0원 Rent3 직거래 임대차를 대표 주력으로 부동산 세무, 무인빨래방·스터디카페, 건설장비 직거래, AI 관상·얼굴분석까지 MQnet 통합 플랫폼을 체험하세요.">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="🌐 MQnet 스마트 SaaS 쇼케이스 · 대표 서비스 Rent3">
+  <meta property="og:description" content="Rent3 AI 등기부 검증 직거래 계약, 부동산 세무, 무인매장 운영 SaaS와 무료 AI 관상·얼굴분석까지 한곳에서 체험하세요.">
+  <meta property="og:image" content="/mqnet_promo/icon-512.png">
+  <link rel="manifest" href="/mqnet_promo/manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="/mqnet_promo/icon-192.png">
+  <link rel="apple-touch-icon" href="/mqnet_promo/icon-192.png">
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-soft: #f1f5f9;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --indigo: #4f46e5;
+      --indigo-dark: #3730a3;
+      --emerald: #059669;
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      padding-bottom: 64px;
+    }
+    a { color: inherit; }
+    button { font-family: inherit; }
+
+    /* Bass Alert Stack */
+    .bass-alert-stack {
+      position: fixed;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(94vw, 520px);
+      z-index: 2000;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .bass-alert {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: #fff;
+      border: 1.5px solid #cbd5e1;
+      box-shadow: 0 14px 36px rgba(15, 23, 42, 0.18);
+      font-size: 0.9rem;
+    }
+    .bass-alert--success { border-color: #34d399; background: #ecfdf5; color: #065f46; }
+    .bass-alert--warning { border-color: #fbbf24; background: #fffbeb; color: #92400e; }
+    .bass-alert--error { border-color: #fb7185; background: #fff1f2; color: #9f1239; }
+    .bass-alert__msg { font-weight: 700; }
+    .bass-alert__hint { font-size: 0.8rem; opacity: 0.9; margin-top: 2px; }
+    .bass-alert__close { margin-left: auto; background: transparent; border: 0; font-size: 18px; cursor: pointer; color: inherit; }
+
+    /* KakaoTalk Escape Banner */
+    .kakao-banner {
+      display: none;
+      background: #fef08a;
+      color: #422006;
+      padding: 10px 14px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      border-bottom: 1px solid #fde047;
+    }
+    .kakao-banner-inner {
+      max-width: 1020px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .btn-kakao-escape {
+      background: #0f172a;
+      color: #fff;
+      border: 0;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* Topbar & Hero */
+    .topbar {
+      background: linear-gradient(135deg, #0f172a 0%, #312e81 60%, #1e40af 100%);
+      color: #fff;
+      padding: 16px 16px 26px;
+    }
+    .topbar-inner {
+      max-width: 1020px;
+      margin: 0 auto;
+    }
+    .topbar-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.16);
+      display: grid;
+      place-items: center;
+      font-size: 22px;
+    }
+    .brand h1 { margin: 0; font-size: 1.12rem; font-weight: 800; letter-spacing: -0.02em; }
+    .brand p { margin: 2px 0 0; font-size: 0.77rem; color: #c7d2fe; }
+    .top-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .btn-chip {
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      border-radius: 999px;
+      padding: 7px 12px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .btn-chip--accent { background: #10b981; border-color: #10b981; color: #fff; }
+
+    /* Shell */
+    .shell {
+      max-width: 1020px;
+      margin: -14px auto 0;
+      padding: 0 12px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+    .flagship-card {
+      background: linear-gradient(155deg, #ffffff 0%, #eff6ff 55%, #ecfdf5 100%);
+      border: 2px solid #93c5fd;
+    }
+    .flagship-badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #1d4ed8;
+      color: #fff;
+      font-size: 0.75rem;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+    .card-title { margin: 0 0 6px; font-size: 1.12rem; font-weight: 800; }
+    .card-sub { margin: 0 0 12px; font-size: 0.87rem; color: var(--muted); }
+
+    .hero-list {
+      margin: 0 0 14px;
+      padding: 12px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid #dbeafe;
+      font-size: 0.85rem;
+      line-height: 1.75;
+    }
+    .cta-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 8px;
+    }
+    .btn-primary {
+      border: 0;
+      background: linear-gradient(135deg, #4f46e5, #2563eb);
+      color: #fff;
+      padding: 12px 16px;
+      border-radius: 12px;
+      font-size: 0.9rem;
+      font-weight: 800;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 44px;
+    }
+    .btn-emerald {
+      border: 0;
+      background: linear-gradient(135deg, #059669, #047857);
+      color: #fff;
+      padding: 12px 16px;
+      border-radius: 12px;
+      font-size: 0.9rem;
+      font-weight: 800;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 44px;
+    }
+    .btn-secondary {
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: var(--text);
+      padding: 10px 14px;
+      border-radius: 11px;
+      font-size: 0.86rem;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 42px;
+    }
+
+    /* Filter Pills & Showcase Grid */
+    .filter-pills {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .filter-pill {
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 8px 13px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .filter-pill.active {
+      background: #0f172a;
+      border-color: #0f172a;
+      color: #fff;
+    }
+    .app-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 12px;
+    }
+    .app-card {
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 15px;
+      background: #fff;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      transition: transform 0.14s ease, box-shadow 0.14s ease;
+    }
+    .app-card.flagship {
+      border: 1.5px solid #6366f1;
+      background: linear-gradient(180deg, #eef2ff 0%, #ffffff 38%);
+    }
+    .app-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .app-icon { font-size: 1.7rem; line-height: 1; }
+    .cat-tag {
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--surface-soft);
+      color: #334155;
+    }
+    .app-tags { display: flex; gap: 4px; flex-wrap: wrap; }
+    .mini-tag {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: #eef2ff;
+      color: #3730a3;
+    }
+
+    /* Form Controls */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+    .field label { font-size: 0.82rem; font-weight: 700; }
+    .field input, .field select, .field textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 11px;
+      font-size: 0.92rem;
+      font-family: inherit;
+      background: #fff;
+      color: var(--text);
+    }
+    .field textarea { min-height: 86px; resize: vertical; }
+
+    .footer-disclaimer {
+      max-width: 1020px;
+      margin: 18px auto 0;
+      padding: 0 14px;
+      font-size: 0.78rem;
+      color: #64748b;
+      text-align: center;
+      line-height: 1.65;
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 1500;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      width: 100%;
+      max-width: 420px;
+      background: #fff;
+      border-radius: 16px;
+      padding: 18px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+    }
+  </style>
+</head>
+<body>
+  <div id="kakaoBanner" class="kakao-banner">
+    <div class="kakao-banner-inner">
+      <span>💬 카카오톡 인앱 화면에서는 일부 체험·앱 설치가 제한될 수 있어요.</span>
+      <button type="button" id="btnEscapeKakao" class="btn-kakao-escape">외부 브라우저로 열기 ↗</button>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-row">
+        <div class="brand">
+          <div class="brand-icon">🌐</div>
+          <div>
+            <h1>MQnet 스마트 SaaS 쇼케이스</h1>
+            <p>대표 주력 Rent3 직거래 임대차 · 무인매장 · AI 생활 플랫폼</p>
+          </div>
+        </div>
+        <div class="top-actions">
+          <button type="button" id="btnInstallPwa" class="btn-chip btn-chip--accent">📲 앱 설치</button>
+          <button type="button" id="btnShareHub" class="btn-chip">🔗 카톡 공유</button>
+          <a href="/mqnet_promo/manual.html" class="btn-chip">📖 매뉴얼</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div id="app-alert"></div>
+
+    <!-- 1. Flagship Hero: Rent3 -->
+    <section id="flagshipHero" class="card flagship-card">
+      <div class="flagship-badge">🏆 MQnet 대표 주력 솔루션</div>
+      <h2 class="card-title" style="font-size:1.22rem;">Rent3 · 부동산 직거래 &amp; 임대관리의 새로운 표준</h2>
+      <p class="card-sub">
+        당일 등기부 AI 검증으로 전세·월세 사기를 예방하고, 중개보수 없이 모바일 전자계약·수납·세무까지 한 번에 연결합니다.
+      </p>
+      <div id="heroHighlights" class="hero-list">불러오는 중...</div>
+      <div id="heroLinks" class="cta-row"></div>
+    </section>
+
+    <!-- 2. 5초 맞춤 추천 위저드 -->
+    <section class="card">
+      <h2 class="card-title">🧭 내 상황에 맞는 MQnet 서비스 5초 추천</h2>
+      <p class="card-sub">방문자 유형과 목적을 고르시면 지금 바로 써볼 수 있는 맞춤 앱을 추천해 드립니다.</p>
+      <div class="grid-2">
+        <div class="field">
+          <label for="recPersona">나는 누구인가요?</label>
+          <select id="recPersona">
+            <option value="tenant">🏡 방 구하는 세입자 · 전월세 계약 예정</option>
+            <option value="landlord">🏢 건물주 · 임대인 · 임대사업자</option>
+            <option value="shop_owner">🏪 무인매장 창업자 · 소상공인 · 현장 관리자</option>
+            <option value="general">✨ AI 관상·얼굴분석·생활 도구 체험자</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="recGoal">가장 해결하고 싶은 고민</label>
+          <select id="recGoal">
+            <option value="safe_contract">등기부 검증 · 안전한 직거래 계약</option>
+            <option value="asset_automation">월세 수납 · 연장계약 · 세무 자동화</option>
+            <option value="unmanned_store">무인매장 원격 관제 · 장비 직거래</option>
+            <option value="ai_fun">재미있는 AI 관상·얼굴·학습 체험</option>
+          </select>
+        </div>
+      </div>
+      <button type="button" id="btnRecommend" class="btn-primary" style="width:100%;">✨ 맞춤 MQnet 서비스 추천받기</button>
+      <div id="recommendResult" style="margin-top:14px;"></div>
+    </section>
+
+    <!-- 3. MQnet 전체 합법 서비스 쇼케이스 -->
+    <section class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+        <h2 class="card-title" style="margin:0;">🚀 MQnet 공식 서비스 쇼케이스</h2>
+        <span id="appCountBadge" class="cat-tag">총 0개 서비스</span>
+      </div>
+      <p class="card-sub" style="margin-top:4px;">모든 서비스는 별도 설치 없이 모바일 웹·PWA로 바로 체험할 수 있습니다.</p>
+
+      <div id="categoryPills" class="filter-pills"></div>
+      <div id="showcaseGrid" class="app-grid">불러오는 중...</div>
+    </section>
+
+    <!-- 4. 플랫폼 강점 & 도입/제휴 간편 문의 -->
+    <section class="grid-2" style="align-items:start;">
+      <div class="card" style="margin-bottom:0;">
+        <h2 class="card-title">💡 왜 MQnet 플랫폼인가요?</h2>
+        <p class="card-sub">단일 통합 아키텍처 위에서 검증된 도메인 앱들이 유기적으로 연결됩니다.</p>
+        <div id="strengthsBody" style="display:flex; flex-direction:column; gap:10px;"></div>
+      </div>
+
+      <div class="card" style="margin-bottom:0;">
+        <h2 class="card-title">📩 SaaS 도입 · 파트너십 간편 문의</h2>
+        <p class="card-sub">Rent3 임대관리 도입, 무인매장 시스템 구축 또는 제휴 문의를 남겨주세요.</p>
+        <div class="field">
+          <label for="inqName">성함 또는 상호명</label>
+          <input type="text" id="inqName" placeholder="예: 홍길동 / 시크빌 관리">
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="inqContact">연락처 (휴대폰 또는 이메일)</label>
+            <input type="text" id="inqContact" placeholder="010-1234-5678 또는 email">
+          </div>
+          <div class="field">
+            <label for="inqInterest">관심 분야</label>
+            <select id="inqInterest">
+              <option value="rent3">Rent3 직거래 · 임대관리</option>
+              <option value="tax">스마트 부동산 세무 (Tax)</option>
+              <option value="unmanned_store">무인매장 · 건설장비 SaaS</option>
+              <option value="ai_custom">AI 관상·얼굴·맞춤형 개발</option>
+              <option value="partnership">사업 제휴 · 기타 문의</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="inqMessage">문의 내용</label>
+          <textarea id="inqMessage" placeholder="도입 희망 호실 수, 매장 유형 또는 궁금한 점을 간단히 적어주세요."></textarea>
+        </div>
+        <button type="button" id="btnSubmitInquiry" class="btn-emerald" style="width:100%;">📨 문의 접수하기</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer-disclaimer">
+    <strong>MQnet Smart SaaS Platform</strong> · 공식 서비스 쇼케이스 (<a href="/rent3_promo/">임대차 안심 허브 바로가기</a> · <a href="/rent3/">Rent3 포털</a>)<br>
+    본 페이지는 합법적인 부동산·무인매장·AI 서비스만을 공식 안내합니다.
+  </footer>
+
+  <!-- 앱 설치 안내 모달 -->
+  <div id="installGuideModal" class="modal-backdrop">
+    <div class="modal-box">
+      <h3 style="margin:0 0 8px;">📲 MQnet 쇼케이스 홈 화면 설치</h3>
+      <p style="margin:0 0 12px; font-size:0.86rem; color:#475569; line-height:1.6;">
+        휴대폰 홈 화면에 추가해 두면 Rent3, 세무, 무인매장 관제, AI 서비스를 앱처럼 빠르게 열 수 있습니다.
+      </p>
+      <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:12px; font-size:0.84rem; line-height:1.7; margin-bottom:14px;">
+        <div><strong>• 안드로이드 (크롬/삼성인터넷):</strong> 우측 상단 메뉴(⋮) → <strong>[홈 화면에 추가]</strong></div>
+        <div><strong>• 아이폰 (Safari):</strong> 하단 공유(⬆️) → <strong>[홈 화면에 추가]</strong></div>
+      </div>
+      <button type="button" id="btnCloseInstallModal" class="btn-primary" style="width:100%;">확인</button>
+    </div>
+  </div>
+
+  <script src="/shared/ui/bass.js"></script>
+  <script src="/mqnet_promo/app.js"></script>
+</body>
+</html>
