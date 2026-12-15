@@ -865,7 +865,7 @@ def _resolve_chat_thread(actor: Dict[str, Any], tid: str) -> Dict[str, Any]:
             "id": f"support:{t_key}",
             "target_user": t_user,
             "thread_user": t_key,
-            "label": "🛡️ 관리인",
+            "label": "관리자",
             "sub": "원격 지원 · 운영 문의",
             "channel_label": "관리인 채팅",
         }
@@ -881,7 +881,7 @@ def _resolve_chat_thread(actor: Dict[str, Any], tid: str) -> Dict[str, Any]:
         if actor["role"] == "admin":
             lbl, sub = _support_label(lsr)
         else:
-            lbl, sub = "🛡️ 관리인", "원격 지원 · 운영 문의"
+            lbl, sub = "관리자", "원격 지원 · 운영 문의"
         return {
             "kind": "support",
             "id": f"support:{t_key}",
@@ -898,7 +898,7 @@ def _resolve_chat_thread(actor: Dict[str, Any], tid: str) -> Dict[str, Any]:
         if actor["role"] != "admin":
             if sup.thread_key(actor["user"]) != t_key:
                 raise Forbidden("본인의 관리인 지원 채팅만 열 수 있습니다.")
-            lbl, sub = "🛡️ 관리인", "원격 지원 · 운영 문의"
+            lbl, sub = "관리자", "원격 지원 · 운영 문의"
         else:
             lbl, sub = _support_label(target_user)
         return {
@@ -912,6 +912,24 @@ def _resolve_chat_thread(actor: Dict[str, Any], tid: str) -> Dict[str, Any]:
         }
 
     raise DomainError("알 수 없는 채팅 스레드 형식입니다.")
+
+
+def _first_topic(msgs: List[Any], is_support: bool = False) -> str:
+    for m in msgs:
+        if is_support:
+            if getattr(m, "sender_role", "") == "system":
+                continue
+            raw = str(getattr(m, "body", "") or "")
+        else:
+            if getattr(m, "kind", "") == "system":
+                continue
+            raw = str(getattr(m, "message", "") or "")
+        if raw.startswith(CLOSE_PREFIX):
+            continue
+        cleaned = " ".join(raw.split()).strip()
+        if cleaned:
+            return cleaned[:34] + ("…" if len(cleaned) > 34 else "")
+    return "새 대화"
 
 
 def _room_thread_summary(room: Room, role: str, b_name: str, tenant_me: Optional[Tenant] = None) -> Dict[str, Any]:
@@ -934,6 +952,7 @@ def _room_thread_summary(room: Room, role: str, b_name: str, tenant_me: Optional
         "kind": "room",
         "label": lbl,
         "sub": sub,
+        "first_topic": _first_topic(msgs, is_support=False),
         "channel_label": "호실 채팅",
         "room_no": room.room_no,
         "branch": normalize_branch_id(room.branch),
@@ -955,7 +974,7 @@ def _support_thread_summary(target_user: Any, viewer_role: str) -> Dict[str, Any
         lbl, sub = _support_label(target_user)
     else:
         unread_msgs = [m for m in msgs if m.sender_role != "user" and not m.read_by_user]
-        lbl, sub = "🛡️ 관리인", "원격 지원 · 운영 문의"
+        lbl, sub = "관리자", "원격 지원 · 운영 문의"
     last_m = msgs[-1] if msgs else None
     closed = bool(last_m and last_m.sender_role == "system" and str(last_m.body or "").startswith(CLOSE_PREFIX))
     return {
@@ -963,6 +982,7 @@ def _support_thread_summary(target_user: Any, viewer_role: str) -> Dict[str, Any
         "kind": "support",
         "label": lbl,
         "sub": sub,
+        "first_topic": _first_topic(msgs, is_support=True),
         "channel_label": "관리인 채팅",
         "room_no": str(getattr(target_user, "room_no", "") or ""),
         "branch": normalize_branch_id(getattr(target_user, "branch", "")),
@@ -1072,6 +1092,7 @@ def chat_hub_thread(request: Request, tid: str, mark_read: bool = True) -> Dict[
                 "kind": "room",
                 "label": ctx["label"],
                 "sub": ctx["sub"],
+                "first_topic": _first_topic(msgs, is_support=False),
                 "channel_label": ctx["channel_label"],
                 "closed": closed,
                 "phone": peer_phone,
@@ -1113,6 +1134,7 @@ def chat_hub_thread(request: Request, tid: str, mark_read: bool = True) -> Dict[
             "kind": "support",
             "label": ctx["label"],
             "sub": ctx["sub"],
+            "first_topic": _first_topic(msgs, is_support=True),
             "channel_label": ctx["channel_label"],
             "closed": closed,
             "phone": peer_phone,
