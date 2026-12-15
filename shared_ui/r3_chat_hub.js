@@ -22,17 +22,21 @@
     ".r3-chub-acc::-webkit-scrollbar-track{background:#f1f5f9}",
     ".r3-chub-acc::-webkit-scrollbar-thumb{background:#94a3b8;border-radius:999px}",
     ".r3-chub-item{border-bottom:1px solid #e2e8f0}",
-    ".r3-chub-rowbtn{width:100%;text-align:left;border:0;background:#fff;padding:11px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;font:inherit;transition:background .12s}",
-    ".r3-chub-rowbtn:hover,.r3-chub-rowbtn.is-open{background:#f8fbff}",
-    ".r3-chub-rowbtn.is-unread{background:#fff7f9}",
-    ".r3-chub-rowmain{min-width:0;flex:1}",
+    ".r3-chub-rowhd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;background:#fff;transition:background .12s}",
+    ".r3-chub-rowhd:hover,.r3-chub-rowhd.is-open{background:#f8fbff}",
+    ".r3-chub-rowhd.is-unread{background:#fff7f9}",
+    ".r3-chub-rowhd.is-open{position:sticky;top:0;z-index:3;border-bottom:1px solid #dbeafe}",
+    ".r3-chub-rowbtn{flex:1;min-width:0;text-align:left;border:0;background:transparent;padding:0;cursor:pointer;font:inherit}",
+    ".r3-chub-rowmain{min-width:0}",
     ".r3-chub-rowtitle{font-size:13.5px;font-weight:900;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
     ".r3-chub-rowtopic{font-weight:500;color:#475569}",
     ".r3-chub-rowmeta{font-size:11.5px;color:#64748b;margin-top:2px}",
     ".r3-chub-rowright{display:flex;align-items:center;gap:6px;flex:none}",
-    ".r3-chub-arrow{font-size:12px;font-weight:800;color:#1d4ed8;white-space:nowrap}",
+    ".r3-chub-phone{font-size:11.5px;font-weight:700;color:#1d4ed8;background:#eff6ff;border:1px solid #bfdbfe;border-radius:999px;padding:2px 7px;text-decoration:none;white-space:nowrap;line-height:1.4;flex:none}",
+    ".r3-chub-phone:hover{background:#dbeafe}",
+    ".r3-chub-toggle{border:0;background:transparent;padding:2px 4px;font:inherit;font-size:12px;font-weight:800;color:#1d4ed8;cursor:pointer;white-space:nowrap;flex:none}",
     ".r3-chub-pane{background:#f1f5fb;border-top:1px solid #dbeafe}",
-    ".r3-chub-sub{padding:8px 12px;background:#fff;border-bottom:1px solid #e2e8f0;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px}",
+    ".r3-chub-sub{padding:7px 12px;background:#fff;border-bottom:1px solid #e2e8f0;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px}",
     ".r3-chub-msgs{height:240px;max-height:40vh;overflow-y:scroll;padding:12px;display:flex;flex-direction:column;gap:8px;scrollbar-gutter:stable}",
     ".r3-chub-msgs::-webkit-scrollbar{width:6px}",
     ".r3-chub-msgs::-webkit-scrollbar-track{background:#e2e8f0;border-radius:999px}",
@@ -54,6 +58,10 @@
     "@media (max-width:640px){.r3-chub-bd{padding:4px}.r3-chub-box{max-width:100%;max-height:96vh;border-radius:14px}.r3-chub-msgs{height:42vh;max-height:46vh}}"
   ].join("");
 
+  function loadPhoneCache() {
+    try { return JSON.parse(global.sessionStorage.getItem("r3_chub_phones") || "{}") || {}; } catch (_) { return {}; }
+  }
+
   var st = {
     open: false,
     role: "",
@@ -61,11 +69,54 @@
     expandedTid: "",
     activeMeta: null,
     messages: [],
+    phoneCache: loadPhoneCache(),
+    phoneFetched: {},
     listSig: "",
     msgSig: "",
     timer: null,
     busy: false
   };
+
+  function cachePhone(tid, phone) {
+    var p = String(phone || "").trim();
+    if (!tid || !p) return;
+    if (st.phoneCache[tid] === p) return;
+    st.phoneCache[tid] = p;
+    try { global.sessionStorage.setItem("r3_chub_phones", JSON.stringify(st.phoneCache)); } catch (_) {}
+  }
+
+  function applyCachedPhones(list) {
+    if (!Array.isArray(list)) return;
+    for (var i = 0; i < list.length; i++) {
+      var t = list[i];
+      if (!t || !t.id) continue;
+      if (t.phone && String(t.phone).trim()) {
+        cachePhone(t.id, t.phone);
+      } else if (st.phoneCache[t.id]) {
+        t.phone = st.phoneCache[t.id];
+      }
+    }
+  }
+
+  function prefetchMissingPhones(list) {
+    if (!Array.isArray(list)) return;
+    list.forEach(function (t) {
+      if (!t || !t.id || t.phone !== undefined || st.phoneCache[t.id] || st.phoneFetched[t.id]) return;
+      st.phoneFetched[t.id] = true;
+      apiReq("/thread?tid=" + encodeURIComponent(t.id) + "&mark_read=false").then(function (res) {
+        var ph = res && res.thread && res.thread.phone ? String(res.thread.phone).trim() : "";
+        if (!ph) return;
+        cachePhone(t.id, ph);
+        for (var i = 0; i < st.threads.length; i++) {
+          if (st.threads[i].id === t.id) {
+            st.threads[i].phone = ph;
+            break;
+          }
+        }
+        if (st.open) renderAccordion(false);
+      }).catch(function () {});
+    });
+  }
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
@@ -111,12 +162,16 @@
 
   function ensureThreadInList(meta) {
     if (!meta || !meta.id) return;
+    if (meta.phone) cachePhone(meta.id, meta.phone);
+    var resolvedPhone = meta.phone || st.phoneCache[meta.id] || "";
     var found = false;
     for (var i = 0; i < st.threads.length; i++) {
       if (st.threads[i].id === meta.id) {
         st.threads[i].unread = 0;
         st.threads[i].closed = Boolean(meta.closed);
         if (meta.first_topic) st.threads[i].first_topic = meta.first_topic;
+        if (resolvedPhone) st.threads[i].phone = resolvedPhone;
+        if (meta.support_access !== undefined) st.threads[i].support_access = meta.support_access;
         st.threads[i].count = st.messages.length;
         found = true;
         break;
@@ -130,6 +185,8 @@
         sub: meta.sub,
         first_topic: meta.first_topic || "새 대화",
         channel_label: meta.channel_label,
+        phone: resolvedPhone,
+        support_access: meta.support_access !== undefined ? meta.support_access : null,
         unread: 0,
         closed: Boolean(meta.closed),
         last_at: "",
@@ -193,9 +250,22 @@
     if (!acc) return;
 
     var list = orderedThreads();
+    var activeListRow = st.expandedTid
+      ? (list.find(function (x) { return x.id === st.expandedTid; }) || null)
+      : null;
+    var activeRow = st.expandedTid
+      ? (st.activeMeta && st.activeMeta.id === st.expandedTid ? st.activeMeta : activeListRow)
+      : null;
+    var activePhone = activeRow ? (activeRow.phone || (activeListRow && activeListRow.phone) || "") : "";
+    var activeSup = activeRow
+      ? (activeRow.support_access !== undefined ? activeRow.support_access : (activeListRow ? activeListRow.support_access : null))
+      : null;
+    var activeExtra = activeRow
+      ? [activePhone, activeSup == null ? "" : (activeSup ? "1" : "0")].join(":")
+      : "";
     var sig = list.map(function (t) {
-      return [t.id, t.unread, t.closed ? 1 : 0, t.count, t.last_at, t.first_topic].join(":");
-    }).join("|") + "::" + String(st.expandedTid || "");
+      return [t.id, t.unread, t.closed ? 1 : 0, t.count, t.last_at, t.first_topic, t.phone || ""].join(":");
+    }).join("|") + "::" + String(st.expandedTid || "") + "::" + activeExtra;
 
     if (sig === st.listSig) {
       renderExpandedMessagesOnly(forceScrollMsgs);
@@ -225,24 +295,26 @@
       var isOpen = t.id === st.expandedTid;
       var topic = t.first_topic || "새 대화";
       var metaLine = (t.display_last_at ? t.display_last_at + " · " : "") + "메시지 " + Number(t.count || 0) + "건";
-      var rowCls = "r3-chub-rowbtn" + (isOpen ? " is-open" : "") + (t.unread > 0 ? " is-unread" : "");
+      var rowCls = "r3-chub-rowhd" + (isOpen ? " is-open" : "") + (t.unread > 0 ? " is-unread" : "");
       var unreadBadge = t.unread > 0 ? '<span class="r3-chub-cnt">' + esc(t.unread) + "</span>" : "";
       var closedBadge = t.closed ? '<span class="bass-badge">종료</span>' : "";
+      var phoneVal = (isOpen && st.activeMeta && st.activeMeta.id === t.id && st.activeMeta.phone) ? st.activeMeta.phone : (t.phone || st.phoneCache[t.id] || "");
+      var dg = String(phoneVal).replace(/\D/g, "");
+      var phoneLink = dg.length >= 9
+        ? '<a class="r3-chub-phone" href="tel:' + esc(dg) + '">📞 ' + esc(phoneVal) + "</a>"
+        : "";
 
       var bodyHtml = "";
       if (isOpen) {
         var meta = st.activeMeta && st.activeMeta.id === t.id ? st.activeMeta : t;
-        var dg = String(meta.phone || "").replace(/\D/g, "");
-        var phoneBtn = dg.length >= 9
-          ? '<a class="bass-btn bass-btn--sm bass-btn--primary" href="tel:' + esc(dg) + '" style="min-height:30px;display:inline-flex;align-items:center;">📞 ' + esc(meta.phone) + "</a>"
-          : "";
-        var supConsent = (meta.kind === "support" && st.role !== "admin" && meta.support_access != null)
+        var supVal = meta.support_access !== undefined ? meta.support_access : t.support_access;
+        var supConsent = (meta.kind === "support" && st.role !== "admin" && supVal != null)
           ? '<label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;">' +
-              '<input type="checkbox" id="r3ChubSupAllow"' + (meta.support_access ? " checked" : "") + ' style="width:16px;height:16px;margin:0;">' +
+              '<input type="checkbox" id="r3ChubSupAllow"' + (supVal ? " checked" : "") + ' style="width:16px;height:16px;margin:0;">' +
               '<span>원격 지원 허용</span></label>'
           : "";
-        var subBar = (phoneBtn || supConsent)
-          ? '<div class="r3-chub-sub">' + supConsent + phoneBtn + "</div>"
+        var subBar = supConsent
+          ? '<div class="r3-chub-sub">' + supConsent + "</div>"
           : "";
 
         bodyHtml =
@@ -265,16 +337,19 @@
       }
 
       return '<div class="r3-chub-item">' +
-        '<button type="button" class="' + rowCls + '" data-rtid="' + esc(t.id) + '">' +
-          '<div class="r3-chub-rowmain">' +
-            '<div class="r3-chub-rowtitle">' + esc(t.label) + ' <span class="r3-chub-rowtopic">: ' + esc(topic) + "</span></div>" +
-            '<div class="r3-chub-rowmeta">' + esc(metaLine) + "</div>" +
-          "</div>" +
+        '<div class="' + rowCls + '">' +
+          '<button type="button" class="r3-chub-rowbtn" data-rtid="' + esc(t.id) + '">' +
+            '<div class="r3-chub-rowmain">' +
+              '<div class="r3-chub-rowtitle">' + esc(t.label) + ' <span class="r3-chub-rowtopic">: ' + esc(topic) + "</span></div>" +
+              '<div class="r3-chub-rowmeta">' + esc(metaLine) + "</div>" +
+            "</div>" +
+          "</button>" +
           '<div class="r3-chub-rowright">' +
+            phoneLink +
             unreadBadge + closedBadge +
-            '<span class="r3-chub-arrow">' + (isOpen ? "▲ 접기" : "▼ 열기") + "</span>" +
+            '<button type="button" class="r3-chub-toggle" data-rtid="' + esc(t.id) + '">' + (isOpen ? "▲ 접기" : "▼ 열기") + "</button>" +
           "</div>" +
-        "</button>" +
+        "</div>" +
         bodyHtml +
       "</div>";
     }).join("");
@@ -302,9 +377,13 @@
     }
 
     var allowBox = acc.querySelector("#r3ChubSupAllow");
-    if (allowBox && st.activeMeta) {
+    var activeTarget = (st.activeMeta && st.activeMeta.id === st.expandedTid)
+      ? st.activeMeta
+      : (list.find(function (x) { return x.id === st.expandedTid; }) || null);
+    if (allowBox && activeTarget) {
       allowBox.addEventListener("change", function () {
         var allow = allowBox.checked;
+        var targetTid = activeTarget.id;
         allowBox.disabled = true;
         var tok = global.Bass && global.Bass.token ? global.Bass.token() : "";
         var hdrs = { "Content-Type": "application/json" };
@@ -314,8 +393,12 @@
           .then(function (res) {
             allowBox.disabled = false;
             if (!res.ok) { allowBox.checked = !allow; if (global.Bass && global.Bass.updateAppAlert) global.Bass.updateAppAlert("error", (res.x && (res.x.message || res.x.detail)) || "변경하지 못했습니다."); return; }
-            st.activeMeta.support_access = Boolean(res.x && res.x.support_access);
-            if (global.Bass && global.Bass.updateAppAlert) global.Bass.updateAppAlert("success", st.activeMeta.support_access ? "원격 지원을 허용했습니다." : "원격 지원 허용을 껐습니다.");
+            var nextVal = Boolean(res.x && res.x.support_access);
+            activeTarget.support_access = nextVal;
+            if (st.activeMeta && st.activeMeta.id === targetTid) st.activeMeta.support_access = nextVal;
+            var rowInList = st.threads.find(function (x) { return x.id === targetTid; });
+            if (rowInList) rowInList.support_access = nextVal;
+            if (global.Bass && global.Bass.updateAppAlert) global.Bass.updateAppAlert("success", nextVal ? "원격 지원을 허용했습니다." : "원격 지원 허용을 껐습니다.");
           })
           .catch(function () { allowBox.disabled = false; allowBox.checked = !allow; });
       });
@@ -393,6 +476,7 @@
     return apiReq("/threads").then(function (td) {
       st.role = td.role || st.role;
       st.threads = Array.isArray(td.threads) ? td.threads : [];
+      applyCachedPhones(st.threads);
 
       if (preferTid) {
         st.expandedTid = preferTid;
@@ -406,15 +490,20 @@
       }
 
       renderAccordion(false);
+      prefetchMissingPhones(st.threads);
       if (!st.expandedTid) return null;
       return selectThread(st.expandedTid, markRead !== false);
     });
   }
 
   function selectThread(tid, markRead) {
+    var switching = st.expandedTid !== tid;
     st.expandedTid = tid;
-    st.messages = [];
-    st.msgSig = "";
+    if (switching) {
+      st.activeMeta = null;
+      st.messages = [];
+      st.msgSig = "";
+    }
     renderAccordion(false);
     return apiReq("/thread?tid=" + encodeURIComponent(tid) + "&mark_read=" + (markRead ? "true" : "false")).then(function (res) {
       if (!st.open || st.expandedTid !== tid) return;
@@ -434,6 +523,7 @@
     apiReq("/threads").then(function (td) {
       if (!st.open) return;
       st.threads = Array.isArray(td.threads) ? td.threads : [];
+      applyCachedPhones(st.threads);
       if (!st.expandedTid) {
         renderAccordion(false);
         return null;

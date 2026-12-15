@@ -1190,7 +1190,12 @@
     `;
 
     const msgMenuBtn = document.getElementById("btnSvcMsg");
-    if (msgMenuBtn) msgMenuBtn.textContent = "💬 임대인과 채팅" + ((data.messages_unread || 0) > 0 ? ` (${data.messages_unread})` : "");   // 안 읽은 수는 메뉴에도 보인다
+    if (msgMenuBtn) {
+      const suffix = (data.messages_unread || 0) > 0 ? ` (${data.messages_unread})` : "";
+      const txtEl = msgMenuBtn.querySelector(".r3-tile-txt");
+      if (txtEl) txtEl.textContent = "임대인과 채팅" + suffix;
+      else msgMenuBtn.textContent = "💬 임대인과 채팅" + suffix;
+    }   // 안 읽은 수는 메뉴에도 보인다
     T.applyView();
     bindMyhomeEvents(t, ct, data);
 

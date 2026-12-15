@@ -55,20 +55,21 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertIn("ledger.js?v=20261216a", rl.text)
         self.assertIn("contracts.js?v=20261215c", rl.text)
         self.assertIn("r3_notify.js?v=20261216a", rl.text)
-        self.assertIn("r3_chat_hub.js?v=20261216b", rl.text)
+        self.assertIn("r3_chat_hub.js?v=20261216e", rl.text)
         self.assertIn("app.js?v=20261216a", rl.text)
 
         rt = self.client.get("/rent3_tenant/")
         self.assertEqual(rt.status_code, 200)
-        self.assertIn("myhome.js?v=20261216a", rt.text)
+        self.assertIn("core.js?v=20261216a", rt.text)
+        self.assertIn("myhome.js?v=20261216b", rt.text)
         self.assertIn("r3_notify.js?v=20261216a", rt.text)
-        self.assertIn("r3_chat_hub.js?v=20261216b", rt.text)
+        self.assertIn("r3_chat_hub.js?v=20261216e", rt.text)
         self.assertIn("app.js?v=20261216a", rt.text)
 
         ra = self.client.get("/rent3_admin/")
         self.assertEqual(ra.status_code, 200)
         self.assertIn("r3_notify.js?v=20261216a", ra.text)
-        self.assertIn("r3_chat_hub.js?v=20261216b", ra.text)
+        self.assertIn("r3_chat_hub.js?v=20261216e", ra.text)
         self.assertIn("lessors.js?v=20261216a", ra.text)
         self.assertIn("app.js?v=20261216a", ra.text)
 
@@ -298,11 +299,20 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         room_row = next(x for x in lt["threads"] if x["id"] == room_tid)
         self.assertGreaterEqual(room_row["unread"], 1)
         self.assertTrue(room_row["first_topic"])
+        self.assertEqual(room_row.get("phone"), (t.phone or "").strip())
+        lsr_sup_row = next(x for x in lt["threads"] if x["kind"] == "support")
+        self.assertIn("phone", lsr_sup_row)
+        self.assertIn("support_access", lsr_sup_row)
 
         tt = self.client.get("/api/rent3/pool/chat/threads", headers=tn_hdr).json()
         t_labels = [x["label"] for x in tt["threads"]]
         self.assertIn(f"{b_name}[임대인]", t_labels)
         self.assertIn("관리자", t_labels)
+        t_room_row = next(x for x in tt["threads"] if x["id"] == room_tid)
+        self.assertEqual(t_room_row.get("phone"), (lsr.phone or "").strip())
+        t_sup_row = next(x for x in tt["threads"] if x["kind"] == "support")
+        self.assertIn("phone", t_sup_row)
+        self.assertIn("support_access", t_sup_row)
 
         # 2) 임대인이 히스토리 조회(mark_read) → 종료 → 재메시지로 자동 재오픈
         hist = self.client.get(f"/api/rent3/pool/chat/thread?tid={room_tid}", headers=lsr_hdr)
@@ -339,8 +349,14 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
 
         with open(os.path.join(ROOT, "shared_ui", "r3_chat_hub.js"), encoding="utf-8") as cf:
             hub_js = cf.read()
-        for needle in ("채팅방 (총 ", "▲ 닫고 리스트 보기", "📋 리스트만", "r3-chub-acc"):
+        for needle in ("채팅방 (총 ", "▲ 닫고 리스트 보기", "📋 리스트만", "r3-chub-acc", "r3-chub-phone", "position:sticky", "phoneCache", "prefetchMissingPhones"):
             self.assertIn(needle, hub_js, needle)
+
+        with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_tenant", "frontend", "core.js"), encoding="utf-8") as tf:
+            t_core = tf.read()
+        first_grp = t_core[t_core.index("const TENANT_MENU"):t_core.index('title: "계약 · 증빙 서류"')]
+        for item_id in ("btnSvcHome", "btnSvcMsg", "btnSupportChat"):
+            self.assertIn(item_id, first_grp, item_id)
 
 
 if __name__ == "__main__":

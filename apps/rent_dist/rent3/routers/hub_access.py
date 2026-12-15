@@ -939,12 +939,14 @@ def _room_thread_summary(room: Room, role: str, b_name: str, tenant_me: Optional
         t = Tenant.get(room.id_tenant) if room.id_tenant else None
         lbl = f"{b_name}[{room.room_no}호]"
         sub = (t.name if t else "공실")
+        peer_phone = ((t.phone if t else "") or "").strip()
     else:
         msgs, _ = _room_ctx_for_tenant(room, tenant_me)
         unread_msgs = [m for m in msgs if room_messages._unread(m, "tenant")]
         lsr = Lessor.for_branch(room.branch)
         lbl = f"{b_name}[임대인]"
         sub = (lsr.name if lsr else "임대인")
+        peer_phone = ((lsr.phone if lsr else "") or "").strip()
     last_m = msgs[-1] if msgs else None
     closed = bool(last_m and last_m.kind == "system" and str(last_m.message or "").startswith(CLOSE_PREFIX))
     return {
@@ -956,6 +958,8 @@ def _room_thread_summary(room: Room, role: str, b_name: str, tenant_me: Optional
         "channel_label": "호실 채팅",
         "room_no": room.room_no,
         "branch": normalize_branch_id(room.branch),
+        "phone": peer_phone,
+        "support_access": None,
         "unread": len(unread_msgs),
         "closed": closed,
         "last_at": last_m.created_at if last_m else "",
@@ -972,9 +976,12 @@ def _support_thread_summary(target_user: Any, viewer_role: str) -> Dict[str, Any
     if by == "admin":
         unread_msgs = [m for m in msgs if m.sender_role == "user" and not m.read_by_admin]
         lbl, sub = _support_label(target_user)
+        peer_phone = (getattr(target_user, "phone", "") or "").strip()
     else:
         unread_msgs = [m for m in msgs if m.sender_role != "user" and not m.read_by_user]
         lbl, sub = "관리자", "원격 지원 · 운영 문의"
+        peer_phone = _admin_phone()
+    sup_access = cs.support_allowed(target_user)
     last_m = msgs[-1] if msgs else None
     closed = bool(last_m and last_m.sender_role == "system" and str(last_m.body or "").startswith(CLOSE_PREFIX))
     return {
@@ -986,6 +993,8 @@ def _support_thread_summary(target_user: Any, viewer_role: str) -> Dict[str, Any
         "channel_label": "관리인 채팅",
         "room_no": str(getattr(target_user, "room_no", "") or ""),
         "branch": normalize_branch_id(getattr(target_user, "branch", "")),
+        "phone": peer_phone,
+        "support_access": sup_access,
         "unread": len(unread_msgs),
         "closed": closed,
         "last_at": last_m.created_at if last_m else "",
