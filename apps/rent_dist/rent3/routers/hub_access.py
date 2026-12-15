@@ -1052,7 +1052,8 @@ def chat_hub_thread(request: Request, tid: str, mark_read: bool = True) -> Dict[
             msgs, _ = _room_ctx_for_tenant(room, tenant)
             if mark_read:
                 room_messages.mark_read(msgs, "tenant")
-                chat_sessions.touch(f"tenant:{tenant.id}", "room", room.room_no, f"{_bldg_name(room.branch)} 임대인", room.branch)
+                if tenant is not None:
+                    chat_sessions.touch(f"tenant:{tenant.id}", "room", room.room_no, f"{_bldg_name(room.branch)} 임대인", room.branch)
             lsr = Lessor.for_branch(room.branch)
             peer_phone = ((lsr.phone if lsr else "") or "").strip()
 
