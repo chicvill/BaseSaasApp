@@ -318,7 +318,21 @@
     });
   }
 
+  function initScrollNav() {
+    document.querySelectorAll("[data-scroll-target]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const tid = btn.dataset.scrollTarget;
+        document.querySelectorAll("[data-scroll-target]").forEach((b) => {
+          b.classList.toggle("active", b.dataset.scrollTarget === tid);
+        });
+        const el = document.getElementById(tid);
+        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    });
+  }
+
   async function boot() {
+    initScrollNav();
     initPwaAndShare();
     initWizard();
     initInquiry();

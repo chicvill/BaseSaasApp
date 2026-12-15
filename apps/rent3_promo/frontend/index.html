@@ -3,32 +3,33 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>임대차 안심 허브 · 무료 AI 등기부 진단 · 임대차 계산기 · Rent3</title>
-  <meta name="description" content="계약 전 무료 AI 등기부등본 위험 진단, 5%·전월세·월세환급 계산기, 임대차보호법·입주 가이드, 전세사기 예방 게임과 관상·얼굴분석, Rent3 복비 0원 직거래 체험까지 한곳에서!">
-  <meta name="theme-color" content="#0f172a">
+  <title>임대차 안심 허브 · 무료 AI 등기부·건축물대장·토지대장 진단 · Rent3</title>
+  <meta name="description" content="계약 전 무료 AI 등기부등본·건축물대장·토지대장 위험 진단, 5%·전월세·월세환급 계산기, 임대차보호법·입주 가이드, 전세사기 예방 게임과 관상·얼굴분석, Rent3 복비 0원 직거래 체험까지!">
+  <meta name="theme-color" content="#1044c2">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="🛡️ 임대차 안심 허브 · 무료 AI 등기부 진단 &amp; 계산기 (Rent3)">
-  <meta property="og:description" content="등기부 PDF 올리면 10초 AI 위험 진단! 5% 상한·전월세·월세 세액공제 계산기, 임대차보호법, 관상·얼굴분석까지 무료로 이용해 보세요.">
+  <meta property="og:title" content="🛡️ 임대차 안심 허브 · 무료 AI 서류 진단 &amp; 계산기 (Rent3)">
+  <meta property="og:description" content="등기부·건축물대장·토지대장 올리면 10초 무료 AI 위험 진단! 5% 상한·전월세·월세 세액공제 계산기, 보호법·입주가이드까지 무료로 이용해 보세요.">
   <meta property="og:image" content="/rent3_promo/icon-512.png">
   <link rel="manifest" href="/rent3_promo/manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="/rent3_promo/icon-192.png">
   <link rel="apple-touch-icon" href="/rent3_promo/icon-192.png">
   <style>
     :root {
-      --bg: #f8fafc;
+      --bg: #f1f5fb;
       --surface: #ffffff;
-      --surface-soft: #f1f5f9;
+      --surface-soft: #f5f8ff;
       --text: #0f172a;
       --muted: #475569;
-      --border: #e2e8f0;
-      --primary: #2563eb;
-      --primary-dark: #1d4ed8;
+      --border: rgba(203, 213, 225, 0.72);
+      --primary: #1d4ed8;
+      --primary-2: #2563eb;
+      --primary-cyan: #0284c7;
       --emerald: #059669;
       --amber: #d97706;
       --rose: #e11d48;
-      --shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
-      --radius: 16px;
+      --shadow: 0 10px 28px rgba(29, 78, 216, 0.08);
+      --radius: 22px;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
@@ -37,7 +38,7 @@
       background: var(--bg);
       color: var(--text);
       line-height: 1.55;
-      padding-bottom: 64px;
+      padding-bottom: 94px;
     }
     a { color: inherit; }
     button { font-family: inherit; }
@@ -45,11 +46,11 @@
     /* Bass Alert Stack */
     .bass-alert-stack {
       position: fixed;
-      top: 12px;
+      top: 14px;
       left: 50%;
       transform: translateX(-50%);
       width: min(94vw, 520px);
-      z-index: 2000;
+      z-index: 2100;
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -58,18 +59,18 @@
       display: flex;
       align-items: flex-start;
       gap: 10px;
-      padding: 12px 14px;
-      border-radius: 14px;
+      padding: 13px 15px;
+      border-radius: 16px;
       background: #fff;
       border: 1.5px solid #cbd5e1;
-      box-shadow: 0 14px 36px rgba(15, 23, 42, 0.18);
+      box-shadow: 0 16px 40px rgba(15, 23, 42, 0.18);
       font-size: 0.9rem;
     }
     .bass-alert--success { border-color: #34d399; background: #ecfdf5; color: #065f46; }
     .bass-alert--warning { border-color: #fbbf24; background: #fffbeb; color: #92400e; }
     .bass-alert--error { border-color: #fb7185; background: #fff1f2; color: #9f1239; }
-    .bass-alert__msg { font-weight: 700; }
-    .bass-alert__hint { font-size: 0.8rem; opacity: 0.9; margin-top: 2px; }
+    .bass-alert__msg { font-weight: 800; }
+    .bass-alert__hint { font-size: 0.8rem; opacity: 0.92; margin-top: 2px; }
     .bass-alert__close { margin-left: auto; background: transparent; border: 0; font-size: 18px; cursor: pointer; color: inherit; }
 
     /* KakaoTalk Escape Banner */
@@ -77,9 +78,9 @@
       display: none;
       background: #fef08a;
       color: #422006;
-      padding: 10px 14px;
-      font-size: 0.84rem;
-      font-weight: 600;
+      padding: 9px 14px;
+      font-size: 0.82rem;
+      font-weight: 700;
       border-bottom: 1px solid #fde047;
     }
     .kakao-banner-inner {
@@ -96,53 +97,70 @@
       color: #fff;
       border: 0;
       padding: 6px 12px;
-      border-radius: 8px;
-      font-size: 0.8rem;
-      font-weight: 700;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 800;
       cursor: pointer;
     }
 
-    /* Header */
+    /* Royal-Blue Hero Header */
     .topbar {
-      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(135deg, #0b3bb8 0%, #1d4ed8 55%, #2563eb 100%);
       color: #fff;
-      padding: 14px 16px 18px;
+      padding: 16px 16px 42px;
+    }
+    .topbar-skyline {
+      position: absolute;
+      right: -6px;
+      bottom: 8px;
+      width: 240px;
+      height: 112px;
+      opacity: 0.28;
+      pointer-events: none;
     }
     .topbar-inner {
+      position: relative;
+      z-index: 2;
       max-width: 960px;
       margin: 0 auto;
     }
     .topbar-row {
       display: flex;
       justify-content: space-between;
-      align-items: center;
+      align-items: flex-start;
       gap: 10px;
       flex-wrap: wrap;
     }
     .brand {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 11px;
     }
-    .brand-icon {
-      width: 40px;
-      height: 40px;
-      border-radius: 12px;
-      background: rgba(255, 255, 255, 0.14);
+    .brand-shield {
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.18);
+      border: 1px solid rgba(255, 255, 255, 0.34);
+      box-shadow: 0 8px 18px rgba(15, 23, 42, 0.22);
       display: grid;
       place-items: center;
-      font-size: 21px;
+      flex-shrink: 0;
     }
     .brand h1 {
       margin: 0;
-      font-size: 1.08rem;
-      font-weight: 800;
-      letter-spacing: -0.02em;
+      font-size: 1.15rem;
+      font-weight: 900;
+      letter-spacing: -0.025em;
+      text-shadow: 0 2px 8px rgba(15, 23, 42, 0.18);
     }
     .brand p {
       margin: 2px 0 0;
-      font-size: 0.76rem;
-      color: #cbd5e1;
+      font-size: 0.77rem;
+      color: #dbeafe;
+      font-weight: 500;
     }
     .top-actions {
       display: flex;
@@ -150,13 +168,14 @@
       flex-wrap: wrap;
     }
     .btn-chip {
-      border: 1px solid rgba(255, 255, 255, 0.28);
-      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.32);
+      background: rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(8px);
       color: #fff;
       border-radius: 999px;
-      padding: 7px 12px;
-      font-size: 0.78rem;
-      font-weight: 700;
+      padding: 6px 11px;
+      font-size: 0.75rem;
+      font-weight: 800;
       cursor: pointer;
       text-decoration: none;
       display: inline-flex;
@@ -164,30 +183,28 @@
       gap: 4px;
     }
     .btn-chip--accent {
-      background: #10b981;
-      border-color: #10b981;
-      color: #fff;
+      background: linear-gradient(135deg, #10b981, #059669);
+      border-color: rgba(255, 255, 255, 0.45);
     }
 
-    /* Main Layout & Nav Tabs */
+    /* Main Shell & Floating Pill Nav */
     .shell {
       max-width: 960px;
-      margin: -10px auto 0;
+      margin: -24px auto 0;
       padding: 0 12px;
+      position: relative;
+      z-index: 10;
     }
     .nav-tabs {
       display: flex;
-      gap: 6px;
+      gap: 5px;
       overflow-x: auto;
       padding: 6px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      box-shadow: var(--shadow);
+      background: #ffffff;
+      border: 1px solid rgba(219, 234, 254, 0.95);
+      border-radius: 999px;
+      box-shadow: 0 10px 26px rgba(15, 23, 42, 0.12);
       scrollbar-width: none;
-      position: sticky;
-      top: 8px;
-      z-index: 40;
       margin-bottom: 14px;
     }
     .nav-tabs::-webkit-scrollbar { display: none; }
@@ -195,37 +212,43 @@
       flex: 1 0 auto;
       border: 0;
       background: transparent;
-      color: var(--muted);
-      padding: 10px 12px;
-      border-radius: 11px;
-      font-size: 0.85rem;
-      font-weight: 700;
+      color: #334155;
+      padding: 9px 14px;
+      border-radius: 999px;
+      font-size: 0.83rem;
+      font-weight: 800;
       cursor: pointer;
       white-space: nowrap;
-      transition: all 0.15s ease;
+      transition: all 0.18s ease;
     }
     .nav-tab.active {
-      background: var(--primary);
+      background: linear-gradient(135deg, #1d4ed8, #2563eb);
       color: #fff;
-      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+      box-shadow: 0 5px 14px rgba(37, 99, 235, 0.35);
     }
 
-    /* Sub-tabs */
-    .sub-tabs {
+    /* 3-Tab Doc Switcher + Sub-tabs */
+    .doc-seg-tabs, .sub-tabs {
       display: flex;
       gap: 6px;
-      flex-wrap: wrap;
-      margin-bottom: 14px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      margin-bottom: 12px;
+      padding: 2px 0;
     }
+    .doc-seg-tabs::-webkit-scrollbar, .sub-tabs::-webkit-scrollbar { display: none; }
     .sub-tab {
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--muted);
+      flex: 1 0 auto;
+      border: 1px solid #dbeafe;
+      background: #ffffff;
+      color: #334155;
       padding: 8px 13px;
       border-radius: 999px;
-      font-size: 0.82rem;
-      font-weight: 700;
+      font-size: 0.8rem;
+      font-weight: 800;
       cursor: pointer;
+      white-space: nowrap;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
     }
     .sub-tab.active {
       background: #0f172a;
@@ -233,7 +256,7 @@
       color: #fff;
     }
 
-    /* Cards & Controls */
+    /* Elevated Cards */
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -242,87 +265,221 @@
       box-shadow: var(--shadow);
       margin-bottom: 14px;
     }
+    .hero-diag-grid {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .hero-diag-illus {
+      width: 92px;
+      height: 92px;
+      flex-shrink: 0;
+      border-radius: 20px;
+      background: linear-gradient(145deg, #eff6ff, #dbeafe);
+      display: grid;
+      place-items: center;
+    }
+    @media (max-width: 440px) {
+      .hero-diag-illus { width: 78px; height: 78px; border-radius: 16px; }
+    }
     .card-title {
       margin: 0 0 6px;
       font-size: 1.08rem;
-      font-weight: 800;
+      font-weight: 900;
+      letter-spacing: -0.02em;
       display: flex;
       align-items: center;
       gap: 6px;
       flex-wrap: wrap;
     }
+    .card-title span.accent { color: var(--primary-2); }
     .card-sub {
-      margin: 0 0 14px;
-      font-size: 0.85rem;
+      margin: 0 0 12px;
+      font-size: 0.84rem;
       color: var(--muted);
+      line-height: 1.55;
     }
+
+    /* Trust Mint Badges */
+    .trust-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+    .privacy-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #ecfdf5;
+      color: #047857;
+      border: 1px solid #a7f3d0;
+      font-size: 0.74rem;
+      font-weight: 800;
+    }
+    .privacy-pill--amber {
+      background: #f0fdf4;
+      color: #15803d;
+      border-color: #bbf7d0;
+    }
+
+    /* Soft Sky Info Strip */
+    .notice-box {
+      padding: 11px 13px;
+      border-radius: 16px;
+      background: #eef5ff;
+      border: 1px solid #dbeafe;
+      color: #1e3a8a;
+      font-size: 0.81rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+    .btn-pill-white {
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #0f172a;
+      padding: 7px 13px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+      white-space: nowrap;
+    }
+
+    /* Custom Dashed Upload Box */
+    .upload-dropzone {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 16px 14px;
+      border: 1.5px dashed #bfd3f2;
+      border-radius: 18px;
+      background: #f8fbff;
+      cursor: pointer;
+      margin-bottom: 12px;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .upload-dropzone:hover { border-color: #2563eb; background: #eff6ff; }
+    .visually-hidden-file {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .btn-upload-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 18px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #1d4ed8, #2563eb);
+      color: #fff;
+      font-size: 0.88rem;
+      font-weight: 800;
+      box-shadow: 0 6px 16px rgba(37, 99, 235, 0.28);
+    }
+    .upload-filename {
+      font-size: 0.83rem;
+      color: #64748b;
+      font-weight: 600;
+      word-break: break-all;
+    }
+
+    /* Collapsible Optional Fields */
+    .opt-accordion {
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      background: #f8fafc;
+      padding: 9px 12px;
+      margin-bottom: 12px;
+    }
+    .opt-accordion summary {
+      font-size: 0.82rem;
+      font-weight: 800;
+      color: #1e3a8a;
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .opt-accordion[open] summary { margin-bottom: 10px; }
+
+    /* Form Controls */
     .grid-2 {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
       gap: 12px;
     }
     .field {
       display: flex;
       flex-direction: column;
       gap: 5px;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
     }
-    .field label {
-      font-size: 0.82rem;
-      font-weight: 700;
-      color: var(--text);
-    }
+    .field label { font-size: 0.81rem; font-weight: 800; color: var(--text); }
     .field input, .field select {
       width: 100%;
       padding: 11px 12px;
       border: 1.5px solid #cbd5e1;
-      border-radius: 11px;
-      font-size: 0.94rem;
+      border-radius: 12px;
+      font-size: 0.92rem;
       background: #fff;
       color: var(--text);
     }
     .field input:focus, .field select:focus {
       outline: none;
-      border-color: var(--primary);
+      border-color: var(--primary-2);
       box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
     }
-    .quick-pills {
-      display: flex;
-      gap: 6px;
-      flex-wrap: wrap;
-      margin-top: 4px;
-    }
+    .quick-pills { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 3px; }
     .pill-btn {
       border: 1px solid #cbd5e1;
-      background: var(--surface-soft);
+      background: #fff;
       color: var(--text);
-      border-radius: 8px;
-      padding: 4px 9px;
-      font-size: 0.75rem;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 0.74rem;
       font-weight: 700;
       cursor: pointer;
     }
 
+    /* Primary & Action Buttons */
     .btn-primary {
       width: 100%;
       border: 0;
-      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+      background: linear-gradient(90deg, #1d4ed8 0%, #2563eb 55%, #0284c7 100%);
       color: #fff;
-      padding: 13px 16px;
-      border-radius: 12px;
-      font-size: 0.95rem;
-      font-weight: 800;
+      padding: 14px 18px;
+      border-radius: 16px;
+      font-size: 0.96rem;
+      font-weight: 900;
       cursor: pointer;
-      min-height: 46px;
+      min-height: 50px;
+      box-shadow: 0 10px 24px rgba(37, 99, 235, 0.28);
+      letter-spacing: -0.01em;
     }
     .btn-secondary {
       border: 1px solid #cbd5e1;
       background: #fff;
       color: var(--text);
       padding: 10px 14px;
-      border-radius: 11px;
-      font-size: 0.86rem;
-      font-weight: 700;
+      border-radius: 14px;
+      font-size: 0.85rem;
+      font-weight: 800;
       cursor: pointer;
       text-decoration: none;
       display: inline-flex;
@@ -332,11 +489,11 @@
     }
     .btn-emerald {
       border: 0;
-      background: linear-gradient(135deg, #059669, #047857);
+      background: linear-gradient(135deg, #10b981, #059669);
       color: #fff;
       padding: 12px 16px;
-      border-radius: 12px;
-      font-size: 0.92rem;
+      border-radius: 14px;
+      font-size: 0.9rem;
       font-weight: 800;
       cursor: pointer;
       text-decoration: none;
@@ -344,102 +501,22 @@
       align-items: center;
       justify-content: center;
       gap: 6px;
+      box-shadow: 0 6px 16px rgba(5, 150, 105, 0.22);
     }
 
-    .notice-box {
-      padding: 11px 13px;
-      border-radius: 12px;
-      background: #eff6ff;
-      border: 1px solid #bfdbfe;
-      color: #1e40af;
-      font-size: 0.82rem;
-      margin-bottom: 12px;
-    }
-    .privacy-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: #ecfdf5;
-      color: #065f46;
-      border: 1px solid #a7f3d0;
-      font-size: 0.76rem;
-      font-weight: 800;
-    }
-
-    /* AI Result & Grade */
-    .grade-banner {
-      padding: 14px;
-      border-radius: 14px;
-      margin-bottom: 12px;
-      font-weight: 800;
-    }
-    .grade-SAFE { background: #ecfdf5; border: 1.5px solid #34d399; color: #065f46; }
-    .grade-CAUTION { background: #fffbeb; border: 1.5px solid #fbbf24; color: #92400e; }
-    .grade-DANGER { background: #fff1f2; border: 1.5px solid #fb7185; color: #9f1239; }
-
-    .ltv-track {
-      width: 100%;
-      height: 12px;
-      background: #e2e8f0;
-      border-radius: 999px;
-      overflow: hidden;
-      margin: 8px 0;
-    }
-    .ltv-fill {
-      height: 100%;
-      border-radius: 999px;
-      transition: width 0.35s ease;
-    }
-    .risk-item {
-      padding: 10px 12px;
-      border-radius: 10px;
-      margin-bottom: 8px;
-      font-size: 0.86rem;
-      border: 1px solid var(--border);
-    }
-    .risk-high { background: #fff1f2; border-color: #fecdd3; color: #9f1239; }
-    .risk-caution { background: #fffbeb; border-color: #fde68a; color: #92400e; }
-    .risk-info { background: #f8fafc; border-color: #cbd5e1; color: #334155; }
-
-    /* Calc result boxes */
-    .result-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 10px;
-      margin-top: 12px;
-    }
-    .stat-box {
-      padding: 13px;
-      border-radius: 12px;
-      background: #f8fafc;
-      border: 1px solid var(--border);
-    }
-    .stat-box.highlight {
-      background: #eff6ff;
-      border-color: #93c5fd;
-    }
-    .stat-label { font-size: 0.78rem; color: var(--muted); font-weight: 700; }
-    .stat-val { font-size: 1.15rem; font-weight: 900; margin-top: 3px; color: var(--text); }
-    .stat-sub { font-size: 0.78rem; color: var(--muted); margin-top: 4px; }
-
-    /* Checklist */
+    /* Checkboxes */
     .check-row {
       display: flex;
       align-items: flex-start;
       gap: 10px;
       padding: 10px 12px;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      margin-bottom: 8px;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      margin-bottom: 10px;
       cursor: pointer;
       background: #fff;
     }
-    .check-row.checked {
-      background: #f0fdf4;
-      border-color: #86efac;
-    }
+    .check-row.checked { background: #f0fdf4; border-color: #86efac; }
     .check-row input {
       width: 20px;
       height: 20px;
@@ -448,17 +525,29 @@
       flex-shrink: 0;
     }
 
-    /* Mini Arcade Game */
-    .arcade-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      max-width: 360px;
-      margin: 12px auto;
-    }
+    /* AI Results & Stats */
+    .grade-banner { padding: 14px; border-radius: 16px; margin-bottom: 12px; font-weight: 800; }
+    .grade-SAFE { background: #ecfdf5; border: 1.5px solid #34d399; color: #065f46; }
+    .grade-CAUTION { background: #fffbeb; border: 1.5px solid #fbbf24; color: #92400e; }
+    .grade-DANGER { background: #fff1f2; border: 1.5px solid #fb7185; color: #9f1239; }
+    .ltv-track { width: 100%; height: 11px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin: 8px 0; }
+    .ltv-fill { height: 100%; border-radius: 999px; transition: width 0.35s ease; }
+    .risk-item { padding: 10px 12px; border-radius: 12px; margin-bottom: 8px; font-size: 0.85rem; border: 1px solid var(--border); }
+    .risk-high { background: #fff1f2; border-color: #fecdd3; color: #9f1239; }
+    .risk-caution { background: #fffbeb; border-color: #fde68a; color: #92400e; }
+    .risk-info { background: #f8fafc; border-color: #cbd5e1; color: #334155; }
+    .result-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-top: 12px; }
+    .stat-box { padding: 13px; border-radius: 16px; background: #f8fafc; border: 1px solid #e2e8f0; }
+    .stat-box.highlight { background: #eff6ff; border-color: #93c5fd; }
+    .stat-label { font-size: 0.78rem; color: var(--muted); font-weight: 700; }
+    .stat-val { font-size: 1.12rem; font-weight: 900; margin-top: 3px; color: var(--text); }
+    .stat-sub { font-size: 0.78rem; color: var(--muted); margin-top: 4px; }
+
+    /* Arcade & Demo */
+    .arcade-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 360px; margin: 12px auto; }
     .arcade-cell {
       aspect-ratio: 1 / 1;
-      border-radius: 14px;
+      border-radius: 16px;
       border: 2px solid #cbd5e1;
       background: #f8fafc;
       display: flex;
@@ -469,53 +558,87 @@
       font-weight: 800;
       cursor: pointer;
       user-select: none;
-      transition: transform 0.08s ease;
     }
-    .arcade-cell:active { transform: scale(0.95); }
     .arcade-cell.safe { background: #ecfdf5; border-color: #34d399; }
     .arcade-cell.danger { background: #fff1f2; border-color: #fb7185; }
     .arcade-cell span { font-size: 0.68rem; color: #334155; margin-top: 2px; }
+    .demo-step-pills { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 12px; }
+    .demo-pill { border: 1px solid #cbd5e1; background: #fff; border-radius: 999px; padding: 6px 11px; font-size: 0.78rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
+    .demo-pill.active { background: #1d4ed8; color: #fff; border-color: #1d4ed8; }
+    .demo-stage { background: linear-gradient(145deg, #0b3bb8, #1e3a8a); color: #f8fafc; border-radius: 18px; padding: 18px; margin-bottom: 12px; }
 
-    /* Demo Phone Frame */
-    .demo-step-pills {
+    /* Bottom MQnet Cross-Link Card */
+    .mqnet-promo-card {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(135deg, #f5f7ff 0%, #eef2ff 58%, #e0ecff 100%);
+      border: 1px solid #c7d2fe;
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow);
       display: flex;
-      gap: 6px;
-      overflow-x: auto;
-      padding-bottom: 6px;
-      margin-bottom: 12px;
+      align-items: center;
+      gap: 14px;
     }
-    .demo-pill {
-      border: 1px solid #cbd5e1;
-      background: #fff;
-      border-radius: 999px;
-      padding: 6px 11px;
-      font-size: 0.78rem;
-      font-weight: 700;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-    .demo-pill.active {
-      background: #0f172a;
-      color: #fff;
-      border-color: #0f172a;
-    }
-    .demo-stage {
-      background: linear-gradient(160deg, #0f172a, #1e293b);
-      color: #f8fafc;
-      border-radius: 16px;
-      padding: 18px;
-      margin-bottom: 12px;
+    .mqnet-promo-skyline {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      width: 160px;
+      height: 82px;
+      opacity: 0.25;
+      pointer-events: none;
     }
 
-    /* Footer */
     .footer-disclaimer {
       max-width: 960px;
-      margin: 18px auto 0;
-      padding: 0 14px;
-      font-size: 0.77rem;
+      margin: 14px auto 0;
+      padding: 0 16px;
+      font-size: 0.75rem;
       color: #64748b;
       text-align: center;
       line-height: 1.6;
+    }
+
+    /* Fixed Bottom Navigation Bar */
+    .bottom-nav {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 900;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(12px);
+      border-top: 1px solid #dbeafe;
+      box-shadow: 0 -6px 20px rgba(15, 23, 42, 0.08);
+      padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
+    }
+    .bottom-nav-inner {
+      max-width: 680px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 4px;
+    }
+    .bottom-nav-btn {
+      border: 0;
+      background: transparent;
+      color: #64748b;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      padding: 5px 2px;
+      border-radius: 12px;
+      font-size: 0.7rem;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .bottom-nav-btn .ico { font-size: 1.15rem; line-height: 1.1; }
+    .bottom-nav-btn.active {
+      color: #1d4ed8;
+      background: #eff6ff;
     }
 
     /* Modal */
@@ -533,10 +656,10 @@
     .modal-backdrop.open { display: flex; }
     .modal-box {
       width: 100%;
-      max-width: 420px;
+      max-width: 440px;
       background: #fff;
-      border-radius: 16px;
-      padding: 18px;
+      border-radius: 22px;
+      padding: 20px;
       box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
     }
   </style>
@@ -550,13 +673,25 @@
   </div>
 
   <header class="topbar">
+    <svg class="topbar-skyline" viewBox="0 0 260 120" fill="none" aria-hidden="true">
+      <rect x="20" y="38" width="40" height="82" rx="4" fill="#fff"/>
+      <rect x="70" y="18" width="48" height="102" rx="4" fill="#fff"/>
+      <rect x="128" y="48" width="38" height="72" rx="4" fill="#fff"/>
+      <path d="M174 72L210 42L246 72V120H174V72Z" fill="#fff"/>
+      <rect x="198" y="84" width="24" height="36" rx="3" fill="#1d4ed8"/>
+    </svg>
     <div class="topbar-inner">
       <div class="topbar-row">
         <div class="brand">
-          <div class="brand-icon">🛡️</div>
+          <div class="brand-shield">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M12 2L4 5.5V11.5C4 16.8 7.4 21.6 12 23C16.6 21.6 20 16.8 20 11.5V5.5L12 2Z" fill="#fff"/>
+              <path d="M12 4.2V20.8C15.5 19.6 18 15.7 18 11.5V6.8L12 4.2Z" fill="#ef4444"/>
+            </svg>
+          </div>
           <div>
             <h1>임대차 안심 허브 · Rent3</h1>
-            <p>무료 AI 등기부·건축물대장 진단 · 계산기 3종 · 법령/입주 · 관상</p>
+            <p>무료 AI 등기부·건축물·토지대장 진단 · 계산기 3종</p>
           </div>
         </div>
         <div class="top-actions">
@@ -581,166 +716,248 @@
 
     <!-- TAB 1: 무료 AI 서류 진단 (등기부등본 / 건축물대장 / 토지대장) -->
     <section id="tab-registry" class="tab-panel">
-      <div class="sub-tabs">
+      <div class="doc-seg-tabs">
         <button type="button" class="sub-tab active" data-doc-sub="registry">📜 등기부등본 AI 진단</button>
-        <button type="button" class="sub-tab" data-doc-sub="building">🏢 건축물대장 AI 진단 (무료)</button>
-        <button type="button" class="sub-tab" data-doc-sub="land">🗺️ 토지대장 AI 진단 (무료)</button>
+        <button type="button" class="sub-tab" data-doc-sub="building">🏢 건축물대장 AI 진단</button>
+        <button type="button" class="sub-tab" data-doc-sub="land">🗺️ 토지대장 AI 진단</button>
       </div>
 
+      <!-- 1-1. 등기부등본 -->
       <div id="doc-registry" class="doc-panel">
         <div class="card">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
-            <h2 class="card-title" style="margin:0;">📜 무료 AI 등기부등본 위험 진단기</h2>
-            <span class="privacy-pill">🔒 파일 서버 비저장 · 분석 후 즉시 폐기</span>
-          </div>
-          <p class="card-sub">
-            인터넷등기소에서 열람한 등기부등본 PDF 또는 선명한 사진을 올리면 AI가 소유자, 선순위 근저당 채권최고액, 압류·신탁 위험과 LTV 비율을 10초 만에 정리해 드립니다.
-          </p>
-
-          <div class="notice-box" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-            <span>📄 등기부 PDF가 아직 없으신가요? 법원 인터넷등기소에서 바로 열람할 수 있습니다.</span>
-            <a href="https://www.iros.go.kr" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="padding:6px 11px; font-size:0.78rem;">인터넷등기소 열기 ↗</a>
-          </div>
-
-          <div class="grid-2">
-            <div class="field">
-              <label for="regDeposit">예정 보증금 (원)</label>
-              <input type="number" id="regDeposit" min="0" step="1000000" value="100000000" placeholder="예: 100000000">
-              <div class="quick-pills">
-                <button type="button" class="pill-btn" data-fill-target="regDeposit" data-fill-val="50000000">5천만</button>
-                <button type="button" class="pill-btn" data-fill-target="regDeposit" data-fill-val="100000000">1억</button>
-                <button type="button" class="pill-btn" data-fill-target="regDeposit" data-fill-val="200000000">2억</button>
-              </div>
+          <div class="hero-diag-grid">
+            <div class="hero-diag-illus" aria-hidden="true">
+              <svg width="68" height="68" viewBox="0 0 72 72" fill="none">
+                <rect x="12" y="10" width="34" height="44" rx="6" fill="#fff" stroke="#bfdbfe" stroke-width="2"/>
+                <line x1="19" y1="20" x2="39" y2="20" stroke="#93c5fd" stroke-width="3" stroke-linecap="round"/>
+                <line x1="19" y1="28" x2="35" y2="28" stroke="#cbd5e1" stroke-width="3" stroke-linecap="round"/>
+                <line x1="19" y1="36" x2="31" y2="36" stroke="#cbd5e1" stroke-width="3" stroke-linecap="round"/>
+                <path d="M32 42L47 30L62 42V59H32V42Z" fill="#fff" stroke="#1d4ed8" stroke-width="2"/>
+                <path d="M29 43L47 28L65 43" stroke="#1d4ed8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M20 42L12 45.5V51C12 56.2 15.6 60.6 20 62C24.4 60.6 28 56.2 28 51V45.5L20 42Z" fill="#2563eb"/>
+                <path d="M16.5 51.5L19 54L24 49" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
             </div>
-            <div class="field">
-              <label for="regValue">추정 매매 시세 / 건물 가치 (원, LTV 계산용)</label>
-              <input type="number" id="regValue" min="0" step="1000000" value="250000000" placeholder="예: 250000000">
-              <div class="quick-pills">
-                <button type="button" class="pill-btn" data-fill-target="regValue" data-fill-val="150000000">1.5억</button>
-                <button type="button" class="pill-btn" data-fill-target="regValue" data-fill-val="250000000">2.5억</button>
-                <button type="button" class="pill-btn" data-fill-target="regValue" data-fill-val="400000000">4억</button>
+            <div style="flex:1; min-width:0;">
+              <h2 class="card-title" style="margin-bottom:6px;">📜 무료 AI 등기부등본 <span class="accent">위험 진단기</span></h2>
+              <div class="trust-row">
+                <span class="privacy-pill">🔒 파일 서버 비저장</span>
+                <span class="privacy-pill privacy-pill--amber">🌿 분석 후 즉시 폐기</span>
               </div>
+              <p class="card-sub" style="margin-bottom:0;">
+                인터넷등기소 PDF나 사진을 올리면 AI가 소유자·근저당 채권최고액·압류/신탁·LTV 위험을 10초 만에 정리해 드립니다.
+              </p>
             </div>
           </div>
 
-          <div class="grid-2">
-            <div class="field">
-              <label for="regLessor">계약 예정 임대인 성명 (선택 — 등기부 소유자 대조용)</label>
+          <div class="notice-box">
+            <span>💡 등기부 PDF가 없으신가요? 법원 인터넷등기소에서 바로 열람할 수 있습니다.</span>
+            <a href="https://www.iros.go.kr" target="_blank" rel="noopener noreferrer" class="btn-pill-white">인터넷등기소 열기 ↗</a>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="font-weight:900; font-size:0.93rem; margin-bottom:10px; display:flex; align-items:center; gap:6px;">
+            <span>📄</span> <span>등기부등본 PDF 또는 사진 (최대 10MB)</span>
+          </div>
+
+          <label class="upload-dropzone" for="regFile">
+            <input type="file" id="regFile" class="visually-hidden-file" accept="application/pdf,image/jpeg,image/png,image/webp">
+            <span class="btn-upload-pill">☁️ 파일 선택</span>
+            <span id="regFileName" class="upload-filename">선택된 파일 없음</span>
+          </label>
+
+          <details class="opt-accordion">
+            <summary>
+              <span>⚙️ 보증금 · 추정 시세(LTV) · 임대인 대조 입력 (선택)</span>
+              <span style="font-size:0.75rem; color:#64748b;">펼치기 ▾</span>
+            </summary>
+            <div class="grid-2">
+              <div class="field">
+                <label for="regDeposit">예정 보증금 (원)</label>
+                <input type="number" id="regDeposit" min="0" step="1000000" value="100000000" placeholder="예: 100000000">
+                <div class="quick-pills">
+                  <button type="button" class="pill-btn" data-fill-target="regDeposit" data-fill-val="50000000">5천만</button>
+                  <button type="button" class="pill-btn" data-fill-target="regDeposit" data-fill-val="100000000">1억</button>
+                  <button type="button" class="pill-btn" data-fill-target="regDeposit" data-fill-val="200000000">2억</button>
+                </div>
+              </div>
+              <div class="field">
+                <label for="regValue">추정 매매 시세 / 건물 가치 (원)</label>
+                <input type="number" id="regValue" min="0" step="1000000" value="250000000" placeholder="예: 250000000">
+                <div class="quick-pills">
+                  <button type="button" class="pill-btn" data-fill-target="regValue" data-fill-val="150000000">1.5억</button>
+                  <button type="button" class="pill-btn" data-fill-target="regValue" data-fill-val="250000000">2.5억</button>
+                  <button type="button" class="pill-btn" data-fill-target="regValue" data-fill-val="400000000">4억</button>
+                </div>
+              </div>
+            </div>
+            <div class="field" style="margin-bottom:2px;">
+              <label for="regLessor">계약 예정 임대인 성명 (소유자 대조용)</label>
               <input type="text" id="regLessor" placeholder="예: 홍길동 (비워두면 대조 생략)">
             </div>
-            <div class="field">
-              <label for="regFile">등기부등본 PDF 또는 사진 (최대 10MB)</label>
-              <input type="file" id="regFile" accept="application/pdf,image/jpeg,image/png,image/webp">
-            </div>
-          </div>
+          </details>
 
-          <label class="check-row" for="regAgree" style="margin-bottom:12px;">
+          <label class="check-row checked" for="regAgree">
             <input type="checkbox" id="regAgree" checked>
-            <span style="font-size:0.84rem;">
+            <span style="font-size:0.81rem; color:#334155;">
               <strong>[필수]</strong> 본 AI 진단은 참고용이며 서류 진위나 법률 책임을 대신하지 않음에 동의합니다. (업로드 파일은 저장하지 않고 분석 즉시 폐기됩니다)
             </span>
           </label>
 
-          <button type="button" id="btnDiagnoseRegistry" class="btn-primary">🔍 무료 AI 등기부 위험 진단 시작</button>
+          <button type="button" id="btnDiagnoseRegistry" class="btn-primary">✨ 무료 AI 등기부 위험 진단 시작 →</button>
         </div>
 
         <div id="registryResultCard" class="card" style="display:none;"></div>
       </div>
 
+      <!-- 1-2. 건축물대장 -->
       <div id="doc-building" class="doc-panel" style="display:none;">
         <div class="card">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
-            <h2 class="card-title" style="margin:0;">🏢 무료 AI 건축물대장 위험 진단기</h2>
-            <span class="privacy-pill">🔒 파일 서버 비저장 · 분석 후 즉시 폐기</span>
+          <div class="hero-diag-grid">
+            <div class="hero-diag-illus" aria-hidden="true">
+              <svg width="68" height="68" viewBox="0 0 72 72" fill="none">
+                <rect x="14" y="14" width="28" height="44" rx="4" fill="#fff" stroke="#1d4ed8" stroke-width="2"/>
+                <rect x="20" y="21" width="6" height="6" rx="1" fill="#93c5fd"/>
+                <rect x="30" y="21" width="6" height="6" rx="1" fill="#93c5fd"/>
+                <rect x="20" y="31" width="6" height="6" rx="1" fill="#93c5fd"/>
+                <rect x="30" y="31" width="6" height="6" rx="1" fill="#93c5fd"/>
+                <rect x="24" y="44" width="8" height="14" rx="1.5" fill="#2563eb"/>
+                <circle cx="49" cy="48" r="12" fill="#10b981"/>
+                <path d="M44 48L47.5 51.5L55 44" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </div>
+            <div style="flex:1; min-width:0;">
+              <h2 class="card-title" style="margin-bottom:6px;">🏢 무료 AI 건축물대장 <span class="accent">위반 진단기</span></h2>
+              <div class="trust-row">
+                <span class="privacy-pill">🔒 파일 서버 비저장</span>
+                <span class="privacy-pill privacy-pill--amber">🌿 분석 후 즉시 폐기</span>
+              </div>
+              <p class="card-sub" style="margin-bottom:0;">
+                위반건축물 표기(대출·보증보험 거절 사유), 불법 근생빌라 용도, 다가구 선순위 보증금 확인 필요 여부를 AI가 진단합니다.
+              </p>
+            </div>
           </div>
-          <p class="card-sub">
-            위반건축물 표기(전세대출·보증보험 거절 사유), 불법 근린생활시설(근생빌라) 여부, 다가구 선순위 보증금 확인 필요 여부와 전용면적을 AI가 진단합니다.
-          </p>
 
-          <div class="notice-box" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-            <span>🆓 건축물대장은 정부24·세움터에서 <strong>무료(0원)</strong>로 PDF 발급받을 수 있습니다.<br>
-            <small style="color:#1e40af;">💡 정부24 보안 PDF는 암호화로 오류가 날 수 있으니, 오류 시 화면 캡처(사진) 또는 [PDF로 인쇄] 파일로 올려 주세요.</small></span>
+          <div class="notice-box">
+            <span>🆓 건축물대장은 <strong>무료(0원)</strong> 발급! <small>(정부24 보안 PDF 오류 시 화면 캡처·[PDF 인쇄] 권장)</small></span>
             <div style="display:flex; gap:6px; flex-wrap:wrap;">
-              <a href="https://www.gov.kr" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="padding:6px 11px; font-size:0.78rem;">정부24 무료발급 ↗</a>
-              <a href="https://www.eais.go.kr" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="padding:6px 11px; font-size:0.78rem;">세움터 ↗</a>
+              <a href="https://www.gov.kr" target="_blank" rel="noopener noreferrer" class="btn-pill-white">정부24 무료발급 ↗</a>
+              <a href="https://www.eais.go.kr" target="_blank" rel="noopener noreferrer" class="btn-pill-white">세움터 ↗</a>
             </div>
           </div>
+        </div>
 
-          <div class="grid-2">
-            <div class="field">
-              <label for="bldIntendedUse">계약 용도</label>
-              <select id="bldIntendedUse">
-                <option value="residential">🏡 주거용 전·월세 (전세대출·보증보험 확인)</option>
-                <option value="commercial">🏪 상가 · 사무실 · 업무용</option>
-              </select>
+        <div class="card">
+          <div style="font-weight:900; font-size:0.93rem; margin-bottom:10px;">📄 건축물대장 PDF 또는 사진 (최대 10MB)</div>
+
+          <label class="upload-dropzone" for="bldFile">
+            <input type="file" id="bldFile" class="visually-hidden-file" accept="application/pdf,image/jpeg,image/png,image/webp">
+            <span class="btn-upload-pill">☁️ 파일 선택</span>
+            <span id="bldFileName" class="upload-filename">선택된 파일 없음</span>
+          </label>
+
+          <details class="opt-accordion">
+            <summary>
+              <span>⚙️ 계약 용도 · 임대인 소유자 대조 입력 (선택)</span>
+              <span style="font-size:0.75rem; color:#64748b;">펼치기 ▾</span>
+            </summary>
+            <div class="grid-2">
+              <div class="field">
+                <label for="bldIntendedUse">계약 용도</label>
+                <select id="bldIntendedUse">
+                  <option value="residential">🏡 주거용 전·월세 (전세대출·보증보험 확인)</option>
+                  <option value="commercial">🏪 상가 · 사무실 · 업무용</option>
+                </select>
+              </div>
+              <div class="field" style="margin-bottom:2px;">
+                <label for="bldLessor">계약 예정 임대인 성명 (소유자 대조용)</label>
+                <input type="text" id="bldLessor" placeholder="예: 홍길동 (비워두면 대조 생략)">
+              </div>
             </div>
-            <div class="field">
-              <label for="bldLessor">계약 예정 임대인 성명 (선택 — 소유자 대조용)</label>
-              <input type="text" id="bldLessor" placeholder="예: 홍길동 (비워두면 대조 생략)">
-            </div>
-          </div>
+          </details>
 
-          <div class="field">
-            <label for="bldFile">건축물대장 PDF 또는 사진 (최대 10MB)</label>
-            <input type="file" id="bldFile" accept="application/pdf,image/jpeg,image/png,image/webp">
-          </div>
-
-          <label class="check-row" for="bldAgree" style="margin-bottom:12px;">
+          <label class="check-row checked" for="bldAgree">
             <input type="checkbox" id="bldAgree" checked>
-            <span style="font-size:0.84rem;">
+            <span style="font-size:0.81rem; color:#334155;">
               <strong>[필수]</strong> 본 AI 진단은 참고용이며 서류 진위나 법률 책임을 대신하지 않음에 동의합니다. (업로드 파일은 저장하지 않고 분석 즉시 폐기됩니다)
             </span>
           </label>
 
-          <button type="button" id="btnDiagnoseBuilding" class="btn-primary">🏢 무료 AI 건축물대장 위험 진단 시작</button>
+          <button type="button" id="btnDiagnoseBuilding" class="btn-primary">✨ 무료 AI 건축물대장 위험 진단 시작 →</button>
         </div>
 
         <div id="buildingResultCard" class="card" style="display:none;"></div>
       </div>
 
+      <!-- 1-3. 토지대장 -->
       <div id="doc-land" class="doc-panel" style="display:none;">
         <div class="card">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
-            <h2 class="card-title" style="margin:0;">🗺️ 무료 AI 토지대장 위험 진단기</h2>
-            <span class="privacy-pill">🔒 파일 서버 비저장 · 분석 후 즉시 폐기</span>
-          </div>
-          <p class="card-sub">
-            지목(대지 여부·비주거 지목 경고), 토지 면적(㎡·평), 개별공시지가 및 공시지가 기준 추정 가액, 소유자·공유지분 동의 필요 여부를 AI가 정리합니다.
-          </p>
-
-          <div class="notice-box" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-            <span>🆓 토지대장은 정부24에서 <strong>무료(0원)</strong>로 PDF 열람/발급할 수 있습니다.<br>
-            <small style="color:#1e40af;">💡 정부24 보안 PDF는 암호화로 오류가 날 수 있으니, 오류 시 화면 캡처(사진) 또는 [PDF로 인쇄] 파일로 올려 주세요.</small></span>
-            <a href="https://www.gov.kr" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="padding:6px 11px; font-size:0.78rem;">정부24 무료발급 ↗</a>
-          </div>
-
-          <div class="grid-2">
-            <div class="field">
-              <label for="landIntendedUse">계약 용도</label>
-              <select id="landIntendedUse">
-                <option value="residential">🏡 주거용 전·월세 (대지 여부 확인)</option>
-                <option value="commercial">🏪 상가 · 토지 · 업무용</option>
-              </select>
+          <div class="hero-diag-grid">
+            <div class="hero-diag-illus" aria-hidden="true">
+              <svg width="68" height="68" viewBox="0 0 72 72" fill="none">
+                <path d="M12 20L28 14L44 20L60 14V52L44 58L28 52L12 58V20Z" fill="#fff" stroke="#1d4ed8" stroke-width="2" stroke-linejoin="round"/>
+                <line x1="28" y1="14" x2="28" y2="52" stroke="#93c5fd" stroke-width="2"/>
+                <line x1="44" y1="20" x2="44" y2="58" stroke="#93c5fd" stroke-width="2"/>
+                <circle cx="44" cy="36" r="8" fill="#2563eb"/>
+                <circle cx="44" cy="36" r="3" fill="#fff"/>
+              </svg>
             </div>
-            <div class="field">
-              <label for="landLessor">계약 예정 임대인 성명 (선택 — 소유자 대조용)</label>
-              <input type="text" id="landLessor" placeholder="예: 홍길동 (비워두면 대조 생략)">
+            <div style="flex:1; min-width:0;">
+              <h2 class="card-title" style="margin-bottom:6px;">🗺️ 무료 AI 토지대장 <span class="accent">권리·공시지가 진단</span></h2>
+              <div class="trust-row">
+                <span class="privacy-pill">🔒 파일 서버 비저장</span>
+                <span class="privacy-pill privacy-pill--amber">🌿 분석 후 즉시 폐기</span>
+              </div>
+              <p class="card-sub" style="margin-bottom:0;">
+                지목(대지 여부·비주거 경고), 토지 면적(㎡·평), 개별공시지가·추정 가액, 소유자·공유지분 동의 여부를 AI가 정리합니다.
+              </p>
             </div>
           </div>
 
-          <div class="field">
-            <label for="landFile">토지대장 PDF 또는 사진 (최대 10MB)</label>
-            <input type="file" id="landFile" accept="application/pdf,image/jpeg,image/png,image/webp">
+          <div class="notice-box">
+            <span>🆓 토지대장은 정부24에서 <strong>무료(0원)</strong> 열람! <small>(보안 PDF 오류 시 캡처 사진 권장)</small></span>
+            <a href="https://www.gov.kr" target="_blank" rel="noopener noreferrer" class="btn-pill-white">정부24 무료발급 ↗</a>
           </div>
+        </div>
 
-          <label class="check-row" for="landAgree" style="margin-bottom:12px;">
+        <div class="card">
+          <div style="font-weight:900; font-size:0.93rem; margin-bottom:10px;">📄 토지대장 PDF 또는 사진 (최대 10MB)</div>
+
+          <label class="upload-dropzone" for="landFile">
+            <input type="file" id="landFile" class="visually-hidden-file" accept="application/pdf,image/jpeg,image/png,image/webp">
+            <span class="btn-upload-pill">☁️ 파일 선택</span>
+            <span id="landFileName" class="upload-filename">선택된 파일 없음</span>
+          </label>
+
+          <details class="opt-accordion">
+            <summary>
+              <span>⚙️ 계약 용도 · 임대인 소유자 대조 입력 (선택)</span>
+              <span style="font-size:0.75rem; color:#64748b;">펼치기 ▾</span>
+            </summary>
+            <div class="grid-2">
+              <div class="field">
+                <label for="landIntendedUse">계약 용도</label>
+                <select id="landIntendedUse">
+                  <option value="residential">🏡 주거용 전·월세 (대지 여부 확인)</option>
+                  <option value="commercial">🏪 상가 · 토지 · 업무용</option>
+                </select>
+              </div>
+              <div class="field" style="margin-bottom:2px;">
+                <label for="landLessor">계약 예정 임대인 성명 (소유자 대조용)</label>
+                <input type="text" id="landLessor" placeholder="예: 홍길동 (비워두면 대조 생략)">
+              </div>
+            </div>
+          </details>
+
+          <label class="check-row checked" for="landAgree">
             <input type="checkbox" id="landAgree" checked>
-            <span style="font-size:0.84rem;">
+            <span style="font-size:0.81rem; color:#334155;">
               <strong>[필수]</strong> 본 AI 진단은 참고용이며 서류 진위나 법률 책임을 대신하지 않음에 동의합니다. (업로드 파일은 저장하지 않고 분석 즉시 폐기됩니다)
             </span>
           </label>
 
-          <button type="button" id="btnDiagnoseLand" class="btn-primary">🗺️ 무료 AI 토지대장 진단 시작</button>
+          <button type="button" id="btnDiagnoseLand" class="btn-primary">✨ 무료 AI 토지대장 진단 시작 →</button>
         </div>
 
         <div id="landResultCard" class="card" style="display:none;"></div>
@@ -755,9 +972,8 @@
         <button type="button" class="sub-tab" data-calc-sub="taxcredit">💸 월세 세액공제 환급</button>
       </div>
 
-      <!-- Calc 1: 5% -->
       <div id="calc-renewal5" class="card calc-panel">
-        <h2 class="card-title">📈 계약갱신청구권 5% 인상 상한 계산기</h2>
+        <h2 class="card-title">📈 계약갱신청구권 <span class="accent">5% 인상 상한</span> 계산기</h2>
         <p class="card-sub">보증금·월세를 각각 5% 올리는 경우와 보증금 동결/월세 동결 대안을 법정 전환율로 함께 계산합니다.</p>
         <div class="grid-2">
           <div class="field">
@@ -773,13 +989,12 @@
           <label for="c5Rate">적용 전월세 전환율 (연 %)</label>
           <input type="number" id="c5Rate" value="4.5" min="0.5" max="15" step="0.1">
         </div>
-        <button type="button" id="btnCalc5Pct" class="btn-primary">5% 상한 한도 계산하기</button>
+        <button type="button" id="btnCalc5Pct" class="btn-primary">5% 상한 한도 계산하기 →</button>
         <div id="c5Result" style="margin-top:14px;"></div>
       </div>
 
-      <!-- Calc 2: Conversion -->
       <div id="calc-convert" class="card calc-panel" style="display:none;">
-        <h2 class="card-title">🔄 전·월세 전환 계산기</h2>
+        <h2 class="card-title">🔄 전·월세 <span class="accent">전환 계산기</span></h2>
         <p class="card-sub">보증금을 낮추고 월세로 전환하거나, 월세를 줄이고 보증금을 높일 때의 공정 환산액을 계산합니다.</p>
         <div class="grid-2">
           <div class="field">
@@ -804,13 +1019,12 @@
             <button type="button" class="pill-btn" data-fill-target="convAmount" data-fill-val="200000">월 20만</button>
           </div>
         </div>
-        <button type="button" id="btnCalcConv" class="btn-primary">전월세 환산 계산하기</button>
+        <button type="button" id="btnCalcConv" class="btn-primary">전월세 환산 계산하기 →</button>
         <div id="convResult" style="margin-top:14px;"></div>
       </div>
 
-      <!-- Calc 3: Tax Credit -->
       <div id="calc-taxcredit" class="card calc-panel" style="display:none;">
-        <h2 class="card-title">💸 연말정산 월세 세액공제 예상 환급 계산기</h2>
+        <h2 class="card-title">💸 연말정산 <span class="accent">월세 세액공제</span> 계산기</h2>
         <p class="card-sub">총급여 8,000만 원 이하 무주택 세대주 기준(연간 월세 한도 1,000만 원, 공제율 17% / 15%) 예상 절세액을 확인하세요.</p>
         <div class="grid-2">
           <div class="field">
@@ -835,7 +1049,7 @@
             </select>
           </div>
         </div>
-        <button type="button" id="btnCalcTax" class="btn-primary">예상 월세 환급액 계산하기</button>
+        <button type="button" id="btnCalcTax" class="btn-primary">예상 월세 환급액 계산하기 →</button>
         <div id="taxResult" style="margin-top:14px;"></div>
       </div>
     </section>
@@ -876,7 +1090,7 @@
     <section id="tab-fun" class="tab-panel" style="display:none;">
       <div class="card">
         <h2 class="card-title">🎭 잠깐 쉬어가기 — 인기 무료 AI 관상 &amp; 얼굴분석</h2>
-        <p class="card-sub">등기부·계약서 점검하느라 긴장되셨나요? Rent3 패밀리 인기 AI 서비스도 무료로 체험해 보세요!</p>
+        <p class="card-sub">서류 점검하느라 긴장되셨나요? Rent3 패밀리 인기 AI 서비스도 무료로 체험해 보세요!</p>
         <div class="grid-2">
           <a href="/ai_gwansang/" target="_blank" rel="noopener noreferrer" class="stat-box" style="text-decoration:none; display:block; border:1.5px solid #c084fc; background:linear-gradient(135deg,#faf5ff,#fff);">
             <div style="font-size:1.5rem;">🔮</div>
@@ -899,13 +1113,13 @@
 
       <div class="card">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-          <h2 class="card-title" style="margin:0;">🎮 15초 미니게임: 위험 등기 피하고 보증금 지키기!</h2>
+          <h2 class="card-title" style="margin:0;">🎮 15초 미니게임: 위험 등기 피하기!</h2>
           <span id="gameBestBadge" class="privacy-pill">🏆 최고점: 0점</span>
         </div>
         <p class="card-sub" style="margin-top:4px;">
           반짝이는 <strong>🛡️클린등기(+10) / 🏠확정일자(+20)</strong>는 빠르게 터치하고, <strong>💣압류·⚠️근저당폭탄(-15)</strong>은 피하세요!
         </p>
-        <div style="display:flex; justify-content:space-between; align-items:center; background:#0f172a; color:#fff; padding:10px 14px; border-radius:12px; font-weight:800; font-size:0.9rem;">
+        <div style="display:flex; justify-content:space-between; align-items:center; background:#0f172a; color:#fff; padding:10px 14px; border-radius:14px; font-weight:800; font-size:0.9rem;">
           <span>⏱️ 남은 시간: <span id="gameTimer">15</span>초</span>
           <span>🔥 콤보: <span id="gameCombo">0</span></span>
           <span>💰 점수: <span id="gameScore">0</span>점</span>
@@ -945,7 +1159,7 @@
           <div class="stat-box highlight">
             <div class="stat-label">Rent3 스마트 직거래 플랫폼</div>
             <div class="stat-val" style="color:var(--primary);">중개보수 0원</div>
-            <div class="stat-sub">등기부 AI 검증 + 표준 특약 전자서명 + 자동 수납·미납 알림 + 부가세 세무 연동</div>
+            <div class="stat-sub">등기부·대장 AI 검증 + 전자서명 + 자동 수납 알림 + 부가세 세무 연동</div>
           </div>
         </div>
 
@@ -958,30 +1172,55 @@
         </div>
       </div>
     </section>
+
+    <!-- Powered by MQnet Cross-Link Card -->
+    <section class="mqnet-promo-card">
+      <svg class="mqnet-promo-skyline" viewBox="0 0 180 90" fill="none" aria-hidden="true">
+        <rect x="20" y="34" width="24" height="56" rx="2" fill="#818cf8"/>
+        <rect x="52" y="16" width="30" height="74" rx="2" fill="#6366f1"/>
+        <rect x="90" y="42" width="26" height="48" rx="2" fill="#818cf8"/>
+        <rect x="124" y="24" width="34" height="66" rx="2" fill="#4f46e5"/>
+      </svg>
+      <div style="flex:0 0 auto; z-index:1;">
+        <svg width="58" height="58" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <circle cx="32" cy="30" r="22" fill="#dbeafe"/>
+          <rect x="18" y="22" width="28" height="10" rx="3" fill="#2563eb"/>
+          <rect x="18" y="34" width="28" height="10" rx="3" fill="#1d4ed8"/>
+          <circle cx="24" cy="27" r="1.8" fill="#60a5fa"/>
+          <circle cx="24" cy="39" r="1.8" fill="#60a5fa"/>
+        </svg>
+      </div>
+      <div style="flex:1; min-width:0; z-index:1;">
+        <div style="font-size:0.74rem; font-weight:800; color:#4338ca; margin-bottom:2px;">Powered by MQnet Smart SaaS</div>
+        <h3 style="margin:0; font-size:0.96rem; font-weight:900; color:#0f172a;">🌐 MQnet 스마트 SaaS 플랫폼의 다른 서비스도 궁금하신가요?</h3>
+        <p style="margin:3px 0 9px; font-size:0.79rem; color:#475569;">부동산 세무, 무인빨래방·스터디카페, 건설장비 직거래, AI 관상/얼굴분석까지 한눈에 체험해 보세요.</p>
+        <a href="/mqnet_promo/" class="btn-pill-white" style="border-color:#a5b4fc; color:#312e81;">MQnet 전체 서비스 쇼케이스 보기 ↗</a>
+      </div>
+    </section>
   </main>
 
-  <section style="max-width:960px; margin:14px auto 0; padding:0 12px;">
-    <div class="card" style="background:linear-gradient(135deg,#f8fafc,#eef2ff); border:1px solid #c7d2fe; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:0;">
-      <div>
-        <div style="font-size:0.75rem; font-weight:800; color:#4338ca; margin-bottom:3px;">Powered by MQnet Smart SaaS</div>
-        <h3 style="margin:0; font-size:0.98rem; color:#0f172a;">🌐 MQnet 스마트 SaaS 플랫폼의 다른 서비스도 궁금하신가요?</h3>
-        <p style="margin:4px 0 0; font-size:0.81rem; color:#475569;">부동산 세무, 무인빨래방·스터디카페, 건설장비 직거래, AI 관상/얼굴분석까지 한눈에 체험해 보세요.</p>
-      </div>
-      <a href="/mqnet_promo/" class="btn-secondary" style="border-color:#6366f1; color:#3730a3; font-weight:800;">MQnet 전체 서비스 쇼케이스 보기 ↗</a>
-    </div>
-  </section>
-
   <footer class="footer-disclaimer">
-    본 서비스의 AI 등기부 진단, 계산기 결과, 체크리스트 및 법령 가이드는 사용자 편의를 위한 참고용 정보이며, 최종 법률 판단·서류 진위 확인 및 계약 체결 책임은 당사자에게 있습니다.<br>
-    업로드된 등기부등본 파일은 서버에 저장하지 않고 분석 즉시 메모리에서 폐기됩니다. · Powered by <strong>BaseSaasApp · Rent3</strong>
+    본 서비스의 AI 서류 진단, 계산기, 체크리스트 및 법령 가이드는 참고용 정보이며 최종 법률 판단 및 계약 확인 책임은 당사자에게 있습니다.<br>
+    업로드된 파일은 서버에 저장하지 않고 분석 즉시 메모리에서 폐기됩니다. · Powered by <strong>BaseSaasApp · Rent3</strong>
   </footer>
 
-  <!-- 앱 설치 안내 모달 (iOS / 수동 설치용) -->
+  <!-- Fixed Bottom Navigation Bar -->
+  <nav class="bottom-nav" aria-label="하단 빠른 메뉴">
+    <div class="bottom-nav-inner">
+      <button type="button" class="bottom-nav-btn active" data-bottom-tab="registry"><span class="ico">🛡️</span><span>AI진단</span></button>
+      <button type="button" class="bottom-nav-btn" data-bottom-tab="calc"><span class="ico">🧮</span><span>계산기</span></button>
+      <button type="button" class="bottom-nav-btn" data-bottom-tab="guide"><span class="ico">📋</span><span>가이드</span></button>
+      <button type="button" class="bottom-nav-btn" data-bottom-tab="fun"><span class="ico">🎮</span><span>관상·게임</span></button>
+      <button type="button" class="bottom-nav-btn" data-bottom-tab="demo"><span class="ico">🚀</span><span>Rent3</span></button>
+    </div>
+  </nav>
+
+  <!-- 앱 설치 안내 모달 -->
   <div id="installGuideModal" class="modal-backdrop">
     <div class="modal-box">
       <h3 style="margin:0 0 8px;">📲 홈 화면에 앱으로 설치하기</h3>
       <p style="margin:0 0 12px; font-size:0.86rem; color:#475569; line-height:1.6;">
-        자주 쓰는 등기부 위험 진단기와 임대차 계산기를 휴대폰 바탕화면에 앱처럼 설치할 수 있습니다.
+        자주 쓰는 등기부·건축물대장 진단기와 임대차 계산기를 휴대폰 바탕화면에 앱처럼 설치할 수 있습니다.
       </p>
       <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:12px; font-size:0.84rem; line-height:1.7; margin-bottom:14px;">
         <div><strong>• 안드로이드 (크롬/삼성인터넷):</strong> 우측 상단 메뉴(⋮) → <strong>[홈 화면에 추가]</strong> 또는 <strong>[앱 설치]</strong></div>
@@ -1018,6 +1257,6 @@
   </div>
 
   <script src="/shared/ui/bass.js"></script>
-  <script src="/rent3_promo/app.js?v=4"></script>
+  <script src="/rent3_promo/app.js?v=5"></script>
 </body>
 </html>

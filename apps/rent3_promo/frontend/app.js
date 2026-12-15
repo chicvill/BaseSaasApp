@@ -46,8 +46,28 @@
     document.querySelectorAll(".nav-tab").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.tab === tabName);
     });
+    document.querySelectorAll("[data-bottom-tab]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.bottomTab === tabName);
+    });
     document.querySelectorAll(".tab-panel").forEach((sec) => {
       sec.style.display = sec.id === `tab-${tabName}` ? "" : "none";
+    });
+  }
+
+  function bindFileReadout(inputId, labelId) {
+    const inp = document.getElementById(inputId);
+    const lbl = document.getElementById(labelId);
+    if (!inp || !lbl) return;
+    inp.addEventListener("change", () => {
+      const f = inp.files && inp.files[0];
+      if (!f) {
+        lbl.textContent = "선택된 파일 없음";
+        lbl.style.color = "#64748b";
+        return;
+      }
+      const mb = (f.size / (1024 * 1024)).toFixed(2);
+      lbl.textContent = `✅ ${f.name} (${mb}MB)`;
+      lbl.style.color = "#1d4ed8";
     });
   }
 
@@ -64,6 +84,15 @@
     document.querySelectorAll(".nav-tab").forEach((btn) => {
       btn.addEventListener("click", () => activateTab(btn.dataset.tab));
     });
+    document.querySelectorAll("[data-bottom-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activateTab(btn.dataset.bottomTab);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+    });
+    bindFileReadout("regFile", "regFileName");
+    bindFileReadout("bldFile", "bldFileName");
+    bindFileReadout("landFile", "landFileName");
 
     document.querySelectorAll("[data-doc-sub]").forEach((btn) => {
       btn.addEventListener("click", () => {
