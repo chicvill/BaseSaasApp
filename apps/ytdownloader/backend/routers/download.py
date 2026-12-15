@@ -6,6 +6,7 @@ import os
 import re
 import time
 import shutil
+import threading
 import datetime
 import logging
 import urllib.parse
@@ -176,8 +177,8 @@ def purge_error_leftovers(db: Session, session_id: Optional[str], session_dir: O
         logger.warning(f"오류 찌꺼기 DB 정리 중 경고: {e}")
 
 
-def _delete_file_after_send(file_path: str, job_id: int) -> None:
-    """사용자에게 파일 전송이 끝난 직후 서버 디스크의 임시 파일을 자동 삭제"""
+def _remove_disk_file_and_dir(file_path: str) -> None:
+    """디스크의 임시 파일과 비어 있는 상위 세션 폴더를 정리한다."""
     for _ in range(3):
         try:
             if file_path and os.path.exists(file_path):
@@ -186,7 +187,6 @@ def _delete_file_after_send(file_path: str, job_id: int) -> None:
         except Exception:
             time.sleep(0.3)
 
-    # 상위 세션 폴더가 비었으면 깔끔하게 정리
     try:
         parent = os.path.dirname(file_path)
         if parent and os.path.isdir(parent) and not os.listdir(parent):
@@ -194,17 +194,27 @@ def _delete_file_after_send(file_path: str, job_id: int) -> None:
     except Exception:
         pass
 
-    # DB 상태 DELIVERED로 갱신
+
+def _delete_file_after_send(file_path: str, job_id: int, delay_sec: float = 15.0) -> None:
+    """사용자에게 파일 전송이 끝난 뒤 DB 상태를 갱신하고, 모바일 다운로드 매니저 재시도 유예 시간 후 서버 임시 파일을 자동 삭제."""
+    # DB 상태 DELIVERED로 우선 갱신
     db = SessionLocal()
     try:
         job = db.query(models.DownloadJob).filter(models.DownloadJob.id == job_id).first()
-        if job:
+        if job and job.status != "DELIVERED":
             job.status = "DELIVERED"
             db.commit()
     except Exception:
         pass
     finally:
         db.close()
+
+    if delay_sec and delay_sec > 0:
+        t = threading.Timer(delay_sec, _remove_disk_file_and_dir, args=(file_path,))
+        t.daemon = True
+        t.start()
+    else:
+        _remove_disk_file_and_dir(file_path)
 
 
 def process_download_background(job_id: int, url: str, mode: str, quality: str, target_dir: str = None):
@@ -419,8 +429,19 @@ def locate_disk_file(filename: str, session_id: Optional[str] = None) -> Optiona
     return settings.locate_file(filename, sub_dir="downloads")
 
 
+def _is_tiny_range_probe(range_header: Optional[str]) -> bool:
+    """모바일/Chrome 다운로드 매니저가 파일 크기 확인용으로 보내는 1~2바이트 Range 프로브 요청 여부."""
+    if not range_header:
+        return False
+    m = re.match(r"^\s*bytes=(\d+)-(\d+)\s*$", range_header, re.IGNORECASE)
+    if not m:
+        return False
+    start, end = int(m.group(1)), int(m.group(2))
+    return start == 0 and end <= 1
+
+
 @router.get("/file/{job_id}")
-def download_file(job_id: int, db: Session = Depends(get_db)):
+def download_file(job_id: int, request: Request, db: Session = Depends(get_db)):
     job = db.query(models.DownloadJob).filter(models.DownloadJob.id == job_id).first()
     if not job or job.status not in ("COMPLETED", "DELIVERED") or not job.filename:
         raise HTTPException(status_code=404, detail="파일이 아직 준비되지 않았거나 이미 정리되었습니다.")
@@ -434,8 +455,9 @@ def download_file(job_id: int, db: Session = Depends(get_db)):
         filename=os.path.basename(file_path),
         as_attachment=True
     )
-    # 전송이 끝나면 서버 임시 파일을 즉시 자동 삭제
-    resp.background = BackgroundTask(_delete_file_after_send, file_path, job_id)
+    # 1~2바이트 프로브 요청은 삭제 예약을 건너뛰고, 본 전송 완료 후 15초 유예를 거쳐 서버 임시 파일을 삭제
+    if not _is_tiny_range_probe(request.headers.get("range")):
+        resp.background = BackgroundTask(_delete_file_after_send, file_path, job_id, 15.0)
     return resp
 
 

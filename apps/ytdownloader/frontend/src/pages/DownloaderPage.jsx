@@ -12,17 +12,7 @@ export default function DownloaderPage() {
   const [loading, setLoading] = useState(false);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [cleaning, setCleaning] = useState(false);
-  const pendingAutoDownloadRef = useRef(new Set());
-
-  const triggerHiddenDownload = (href, filename) => {
-    const a = document.createElement('a');
-    a.href = href;
-    if (filename) a.download = filename;
-    a.style.display = 'none';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-  };
+  const pendingNotifyRef = useRef(new Set());
 
   useEffect(() => {
     fetchJobs();
@@ -88,22 +78,11 @@ export default function DownloaderPage() {
       const list = Array.isArray(data) ? data : [];
       setJobs(list);
 
-      // 방금 요청한 작업이 COMPLETED가 되면 자동으로 PC/스마트폰 저장 후 종료 (서버 파일은 전송 직후 자동 삭제)
+      // 방금 요청한 작업이 COMPLETED가 되면 사용자가 직접 [📥 기기에 저장]을 눌러 저장하도록 안내
       list.forEach((job) => {
-        if (job.status === 'COMPLETED' && pendingAutoDownloadRef.current.has(job.id)) {
-          pendingAutoDownloadRef.current.delete(job.id);
-          const apiBase = getApiBase();
-          if (job.mode === 'summary') {
-            triggerHiddenDownload(`${apiBase}/summary-file/${job.id}`);
-          } else if (job.mode === 'video_summary') {
-            triggerHiddenDownload(`${apiBase}/file/${job.id}`, job.filename);
-            if (job.ai_summary) {
-              setTimeout(() => triggerHiddenDownload(`${apiBase}/summary-file/${job.id}`), 800);
-            }
-          } else {
-            triggerHiddenDownload(`${apiBase}/file/${job.id}`, job.filename);
-          }
-          setMsg('✅ 내 기기(PC/스마트폰) 저장이 자동 시작되었습니다! 전송 완료 후 서버 임시 파일은 자동 삭제됩니다.');
+        if (job.status === 'COMPLETED' && pendingNotifyRef.current.has(job.id)) {
+          pendingNotifyRef.current.delete(job.id);
+          setMsg('✅ 변환 완료! 아래 작업 목록에서 [📥 기기에 저장] 버튼을 눌러 저장해 주세요. (저장 후 서버 임시 파일은 자동 삭제됩니다)');
         }
       });
     } catch (err) {
@@ -168,15 +147,15 @@ export default function DownloaderPage() {
       }
       if (res.ok) {
         if (data?.id) {
-          pendingAutoDownloadRef.current.add(data.id);
+          pendingNotifyRef.current.add(data.id);
         }
         const label =
           mode === 'summary'
             ? 'AI 요약 생성'
             : mode === 'video_summary'
-            ? '원본 다운로드 + AI 요약'
-            : '원본 다운로드';
-        setMsg(`[진행 중] ${label} 시작! 완료되면 내 기기로 자동 저장되고 서버 파일은 자동 삭제됩니다.`);
+            ? '원본 변환 + AI 요약'
+            : '원본 변환';
+        setMsg(`[진행 중] ${label} 시작! 완료되면 아래 [📥 기기에 저장] 버튼이 열립니다. (저장 후 서버 임시 파일은 자동 삭제됩니다)`);
         setUrl('');
         setPreview(null);
         fetchJobs();
@@ -295,10 +274,10 @@ export default function DownloaderPage() {
           {loading
             ? '요청 전송 중...'
             : mode === 'summary'
-            ? 'AI 요약 생성 & 자동 저장 시작'
+            ? 'AI 요약 생성 시작'
             : mode === 'video_summary'
-            ? '원본 복사 + AI 요약 자동 저장 시작'
-            : '원본 복사 & 자동 저장 시작'}
+            ? '원본 변환 + AI 요약 시작'
+            : '원본 변환 시작'}
         </button>
 
         {msg && (
@@ -364,6 +343,8 @@ export default function DownloaderPage() {
                       {job.status === 'DOWNLOADING' && <Clock size={14} className="spin-icon" style={{ verticalAlign: 'middle', marginRight: '4px' }} />}
                       {job.status === 'DOWNLOADING'
                         ? `DOWNLOADING ${(job.progress || 0).toFixed(1)}%`
+                        : job.status === 'COMPLETED'
+                        ? '변환 완료 · 저장 대기'
                         : job.status === 'DELIVERED'
                         ? '저장 완료 · 서버 자동 삭제됨'
                         : job.status}
@@ -427,32 +408,75 @@ export default function DownloaderPage() {
                 )}
 
                 {job.filename && (
-                  <div style={{ marginTop: '6px', fontSize: '0.85rem', color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span>파일: {job.filename} ({job.file_size_mb} MB)</span>
+                  <div style={{ marginTop: '6px', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+                    파일: {job.filename} ({job.file_size_mb} MB)
+                  </div>
+                )}
 
-                    {job.status === 'COMPLETED' && (
-                      <div style={{ display: 'flex', gap: '6px' }}>
+                {((job.status === 'COMPLETED' && job.filename) || job.ai_summary) && (
+                  <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                      {job.status === 'COMPLETED' && job.filename && (
                         <a
                           href={`${getApiBase()}/file/${job.id}`}
                           download={job.filename}
-                          target="_blank"
+                          onClick={() => {
+                            setMsg('📥 기기 다운로드 폴더로 저장을 시작했습니다! 완료 후 서버 임시 파일은 자동 삭제됩니다.');
+                            setTimeout(fetchJobs, 2500);
+                          }}
                           className="btn-primary"
-                          style={{ background: 'rgba(56, 189, 248, 0.2)', border: '1px solid #38bdf8', color: '#38bdf8', padding: '0.3rem 0.6rem', fontSize: '0.75rem', textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}
+                          style={{
+                            background: 'linear-gradient(135deg, #0ea5e9, #2563eb)',
+                            border: 'none',
+                            color: '#ffffff',
+                            padding: '0.55rem 0.95rem',
+                            minHeight: '42px',
+                            fontSize: '0.88rem',
+                            fontWeight: 700,
+                            borderRadius: '8px',
+                            textDecoration: 'none',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flex: '1 1 200px'
+                          }}
                         >
-                          <Download size={12} style={{ marginRight: '4px' }} />
-                          📥 {job.mode === 'audio' ? '오디오 파일' : '비디오 파일'} 다운로드
+                          <Download size={16} style={{ marginRight: '6px' }} />
+                          📥 기기에 저장 ({job.file_size_mb} MB)
                         </a>
+                      )}
+                      {job.ai_summary && (
                         <a
                           href={`${getApiBase()}/summary-file/${job.id}`}
                           download
+                          onClick={() => {
+                            setMsg('📄 AI 요약(.md) 파일을 다운로드 폴더로 저장합니다.');
+                            setTimeout(fetchJobs, 1500);
+                          }}
                           className="btn-primary"
-                          style={{ background: 'rgba(192, 132, 252, 0.2)', border: '1px solid #c084fc', color: '#c084fc', padding: '0.3rem 0.6rem', fontSize: '0.75rem', textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}
+                          style={{
+                            background: 'rgba(192, 132, 252, 0.2)',
+                            border: '1px solid #c084fc',
+                            color: '#e9d5ff',
+                            padding: '0.55rem 0.9rem',
+                            minHeight: '42px',
+                            fontSize: '0.85rem',
+                            fontWeight: 600,
+                            borderRadius: '8px',
+                            textDecoration: 'none',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center'
+                          }}
                         >
-                          <FileText size={12} style={{ marginRight: '4px' }} />
-                          📄 AI 요약 (.md)
+                          <FileText size={15} style={{ marginRight: '6px' }} />
+                          📄 AI 요약 (.md) 저장
                         </a>
-                      </div>
-                    )}
+                      )}
+                    </div>
+                    <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
+                      📱 스마트폰: 내 파일 → Download 폴더 / PC: 다운로드 폴더 (HTTP 접속 경고 시 [계속] 선택)
+                    </div>
                   </div>
                 )}
 
