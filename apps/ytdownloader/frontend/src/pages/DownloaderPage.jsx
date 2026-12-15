@@ -171,28 +171,19 @@ export default function DownloaderPage() {
 
   return (
     <div>
-      <div className="glass-card" style={{ background: 'linear-gradient(135deg, rgba(6, 182, 212, 0.2), rgba(192, 132, 252, 0.2))' }}>
-        <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Youtube color="#f43f5e" /> 고속 비디오 & AI 요약 다운로더 (SaaS Engine)
-        </h2>
-        <p style={{ color: 'var(--text-muted)', marginTop: '4px' }}>
-          클립보드 원클릭 붙여넣기 + AI 3줄 요약 리포트 자동 생성을 지원합니다.
-        </p>
-      </div>
-
       <div className="glass-card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-          <h3>URL 및 옵션 입력</h3>
-          <button onClick={handlePasteClipboard} className="btn-primary" style={{ background: 'var(--bg-card)', padding: '0.4rem 0.8rem', fontSize: '0.875rem' }}>
-            <Clipboard size={14} style={{ marginRight: '4px', verticalAlign: 'middle' }} />
-            📋 클립보드 자동 붙여넣기
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '0.85rem' }}>
+          <h3 style={{ margin: 0 }}>URL 및 옵션 입력</h3>
+          <button onClick={handlePasteClipboard} className="btn-primary" style={{ background: 'var(--bg-card)', padding: '0.45rem 0.85rem', fontSize: '0.85rem', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+            <Clipboard size={14} />
+            붙여넣기
           </button>
         </div>
 
         <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
           <input
             className="input-field"
-            style={{ margin: 0 }}
+            style={{ margin: 0, flex: 1, minWidth: 0 }}
             placeholder="https://www.youtube.com/watch?v=..."
             value={url}
             onChange={(e) => {
@@ -288,17 +279,17 @@ export default function DownloaderPage() {
       </div>
 
       <div className="glass-card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.8rem' }}>
-          <h3 style={{ margin: 0 }}>다운로드 & AI 요약 작업 큐 (내 세션 격리)</h3>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '0.8rem' }}>
+          <h3 style={{ margin: 0 }}>작업 목록</h3>
           <button 
             onClick={handleCleanupSession} 
             disabled={cleaning}
             className="btn-primary" 
-            style={{ background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.3)', color: '#fca5a5', padding: '0.35rem 0.75rem', fontSize: '0.8rem' }}
+            style={{ background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.3)', color: '#fca5a5', padding: '0.4rem 0.75rem', fontSize: '0.8rem', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
             title="현재 내 세션의 임시 다운로드 파일만 삭제하여 저장소를 초기화합니다"
           >
-            <RefreshCw size={13} style={{ marginRight: '4px', verticalAlign: 'middle' }} />
-            {cleaning ? "초기화 중..." : "🧹 내 세션 임시자료 초기화"}
+            <RefreshCw size={13} />
+            {cleaning ? "초기화 중..." : "임시자료 초기화"}
           </button>
         </div>
         <div style={{ marginTop: '1rem', display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
@@ -407,6 +398,12 @@ export default function DownloaderPage() {
                   </div>
                 )}
 
+                {job.status === 'FAILED' && job.error_message && (
+                  <div style={{ marginTop: '8px', padding: '0.6rem 0.75rem', borderRadius: '6px', background: 'rgba(244, 63, 94, 0.14)', border: '1px solid rgba(244, 63, 94, 0.4)', color: '#fda4af', fontSize: '0.8rem', lineHeight: 1.5, wordBreak: 'break-word' }}>
+                    실패 사유: {job.error_message}
+                  </div>
+                )}
+
                 {job.filename && (
                   <div style={{ marginTop: '6px', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
                     파일: {job.filename} ({job.file_size_mb} MB)
@@ -442,7 +439,7 @@ export default function DownloaderPage() {
                           }}
                         >
                           <Download size={16} style={{ marginRight: '6px' }} />
-                          📥 기기에 저장 ({job.file_size_mb} MB)
+                          기기에 저장 ({job.file_size_mb} MB)
                         </a>
                       )}
                       {job.ai_summary && (
@@ -470,7 +467,7 @@ export default function DownloaderPage() {
                           }}
                         >
                           <FileText size={15} style={{ marginRight: '6px' }} />
-                          📄 AI 요약 (.md) 저장
+                          AI 요약 (.md) 저장
                         </a>
                       )}
                     </div>
