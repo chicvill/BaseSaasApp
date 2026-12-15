@@ -207,6 +207,72 @@ class TestRent3PromoDomain(unittest.TestCase):
             self.assertEqual(res_dg["grade"], "CAUTION")
             self.assertTrue(any(r["code"] == "DAGAGU_WARNING" for r in res_dg["risks"]))
 
+    def test_diagnose_land_ledger_and_error_diagnostics(self):
+        land_safe_raw = {
+            "document_type": "land_ledger",
+            "readable": True,
+            "ledger_kind": "토지대장",
+            "property_address": "서울시 송파구 잠실동 10",
+            "land_category": "대",
+            "land_area_sqm": 330.58,
+            "official_land_price_per_sqm": 5_000_000,
+            "official_price_year": "2026",
+            "owner_name": "김임대",
+            "owner_share": "단독소유",
+            "last_change_date": "2020-01-15",
+            "last_change_cause": "매매",
+        }
+        with patch("apps.rent3_promo.backend.domain.read_building_ledger",
+                   return_value={"status": "ok", "raw": land_safe_raw, "message": ""}):
+            res_land = domain.diagnose_building_ledger_free(
+                SAMPLE_DATA_URL, lessor_name="김임대", intended_use="residential",
+                agreed_disclaimer=True, client_key="10.0.0.5",
+            )
+            self.assertEqual(res_land["grade"], "SAFE")
+            self.assertEqual(res_land["extracted"]["land_area_pyeong"], 100.0)
+            self.assertEqual(res_land["extracted"]["estimated_land_value"], round(330.58 * 5_000_000))
+            self.assertIn("토지대장", res_land["plain_summary"])
+
+        land_field_raw = dict(land_safe_raw, land_category="전")
+        with patch("apps.rent3_promo.backend.domain.read_building_ledger",
+                   return_value={"status": "ok", "raw": land_field_raw, "message": ""}):
+            res_field = domain.diagnose_building_ledger_free(
+                SAMPLE_DATA_URL, intended_use="residential",
+                agreed_disclaimer=True, client_key="10.0.0.6",
+            )
+            self.assertEqual(res_field["grade"], "CAUTION")
+            self.assertTrue(any(r["code"] == "NON_RESIDENTIAL_LAND" for r in res_field["risks"]))
+
+        # 암호화된 PDF (b'/Encrypt') + Gemini 400 실패 시 보안 PDF 안내 반환
+        class _FakeEncryptGemini:
+            is_available = True
+            last_error = "Gemini API 호출 실패: 400 INVALID_ARGUMENT The document has no pages"
+            async def generate_with_image(self, prompt, b64, mime_type="application/pdf"):
+                return '{"mock": true, "error_message": "Gemini API 호출 실패: 400 INVALID_ARGUMENT"}'
+
+        encrypted_pdf_url = "data:application/pdf;base64," + base64.b64encode(b"%PDF-1.4\n1 0 obj<</Encrypt 2 0 R>>endobj").decode()
+        with patch("apps.rent3_promo.backend.domain._gemini_client", return_value=_FakeEncryptGemini()):
+            with self.assertRaises(DomainError) as cm:
+                domain.diagnose_building_ledger_free(
+                    encrypted_pdf_url, agreed_disclaimer=True, client_key="10.0.0.7",
+                )
+            self.assertIn("보안(암호화) 처리된 PDF", cm.exception.message)
+            self.assertIn("화면 캡처", cm.exception.hint)
+
+        # 일반 Gemini API 오류 (429 등) 원문 노출 확인
+        class _FakeQuotaGemini:
+            is_available = True
+            last_error = "Gemini API 요청 한도(Quota)를 초과했습니다. (429 RESOURCE_EXHAUSTED)"
+            async def generate_with_image(self, prompt, b64, mime_type="image/png"):
+                return '{"mock": true, "error_message": "429 RESOURCE_EXHAUSTED"}'
+
+        with patch("apps.rent3_promo.backend.domain._gemini_client", return_value=_FakeQuotaGemini()):
+            with self.assertRaises(DomainError) as cm2:
+                domain.diagnose_building_ledger_free(
+                    SAMPLE_DATA_URL, agreed_disclaimer=True, client_key="10.0.0.8",
+                )
+            self.assertIn("429 RESOURCE_EXHAUSTED", cm2.exception.message)
+
 
 class TestRent3PromoGateway(unittest.TestCase):
     def setUp(self):

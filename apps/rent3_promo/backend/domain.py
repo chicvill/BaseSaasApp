@@ -345,24 +345,24 @@ def diagnose_registry_free(
     }
 
 
-# ── 2-B. 무료 AI 건축물대장 위험 진단기 ─────────────────────────────────────────────
+# ── 2-B. 무료 AI 건축물대장 · 토지대장 위험 진단기 ──────────────────────────────────
 
-BUILDING_LEDGER_PROMPT = """당신은 한국 건축물대장(총괄표제부, 일반건축물대장, 집합건축물대장 표제부·전유부 등) 문서를 읽어 항목을 추출하는 도구입니다.
+BUILDING_LEDGER_PROMPT = """당신은 한국 건축물대장(총괄표제부, 일반건축물대장, 집합건축물대장 표제부·전유부) 및 토지대장(지적공부) 문서를 읽어 항목을 추출하는 도구입니다.
 첨부된 문서를 읽고 아래 JSON 스키마로만 답하세요. 설명이나 마크다운 없이 순수 JSON만 출력합니다.
 
 규칙:
 - 문서에 적힌 내용만 옮기세요. 읽을 수 없거나 없는 값은 null 또는 빈 문자열로 두세요.
-- 상단이나 우측, 변동사항란에 '위반건축물' 표기 또는 시정명령·무단증축·불법용도변경 등 위반 내역이 적혀 있으면 "is_violating_building": true 로 표시하세요.
-- 면적은 숫자만(㎡ 단위 실수). 평수로 환산하지 마세요.
-- 날짜는 YYYY-MM-DD (사용승인일).
-- 이 문서가 건축물대장이 아니면 "document_type": "other" 로 하세요.
+- 건축물대장이면 "document_type": "building_ledger", 토지대장(지목·면적·개별공시지가·토지소유자 표기)이면 "document_type": "land_ledger", 둘 다 아니면 "other"로 하세요.
+- 건축물대장 상단·우측·변동사항란에 '위반건축물' 표기 또는 시정명령·무단증축·불법용도변경 등 위반 내역이 있으면 "is_violating_building": true 로 표시하세요.
+- 면적과 공시지가 금액은 숫자만(콤마·원·㎡ 글자 제외). 평수로 환산하지 마세요.
+- 날짜는 YYYY-MM-DD.
 
 스키마:
 {
-  "document_type": "building_ledger" 또는 "other",
+  "document_type": "building_ledger" 또는 "land_ledger" 또는 "other",
   "readable": true 또는 false,
-  "ledger_kind": "집합건축물대장(전유부)|집합건축물대장(표제부)|일반건축물대장|총괄표제부|기타",
-  "property_address": "대지위치 / 도로명주소",
+  "ledger_kind": "집합건축물대장(전유부)|집합건축물대장(표제부)|일반건축물대장|총괄표제부|토지대장|기타",
+  "property_address": "소재지 / 대지위치 / 도로명주소",
   "building_name": "건물명(없으면 null)",
   "ho_name": "호명칭(예: 403호, 없으면 null)",
   "is_violating_building": true 또는 false,
@@ -372,7 +372,14 @@ BUILDING_LEDGER_PROMPT = """당신은 한국 건축물대장(총괄표제부, �
   "housing_type": "다가구주택|다세대주택|연립주택|아파트|오피스텔|단독주택|근린생활시설|기타",
   "exclusive_area_sqm": 전유면적 숫자(㎡, 없으면 null),
   "approval_date": "사용승인일 YYYY-MM-DD(없으면 null)",
+  "land_category": "토지대장 지목(예: 대, 전, 답, 임야, 잡종지, 없으면 null)",
+  "land_area_sqm": 토지면적 숫자(㎡, 없으면 null),
+  "official_land_price_per_sqm": 최신 개별공시지가 숫자(원/㎡, 없으면 null),
+  "official_price_year": "개별공시지가 기준 연도(예: 2026, 없으면 null)",
   "owner_name": "소유자 성명(복수면 쉼표 구분, 없으면 null)",
+  "owner_share": "소유자 지분(예: 1/2, 단독소유, 없으면 null)",
+  "last_change_date": "최근 소유권 변동일자 YYYY-MM-DD(없으면 null)",
+  "last_change_cause": "최근 변동원인(예: 매매, 소유권이전, 없으면 null)",
   "notes": "읽기 어려웠던 부분이나 특이사항(없으면 null)"
 }"""
 
@@ -387,30 +394,54 @@ def _gemini_client() -> GeminiClient:
 
 
 def read_building_ledger(binary: bytes, mime: str) -> Dict[str, Any]:
-    """Gemini 에 건축물대장 문서를 보내 항목을 추출한다."""
+    """Gemini 에 건축물대장/토지대장 문서를 보내 항목을 추출한다."""
     client = _gemini_client()
     if not client.is_available:
         return {
             "status": "unavailable",
             "raw": None,
-            "message": "서버에 GEMINI_API_KEY가 설정되어 있지 않아 AI 건축물대장 읽기를 쓸 수 없습니다.",
+            "message": client.last_error or "서버에 GEMINI_API_KEY가 설정되어 있지 않아 AI 문서 읽기를 쓸 수 없습니다.",
+            "hint": "서버 환경변수(GEMINI_API_KEY)를 확인해 주세요.",
         }
     b64 = base64.b64encode(binary).decode("ascii")
     try:
         text = asyncio.run(client.generate_with_image(BUILDING_LEDGER_PROMPT, b64, mime_type=mime))
     except Exception as exc:
-        return {"status": "failed", "raw": None, "message": f"AI 호출에 실패했습니다: {type(exc).__name__}"}
+        return {
+            "status": "failed",
+            "raw": None,
+            "message": f"AI 호출에 실패했습니다: {type(exc).__name__}",
+            "hint": "잠시 후 다시 시도해 주세요.",
+        }
     try:
         raw = json.loads(clean_json_markdown(text))
     except Exception:
-        return {"status": "failed", "raw": None, "message": "AI 응답을 해석하지 못했습니다. 선명한 파일로 다시 시도해 주세요."}
+        return {
+            "status": "failed",
+            "raw": None,
+            "message": "AI 응답을 해석하지 못했습니다. 선명한 파일로 다시 시도해 주세요.",
+            "hint": "글자가 선명한 사진이나 PDF로 다시 올려 주세요.",
+        }
     if not isinstance(raw, dict) or raw.get("mock"):
+        detail = (client.last_error or (raw.get("error_message") if isinstance(raw, dict) else "") or "").strip()
+        lower = detail.lower()
+        is_encrypted_or_bad_pdf = (mime == "application/pdf" and b"/Encrypt" in binary) or any(
+            k in lower for k in ("400", "invalid_argument", "password", "encrypt", "document has no pages")
+        )
+        if is_encrypted_or_bad_pdf:
+            return {
+                "status": "failed",
+                "raw": None,
+                "message": "보안(암호화) 처리된 PDF 문서여서 AI가 직접 읽지 못했습니다.",
+                "hint": "정부24·인터넷등기소 보안 PDF는 화면 캡처(JPG/PNG 사진)로 올리거나 크롬에서 [인쇄 → PDF로 저장]한 파일로 올려 주세요.",
+            }
         return {
             "status": "unavailable",
             "raw": None,
-            "message": "AI 서비스를 쓸 수 없는 상태입니다(키 또는 쿼터). 잠시 후 다시 시도해 주세요.",
+            "message": detail or "AI 서비스를 쓸 수 없는 상태입니다(키 또는 쿼터). 잠시 후 다시 시도해 주세요.",
+            "hint": "서버(Coolify)의 GEMINI_API_KEY 설정 또는 일일 무료 쿼터를 확인해 주세요.",
         }
-    return {"status": "ok", "raw": raw, "message": ""}
+    return {"status": "ok", "raw": raw, "message": "", "hint": ""}
 
 
 def _to_float(val: Any) -> Optional[float]:
@@ -439,13 +470,36 @@ def _parse_ymd(val: Any) -> Optional[date]:
         return None
 
 
+def _to_int_price(val: Any) -> Optional[int]:
+    if val in (None, ""):
+        return None
+    cleaned = re.sub(r"[^\d.]", "", str(val).replace(",", ""))
+    if not cleaned:
+        return None
+    try:
+        num = int(round(float(cleaned)))
+        return num if num > 0 else None
+    except ValueError:
+        return None
+
+
 def normalize_building_ledger(raw: Dict[str, Any]) -> Dict[str, Any]:
-    """AI 추출 건축물대장 응답을 정규화하고 ㎡→평 환산 등 파생 수치를 계산한다."""
+    """AI 추출 건축물대장·토지대장 응답을 정규화하고 ㎡→평 및 공시지가 가액을 계산한다."""
+    raw_type = str(raw.get("document_type") or "").strip()
+    doc_type = raw_type if raw_type in ("building_ledger", "land_ledger") else "other"
+
     sqm = _to_float(raw.get("exclusive_area_sqm"))
     pyeong = round(sqm / 3.3058, 1) if sqm and sqm > 0 else None
     approval = _parse_ymd(raw.get("approval_date"))
+
+    land_sqm = _to_float(raw.get("land_area_sqm"))
+    land_pyeong = round(land_sqm / 3.3058, 1) if land_sqm and land_sqm > 0 else None
+    land_price = _to_int_price(raw.get("official_land_price_per_sqm"))
+    est_land_value = round(land_sqm * land_price) if (land_sqm and land_price) else None
+    last_change = _parse_ymd(raw.get("last_change_date"))
+
     return {
-        "document_type": "building_ledger" if raw.get("document_type") == "building_ledger" else "other",
+        "document_type": doc_type,
         "readable": bool(raw.get("readable", True)),
         "ledger_kind": str(raw.get("ledger_kind") or "").strip(),
         "property_address": str(raw.get("property_address") or "").strip(),
@@ -459,9 +513,77 @@ def normalize_building_ledger(raw: Dict[str, Any]) -> Dict[str, Any]:
         "exclusive_area_sqm": sqm,
         "exclusive_area_pyeong": pyeong,
         "approval_date": approval.isoformat() if approval else str(raw.get("approval_date") or "").strip(),
+        "land_category": str(raw.get("land_category") or "").strip(),
+        "land_area_sqm": land_sqm,
+        "land_area_pyeong": land_pyeong,
+        "official_land_price_per_sqm": land_price,
+        "official_price_year": str(raw.get("official_price_year") or "").strip(),
+        "estimated_land_value": est_land_value,
         "owner_name": str(raw.get("owner_name") or "").strip(),
+        "owner_share": str(raw.get("owner_share") or "").strip(),
+        "last_change_date": last_change.isoformat() if last_change else str(raw.get("last_change_date") or "").strip(),
+        "last_change_cause": str(raw.get("last_change_cause") or "").strip(),
         "notes": str(raw.get("notes") or "").strip(),
     }
+
+
+def _assess_land_risks(
+    ex: Dict[str, Any],
+    *,
+    lessor_name: str,
+    intended_use: str,
+    today: date,
+) -> List[Dict[str, str]]:
+    risks: List[Dict[str, str]] = []
+    if not ex["readable"]:
+        risks.append({
+            "level": "caution",
+            "code": "UNREADABLE",
+            "text": "일부 글자가 흐려 정확도가 떨어질 수 있습니다. 원본과 대조해 주세요.",
+        })
+
+    land_cat = ex["land_category"]
+    if intended_use == "residential" and land_cat and land_cat not in ("대", "대지"):
+        risks.append({
+            "level": "caution",
+            "code": "NON_RESIDENTIAL_LAND",
+            "text": (
+                f"지목이 '대(대지)'가 아닌 '{land_cat}'입니다. "
+                "주거용 건물이 올라가 있다면 불법 용도변경·무허가 건물 여부를 건축물대장으로 반드시 확인하세요."
+            ),
+        })
+
+    if ("/" in ex["owner_share"]) or ("," in ex["owner_name"]) or ("외" in ex["owner_name"]):
+        risks.append({
+            "level": "caution",
+            "code": "SHARED_LAND_OWNER",
+            "text": "토지가 공동소유(공유지분)로 보입니다. 계약 시 공유자 전원의 동의 여부를 확인하세요.",
+        })
+
+    if lessor_name.strip() and ex["owner_name"]:
+        target = _norm_owner_name(lessor_name)
+        owners = [_norm_owner_name(o) for o in ex["owner_name"].split(",") if o.strip()]
+        if owners and target not in owners:
+            risks.append({
+                "level": "high",
+                "code": "OWNER_MISMATCH",
+                "text": f"토지대장 소유자({ex['owner_name']})가 입력하신 임대인({lessor_name})과 다릅니다. 건물 등기부등본과 소유자 일치 여부를 확인하세요.",
+            })
+
+    chg = _parse_ymd(ex["last_change_date"])
+    if chg and 0 <= (today - chg).days <= 180:
+        risks.append({
+            "level": "caution",
+            "code": "RECENT_LAND_TRANSFER",
+            "text": f"최근 180일 이내({chg.isoformat()})에 토지 소유권 변동 이력이 있습니다. 계약 당사자와 실제 소유자 일치 여부를 확인하세요.",
+        })
+
+    risks.append({
+        "level": "info",
+        "code": "LAND_LEDGER_TIP",
+        "text": "토지대장에는 '위반건축물' 여부와 호실 용도가 표시되지 않습니다. 주택 계약 시 정부24에서 '건축물대장'도 함께 무료 발급해 확인하세요.",
+    })
+    return risks
 
 
 def assess_building_risks(
@@ -471,15 +593,18 @@ def assess_building_risks(
     intended_use: str = "residential",
     today: Optional[date] = None,
 ) -> List[Dict[str, str]]:
-    """건축물대장 추출 결과를 코드 기반 규칙으로 판정한다."""
+    """건축물대장·토지대장 추출 결과를 코드 기반 규칙으로 판정한다."""
     today = today or date.today()
+    if ex["document_type"] == "land_ledger":
+        return _assess_land_risks(ex, lessor_name=lessor_name, intended_use=intended_use, today=today)
+
     risks: List[Dict[str, str]] = []
 
     if ex["document_type"] != "building_ledger":
         risks.append({
             "level": "high",
             "code": "NOT_BUILDING_LEDGER",
-            "text": "건축물대장이 아닌 문서로 보입니다. 정부24 또는 세움터에서 발급한 건축물대장을 올려 주세요.",
+            "text": "건축물대장 또는 토지대장이 아닌 문서로 보입니다. 정부24/세움터에서 발급한 문서를 올려 주세요.",
         })
         return risks
 
@@ -560,6 +685,25 @@ def assess_building_risks(
 
 
 def _plain_building_summary(ex: Dict[str, Any], risks: List[Dict[str, str]]) -> str:
+    if ex["document_type"] == "land_ledger":
+        lines = [
+            f"• 문서 종류: 토지대장 / 지목: {ex['land_category'] or '미확인'} / 소재지: {ex['property_address'] or '미확인'}",
+        ]
+        if ex["land_area_sqm"]:
+            py = f" (약 {ex['land_area_pyeong']}평)" if ex["land_area_pyeong"] else ""
+            lines.append(f"• 토지 면적: {ex['land_area_sqm']}㎡{py}")
+        if ex["official_land_price_per_sqm"]:
+            yr = f" ({ex['official_price_year']}년)" if ex["official_price_year"] else ""
+            est = f" / 공시지가 기준 가액 약 {ex['estimated_land_value']:,}원" if ex["estimated_land_value"] else ""
+            lines.append(f"• 개별공시지가{yr}: {ex['official_land_price_per_sqm']:,}원/㎡{est}")
+        if ex["owner_name"]:
+            sh = f" ({ex['owner_share']})" if ex["owner_share"] else ""
+            lines.append(f"• 토지 소유자: {ex['owner_name']}{sh}")
+        high_caution = [r["text"] for r in risks if r["level"] in ("high", "caution")]
+        if high_caution:
+            lines.append("• 핵심 점검 사항: " + " / ".join(high_caution))
+        return "\n".join(lines)
+
     lines = [
         f"• 대장 종류: {ex['ledger_kind'] or '건축물대장'} / 용도: {ex['unit_use'] or ex['main_use'] or '미확인'}",
         f"• 위반건축물 표기: {'⚠️ 있음' if ex['is_violating_building'] else '✅ 없음'}",
@@ -586,7 +730,7 @@ def diagnose_building_ledger_free(
     client_key: str = "anon",
     bypass_rate_limit: bool = False,
 ) -> Dict[str, Any]:
-    """업로드된 건축물대장을 메모리에서만 디코딩해 AI 위험도를 진단하고 즉시 폐기한다."""
+    """업로드된 건축물대장·토지대장을 메모리에서만 디코딩해 AI 위험도를 진단하고 즉시 폐기한다."""
     if not agreed_disclaimer:
         raise DomainError(
             "참고용 안내 및 개인정보 비저장 동의에 체크해 주세요.",
@@ -607,8 +751,8 @@ def diagnose_building_ledger_free(
     res = read_building_ledger(binary, mime)
     if res.get("status") != "ok":
         raise DomainError(
-            res.get("message") or "AI 건축물대장 분석을 완료하지 못했습니다.",
-            hint="정부24/세움터에서 발급한 선명한 PDF 또는 고해상도 사진으로 다시 시도해 주세요.",
+            res.get("message") or "AI 대장 분석을 완료하지 못했습니다.",
+            hint=res.get("hint") or "정부24/세움터에서 발급한 선명한 PDF 또는 고해상도 사진으로 다시 시도해 주세요.",
         )
 
     ex = normalize_building_ledger(res["raw"] or {})
@@ -617,13 +761,17 @@ def diagnose_building_ledger_free(
     levels = {r.get("level") for r in risks}
     if "high" in levels:
         grade = "DANGER"
-        grade_label = "위반·용도 위험 감지 — 계약 전 정밀 확인 필수"
+        grade_label = "위반·용도·소유권 위험 감지 — 계약 전 정밀 확인 필수"
     elif "caution" in levels:
         grade = "CAUTION"
-        grade_label = "주의 항목 있음 — 선순위·특약 확인 권장"
+        grade_label = "주의 항목 있음 — 선순위·지목·특약 확인 권장"
     else:
         grade = "SAFE"
-        grade_label = "위반건축물·용도 이상 없음"
+        grade_label = (
+            "토지대장 특이 위험 없음 — 건축물대장·등기부 병행 확인 권장"
+            if ex["document_type"] == "land_ledger"
+            else "위반건축물·용도 이상 없음"
+        )
 
     increment_stat("ai_building_diagnose")
 
@@ -637,7 +785,7 @@ def diagnose_building_ledger_free(
         "plain_summary": _plain_building_summary(ex, risks),
         "analyzed_at": datetime.now().isoformat(timespec="seconds"),
         "remaining_quota": remaining,
-        "privacy_notice": "업로드하신 건축물대장 파일은 서버에 저장되지 않으며, AI 분석 완료 즉시 메모리에서 폐기되었습니다.",
+        "privacy_notice": "업로드하신 대장 파일은 서버에 저장되지 않으며, AI 분석 완료 즉시 메모리에서 폐기되었습니다.",
         "rent3_cta": {
             "title": "등기·대장 안심 계약은 Rent3에서 복비 0원으로",
             "subtitle": "당일 등기부 검증 + 표준 특약 + 비대면 전자계약 + 수납 관제까지 무료로 시작하세요.",

@@ -126,8 +126,21 @@ def read_registry(binary: bytes, mime: str) -> Dict[str, Any]:
     except Exception:
         return {"status": "failed", "raw": None, "message": "AI 응답을 해석하지 못했습니다. 직접 입력해 주세요."}
     if not isinstance(raw, dict) or raw.get("mock"):
-        return {"status": "unavailable", "raw": None,
-                "message": "AI 서비스를 쓸 수 없는 상태입니다(키 또는 쿼터). 직접 입력해 주세요."}
+        detail = (client.last_error or (raw.get("error_message") if isinstance(raw, dict) else "") or "").strip()
+        lower = detail.lower()
+        if (mime == "application/pdf" and b"/Encrypt" in binary) or any(
+            k in lower for k in ("400", "invalid_argument", "password", "encrypt", "document has no pages")
+        ):
+            return {
+                "status": "failed",
+                "raw": None,
+                "message": "보안(암호화) 처리된 PDF 문서여서 AI가 읽지 못했습니다. 화면 캡처(사진) 또는 [PDF로 인쇄]한 파일로 다시 올려 주세요.",
+            }
+        return {
+            "status": "unavailable",
+            "raw": None,
+            "message": detail or "AI 서비스를 쓸 수 없는 상태입니다(키 또는 쿼터). 직접 입력해 주세요.",
+        }
     return {"status": "ok", "raw": raw, "message": ""}
 
 

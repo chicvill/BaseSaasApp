@@ -392,18 +392,36 @@
       return `<div class="risk-item ${cls}">${icon} ${esc(r.text)}</div>`;
     }).join("");
 
+    const isLand = ex.document_type === "land_ledger";
     const areaText = ex.exclusive_area_sqm
       ? `${ex.exclusive_area_sqm}㎡${ex.exclusive_area_pyeong ? ` (약 ${ex.exclusive_area_pyeong}평)` : ""}`
       : "미확인";
+    const landAreaText = ex.land_area_sqm
+      ? `${ex.land_area_sqm}㎡${ex.land_area_pyeong ? ` (약 ${ex.land_area_pyeong}평)` : ""}`
+      : "미확인";
+    const landPriceText = ex.official_land_price_per_sqm
+      ? `${won(ex.official_land_price_per_sqm)}/㎡${ex.estimated_land_value ? ` · 추정 ${won(ex.estimated_land_value)}` : ""}`
+      : "공시지가 미기재";
 
-    box.innerHTML = `
-      <div class="grade-banner grade-${esc(data.grade)}">
-        <div style="font-size:1.05rem;">${data.grade === "SAFE" ? "✅" : (data.grade === "CAUTION" ? "⚠️" : "🚨")} ${esc(data.grade_label)}</div>
-        <div style="font-size:0.78rem; font-weight:600; margin-top:4px; opacity:0.9;">
-          남은 시간당 무료 진단 횟수: ${esc(data.remaining_quota)}회 · ${esc(data.privacy_notice)}
+    const statBoxesHtml = isLand ? `
+      <div class="result-grid" style="margin-bottom:12px;">
+        <div class="stat-box">
+          <div class="stat-label">지목 · 소재지</div>
+          <div class="stat-val" style="font-size:1rem;">${esc(ex.land_category || "미확인")}</div>
+          <div class="stat-sub">${esc(ex.property_address || "토지대장")}</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">토지 면적 · 공시지가</div>
+          <div class="stat-val" style="font-size:0.98rem;">${esc(landAreaText)}</div>
+          <div class="stat-sub">${esc(landPriceText)}</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">소유자 · 지분 · 변동</div>
+          <div class="stat-val" style="font-size:0.98rem;">${esc(ex.owner_name || "미기재")} ${ex.owner_share ? `(${esc(ex.owner_share)})` : ""}</div>
+          <div class="stat-sub">최근 변동: ${esc(ex.last_change_date || "미확인")} ${ex.last_change_cause ? `· ${esc(ex.last_change_cause)}` : ""}</div>
         </div>
       </div>
-
+    ` : `
       <div class="result-grid" style="margin-bottom:12px;">
         <div class="stat-box">
           <div class="stat-label">위반건축물 여부</div>
@@ -423,9 +441,20 @@
           <div class="stat-sub">사용승인: ${esc(ex.approval_date || "미확인")} · 소유자: ${esc(ex.owner_name || "미기재")}</div>
         </div>
       </div>
+    `;
+
+    box.innerHTML = `
+      <div class="grade-banner grade-${esc(data.grade)}">
+        <div style="font-size:1.05rem;">${data.grade === "SAFE" ? "✅" : (data.grade === "CAUTION" ? "⚠️" : "🚨")} ${esc(data.grade_label)}</div>
+        <div style="font-size:0.78rem; font-weight:600; margin-top:4px; opacity:0.9;">
+          남은 시간당 무료 진단 횟수: ${esc(data.remaining_quota)}회 · ${esc(data.privacy_notice)}
+        </div>
+      </div>
+
+      ${statBoxesHtml}
 
       <div style="margin-bottom:12px;">
-        <div style="font-weight:800; font-size:0.88rem; margin-bottom:6px;">📌 AI 건축물대장 점검 상세</div>
+        <div style="font-weight:800; font-size:0.88rem; margin-bottom:6px;">📌 AI ${isLand ? "토지대장" : "건축물대장"} 점검 상세</div>
         ${riskHtml}
       </div>
 
@@ -455,7 +484,7 @@
       const fileEl = document.getElementById("bldFile");
       const file = fileEl?.files?.[0];
       if (!file) {
-        Bass.updateAppAlert("warning", "건축물대장 PDF 또는 이미지 파일을 먼저 선택해 주세요.");
+        Bass.updateAppAlert("warning", "건축물대장 또는 토지대장 PDF/이미지 파일을 먼저 선택해 주세요.");
         return;
       }
       if (!document.getElementById("bldAgree")?.checked) {
@@ -473,8 +502,8 @@
         },
       });
       renderBuildingResult(res);
-      Bass.updateAppAlert("success", "AI 건축물대장 위험 진단을 완료했습니다.", "업로드된 파일은 서버에서 즉시 폐기되었습니다.");
-    }, "AI가 건축물대장을 분석 중입니다... ⏳"));
+      Bass.updateAppAlert("success", "AI 대장 위험 진단을 완료했습니다.", "업로드된 파일은 서버에서 즉시 폐기되었습니다.");
+    }, "AI가 대장 서류를 분석 중입니다... ⏳"));
   }
 
   // ── 4. Calculators ────────────────────────────────────────────────────────────
