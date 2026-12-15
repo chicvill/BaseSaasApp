@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Download, Youtube, Music, Video, Sparkles, CheckCircle2, Clock, Clipboard, FileText, ExternalLink, Trash2, RefreshCw } from 'lucide-react';
+import { Download, Sparkles, CheckCircle2, Clock, Clipboard, FileText, ExternalLink, Trash2, RefreshCw, HelpCircle, X, Home } from 'lucide-react';
 import { getApiBase, getMediaApiBase, getSessionHeaders } from '../utils/api';
 
 export default function DownloaderPage() {
@@ -12,7 +12,11 @@ export default function DownloaderPage() {
   const [loading, setLoading] = useState(false);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [cleaning, setCleaning] = useState(false);
+  const [showUrlGuide, setShowUrlGuide] = useState(false);
+  const [adOpen, setAdOpen] = useState(false);
+  const [adCountdown, setAdCountdown] = useState(3);
   const pendingNotifyRef = useRef(new Set());
+  const previewTimerRef = useRef(null);
 
   useEffect(() => {
     fetchJobs();
@@ -27,6 +31,12 @@ export default function DownloaderPage() {
     window.addEventListener('beforeunload', handleUnload);
     return () => window.removeEventListener('beforeunload', handleUnload);
   }, []);
+
+  useEffect(() => {
+    if (!adOpen || adCountdown <= 0) return;
+    const t = setTimeout(() => setAdCountdown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [adOpen, adCountdown]);
 
   useEffect(() => {
     const hasActive = jobs.some(j => j.status === 'DOWNLOADING' || j.status === 'PENDING');
@@ -155,9 +165,11 @@ export default function DownloaderPage() {
             : mode === 'video_summary'
             ? '원본 변환 + AI 요약'
             : '원본 변환';
-        setMsg(`[진행 중] ${label} 시작! 완료되면 아래 [📥 기기에 저장] 버튼이 열립니다. (저장 후 서버 임시 파일은 자동 삭제됩니다)`);
+        setMsg(`[진행 중] ${label} 시작! 완료되면 아래 [기기에 저장] 버튼이 열립니다. (저장 후 서버 임시 파일은 자동 삭제됩니다)`);
         setUrl('');
         setPreview(null);
+        setAdCountdown(3);
+        setAdOpen(true);
         fetchJobs();
       } else {
         setMsg(`[오류] ${data.detail || '다운로드 요청 실패'}`);
@@ -174,9 +186,14 @@ export default function DownloaderPage() {
       <div className="glass-card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '0.85rem' }}>
           <h3 style={{ margin: 0 }}>URL 및 옵션 입력</h3>
-          <button onClick={handlePasteClipboard} className="btn-primary" style={{ background: 'var(--bg-card)', padding: '0.45rem 0.85rem', fontSize: '0.85rem', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-            <Clipboard size={14} />
-            붙여넣기
+          <button
+            type="button"
+            onClick={() => setShowUrlGuide(true)}
+            className="btn-primary"
+            style={{ background: 'var(--bg-card)', padding: '0.45rem 0.8rem', fontSize: '0.82rem', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+          >
+            <HelpCircle size={14} />
+            유튜브 URL 복사·붙여넣기 방법
           </button>
         </div>
 
@@ -194,23 +211,35 @@ export default function DownloaderPage() {
             placeholder="유튜브 주소를 붙여넣어주세요."
             value={url}
             onChange={(e) => {
-              setUrl(e.target.value);
-              if (e.target.value.length > 20) fetchPreview(e.target.value);
+              const val = e.target.value;
+              setUrl(val);
+              if (previewTimerRef.current) clearTimeout(previewTimerRef.current);
+              if (val.includes('youtu.be/') || val.includes('youtube.com/')) {
+                previewTimerRef.current = setTimeout(() => fetchPreview(val), 350);
+              } else {
+                setPreview(null);
+              }
             }}
           />
-          <button onClick={() => fetchPreview()} className="btn-primary" style={{ background: 'var(--bg-card)', whiteSpace: 'nowrap' }}>
-            미리보기
+          <button
+            type="button"
+            onClick={handlePasteClipboard}
+            className="btn-primary"
+            style={{ background: 'var(--bg-card)', whiteSpace: 'nowrap', padding: '0.55rem 0.9rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+          >
+            <Clipboard size={15} />
+            붙여넣기
           </button>
         </div>
 
         {previewLoading && <div style={{ color: 'var(--text-muted)', marginBottom: '1rem' }}>영상 정보를 불러오는 중...</div>}
 
         {preview && (
-          <div style={{ display: 'flex', gap: '1rem', background: 'var(--bg-secondary)', padding: '1rem', borderRadius: '8px', marginBottom: '1rem' }}>
-            {preview.thumbnail && <img src={preview.thumbnail} alt="thumbnail" style={{ width: '120px', borderRadius: '6px', objectFit: 'cover' }} />}
-            <div>
-              <strong style={{ fontSize: '1.05rem', color: '#22d3ee' }}>{preview.title}</strong>
-              <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '4px' }}>
+          <div style={{ display: 'flex', gap: '0.85rem', background: 'var(--bg-secondary)', padding: '0.9rem', borderRadius: '8px', marginBottom: '1rem', flexWrap: 'wrap', alignItems: 'center' }}>
+            {preview.thumbnail && <img src={preview.thumbnail} alt="thumbnail" style={{ width: '110px', borderRadius: '6px', objectFit: 'cover' }} />}
+            <div style={{ flex: 1, minWidth: '160px' }}>
+              <strong style={{ fontSize: '1rem', color: '#22d3ee' }}>{preview.title}</strong>
+              <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: '4px' }}>
                 채널: {preview.uploader} | 재생시간: {preview.duration}
               </div>
             </div>
@@ -218,43 +247,20 @@ export default function DownloaderPage() {
         )}
 
         <div style={{ marginBottom: '1rem' }}>
-          <label style={{ display: 'block', marginBottom: '0.5rem', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-            작업 유형 선택 (원본 복사 / AI 요약)
+          <label style={{ display: 'block', marginBottom: '0.4rem', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+            저장 방법 선택
           </label>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.6rem' }}>
-            {[
-              { id: 'video', label: '🎬 원본 비디오 (MP4)', desc: '영상+음성 원본만 빠르게 저장' },
-              { id: 'audio', label: '🎵 원본 오디오 (M4A)', desc: '음원만 추출해 저장' },
-              { id: 'summary', label: '📝 AI 요약만 (.md)', desc: '영상 다운로드 없이 핵심 요약만' },
-              { id: 'video_summary', label: '✨ 원본 + AI 요약', desc: '영상과 요약 파일 모두 저장' },
-            ].map((opt) => {
-              const active = mode === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setMode(opt.id)}
-                  style={{
-                    textAlign: 'left',
-                    padding: '0.75rem 0.9rem',
-                    borderRadius: '10px',
-                    cursor: 'pointer',
-                    border: active ? '1.5px solid #22d3ee' : '1px solid rgba(255,255,255,0.12)',
-                    background: active ? 'rgba(34, 211, 238, 0.16)' : 'rgba(15, 23, 42, 0.5)',
-                    color: '#f8fafc',
-                    transition: 'all 0.15s ease',
-                  }}
-                >
-                  <div style={{ fontWeight: 700, fontSize: '0.9rem', color: active ? '#22d3ee' : '#f8fafc' }}>
-                    {opt.label}
-                  </div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-                    {opt.desc}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+          <select
+            className="input-field"
+            style={{ marginBottom: 0 }}
+            value={mode}
+            onChange={(e) => setMode(e.target.value)}
+          >
+            <option value="video">원본 비디오 (MP4 · 영상+음성)</option>
+            <option value="audio">원본 오디오 (M4A · 음원만 추출)</option>
+            <option value="summary">AI 요약만 (.md · 핵심 3줄 요약)</option>
+            <option value="video_summary">원본 비디오 + AI 요약 함께 저장</option>
+          </select>
         </div>
 
         {(mode === 'video' || mode === 'video_summary') && (
@@ -496,6 +502,169 @@ export default function DownloaderPage() {
           )}
         </div>
       </div>
+
+      {showUrlGuide && (
+        <div
+          onClick={() => setShowUrlGuide(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 1200,
+            background: 'rgba(15, 23, 42, 0.72)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px'
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '420px',
+              background: '#1e293b',
+              border: '1px solid rgba(255,255,255,0.16)',
+              borderRadius: '14px',
+              padding: '1.2rem',
+              color: '#f8fafc',
+              boxShadow: '0 24px 60px rgba(0,0,0,0.45)'
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.8rem' }}>
+              <h3 style={{ margin: 0, fontSize: '1.05rem' }}>📋 유튜브 URL 복사 · 붙여넣기 방법</h3>
+              <button
+                type="button"
+                onClick={() => setShowUrlGuide(false)}
+                style={{ background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: '4px' }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div style={{ fontSize: '0.88rem', color: '#cbd5e1', lineHeight: 1.75, marginBottom: '1rem' }}>
+              <div style={{ marginBottom: '0.65rem', padding: '0.7rem', borderRadius: '8px', background: 'rgba(15,23,42,0.6)' }}>
+                <strong style={{ color: '#22d3ee' }}>📱 스마트폰 (유튜브 앱)</strong><br />
+                1. 유튜브 영상 아래 <strong>[공유]</strong> 버튼을 누릅니다.<br />
+                2. <strong>[링크 복사]</strong>를 터치합니다.<br />
+                3. 이 앱으로 돌아와 입력창 옆 <strong>[붙여넣기]</strong>를 누르면 자동으로 영상 미리보기가 열립니다.
+              </div>
+              <div style={{ padding: '0.7rem', borderRadius: '8px', background: 'rgba(15,23,42,0.6)' }}>
+                <strong style={{ color: '#c084fc' }}>💻 PC 웹브라우저</strong><br />
+                유튜브 상단 주소창을 복사(<code>Ctrl+C</code>)한 뒤 <strong>[붙여넣기]</strong>를 누르세요.
+              </div>
+            </div>
+            <button type="button" onClick={() => setShowUrlGuide(false)} className="btn-primary" style={{ width: '100%' }}>
+              닫기
+            </button>
+          </div>
+        </div>
+      )}
+
+      {adOpen && (
+        <div
+          onClick={() => { if (adCountdown <= 0) setAdOpen(false); }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 1300,
+            background: 'rgba(15, 23, 42, 0.82)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px'
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '420px',
+              background: 'linear-gradient(160deg, #0f172a 0%, #1e293b 100%)',
+              border: '1.5px solid rgba(34, 211, 238, 0.45)',
+              borderRadius: '18px',
+              padding: '1.3rem',
+              color: '#f8fafc',
+              boxShadow: '0 24px 60px rgba(0,0,0,0.55)'
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem' }}>
+              <span style={{
+                display: 'inline-block',
+                padding: '3px 10px',
+                borderRadius: '999px',
+                background: 'rgba(34, 211, 238, 0.16)',
+                color: '#22d3ee',
+                fontSize: '0.74rem',
+                fontWeight: 800
+              }}>
+                AD · Rent3 스마트 임대차 직거래
+              </span>
+              <span style={{ fontSize: '0.78rem', color: '#94a3b8', fontWeight: 700 }}>
+                {adCountdown > 0 ? `${adCountdown}초 후 닫기 가능` : '✅ 변환 계속 진행 중'}
+              </span>
+            </div>
+
+            <h3 style={{ margin: '0 0 0.5rem', fontSize: '1.15rem', lineHeight: 1.4, color: '#ffffff' }}>
+              복비 0원 · 등기부 AI 검증<br />안전한 직거래 부동산 플랫폼 <span style={{ color: '#22d3ee' }}>Rent3</span>
+            </h3>
+            <p style={{ margin: '0 0 0.85rem', fontSize: '0.84rem', color: '#cbd5e1', lineHeight: 1.6 }}>
+              영상을 변환하는 동안 잠깐 구경해 보세요!
+            </p>
+
+            <div style={{
+              background: 'rgba(15, 23, 42, 0.65)',
+              border: '1px solid rgba(255,255,255,0.1)',
+              borderRadius: '10px',
+              padding: '0.8rem',
+              fontSize: '0.83rem',
+              lineHeight: 1.65,
+              color: '#e2e8f0',
+              marginBottom: '1rem'
+            }}>
+              <div>• 🛡️ <strong>임차인</strong>: 중개보수 0원 · 당일 등기부 AI 자동 검증</div>
+              <div>• 💰 <strong>임대인</strong>: 월세·미납 자동 알림 · 전자계약서 PDF · 세무 관리</div>
+              <div>• 🔁 <strong>비대면 재계약</strong>: 카톡/문자 링크로 간편 연장 계약</div>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <a
+                href="/rent3/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-primary"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  textDecoration: 'none',
+                  minHeight: '44px',
+                  fontSize: '0.92rem'
+                }}
+              >
+                <Home size={16} />
+                Rent3 스마트 임대차 구경하기 ↗
+              </a>
+              <button
+                type="button"
+                disabled={adCountdown > 0}
+                onClick={() => setAdOpen(false)}
+                className="btn-primary"
+                style={{
+                  background: adCountdown > 0 ? 'rgba(51, 65, 85, 0.6)' : 'var(--bg-card)',
+                  color: adCountdown > 0 ? '#94a3b8' : '#f8fafc',
+                  cursor: adCountdown > 0 ? 'not-allowed' : 'pointer',
+                  minHeight: '42px',
+                  fontSize: '0.86rem'
+                }}
+              >
+                {adCountdown > 0 ? `${adCountdown}초 후 닫기 가능 (${adCountdown})` : '닫고 변환 화면 보기'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

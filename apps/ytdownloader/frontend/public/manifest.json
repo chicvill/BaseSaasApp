@@ -1,0 +1,25 @@
+{
+  "name": "MQnet 유튜브 다운로더 · AI 요약",
+  "short_name": "YT다운로더",
+  "description": "유튜브 URL 붙여넣기로 MP4 영상, M4A 음원, AI 3줄 요약을 간편하게 저장하세요.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f172a",
+  "theme_color": "#06b6d4",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
