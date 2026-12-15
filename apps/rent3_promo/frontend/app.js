@@ -136,24 +136,74 @@
       if (e.target === installModal) installModal.classList.remove("open");
     });
 
+    const shareModal = document.getElementById("sharePreviewModal");
+    const shareTextarea = document.getElementById("sharePreviewText");
+    const shareLocalNotice = document.getElementById("shareLocalhostNotice");
+    const btnNativeShare = document.getElementById("btnNativeShare");
+
+    const buildShareMessage = () => {
+      const shareUrl = window.location.href.split("#")[0];
+      return [
+        "🛡️ 임대차 안심 허브 · 무료 AI 등기부 진단 & 계산기 (Rent3)",
+        "",
+        "• 🔍 등기부등본 PDF/사진 올리면 10초 무료 AI 위험 진단 (파일 비저장)",
+        "• 🧮 5% 인상 상한 · 전월세 전환 · 연말정산 월세 환급 계산기",
+        "• 📋 계약 체크리스트 · 주택임대차보호법 7조 · 입주 후 행정조치 가이드",
+        "• 🎮 전세사기 예방 OX 퀴즈 · 미니게임 · AI 관상/얼굴분석",
+        "• 🏡 복비 0원 Rent3 직거래 스마트 계약 시현",
+        "",
+        "👇 아래 링크를 눌러 무료로 이용해 보세요!",
+        shareUrl,
+      ].join("\n");
+    };
+
+    const copyShareMessage = async (msg) => {
+      try {
+        await navigator.clipboard.writeText(msg);
+        Bass.updateAppAlert("success", "설명과 링크를 함께 복사했습니다!", "카카오톡 대화방에 그대로 붙여넣기 해보세요.");
+        return true;
+      } catch (_) {
+        Bass.updateAppAlert("warning", "아래 공유 창의 텍스트를 전체 선택해 복사해 주세요.");
+        return false;
+      }
+    };
+
     document.getElementById("btnShareHub")?.addEventListener("click", async () => {
       trackEvent("share_click");
-      const shareUrl = window.location.href.split("#")[0];
-      const shareText = "🛡️ 계약 전 무료 AI 등기부 위험 진단 + 임대차 3종 계산기 + 보호법 가이드!";
-      if (navigator.share) {
-        try {
-          await navigator.share({ title: "임대차 안심 허브 · Rent3", text: shareText, url: shareUrl });
-          return;
-        } catch (_) {
-          /* fallback to clipboard */
-        }
+      const fullMessage = buildShareMessage();
+      if (shareTextarea) shareTextarea.value = fullMessage;
+      if (shareLocalNotice) {
+        const host = (window.location.hostname || "").toLowerCase();
+        shareLocalNotice.style.display = (host === "localhost" || host === "127.0.0.1") ? "block" : "none";
       }
+      if (btnNativeShare) {
+        btnNativeShare.style.display = typeof navigator.share === "function" ? "inline-flex" : "none";
+      }
+      await copyShareMessage(fullMessage);
+      shareModal?.classList.add("open");
+    });
+
+    document.getElementById("btnCopyShareText")?.addEventListener("click", async () => {
+      const msg = shareTextarea?.value || buildShareMessage();
+      await copyShareMessage(msg);
+    });
+
+    btnNativeShare?.addEventListener("click", async () => {
+      if (typeof navigator.share !== "function") return;
+      const msg = shareTextarea?.value || buildShareMessage();
       try {
-        await navigator.clipboard.writeText(`${shareText}\n${shareUrl}`);
-        Bass.updateAppAlert("success", "공유 문구와 링크를 복사했습니다!", "카카오톡 대화방에 그대로 붙여넣기 해보세요.");
+        // url 필드를 별도로 분리하면 Windows/카톡 공유 시 text가 누락될 수 있으므로 text 안에 링크를 포함해 전달
+        await navigator.share({ text: msg });
       } catch (_) {
-        Bass.updateAppAlert("warning", "주소창의 URL을 복사해 공유해 주세요.", shareUrl);
+        /* user cancelled */
       }
+    });
+
+    document.getElementById("btnCloseShareModal")?.addEventListener("click", () => {
+      shareModal?.classList.remove("open");
+    });
+    shareModal?.addEventListener("click", (e) => {
+      if (e.target === shareModal) shareModal.classList.remove("open");
     });
   }
 
@@ -469,10 +519,11 @@
         quizIndex = 0; quizScore = 0; quizAnswered = false; renderQuiz();
       });
       document.getElementById("btnShareQuiz")?.addEventListener("click", async () => {
-        const text = `🛡️ 보증금 지킴이 OX 퀴즈 결과: ${pct}점 (${grade})!\n너도 내 보증금 상식 테스트해 봐 👉 ${window.location.href.split("#")[0]}`;
+        const shareUrl = window.location.href.split("#")[0];
+        const text = `🛡️ 보증금 지킴이 OX 퀴즈 결과: ${pct}점 (${grade})!\n무료 AI 등기부 진단 & 계산기까지 같이 테스트해 보세요.\n\n👇 무료 체험 링크:\n${shareUrl}`;
         try {
           await navigator.clipboard.writeText(text);
-          Bass.updateAppAlert("success", "퀴즈 결과 문구를 복사했습니다!", "카카오톡 방에 붙여넣어 보세요.");
+          Bass.updateAppAlert("success", "퀴즈 결과와 링크를 함께 복사했습니다!", "카카오톡 방에 붙여넣어 보세요.");
         } catch (_) {
           Bass.updateAppAlert("warning", "공유 문구", text);
         }

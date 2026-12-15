@@ -206,24 +206,73 @@
       if (e.target === installModal) installModal.classList.remove("open");
     });
 
+    const shareModal = document.getElementById("sharePreviewModal");
+    const shareTextarea = document.getElementById("sharePreviewText");
+    const shareLocalNotice = document.getElementById("shareLocalhostNotice");
+    const btnNativeShare = document.getElementById("btnNativeShare");
+
+    const buildShareMessage = () => {
+      const shareUrl = window.location.href.split("#")[0];
+      return [
+        "🌐 MQnet 스마트 SaaS 쇼케이스",
+        "",
+        "• 🏡 Rent3: 복비 0원 직거래 계약 · 당일 등기부 AI 검증 · 비대면 연장계약",
+        "• 🛡️ 무료 AI 등기부 위험 진단 & 임대차 3종 계산기",
+        "• ⚖️ 부동산 세무(부가세·종부세) · 무인빨래방 · 스터디카페 · 건설장비 직거래",
+        "• 🔮 무료 AI 관상 · 테토/에겐 얼굴분석 체험",
+        "",
+        "👇 아래 링크를 눌러 설치 없이 바로 체험해 보세요!",
+        shareUrl,
+      ].join("\n");
+    };
+
+    const copyShareMessage = async (msg) => {
+      try {
+        await navigator.clipboard.writeText(msg);
+        Bass.updateAppAlert("success", "설명과 링크를 함께 복사했습니다!", "카카오톡 대화방에 그대로 붙여넣기 해보세요.");
+        return true;
+      } catch (_) {
+        Bass.updateAppAlert("warning", "아래 공유 창의 텍스트를 전체 선택해 복사해 주세요.");
+        return false;
+      }
+    };
+
     document.getElementById("btnShareHub")?.addEventListener("click", async () => {
       trackEvent("share_click");
-      const shareUrl = window.location.href.split("#")[0];
-      const shareText = "🌐 MQnet 스마트 SaaS 쇼케이스 · 복비 0원 Rent3 직거래 & 무료 AI 서비스 체험!";
-      if (navigator.share) {
-        try {
-          await navigator.share({ title: "MQnet 스마트 SaaS 쇼케이스", text: shareText, url: shareUrl });
-          return;
-        } catch (_) {
-          /* fallback */
-        }
+      const fullMessage = buildShareMessage();
+      if (shareTextarea) shareTextarea.value = fullMessage;
+      if (shareLocalNotice) {
+        const host = (window.location.hostname || "").toLowerCase();
+        shareLocalNotice.style.display = (host === "localhost" || host === "127.0.0.1") ? "block" : "none";
       }
+      if (btnNativeShare) {
+        btnNativeShare.style.display = typeof navigator.share === "function" ? "inline-flex" : "none";
+      }
+      await copyShareMessage(fullMessage);
+      shareModal?.classList.add("open");
+    });
+
+    document.getElementById("btnCopyShareText")?.addEventListener("click", async () => {
+      const msg = shareTextarea?.value || buildShareMessage();
+      await copyShareMessage(msg);
+    });
+
+    btnNativeShare?.addEventListener("click", async () => {
+      if (typeof navigator.share !== "function") return;
+      const msg = shareTextarea?.value || buildShareMessage();
       try {
-        await navigator.clipboard.writeText(`${shareText}\n${shareUrl}`);
-        Bass.updateAppAlert("success", "공유 문구와 링크를 복사했습니다!", "카카오톡 대화방에 붙여넣기 해보세요.");
+        // url 필드를 별도로 분리하면 Windows/카톡 공유 시 text가 누락될 수 있으므로 text 안에 링크를 포함해 전달
+        await navigator.share({ text: msg });
       } catch (_) {
-        Bass.updateAppAlert("warning", "주소창의 URL을 복사해 공유해 주세요.", shareUrl);
+        /* user cancelled */
       }
+    });
+
+    document.getElementById("btnCloseShareModal")?.addEventListener("click", () => {
+      shareModal?.classList.remove("open");
+    });
+    shareModal?.addEventListener("click", (e) => {
+      if (e.target === shareModal) shareModal.classList.remove("open");
     });
   }
 
