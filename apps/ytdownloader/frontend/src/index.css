@@ -179,3 +179,8 @@ body {
     justify-content: center;
   }
 }
+
+.yt-url-input::placeholder {
+  color: #9f1239;
+  opacity: 0.72;
+}

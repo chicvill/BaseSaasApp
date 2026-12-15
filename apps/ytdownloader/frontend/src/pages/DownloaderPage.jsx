@@ -182,9 +182,16 @@ export default function DownloaderPage() {
 
         <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
           <input
-            className="input-field"
-            style={{ margin: 0, flex: 1, minWidth: 0 }}
-            placeholder="https://www.youtube.com/watch?v=..."
+            className="input-field yt-url-input"
+            style={{
+              margin: 0,
+              flex: 1,
+              minWidth: 0,
+              backgroundColor: '#fff1f2',
+              color: '#0f172a',
+              borderColor: '#fda4af'
+            }}
+            placeholder="유튜브 주소를 붙여넣어주세요."
             value={url}
             onChange={(e) => {
               setUrl(e.target.value);
