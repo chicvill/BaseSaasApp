@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#2563eb">
+  <meta name="theme-color" content="#1044c2">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -18,15 +18,34 @@
   <link rel="stylesheet" href="/shared/ui/airbnb_theme.css?v=20261211a">
 <script src="/shared/ui/auth_fetch.js"></script>
   <link rel="stylesheet" href="/shared/ui/r3_readable.css">
+  <link rel="stylesheet" href="portal_theme.css?v=20261215a">
 </head>
 <body class="or-body">
 
   <!-- 1. OpenRent-Style Top Navigation Bar -->
   <header class="or-navbar">
+    <svg class="r3-navbar-skyline" viewBox="0 0 360 90" fill="none" aria-hidden="true">
+      <path d="M10 90V52h22v38H10zm28 0V36h26v54H38zm34 0V20h30v70H72zm38 0V44h24v46h-24zm32 0V12h36v78h-36zm44 0V28h28v62h-28zm36 0V42h26v48h-26zm34 0V18h34v72h-34zm42 0V38h32v52h-32z" fill="url(#r3SkyGrad)"/>
+      <defs>
+        <linearGradient id="r3SkyGrad" x1="0" y1="0" x2="0" y2="90" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#ffffff" stop-opacity="0.55"/>
+          <stop offset="100%" stop-color="#ffffff" stop-opacity="0.06"/>
+        </linearGradient>
+      </defs>
+    </svg>
     <div class="or-navbar__inner">
       <a href="/rent3/" class="or-brand">
-        <span class="or-brand__logo">🏡</span>
-        <span class="or-brand__title">Open<span>Rent</span> · Rent3</span>
+        <span class="r3-portal-shield" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none">
+            <path d="M16 3L5.5 7.4V15.2C5.5 22.1 10 27.9 16 29.5C22 27.9 26.5 22.1 26.5 15.2V7.4L16 3Z" fill="#ffffff" fill-opacity="0.96"/>
+            <path d="M16 5.2V27.2C20.8 25.8 24.3 20.9 24.3 15.2V8.8L16 5.2Z" fill="#ef4444"/>
+            <path d="M16 10.6L11 14.5H12.6V19.6H19.4V14.5H21L16 10.6Z" fill="#0f296b" fill-opacity="0.88"/>
+          </svg>
+        </span>
+        <span class="or-brand__text">
+          <span class="or-brand__title">Open<span>Rent</span> · Rent3</span>
+          <span class="or-brand__sub">소유주 직거래 포털 · 무료 AI 서류진단 · 스마트 전자계약</span>
+        </span>
         <span class="or-brand__tag">중개수수료 0원</span>
       </a>
 
@@ -67,6 +86,8 @@
     <div class="r3-drawer__group">도구</div>
     <button type="button" class="or-chip r3-item" id="btnToggleAfford">🧮 월세 적정 예산 계산기</button>
     <div class="r3-drawer__group">임대인 가맹 가입 · 문의</div>
+    <a href="/rent3_promo/">🛡️ 무료 AI 서류진단 · 계산기</a>
+    <a href="/mqnet_promo/">🌐 MQnet 스마트 SaaS 허브</a>
     <a href="/rent3/lessor-intro.html">🏠 임대인 가맹 가입 안내</a>
     <a href="https://saas.34.31.10.12.sslip.io/" target="_blank" rel="noopener">🌐 MQnet 홈페이지</a>
     <div id="menuContact" style="font-size:14px;line-height:1.9;padding:6px 8px;">
@@ -93,27 +114,48 @@
   <!-- 2. OpenRent Hero & Central Property Search Fold -->
   <section class="or-hero">
     <div class="or-container">
-      <div class="or-hero__content">
-        <h1>집주인과 직접,<br>수수료 없이 계약하세요</h1>
-        <p class="or-hero__sub">빈 집을 찾고, 그 자리에서 계약하고,<br>월세 납부까지 한곳에서 확인합니다.</p>
-      </div>
-
-      <!-- Main Search Box -->
-      <form id="heroSearchForm" class="or-search-card" autocomplete="off" style="scroll-margin-top:90px;">
-        <div class="or-search-grid">
-          <input id="searchKeyword" type="search" class="or-input or-search-kw" placeholder="지역, 건물명, 호실, 옵션 검색 (예: 관악구, 마포, 시크빌)">
-          <select id="searchBranch" class="or-select" aria-label="건물 지점 필터">
-            <option value="">전체 건물 지점</option>
-          </select>
-          <select id="searchCategory" class="or-select" aria-label="매물 유형 필터">
-            <option value="">전체 매물 유형</option>
-            <option value="주거용 원룸">주거용 원룸</option>
-            <option value="오피스텔">오피스텔</option>
-            <option value="상가/사무실">상가/사무실</option>
-          </select>
-          <button type="submit" class="or-btn or-btn--blue or-search-submit">🔍 매물 검색</button>
+      <div class="r3-hero-card">
+        <div class="r3-hero-top">
+          <div class="r3-hero-visual" aria-hidden="true">
+            <svg viewBox="0 0 130 110" fill="none">
+              <rect x="14" y="10" width="54" height="70" rx="8" fill="#e0ebff" stroke="#93c5fd" stroke-width="1.5"/>
+              <rect x="22" y="20" width="28" height="4" rx="2" fill="#60a5fa"/>
+              <rect x="22" y="29" width="38" height="3.5" rx="1.75" fill="#93c5fd"/>
+              <rect x="22" y="37" width="32" height="3.5" rx="1.75" fill="#93c5fd"/>
+              <rect x="22" y="45" width="36" height="3.5" rx="1.75" fill="#93c5fd"/>
+              <rect x="22" y="53" width="24" height="3.5" rx="1.75" fill="#93c5fd"/>
+              <path d="M54 50L86 24L118 50V86C118 89.3 115.3 92 112 92H60C56.7 92 54 89.3 54 86V50Z" fill="#ffffff" stroke="#1d4ed8" stroke-width="2"/>
+              <path d="M48 52L86 20L124 52" stroke="#0b3bb8" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <rect x="78" y="64" width="16" height="28" rx="3" fill="#dbeafe" stroke="#2563eb" stroke-width="1.5"/>
+              <rect x="64" y="52" width="11" height="10" rx="2" fill="#bfdbfe"/>
+              <rect x="97" y="52" width="11" height="10" rx="2" fill="#bfdbfe"/>
+              <path d="M36 58L21 64.5V75.5C21 85.2 27.5 93.4 36 96C44.5 93.4 51 85.2 51 75.5V64.5L36 58Z" fill="#1d4ed8" stroke="#ffffff" stroke-width="2"/>
+              <path d="M29.5 76.5L34.2 81.2L43 72" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="or-hero__content">
+            <h1>집주인과 직접,<br>수수료 없이 계약하세요</h1>
+            <p class="or-hero__sub">빈 집을 찾고, 그 자리에서 계약하고,<br>월세 납부까지 한곳에서 확인합니다.</p>
+          </div>
         </div>
-      </form>
+
+        <!-- Main Search Box -->
+        <form id="heroSearchForm" class="or-search-card" autocomplete="off" style="scroll-margin-top:90px;">
+          <div class="or-search-grid">
+            <input id="searchKeyword" type="search" class="or-input or-search-kw" placeholder="지역, 건물명, 호실, 옵션 검색 (예: 관악구, 마포, 시크빌)">
+            <select id="searchBranch" class="or-select" aria-label="건물 지점 필터">
+              <option value="">전체 건물 지점</option>
+            </select>
+            <select id="searchCategory" class="or-select" aria-label="매물 유형 필터">
+              <option value="">전체 매물 유형</option>
+              <option value="주거용 원룸">주거용 원룸</option>
+              <option value="오피스텔">오피스텔</option>
+              <option value="상가/사무실">상가/사무실</option>
+            </select>
+            <button type="submit" class="or-btn or-btn--blue or-search-submit">🔍 매물 검색</button>
+          </div>
+        </form>
+      </div>
 
       <!-- OpenRent Signature Quick Filter Pills -->
       <div class="or-filter-bar" id="quickFilterBar">
@@ -123,6 +165,16 @@
 
       <!-- 회원가입 없이 예제 데이터 무료 체험 대형 배너 -->
       <div id="guestDemoStrip" style="margin-top:16px;padding:18px 20px;border-radius:20px;background:linear-gradient(135deg,#1d4ed8 0%,#4f46e5 52%,#9333ea 100%);color:#ffffff;box-shadow:0 14px 34px rgba(37,99,235,0.28);border:1px solid rgba(255,255,255,0.22);">
+        <svg class="r3-demo-deco" viewBox="0 0 160 120" fill="none" aria-hidden="true">
+          <rect x="20" y="28" width="46" height="92" rx="6" fill="#ffffff"/>
+          <rect x="74" y="10" width="66" height="110" rx="8" fill="#ffffff"/>
+          <rect x="86" y="24" width="12" height="12" rx="2" fill="#4f46e5"/>
+          <rect x="106" y="24" width="12" height="12" rx="2" fill="#4f46e5"/>
+          <rect x="86" y="44" width="12" height="12" rx="2" fill="#4f46e5"/>
+          <rect x="106" y="44" width="12" height="12" rx="2" fill="#4f46e5"/>
+          <rect x="86" y="64" width="12" height="12" rx="2" fill="#4f46e5"/>
+          <rect x="106" y="64" width="12" height="12" rx="2" fill="#4f46e5"/>
+        </svg>
         <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;">
           <div style="flex:1 1 320px;min-width:0;">
             <div style="display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,0.2);font-size:12px;font-weight:800;margin-bottom:6px;">✨ 회원가입 0초 · 예제 데이터 무료 체험관</div>
@@ -536,6 +588,7 @@
     <button type="button" class="or-bottom-nav__item" data-bnav="search"><span>🔍</span><span>검색</span></button>
     <button type="button" class="or-bottom-nav__item" data-bnav="cosign"><span>🤝</span><span>스마트 계약</span></button>
     <button type="button" class="or-bottom-nav__item" id="bnavAccount" data-bnav="account"><span>🔐</span><span id="bnavAccountLabel">로그인</span></button>
+    <a href="/rent3_promo/" class="or-bottom-nav__item"><span>🛡️</span><span>AI진단</span></a>
   </nav>
 
   <script src="/shared/ui/bass.js"></script>
@@ -556,7 +609,7 @@
   </script>
   <script src="state.js"></script>
   <script src="registry_guide.js?v=20261211e"></script>
-  <script src="listing_modal.js?v=20261211g"></script>
+  <script src="listing_modal.js?v=20261215a"></script>
   <script src="demo_tour.js?v=2"></script>
   <script src="listings.js"></script>
   <script src="auth.js"></script>

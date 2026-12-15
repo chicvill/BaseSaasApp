@@ -1,0 +1,547 @@
+/* ==========================================================================
+   Rent3 Portal Royal-Blue Proptech Theme (portal_theme.css)
+   Matches /rent3_promo/ and /mqnet_promo/ design language while preserving
+   100% of existing OpenRent / Rent3 DOM IDs, modals, and JS modules.
+   ========================================================================== */
+
+:root {
+  --r3p-bg: #f1f5fb;
+  --r3p-card: #ffffff;
+  --r3p-blue-deep: #0b3bb8;
+  --r3p-blue: #1d4ed8;
+  --r3p-blue-bright: #2563eb;
+  --r3p-navy: #0f296b;
+  --r3p-ink: #0f172a;
+  --r3p-muted: #475569;
+  --r3p-border: rgba(29, 78, 216, 0.12);
+  --r3p-shadow: 0 10px 28px rgba(29, 78, 216, 0.08), 0 2px 8px rgba(15, 23, 42, 0.04);
+  --r3p-shadow-sm: 0 4px 14px rgba(15, 23, 42, 0.06);
+}
+
+html,
+body.or-body {
+  background: var(--r3p-bg) !important;
+  color: var(--r3p-ink);
+  font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+/* ── 1. Royal-Blue Sticky Header Banner with Skyline Silhouette ── */
+body.or-body .or-navbar {
+  position: sticky;
+  top: 0;
+  z-index: 120;
+  background: linear-gradient(135deg, var(--r3p-blue-deep) 0%, var(--r3p-blue) 52%, var(--r3p-blue-bright) 100%) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow: 0 8px 26px rgba(11, 59, 184, 0.24) !important;
+  overflow: hidden;
+  color: #ffffff;
+}
+
+.r3-navbar-skyline {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 340px;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0.26;
+  z-index: 0;
+}
+
+body.or-body .or-navbar__inner {
+  position: relative;
+  z-index: 1;
+  padding: 13px 20px;
+}
+
+body.or-body .or-brand {
+  color: #ffffff !important;
+  gap: 11px;
+}
+
+.r3-portal-shield {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
+}
+
+.r3-portal-shield svg {
+  width: 26px;
+  height: 26px;
+  display: block;
+}
+
+body.or-body .or-brand__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+body.or-body .or-brand__title {
+  color: #ffffff !important;
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+body.or-body .or-brand__title span {
+  color: #fde68a !important;
+}
+
+body.or-body .or-brand__sub {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.86);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.or-body .or-brand__tag {
+  background: rgba(255, 255, 255, 0.18) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+/* Navbar action buttons high-contrast on royal blue */
+body.or-body .or-navlink {
+  color: rgba(255, 255, 255, 0.92) !important;
+}
+
+body.or-body .or-navlink:hover {
+  background: rgba(255, 255, 255, 0.16) !important;
+  color: #ffffff !important;
+}
+
+body.or-body .or-navbar .or-btn--ghost {
+  background: rgba(255, 255, 255, 0.14) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+}
+
+body.or-body .or-navbar .or-btn--ghost:hover {
+  background: rgba(255, 255, 255, 0.24) !important;
+}
+
+body.or-body .or-navbar .or-btn--outline {
+  background: rgba(255, 255, 255, 0.96) !important;
+  color: var(--r3p-blue-deep) !important;
+  border: 1px solid rgba(255, 255, 255, 0.95) !important;
+  font-weight: 800;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.14);
+}
+
+body.or-body .or-navbar .or-btn--blue {
+  background: #ffffff !important;
+  color: var(--r3p-blue-deep) !important;
+  border: none !important;
+  font-weight: 900;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
+}
+
+body.or-body .or-navbar .or-user-badge {
+  background: rgba(255, 255, 255, 0.18) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+}
+
+body.or-body .or-icon-btn {
+  background: rgba(255, 255, 255, 0.16) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+}
+
+/* ── 2. Hero Section & Unified Rounded Hero Search Card ── */
+body.or-body .or-hero {
+  background: linear-gradient(180deg, rgba(29, 78, 216, 0.12) 0%, rgba(241, 245, 251, 0) 110px), var(--r3p-bg) !important;
+  background-image: linear-gradient(180deg, rgba(29, 78, 216, 0.11) 0%, rgba(241, 245, 251, 0) 110px) !important;
+  border-bottom: none !important;
+  padding: 16px 0 14px !important;
+}
+
+.r3-hero-card {
+  position: relative;
+  background: var(--r3p-card);
+  border-radius: 22px;
+  border: 1px solid var(--r3p-border);
+  box-shadow: var(--r3p-shadow);
+  padding: 20px 22px 18px;
+  overflow: hidden;
+}
+
+.r3-hero-card::after {
+  content: "";
+  position: absolute;
+  right: -20px;
+  top: -20px;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(37, 99, 235, 0.08) 0%, rgba(37, 99, 235, 0) 70%);
+  pointer-events: none;
+}
+
+.r3-hero-top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-bottom: 16px;
+}
+
+.r3-hero-visual {
+  flex: 0 0 auto;
+  width: 112px;
+  height: 96px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.r3-hero-visual svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+body.or-body .or-hero__content {
+  margin-bottom: 0 !important;
+  min-width: 0;
+  flex: 1;
+}
+
+body.or-body .or-hero h1 {
+  font-size: 27px;
+  font-weight: 900;
+  line-height: 1.24;
+  letter-spacing: -0.03em;
+  color: var(--r3p-ink) !important;
+  margin: 0 0 6px !important;
+}
+
+body.or-body .or-hero__sub {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--r3p-muted) !important;
+  margin: 0 !important;
+}
+
+/* Integrated Search Bar inside Hero Card */
+body.or-body .or-search-card {
+  position: relative;
+  z-index: 1;
+  background: #f8fafc !important;
+  border: 1px solid rgba(15, 23, 42, 0.08) !important;
+  border-radius: 16px !important;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.03) !important;
+  padding: 8px !important;
+}
+
+body.or-body .or-search-kw,
+body.or-body .or-select {
+  background: #ffffff !important;
+  border: 1px solid rgba(15, 23, 42, 0.1) !important;
+  border-radius: 12px !important;
+  color: var(--r3p-ink) !important;
+  font-weight: 600;
+}
+
+body.or-body .or-search-submit {
+  background: linear-gradient(135deg, var(--r3p-blue) 0%, var(--r3p-blue-bright) 100%) !important;
+  color: #ffffff !important;
+  border: none !important;
+  border-radius: 12px !important;
+  font-weight: 800 !important;
+  box-shadow: 0 6px 16px rgba(29, 78, 216, 0.28) !important;
+}
+
+body.or-body .or-search-submit:hover {
+  filter: brightness(1.06);
+}
+
+/* Quick Filter Pills */
+body.or-body .or-filter-bar {
+  margin-top: 14px !important;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+body.or-body .or-chip {
+  background: #ffffff !important;
+  color: var(--r3p-ink) !important;
+  border: 1px solid rgba(29, 78, 216, 0.16) !important;
+  border-radius: 999px !important;
+  font-weight: 800 !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+
+body.or-body .or-chip.is-active {
+  background: var(--r3p-navy) !important;
+  color: #ffffff !important;
+  border-color: var(--r3p-navy) !important;
+  box-shadow: 0 6px 14px rgba(15, 41, 107, 0.24) !important;
+}
+
+/* ── 3. Guest Demo Banner (Purple-Blue Promo Card) ── */
+#guestDemoStrip {
+  position: relative;
+  overflow: hidden;
+  margin-top: 14px !important;
+  padding: 18px 20px !important;
+  border-radius: 22px !important;
+  background: linear-gradient(135deg, #1d4ed8 0%, #4338ca 52%, #7c3aed 100%) !important;
+  box-shadow: 0 14px 32px rgba(29, 78, 216, 0.25) !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+}
+
+.r3-demo-deco {
+  position: absolute;
+  right: 8px;
+  bottom: -6px;
+  width: 150px;
+  height: 112px;
+  opacity: 0.22;
+  pointer-events: none;
+  z-index: 0;
+}
+
+#guestDemoStrip > div {
+  position: relative;
+  z-index: 1;
+}
+
+#btnDemoLessor {
+  border-radius: 999px !important;
+  padding: 11px 18px !important;
+  background: #ffffff !important;
+  color: var(--r3p-blue-deep) !important;
+  font-weight: 900 !important;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.18) !important;
+}
+
+#btnDemoTenant {
+  border-radius: 999px !important;
+  padding: 10px 18px !important;
+  background: rgba(255, 255, 255, 0.14) !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.72) !important;
+  color: #ffffff !important;
+  font-weight: 900 !important;
+  backdrop-filter: blur(6px);
+}
+
+/* ── 4. Listings Section & Crisp Property Cards ── */
+body.or-body .or-section {
+  padding-top: 18px;
+}
+
+body.or-body .or-section__head h2 {
+  font-weight: 900;
+  color: var(--r3p-ink);
+  letter-spacing: -0.02em;
+}
+
+body.or-body #btnRefreshListings {
+  background: #ffffff !important;
+  color: var(--r3p-blue) !important;
+  border: 1px solid rgba(29, 78, 216, 0.22) !important;
+  border-radius: 999px !important;
+  font-weight: 800;
+  box-shadow: var(--r3p-shadow-sm);
+}
+
+body.or-body .or-prop-card {
+  background: var(--r3p-card) !important;
+  border-radius: 20px !important;
+  border: 1px solid var(--r3p-border) !important;
+  box-shadow: var(--r3p-shadow) !important;
+  overflow: hidden;
+}
+
+body.or-body .or-prop-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 30px rgba(29, 78, 216, 0.12) !important;
+}
+
+body.or-body .or-pill--green {
+  background: #16a34a !important;
+  color: #ffffff !important;
+}
+
+body.or-body .or-pill--amber {
+  background: #ea580c !important;
+  color: #ffffff !important;
+}
+
+body.or-body .or-pill--navy {
+  background: var(--r3p-navy) !important;
+  color: #ffffff !important;
+}
+
+body.or-body .or-tag {
+  background: #eef2ff !important;
+  color: var(--r3p-blue-deep) !important;
+  border: 1px solid rgba(29, 78, 216, 0.14) !important;
+  font-weight: 700;
+}
+
+body.or-body .or-prop-actions .or-btn--blue,
+body.or-body .or-prop-actions .or-btn--primary {
+  background: linear-gradient(135deg, var(--r3p-blue) 0%, var(--r3p-blue-bright) 100%) !important;
+  color: #ffffff !important;
+  border-radius: 12px !important;
+  font-weight: 800;
+}
+
+/* ── 5. Dark Slate Smart Co-sign Banner ── */
+body.or-body .or-cosign-banner {
+  background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%) !important;
+  border-radius: 20px !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.2) !important;
+  color: #ffffff !important;
+}
+
+body.or-body .or-cosign-banner h2,
+body.or-body .or-cosign-banner h3,
+body.or-body .or-cosign-banner p {
+  color: #ffffff !important;
+}
+
+body.or-body #btnQuickCosignGo {
+  background: #ffffff !important;
+  color: var(--r3p-ink) !important;
+  border: none !important;
+  border-radius: 999px !important;
+  font-weight: 900 !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+/* ── 6. Mobile Layout Refinements & 5-Column Frosted Bottom Nav ── */
+@media (max-width: 640px) {
+  body.or-body {
+    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  body.or-body .or-navbar__inner {
+    padding: 11px 14px !important;
+  }
+
+  .r3-portal-shield {
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+  }
+
+  body.or-body .or-brand__title {
+    font-size: 16px !important;
+  }
+
+  body.or-body .or-brand__tag {
+    display: none;
+  }
+
+  body.or-body .or-hero {
+    padding: 12px 0 12px !important;
+    background: linear-gradient(180deg, rgba(29, 78, 216, 0.14) 0%, rgba(241, 245, 251, 0) 96px), var(--r3p-bg) !important;
+    background-image: linear-gradient(180deg, rgba(29, 78, 216, 0.14) 0%, rgba(241, 245, 251, 0) 96px) !important;
+  }
+
+  .r3-hero-card {
+    padding: 15px 14px 14px;
+    border-radius: 20px;
+  }
+
+  .r3-hero-top {
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+
+  .r3-hero-visual {
+    width: 82px;
+    height: 74px;
+  }
+
+  body.or-body .or-hero h1 {
+    font-size: 19.5px !important;
+    line-height: 1.26 !important;
+    margin-bottom: 4px !important;
+  }
+
+  body.or-body .or-hero__sub {
+    font-size: 12px !important;
+    line-height: 1.42 !important;
+  }
+
+  body.or-body .or-hero__sub br {
+    display: none;
+  }
+
+  body.or-body .or-search-card {
+    padding: 6px !important;
+    border-radius: 14px !important;
+  }
+
+  #guestDemoStrip {
+    padding: 15px 15px !important;
+    border-radius: 18px !important;
+  }
+
+  body.or-body .or-bottom-nav {
+    display: grid !important;
+    grid-template-columns: repeat(5, 1fr) !important;
+    gap: 2px;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 130;
+    background: rgba(255, 255, 255, 0.96) !important;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-top: 1px solid rgba(29, 78, 216, 0.12) !important;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px)) !important;
+    box-shadow: 0 -6px 20px rgba(15, 23, 42, 0.08) !important;
+  }
+
+  body.or-body .or-bottom-nav__item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    text-decoration: none;
+    color: var(--r3p-muted) !important;
+    font-size: 11px !important;
+    font-weight: 800 !important;
+    padding: 5px 2px !important;
+    border-radius: 10px;
+  }
+
+  body.or-body .or-bottom-nav__item span:first-child {
+    font-size: 17px;
+    line-height: 1.1;
+  }
+
+  body.or-body .or-bottom-nav__item.is-active {
+    color: var(--r3p-blue) !important;
+    background: rgba(29, 78, 216, 0.09) !important;
+  }
+}
