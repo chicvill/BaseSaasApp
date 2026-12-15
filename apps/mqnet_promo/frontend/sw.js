@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mqnet-promo-v1';
+const CACHE_NAME = 'mqnet-promo-v2';
 const APP_SHELL = [
   '/mqnet_promo/',
   '/mqnet_promo/index.html',
@@ -31,7 +31,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: 'no-store' })
       .then((res) => {
         if (res && res.status === 200 && url.pathname.startsWith('/mqnet_promo/')) {
           const copy = res.clone();

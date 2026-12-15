@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rent3-promo-v1';
+const CACHE_NAME = 'rent3-promo-v2';
 const APP_SHELL = [
   '/rent3_promo/',
   '/rent3_promo/index.html',
@@ -31,7 +31,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: 'no-store' })
       .then((res) => {
         if (res && res.status === 200 && url.pathname.startsWith('/rent3_promo/')) {
           const copy = res.clone();
