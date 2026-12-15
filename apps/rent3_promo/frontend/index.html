@@ -228,7 +228,19 @@
     }
 
     /* 3-Tab Doc Switcher + Sub-tabs */
-    .doc-seg-tabs, .sub-tabs {
+    .doc-seg-tabs {
+      display: flex;
+      gap: 5px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding: 6px;
+      background: #ffffff;
+      border: 1px solid rgba(219, 234, 254, 0.95);
+      border-radius: 999px;
+      box-shadow: 0 10px 26px rgba(15, 23, 42, 0.12);
+      margin-bottom: 14px;
+    }
+    .sub-tabs {
       display: flex;
       gap: 6px;
       overflow-x: auto;
@@ -249,6 +261,17 @@
       cursor: pointer;
       white-space: nowrap;
       box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    }
+    .doc-seg-tabs .sub-tab {
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+      padding: 9px 12px;
+    }
+    .doc-seg-tabs .sub-tab.active {
+      background: linear-gradient(135deg, #1d4ed8, #2563eb);
+      color: #fff;
+      box-shadow: 0 5px 14px rgba(37, 99, 235, 0.35);
     }
     .sub-tab.active {
       background: #0f172a;
@@ -705,14 +728,6 @@
 
   <main class="shell">
     <div id="app-alert"></div>
-
-    <nav class="nav-tabs" aria-label="주요 메뉴">
-      <button type="button" class="nav-tab active" data-tab="registry">🛡️ AI 서류 진단</button>
-      <button type="button" class="nav-tab" data-tab="calc">🧮 무료 계산기</button>
-      <button type="button" class="nav-tab" data-tab="guide">📋 계약·법령·입주</button>
-      <button type="button" class="nav-tab" data-tab="fun">🎮 게임·관상·얼굴</button>
-      <button type="button" class="nav-tab" data-tab="demo">🚀 Rent3 체험·시현</button>
-    </nav>
 
     <!-- TAB 1: 무료 AI 서류 진단 (등기부등본 / 건축물대장 / 토지대장) -->
     <section id="tab-registry" class="tab-panel">
@@ -1257,6 +1272,6 @@
   </div>
 
   <script src="/shared/ui/bass.js"></script>
-  <script src="/rent3_promo/app.js?v=5"></script>
+  <script src="/rent3_promo/app.js?v=6"></script>
 </body>
 </html>

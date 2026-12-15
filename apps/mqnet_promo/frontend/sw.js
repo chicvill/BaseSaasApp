@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mqnet-promo-v3';
+const CACHE_NAME = 'mqnet-promo-v4';
 const APP_SHELL = [
   '/mqnet_promo/',
   '/mqnet_promo/index.html',
