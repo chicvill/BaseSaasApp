@@ -33,7 +33,11 @@ export default function DownloaderPage() {
   }, []);
 
   useEffect(() => {
-    if (!adOpen || adCountdown <= 0) return;
+    if (!adOpen) return;
+    if (adCountdown <= 0) {
+      setAdOpen(false);
+      return;
+    }
     const t = setTimeout(() => setAdCountdown((c) => Math.max(0, c - 1)), 1000);
     return () => clearTimeout(t);
   }, [adOpen, adCountdown]);
@@ -600,17 +604,28 @@ export default function DownloaderPage() {
               }}>
                 AD · Rent3 스마트 임대차 직거래
               </span>
-              <span style={{ fontSize: '0.78rem', color: '#94a3b8', fontWeight: 700 }}>
-                {adCountdown > 0 ? `${adCountdown}초 후 닫기 가능` : '✅ 변환 계속 진행 중'}
+              <span style={{ fontSize: '0.78rem', color: '#22d3ee', fontWeight: 700 }}>
+                {adCountdown}초 후 자동 닫힘
               </span>
+            </div>
+
+            <div style={{
+              marginBottom: '0.85rem',
+              padding: '0.65rem 0.8rem',
+              borderRadius: '10px',
+              background: 'rgba(251, 191, 36, 0.14)',
+              border: '1px solid rgba(251, 191, 36, 0.4)',
+              color: '#fde68a',
+              fontSize: '0.82rem',
+              lineHeight: 1.55,
+              fontWeight: 600
+            }}>
+              ⏳ 영상 변환을 진행하고 있습니다. 완료 후 <strong>[기기에 저장]</strong> 버튼이 나타날 때까지 잠시만 기다려 주세요.
             </div>
 
             <h3 style={{ margin: '0 0 0.5rem', fontSize: '1.15rem', lineHeight: 1.4, color: '#ffffff' }}>
               복비 0원 · 등기부 AI 검증<br />안전한 직거래 부동산 플랫폼 <span style={{ color: '#22d3ee' }}>Rent3</span>
             </h3>
-            <p style={{ margin: '0 0 0.85rem', fontSize: '0.84rem', color: '#cbd5e1', lineHeight: 1.6 }}>
-              영상을 변환하는 동안 잠깐 구경해 보세요!
-            </p>
 
             <div style={{
               background: 'rgba(15, 23, 42, 0.65)',
@@ -652,14 +667,14 @@ export default function DownloaderPage() {
                 onClick={() => setAdOpen(false)}
                 className="btn-primary"
                 style={{
-                  background: adCountdown > 0 ? 'rgba(51, 65, 85, 0.6)' : 'var(--bg-card)',
-                  color: adCountdown > 0 ? '#94a3b8' : '#f8fafc',
+                  background: 'rgba(51, 65, 85, 0.6)',
+                  color: '#94a3b8',
                   cursor: adCountdown > 0 ? 'not-allowed' : 'pointer',
                   minHeight: '42px',
                   fontSize: '0.86rem'
                 }}
               >
-                {adCountdown > 0 ? `${adCountdown}초 후 닫기 가능 (${adCountdown})` : '닫고 변환 화면 보기'}
+                잠시 후 자동으로 닫힙니다 ({adCountdown}초)
               </button>
             </div>
           </div>
