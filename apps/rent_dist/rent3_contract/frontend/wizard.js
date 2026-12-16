@@ -802,6 +802,10 @@
 
       case "completed": {
         const ct = S.sealedContract;
+        const t = s.terms || {};
+        const dep = Number(t.deposit || 0);
+        const rent = Number(t.monthly_rent || 0);
+        const rtmsReq = dep > 60000000 || rent > 300000;
         return tableHtml(s, [
           [
             `<strong>스마트 전자계약 체결 · 서버 PDF 보관</strong><div class="wz-sub">계약번호 ${esc((ct && ct.id) || s.created_contract_id || "-")} · 접수번호 ${esc(s.fixed_date_no || "-")}</div>`,
@@ -809,13 +813,18 @@
             badgeOk("체결 완료", s.completed_at),
           ],
           [
-            `<strong>주택임대차 계약 신고 (전월세 신고)</strong><div class="wz-sub">체결일로부터 30일 이내 부동산거래관리시스템(rtms.molit.go.kr) 또는 주민센터 신고</div>`,
-            `<span class="wz-info">📌 30일 이내</span>`,
-            `<span class="wz-info">📌 30일 이내</span>`,
+            `<strong>주택임대차 계약 신고 · 확정일자 자동 부여 ${rtmsReq ? "(신고 의무 대상)" : "(선택 · 확정일자용)"}</strong><div class="wz-sub">${
+              rtmsReq
+                ? "보증금 6,000만 원 초과 또는 월세 30만 원 초과 계약은 체결일로부터 30일 이내 신고 대상입니다. <strong>공인중개사 개입 없이</strong> 임대인·임차인 당사자가 직접(어느 한쪽이 계약서 PDF 첨부해 단독 신고 가능) 온라인 신고하면 <strong>확정일자가 무료 자동 부여</strong>됩니다."
+                : "보증금 6,000만 원 이하·월세 30만 원 이하 계약은 의무 대상은 아니지만, <strong>공인중개사 개입 없이</strong> 계약서 PDF를 첨부해 온라인 임대차신고(확정일자 무료 자동 부여) 또는 주민센터·인터넷등기소에서 확정일자를 직접 신청할 수 있습니다."
+            }</div>`,
+            `<span class="wz-info">${rtmsReq ? "📌 30일 이내" : "선택 신고"}</span>`,
+            `<span class="wz-info">${rtmsReq ? "📌 확정일자 자동" : "확정일자 신청"}</span>`,
           ],
         ], `
           <button type="button" class="bass-btn bass-btn--sm bass-btn--primary" data-wz="view_pdf">📄 계약서 PDF 보기</button>
           <button type="button" class="bass-btn bass-btn--sm" data-wz="print_pdf">🖨️ A4 인쇄</button>
+          <a class="bass-btn bass-btn--sm" href="https://rtms.molit.go.kr" target="_blank" rel="noopener">🏛️ 주택임대차신고 (RTMS) ↗</a>
         `);
       }
 
@@ -922,9 +931,9 @@
             rel ? badgeOk("안내 확인") : badgeWait("잔금 후 공개"),
           ],
           [
-            `<strong>전입신고 · 확정일자 받기</strong><div class="wz-sub">입주 당일 주민센터 또는 정부24·인터넷등기소에서 신청 (대항력·우선변제권 확보)</div>`,
+            `<strong>전입신고 · 주택임대차신고(확정일자)</strong><div class="wz-sub">입주 당일 정부24 전입신고 + 부동산거래관리시스템(RTMS) 온라인 신고 시 <strong>공인중개사 없이 확정일자 무료 자동 부여</strong> (보증금 6천만·월세 30만 초과 30일 이내 의무)</div>`,
             dash(),
-            `<a class="bass-btn bass-btn--sm" href="https://www.gov.kr" target="_blank" rel="noopener">🏛️ 정부24 전입신고 ↗</a>`,
+            `<div style="display:flex;flex-direction:column;gap:4px;align-items:center;"><a class="bass-btn bass-btn--sm" href="https://www.gov.kr" target="_blank" rel="noopener">🏛️ 정부24 전입신고 ↗</a><a class="bass-btn bass-btn--sm" href="https://rtms.molit.go.kr" target="_blank" rel="noopener">🏛️ 임대차신고·확정일자 ↗</a></div>`,
           ],
         ], guideCard);
       }

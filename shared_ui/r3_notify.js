@@ -203,7 +203,10 @@
       '<div class="r3-chat-pop-box">' +
         '<div class="r3-chat-pop-hd">' +
           '<strong style="font-size:16px;font-weight:900;">💬 새 채팅 메시지 도착 (' + esc(badgeText(totalNew)) + '건)</strong>' +
-          '<button type="button" class="js-chat-close" style="border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:999px;width:32px;height:32px;font-weight:900;cursor:pointer;">✕</button>' +
+          '<div style="display:inline-flex;align-items:center;gap:6px;flex:none;">' +
+            '<button type="button" class="js-chat-pin" aria-label="알림창 고정" aria-pressed="true" title="고정됨 (바깥 터치 자동 닫힘 방지)" style="border:1px solid #fef08a;background:#facc15;color:#0f172a;border-radius:999px;width:32px;height:32px;font-size:14px;cursor:pointer;">📌</button>' +
+            '<button type="button" class="js-chat-close" aria-label="닫기" title="닫기" style="border:0;background:rgba(255,255,255,.22);color:#fff;border-radius:999px;width:32px;height:32px;font-weight:900;cursor:pointer;">✕</button>' +
+          "</div>" +
         "</div>" +
         '<div class="r3-chat-pop-body">' +
           '<div style="font-size:12.5px;color:#475569;line-height:1.5;">상대방이 채팅 메시지를 보냈습니다. 아래 버튼을 누르면 바로 대화창이 열립니다.</div>' +
@@ -215,6 +218,18 @@
       "</div>";
 
     document.body.appendChild(wrap);
+    var alertPinned = true;
+    var pinBtn = wrap.querySelector(".js-chat-pin");
+    if (pinBtn) {
+      pinBtn.addEventListener("click", function () {
+        alertPinned = !alertPinned;
+        pinBtn.setAttribute("aria-pressed", alertPinned ? "true" : "false");
+        pinBtn.style.background = alertPinned ? "#facc15" : "rgba(255,255,255,.2)";
+        pinBtn.style.color = alertPinned ? "#0f172a" : "#fff";
+        pinBtn.style.borderColor = alertPinned ? "#fef08a" : "rgba(255,255,255,.38)";
+        pinBtn.title = alertPinned ? "고정됨 (바깥 터치 자동 닫힘 방지)" : "고정 해제됨 (클릭하면 고정)";
+      });
+    }
     var closeAll = function () {
       markChatDismissed(pending);
       wrap.remove();
@@ -223,7 +238,7 @@
       b.addEventListener("click", closeAll);
     });
     wrap.addEventListener("click", function (e) {
-      if (e.target === wrap) closeAll();
+      if (e.target === wrap && !alertPinned) closeAll();
     });
     wrap.querySelectorAll(".js-chat-go").forEach(function (btn) {
       btn.addEventListener("click", function () {

@@ -1083,12 +1083,13 @@ class TestRent3SmartContractUpgrade(unittest.TestCase):
         self.assertNotIn('data-act="pay"', ledger_js)
 
     def test_11_lessor_registry_iros_links(self):
-        """임대인·매물·계약·잔금 등기부 확인 UI가 '등기부등본 발급 받기' 안내 모달, 매물 하단 '등기부 확인' 버튼, 잔금 시 비교·서버보관 UI를 모두 포함한다."""
+        """임대인·매물·계약·잔금 등기부/건축물대장 확인 UI가 호실 ⋮ 서브메뉴 모달, 공용 안내 모듈(R3RegistryGuide), 정부24 직링크, 매물 하단 '등기부 확인' 버튼, 잔금 시 비교·서버보관 UI를 모두 포함한다."""
         def rd(*rel):
             with open(os.path.join(ROOT, "apps", "rent_dist", *rel), encoding="utf-8") as fp:
                 return fp.read()
 
         rooms_js = rd("rent3_lessor", "frontend", "rooms.js")
+        ledger_js = rd("rent3_lessor", "frontend", "ledger.js")
         for needle in (
             "function irosUrl",
             "https://m.iros.go.kr",
@@ -1097,17 +1098,21 @@ class TestRent3SmartContractUpgrade(unittest.TestCase):
             "function copyAddressSync",
             "function openRegistryGuideModal",
             "function openLessorRegistryDoc",
-            "btnListingRegCheck",
-            "btn-reg-guide",
+            "function openRoomRegistryModal",
+            "function openRoomBuildingLedgerModal",
+            "R3RegistryGuide",
+            "CappBizCD=15000000098",
             "📄 등기부등본 발급 받기",
             "btnFrIros",
         ):
             self.assertIn(needle, rooms_js, needle)
+        self.assertIn("L.openRoomRegistryModal", ledger_js)
+        self.assertIn("L.openRoomBuildingLedgerModal", ledger_js)
 
         lm_js = rd("rent3", "frontend", "listing_modal.js")
         listings_js = rd("rent3", "frontend", "listings.js")
         myhome_js = rd("rent3_tenant", "frontend", "myhome.js")
-        for needle in ("openRegistryPreview", "임대인이 제시한 등기부등본 원본", "r3LmRegistry", "r3RegIrosOpen"):
+        for needle in ("openRegistryPreview", "임대인이 제시한 등기부등본 원본", "r3LmRegistry", "r3RegLiveSlot", "CappBizCD=15000000098"):
             self.assertIn(needle, lm_js, needle)
         self.assertIn("js-open-registry", listings_js)
         self.assertIn("js-tn-registry", myhome_js)

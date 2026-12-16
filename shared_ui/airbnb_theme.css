@@ -397,15 +397,16 @@ a {
   line-height: 1.1 !important;
   color: #64748B !important;
 }
-.app-shell > header.bass-card .r3-burger--icon {
-  width: 36px !important;
+.app-shell > header.bass-card .r3-burger--icon,
+.app-shell > header.bass-card .r3-burger--quick {
+  width: auto !important;
   height: 36px !important;
   min-height: 36px !important;
+  padding: 0 11px !important;
   border-radius: 10px !important;
-}
-.app-shell > header.bass-card .r3-burger--icon svg {
-  width: 20px !important;
-  height: 20px !important;
+  font-size: 13px !important;
+  font-weight: 800 !important;
+  white-space: nowrap !important;
 }
 .app-shell > header.bass-card .r3-bell {
   width: 36px !important;

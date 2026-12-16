@@ -15,8 +15,10 @@
     ".r3-chub-hd__l{display:flex;align-items:center;gap:7px;min-width:0;flex:1}",
     ".r3-chub-hd__r{display:flex;align-items:center;gap:6px;flex:none}",
     ".r3-chub-hbtn{border:1px solid rgba(255,255,255,.38);background:rgba(255,255,255,.16);color:#fff;border-radius:999px;padding:5px 10px;font:inherit;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap}",
-    ".r3-chub-hbtn--x{width:30px;height:30px;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:14px}",
-    ".r3-chub-cnt{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 7px;border-radius:999px;background:#e11d48;color:#fff;font-size:11.5px;font-weight:900}",
+    ".r3-chub-hbtn--pin{width:32px;height:32px;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:14px;transition:background .15s,border-color .15s,transform .15s}",
+    ".r3-chub-hbtn--pin.is-pinned{background:#facc15;border-color:#fef08a;color:#0f172a;box-shadow:0 0 0 2px rgba(250,204,21,.35)}",
+    ".r3-chub-hbtn--x{width:32px;height:32px;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:15px}",
+    ".r3-chub-cnt{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 7px;border-radius:999px;background:#e11d48;color:#fff;font-size:12px;font-weight:900}",
     ".r3-chub-acc{flex:1 1 auto;overflow-y:scroll;scrollbar-gutter:stable;background:#fff}",
     ".r3-chub-acc::-webkit-scrollbar{width:6px}",
     ".r3-chub-acc::-webkit-scrollbar-track{background:#f1f5f9}",
@@ -30,9 +32,9 @@
     ".r3-chub-rowmain{min-width:0}",
     ".r3-chub-rowtitle{font-size:13.5px;font-weight:900;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
     ".r3-chub-rowtopic{font-weight:500;color:#475569}",
-    ".r3-chub-rowmeta{font-size:11.5px;color:#64748b;margin-top:2px}",
+    ".r3-chub-rowmeta{font-size:12px;color:#64748b;margin-top:2px}",
     ".r3-chub-rowright{display:flex;align-items:center;gap:6px;flex:none}",
-    ".r3-chub-phone{font-size:11.5px;font-weight:700;color:#1d4ed8;background:#eff6ff;border:1px solid #bfdbfe;border-radius:999px;padding:2px 7px;text-decoration:none;white-space:nowrap;line-height:1.4;flex:none}",
+    ".r3-chub-phone{font-size:12px;font-weight:700;color:#1d4ed8;background:#eff6ff;border:1px solid #bfdbfe;border-radius:999px;padding:2px 7px;text-decoration:none;white-space:nowrap;line-height:1.4;flex:none}",
     ".r3-chub-phone:hover{background:#dbeafe}",
     ".r3-chub-toggle{border:0;background:transparent;padding:2px 4px;font:inherit;font-size:12px;font-weight:800;color:#1d4ed8;cursor:pointer;white-space:nowrap;flex:none}",
     ".r3-chub-pane{background:#f1f5fb;border-top:1px solid #dbeafe}",
@@ -47,7 +49,7 @@
     ".r3-chub-bbl{max-width:85%;padding:8px 11px;border-radius:14px;font-size:13.5px;line-height:1.5;word-break:break-word;white-space:pre-wrap}",
     ".r3-chub-bbl--me{background:#1d4ed8;color:#fff;border-top-right-radius:4px}",
     ".r3-chub-bbl--peer{background:#fff;color:#0f172a;border:1px solid #dbeafe;border-top-left-radius:4px}",
-    ".r3-chub-meta{font-size:11px;opacity:.76;margin-bottom:2px;font-weight:700}",
+    ".r3-chub-meta{font-size:12px;opacity:.76;margin-bottom:2px;font-weight:700}",
     ".r3-chub-sys{text-align:center;font-size:12px;color:#475569;padding:5px 8px;border-radius:999px;background:rgba(148,163,184,.16);align-self:center;max-width:92%}",
     ".r3-chub-foot{padding:10px 12px;background:#fff;border-top:1px solid #e2e8f0;display:grid;gap:8px}",
     ".r3-chub-form{display:flex;gap:8px;align-items:flex-end}",
@@ -62,8 +64,16 @@
     try { return JSON.parse(global.sessionStorage.getItem("r3_chub_phones") || "{}") || {}; } catch (_) { return {}; }
   }
 
+  function loadPinnedPref() {
+    try {
+      var v = global.localStorage.getItem("r3_chub_pinned");
+      return v === null ? true : v === "1";
+    } catch (_) { return true; }
+  }
+
   var st = {
     open: false,
+    pinned: loadPinnedPref(),
     role: "",
     threads: [],
     expandedTid: "",
@@ -76,6 +86,16 @@
     timer: null,
     busy: false
   };
+
+  function syncPinBtn() {
+    var modal = document.getElementById("r3ChatHubModal");
+    if (!modal) return;
+    var pinBtn = modal.querySelector("#r3ChubPin");
+    if (!pinBtn) return;
+    pinBtn.classList.toggle("is-pinned", Boolean(st.pinned));
+    pinBtn.setAttribute("aria-pressed", st.pinned ? "true" : "false");
+    pinBtn.title = st.pinned ? "고정됨 (바깥 터치로 자동 닫힘 방지 · 클릭 시 해제)" : "고정 해제됨 (클릭하면 창 고정)";
+  }
 
   function cachePhone(tid, phone) {
     var p = String(phone || "").trim();
@@ -555,14 +575,21 @@
           "</div>" +
           '<div class="r3-chub-hd__r">' +
             '<button type="button" id="r3ChubCollapseAll" class="r3-chub-hbtn" style="display:none;">📋 리스트만</button>' +
-            '<button type="button" id="r3ChubClose" class="r3-chub-hbtn r3-chub-hbtn--x" aria-label="닫기">✕</button>' +
+            '<button type="button" id="r3ChubPin" class="r3-chub-hbtn r3-chub-hbtn--pin' + (st.pinned ? " is-pinned" : "") + '" aria-label="채팅창 고정" aria-pressed="' + (st.pinned ? "true" : "false") + '">📌</button>' +
+            '<button type="button" id="r3ChubClose" class="r3-chub-hbtn r3-chub-hbtn--x" aria-label="닫기" title="닫기">✕</button>' +
           "</div>" +
         "</div>" +
         '<div id="r3ChubAcc" class="r3-chub-acc"><div style="text-align:center;color:#64748b;font-size:13px;padding:28px;">채팅방을 불러오는 중...</div></div>' +
       "</div>";
     document.body.appendChild(wrap);
+    syncPinBtn();
 
-    wrap.addEventListener("click", function (e) { if (e.target === wrap) close(); });
+    wrap.addEventListener("click", function (e) { if (e.target === wrap && !st.pinned) close(); });
+    wrap.querySelector("#r3ChubPin").addEventListener("click", function () {
+      st.pinned = !st.pinned;
+      try { global.localStorage.setItem("r3_chub_pinned", st.pinned ? "1" : "0"); } catch (_) {}
+      syncPinBtn();
+    });
     wrap.querySelector("#r3ChubClose").addEventListener("click", close);
     wrap.querySelector("#r3ChubCollapseAll").addEventListener("click", function () {
       st.expandedTid = "";

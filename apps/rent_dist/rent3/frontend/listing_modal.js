@@ -317,7 +317,7 @@
             : `<div style="font-size:12.5px;color:#475569;line-height:1.6;">
                  임대인이 아직 건축물대장을 등록하지 않았습니다. 정부24에서 누구나 무료로 직접 확인하실 수 있습니다.
                  <div style="margin-top:8px;">
-                   <a href="https://www.gov.kr" target="_blank" rel="noopener noreferrer" class="r3-lm-btn" style="padding:6px 12px;font-size:12.5px;">정부24 무료발급 ↗</a>
+                   <a href="https://www.gov.kr/mw/AA020InfoCappView.do?CappBizCD=15000000098" target="_blank" rel="noopener noreferrer" class="r3-lm-btn" style="padding:6px 12px;font-size:12.5px;">정부24 건축물대장 무료발급 ↗</a>
                  </div>
                </div>`}
         </div>`;

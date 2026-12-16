@@ -1,10 +1,10 @@
-/* hamburger.js — Rent3 공용 ☰ 전체 메뉴 (네이버 스타일 기능별 아이콘 모달).
+/* hamburger.js — Rent3 공용 퀵 메뉴 (터치 풀다운 텍스트 메뉴).
  *
- * 핵심 화면만 남기고 부가 기능(매뉴얼, Data Pool, 세무·A/S 등)을 이 모달에 모은다.
+ * 핵심 화면만 남기고 부가 기능(매뉴얼, Data Pool, 세무·A/S 등)을 버튼 아래 풀다운 메뉴에 모은다.
  * 사용법:
- *   <button type="button" data-r3-burger>☰ 더보기</button>
+ *   <button type="button" data-r3-burger>퀵 메뉴 ▾</button>
  *   <aside class="r3-drawer" data-r3-drawer> ...메뉴 항목(a/button)... </aside>
- * 메뉴 안의 항목(원본 DOM)을 그대로 그리드 타일로 배치하므로 기존 id·data-tab·href 이벤트가 그대로 동작한다.
+ * 메뉴 안의 항목(원본 DOM)을 그대로 가로 텍스트 목록으로 배치하므로 기존 id·data-tab·href 이벤트가 그대로 동작한다.
  */
 (function () {
   "use strict";
@@ -48,67 +48,66 @@
 
   var css = [
     "[hidden]{display:none!important}",
-    ".r3-burger{display:inline-flex;align-items:center;gap:6px;cursor:pointer;font:inherit;font-weight:700;",
-    "padding:8px 14px;border-radius:10px;border:1px solid var(--border,#cbd5e1);background:transparent;color:inherit}",
-    ".r3-burger:hover{filter:brightness(1.08)}",
-    ".r3-overlay{position:fixed;inset:0;background:rgba(15,23,42,.55);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);z-index:9998;display:none}",
+    ".r3-burger{display:inline-flex;align-items:center;gap:5px;cursor:pointer;font:inherit;font-weight:800;font-size:13.5px;white-space:nowrap;",
+    "padding:0 11px;height:38px;min-height:38px;border-radius:10px;border:1px solid var(--border,#cbd5e1);background:#fff;color:#0f172a;box-sizing:border-box}",
+    ".r3-burger:hover{filter:brightness(1.05)}",
+    ".r3-overlay{position:fixed;inset:0;background:rgba(15,23,42,.24);z-index:9998;display:none}",
     ".r3-overlay.is-open{display:block}",
-    /* 제목 앞에 놓는 아이콘형 메뉴 단추: 글자 없이 ☰ 만, 눈에 띄는 색, 누르기 쉬운 크기 */
-    ".r3-burger--icon{flex:none;justify-content:center;width:48px;height:48px;min-height:48px;padding:0;border:0;border-radius:14px;",
-    "color:#fff;background:linear-gradient(135deg,var(--primary,#2563eb),var(--primary-2,#0ea5e9));box-shadow:0 6px 16px -6px rgba(37,99,235,.7)}",
-    ".r3-burger--icon svg{width:26px;height:26px;display:block}",
-    ".r3-burger--icon:active{transform:scale(.95)}",
+    /* 앱 머리줄 퀵 메뉴 텍스트 버튼: 또렷한 글자 + 펼침 화살표 */
+    ".r3-burger--icon,.r3-burger--quick{flex:none;justify-content:center;width:auto;height:38px;min-height:38px;padding:0 12px;border:0;border-radius:10px;",
+    "color:#fff!important;background:linear-gradient(135deg,#1d4ed8,#2563eb);box-shadow:0 4px 12px -4px rgba(37,99,235,.55);font-size:13.5px;font-weight:800;letter-spacing:-0.01em}",
+    ".r3-qm-caret{display:inline-block;font-size:12px;line-height:1;transition:transform .16s ease}",
+    ".r3-burger[aria-expanded='true'] .r3-qm-caret{transform:rotate(180deg)}",
+    ".r3-burger--icon:active,.r3-burger--quick:active{transform:scale(.97)}",
     ".r3-hdr-actions{display:inline-flex;align-items:center;gap:6px;flex:none;margin-left:auto}",
-    ".r3-hdr-logout{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:4px;height:48px;min-height:48px;padding:0 12px;border-radius:14px;",
+    ".r3-hdr-logout{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:4px;height:38px;min-height:38px;padding:0 11px;border-radius:10px;",
     "border:1px solid var(--border,#e2e8f0);background:var(--surface,#fff);color:#334155;font:inherit;font-size:13px;font-weight:700;text-decoration:none;white-space:nowrap;cursor:pointer;box-sizing:border-box}",
     ".r3-hdr-logout:hover,.r3-hdr-logout:active{background:#fef2f2;border-color:#fca5a5;color:#b91c1c}",
-    "@media (max-width:420px){.r3-hdr-logout{padding:0 10px;font-size:12.5px}}",
+    "@media (max-width:420px){.r3-hdr-logout{padding:0 9px;font-size:12.5px}.r3-burger--icon,.r3-burger--quick{padding:0 10px;font-size:13px}}",
     ".r3-drawer [data-r3-moved-out]{display:none!important}",
 
-    /* 네이버 스타일 중앙 기능별 아이콘 모달 */
-    ".r3-drawer{position:fixed;top:50%;left:50%;width:min(680px,94vw);max-height:86vh;z-index:9999;overflow-y:auto;",
-    "background:#ffffff!important;color:#0f172a!important;border:1px solid #e2e8f0;border-radius:20px;",
-    "box-shadow:0 24px 60px rgba(15,23,42,.32);padding:0 18px 24px;",
-    "transform:translate(-50%,-46%) scale(.96);opacity:0;pointer-events:none;",
-    "transition:transform .18s ease,opacity .18s ease;display:block!important}",
-    ".r3-drawer.is-open{transform:translate(-50%,-50%) scale(1);opacity:1;pointer-events:auto}",
+    /* 터치 풀다운 퀵 메뉴 패널 (버튼 바로 아래로 펼쳐짐) */
+    ".r3-drawer{position:fixed;top:58px;left:10px;width:min(320px,calc(100vw - 16px));max-height:calc(100vh - 74px);z-index:9999;overflow-y:auto;",
+    "background:#ffffff!important;color:#0f172a!important;border:1.5px solid #bfdbfe;border-radius:14px;",
+    "box-shadow:0 18px 44px rgba(15,23,42,.24);padding:0 12px 14px;box-sizing:border-box;",
+    "transform-origin:top left;transform:translateY(-8px) scaleY(.96);opacity:0;pointer-events:none;",
+    "transition:transform .16s ease,opacity .16s ease;display:block!important}",
+    ".r3-drawer.is-open{transform:translateY(0) scaleY(1);opacity:1;pointer-events:auto}",
 
     ".r3-drawer__head{position:sticky;top:0;z-index:2;background:#ffffff;display:flex;justify-content:space-between;align-items:center;",
-    "font-weight:800;font-size:17px;padding:16px 2px 12px;border-bottom:1px solid #f1f5f9;margin:0 0 12px}",
-    ".r3-drawer__close{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:12px;",
-    "background:#f1f5f9;border:none;font-size:18px;font-weight:700;cursor:pointer;color:#334155}",
+    "font-weight:900;font-size:15px;padding:11px 2px 9px;border-bottom:1px solid #e2e8f0;margin:0 0 8px}",
+    ".r3-drawer__close{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:10px;",
+    "background:#f1f5f9;border:none;font-size:16px;font-weight:700;cursor:pointer;color:#334155}",
     ".r3-drawer__close:hover{background:#e2e8f0}",
 
-    ".r3-menu-search{width:100%;box-sizing:border-box;min-height:44px;padding:10px 14px;margin-bottom:14px;",
-    "border:1px solid #cbd5e1;border-radius:12px;background:#f8fafc;color:#0f172a;font:inherit;font-size:14px;outline:none}",
+    ".r3-menu-search{width:100%;box-sizing:border-box;min-height:38px;padding:8px 11px;margin-bottom:10px;",
+    "border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;color:#0f172a;font:inherit;font-size:13.5px;outline:none}",
     ".r3-menu-search:focus{border-color:var(--primary,#2563eb);background:#ffffff;box-shadow:0 0 0 3px rgba(37,99,235,.12)}",
     ".r3-drawer:not(.r3-more-open) .r3-more-sec{display:none}",
-    ".r3-more-toggle{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;box-sizing:border-box;min-height:48px;margin:6px 0 10px;padding:10px 14px;border-radius:14px;",
-    "border:1px dashed #94a3b8;background:#f8fafc;color:#334155;font:inherit;font-size:14px;font-weight:700;cursor:pointer}",
+    ".r3-more-toggle{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;box-sizing:border-box;min-height:40px;margin:4px 0 8px;padding:8px 12px;border-radius:10px;",
+    "border:1px dashed #94a3b8;background:#f8fafc;color:#334155;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer}",
     ".r3-more-toggle .on{display:none}.r3-more-open .r3-more-toggle .on{display:inline}.r3-more-open .r3-more-toggle .off{display:none}",
-    ".r3-menu-empty{text-align:center;padding:28px 12px;color:#64748b;font-size:14px;display:none}",
+    ".r3-menu-empty{text-align:center;padding:20px 10px;color:#64748b;font-size:13.5px;display:none}",
 
-    ".r3-drawer__section{margin-bottom:16px}",
-    ".r3-drawer__group{font-size:13px;color:#475569;margin:4px 2px 10px;font-weight:800;display:flex;align-items:center;gap:6px}",
-    ".r3-drawer__grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}",
-    "@media (max-width:540px){.r3-drawer{padding:0 12px 20px;border-radius:18px}.r3-drawer__grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}}",
+    ".r3-drawer__section{margin-bottom:10px}",
+    ".r3-drawer__group{font-size:12px;color:#64748b;margin:4px 4px 5px;font-weight:800;display:flex;align-items:center;gap:6px}",
+    ".r3-drawer__grid{display:flex;flex-direction:column;gap:4px}",
 
-    /* 개별 아이콘 타일 카드 */
+    /* 원래 모양의 가로 1줄 텍스트 메뉴 항목 */
     ".r3-drawer a:not([data-r3-plain]),.r3-drawer button.r3-item,.r3-drawer .tab-btn{",
-    "display:flex!important;flex-direction:column;align-items:center;justify-content:flex-start;gap:8px;",
-    "width:100%;min-height:92px;padding:12px 6px 10px;border-radius:14px;text-align:center;",
-    "text-decoration:none;color:#1e293b;font:inherit;font-size:12.5px;font-weight:700;line-height:1.35;",
+    "display:flex!important;flex-direction:row;align-items:center;justify-content:flex-start;gap:9px;",
+    "width:100%;min-height:42px;padding:8px 11px;border-radius:10px;text-align:left;box-sizing:border-box;",
+    "text-decoration:none;color:#0f172a;font:inherit;font-size:14.5px;font-weight:700;line-height:1.35;",
     "border:1px solid #e2e8f0;background:#ffffff;cursor:pointer;white-space:normal;word-break:keep-all;",
-    "transition:transform .12s ease,background .12s ease,border-color .12s ease,box-shadow .12s ease}",
+    "transition:background .12s ease,border-color .12s ease}",
     ".r3-drawer a:not([data-r3-plain]):hover,.r3-drawer button.r3-item:hover,.r3-drawer .tab-btn:hover{",
-    "background:#f8fafc;border-color:#93c5fd;transform:translateY(-2px);box-shadow:0 6px 14px -6px rgba(37,99,235,.22)}",
-    ".r3-drawer a:not([data-r3-plain]):active,.r3-drawer button.r3-item:active,.r3-drawer .tab-btn:active{transform:scale(.97)}",
+    "background:#eff6ff;border-color:#93c5fd;color:#1d4ed8}",
+    ".r3-drawer a:not([data-r3-plain]):active,.r3-drawer button.r3-item:active,.r3-drawer .tab-btn:active{transform:scale(.99)}",
     ".r3-drawer .tab-btn.is-active{border:2px solid var(--primary,#2563eb);background:#eff6ff;color:#1d4ed8}",
 
-    ".r3-tile-ico{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;border-radius:14px;",
-    "font-size:23px;line-height:1;background:#f1f5f9;flex:none}",
-    ".r3-drawer .tab-btn.is-active .r3-tile-ico{background:#dbeafe}",
-    ".r3-tile-txt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12.5px;line-height:1.3}",
+    ".r3-tile-ico{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:6px;",
+    "font-size:17px;line-height:1;background:transparent!important;flex:none}",
+    ".r3-tile-txt{font-size:14.5px;line-height:1.35;color:inherit;flex:1;min-width:0}",
     ".r3-drawer .r3-note{font-size:12px;color:#64748b;padding:4px 2px;margin-top:6px;display:block}"
   ].join("");
 
@@ -180,9 +179,59 @@
     });
   }
 
+  var fbScriptLoading = false;
+  function openFeedbackModal() {
+    if (global.R3Feedback && typeof global.R3Feedback.open === "function") {
+      global.R3Feedback.open();
+      return;
+    }
+    if (fbScriptLoading) return;
+    fbScriptLoading = true;
+    var sc = document.createElement("script");
+    sc.src = "/shared/ui/r3_feedback.js?v=20261216a";
+    sc.onload = function () {
+      fbScriptLoading = false;
+      if (global.R3Feedback && typeof global.R3Feedback.open === "function") {
+        global.R3Feedback.open();
+      }
+    };
+    sc.onerror = function () { fbScriptLoading = false; };
+    document.head.appendChild(sc);
+  }
+
+  function ensureFeedbackMenuItem(drawer, emptyMsg) {
+    if (!drawer || drawer.querySelector("#btnQuickFeedback")) return;
+    var sec = document.createElement("div");
+    sec.className = "r3-drawer__section";
+    var grp = document.createElement("div");
+    grp.className = "r3-drawer__group";
+    grp.textContent = "소통 · 피드백";
+    var grid = document.createElement("div");
+    grid.className = "r3-drawer__grid";
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "btnQuickFeedback";
+    btn.className = "bass-btn r3-item";
+    btn.textContent = "💡 댓글 · 개선 사항 접수";
+    decorateItem(btn, 0);
+    btn.addEventListener("click", function () { openFeedbackModal(); });
+    grid.appendChild(btn);
+    sec.appendChild(grp);
+    sec.appendChild(grid);
+
+    var acctSec = null;
+    Array.prototype.forEach.call(drawer.querySelectorAll(".r3-drawer__section"), function (s) {
+      var g = s.querySelector(".r3-drawer__group");
+      if (g && g.textContent.trim() === "계정") acctSec = s;
+    });
+    if (acctSec && acctSec.parentNode === drawer) drawer.insertBefore(sec, acctSec);
+    else if (emptyMsg && emptyMsg.parentNode === drawer) drawer.insertBefore(sec, emptyMsg);
+    else drawer.appendChild(sec);
+  }
+
   function layoutGrid(drawer, head, searchWrap, emptyMsg) {
     if (!drawer) return;
-    try { return layoutGridInner(drawer, head, searchWrap, emptyMsg); } finally { hideMovedLogout(drawer); ensureMoreToggle(drawer); }
+    try { return layoutGridInner(drawer, head, searchWrap, emptyMsg); } finally { ensureFeedbackMenuItem(drawer, emptyMsg); hideMovedLogout(drawer); ensureMoreToggle(drawer); }
   }
 
   function layoutGridInner(drawer, head, searchWrap, emptyMsg) {
@@ -246,7 +295,7 @@
 
     var head = document.createElement("div");
     head.className = "r3-drawer__head";
-    head.innerHTML = "<span>📱 전체 기능 메뉴</span>";
+    head.innerHTML = "<span>⚡ 퀵 메뉴</span>";
     var closeBtn = document.createElement("button");
     closeBtn.type = "button";
     closeBtn.className = "r3-drawer__close";
@@ -296,12 +345,31 @@
     // 스마트폰 뒤로가기( < ): 서랍이 열려 있으면 페이지를 떠나지 않고 서랍만 닫는다(공용 R3Hist)
     function histSync(isOpen) { if (isOpen) R3H.open("drawer", function () { setOpen(false); }); else R3H.close("drawer"); }
 
-    function setOpen(open) {
+    var activeTrigger = null;
+    function positionPanel(btn) {
+      var anchor = btn || activeTrigger || document.querySelector("[data-r3-burger]");
+      if (!anchor) return;
+      var rect = anchor.getBoundingClientRect();
+      var vw = window.innerWidth || document.documentElement.clientWidth || 360;
+      var vh = window.innerHeight || document.documentElement.clientHeight || 640;
+      var panelW = Math.min(320, vw - 16);
+      var top = Math.min(Math.max(Math.round(rect.bottom + 6), 8), Math.max(8, vh - 180));
+      var left = Math.round(rect.left);
+      if (left + panelW > vw - 8) left = Math.max(8, vw - panelW - 8);
+      if (left < 8) left = 8;
+      drawer.style.top = top + "px";
+      drawer.style.left = left + "px";
+      drawer.style.maxHeight = Math.max(180, vh - top - 12) + "px";
+    }
+
+    function setOpen(open, triggerBtn) {
       if (open) {
+        if (triggerBtn) activeTrigger = triggerBtn;
         layoutGrid(drawer, head, searchInp, emptyMsg);
         searchInp.value = "";
         drawer.dataset.moreUser = "";
         applyFilter();
+        positionPanel(triggerBtn);
         drawer.scrollTop = 0;
       }
       drawer.classList.toggle("is-open", open);
@@ -311,6 +379,9 @@
         b.setAttribute("aria-expanded", open ? "true" : "false");
       });
     }
+    window.addEventListener("resize", function () {
+      if (drawer.classList.contains("is-open")) positionPanel(activeTrigger);
+    });
 
     // 앱 코드에서 drawer.classList.remove("is-open") 을 직접 호출해도 overlay가 함께 닫히도록 동기화
     if (window.MutationObserver) {
@@ -321,14 +392,14 @@
       }).observe(drawer, { attributes: true, attributeFilter: ["class"] });
     }
 
-    var ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg>';
+    var QUICK_LABEL = '<span>퀵 메뉴</span><span class="r3-qm-caret" aria-hidden="true">▾</span>';
     document.querySelectorAll("[data-r3-burger]").forEach(function (b) {
       b.classList.add("r3-burger");
       var hdr = b.closest("header.bass-card");
       var row = hdr && hdr.querySelector(":scope > .bass-row");
-      if (row) {                       // 앱 머리줄: ☰ 를 제목 앞으로 옮기고 '더보기' 글자는 없애며, 로그아웃은 오른쪽 끝으로 꺼낸다
+      if (row) {                       // 앱 머리줄: 퀵 메뉴 텍스트 버튼을 제목 앞에 두고, 로그아웃은 오른쪽 끝으로 꺼낸다
         row.insertBefore(b, row.firstChild);
-        row.style.cssText += ";justify-content:flex-start;flex-wrap:nowrap;align-items:center;gap:10px";
+        row.style.cssText += ";justify-content:flex-start;flex-wrap:nowrap;align-items:center;gap:8px";
         Array.prototype.forEach.call(row.children, function (c) {
           if (c !== b && !c.classList.contains("r3-hdr-actions") && c.tagName === "DIV") {
             if (!c.textContent.trim() && !c.querySelector("h1,h2,h3,button,a,input,select,#bldgClock")) {
@@ -339,9 +410,9 @@
             }
           }
         });
-        b.classList.add("r3-burger--icon");
-        b.innerHTML = ICON;
-        b.setAttribute("aria-label", "메뉴 열기");
+        b.classList.add("r3-burger--icon", "r3-burger--quick");
+        b.innerHTML = QUICK_LABEL;
+        b.setAttribute("aria-label", "퀵 메뉴 열기");
         if (!row.querySelector(".r3-hdr-logout")) {
           var actions = row.querySelector(".r3-hdr-actions");
           if (!actions) {
@@ -358,9 +429,13 @@
           drawer.dataset.logoutOutside = "1";
           hideMovedLogout(drawer);
         }
+      } else {
+        b.innerHTML = QUICK_LABEL;
+        b.setAttribute("aria-label", "퀵 메뉴 열기");
       }
-      b.setAttribute("aria-haspopup", "dialog");
-      b.addEventListener("click", function () { setOpen(!drawer.classList.contains("is-open")); });
+      b.setAttribute("aria-haspopup", "menu");
+      b.setAttribute("aria-expanded", "false");
+      b.addEventListener("click", function () { setOpen(!drawer.classList.contains("is-open"), b); });
     });
     closeBtn.addEventListener("click", function () { setOpen(false); });
     overlay.addEventListener("click", function () { setOpen(false); });

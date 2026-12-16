@@ -3568,9 +3568,9 @@ class TestRent3JsonDataPoolSuite(unittest.TestCase):
         sections = set(re.findall(r'<section class="svc" data-svc="(\w+)">', app))
         self.assertTrue(views <= sections, (views, sections))
         self.assertIn("home", sections)
-        # 첫 화면 구성: 할 일 배너(미납>퇴실 정산>만기 확인, 최대 2줄)와 납부 현황(오래된 완납 달은 접힘)
+        # 첫 화면 구성: 할 일 배너(미납>퇴실 정산>만기 확인, 최대 2줄)와 납부 현황(계약월~현재 상하 스크롤)
         self.assertIn("todos.slice(0, 2)", app)
-        self.assertIn("이전 완납", app)
+        self.assertIn("tn-months-scroll", app)
         # 옛 헤더 모드 단추와 관리자용 세입자 선택기는 없다
         for gone in ("btnModeMyhome", "btnModeListings", "mode-switch", "tenantSel", "loadTenants"):
             self.assertNotIn(gone, app + idx, gone)
@@ -7715,7 +7715,7 @@ class TestRent3JsonDataPoolSuite(unittest.TestCase):
         self.assertIn("room.next_listing = {}", open(os.path.join(ROOT, "apps", "rent_dist", "_rent3_core", "broker.py"), encoding="utf-8").read(), "broker.py")
 
     def test_119_naver_style_icon_menu_modal(self):
-        """119. 햄버거 메뉴가 네이버 스타일의 중앙 모달 창(카테고리별 아이콘 그리드 + 기능 검색)으로 열리고, r3_shell.js 가 배지 갱신 시 타일 구조를 보존한다."""
+        """119. 퀵 메뉴가 버튼 아래 터치 풀다운 텍스트 목록(+ 기능 검색)으로 열리고, r3_shell.js 가 배지 갱신 시 텍스트 구조를 보존한다."""
         import re
         hb = open(os.path.join(ROOT, "apps", "rent_dist", "rent3", "frontend", "hamburger.js"), encoding="utf-8").read()
         for needle in (
@@ -7724,8 +7724,10 @@ class TestRent3JsonDataPoolSuite(unittest.TestCase):
             "r3-tile-ico",
             "r3-tile-txt",
             "r3-menu-search",
-            "grid-template-columns:repeat(4",
-            "grid-template-columns:repeat(3",
+            "r3-burger--quick",
+            "퀵 메뉴",
+            "positionPanel",
+            "flex-direction:row",
             'aria-modal", "true"',
             "MutationObserver",
         ):

@@ -725,6 +725,7 @@
         <div class="top-actions">
           <button type="button" id="btnInstallPwa" class="btn-chip btn-chip--accent">📲 앱 설치</button>
           <button type="button" id="btnShareHub" class="btn-chip btn-chip--share">🔗 SNS 공유</button>
+          <button type="button" id="btnOpenFeedbackHub" class="btn-chip">💡 댓글·개선</button>
           <a href="/rent3_promo/manual.html" class="btn-chip">📖 매뉴얼</a>
         </div>
       </div>
@@ -771,7 +772,7 @@
           </div>
 
           <div class="notice-box">
-            <span>💡 등기부 PDF가 없으신가요? 법원 인터넷등기소에서 바로 열람할 수 있습니다.</span>
+            <span>💡 법원 인터넷등기소에서 열람 후 <strong>PDF(PC 인쇄저장)</strong> 또는 <strong>캡처 사진</strong>을 올려 주세요.</span>
             <a href="https://www.iros.go.kr" target="_blank" rel="noopener noreferrer" class="btn-pill-white">인터넷등기소 열기 ↗</a>
           </div>
         </div>
@@ -860,9 +861,9 @@
           </div>
 
           <div class="notice-box">
-            <span>🆓 건축물대장은 <strong>무료(0원)</strong> 발급! <small>(정부24 보안 PDF 오류 시 화면 캡처·[PDF 인쇄] 권장)</small></span>
+            <span>🆓 정부24 <strong>무료(0원)</strong> 발급 후 PDF·캡처 업로드 <small>(보안 PDF 오류 시 [PDF 인쇄]·캡처)</small></span>
             <div style="display:flex; gap:6px; flex-wrap:wrap;">
-              <a href="https://www.gov.kr" target="_blank" rel="noopener noreferrer" class="btn-pill-white">정부24 무료발급 ↗</a>
+              <a href="https://www.gov.kr/mw/AA020InfoCappView.do?CappBizCD=15000000098" target="_blank" rel="noopener noreferrer" class="btn-pill-white">정부24 건축물대장 ↗</a>
               <a href="https://www.eais.go.kr" target="_blank" rel="noopener noreferrer" class="btn-pill-white">세움터 ↗</a>
             </div>
           </div>
@@ -936,8 +937,8 @@
           </div>
 
           <div class="notice-box">
-            <span>🆓 토지대장은 정부24에서 <strong>무료(0원)</strong> 열람! <small>(보안 PDF 오류 시 캡처 사진 권장)</small></span>
-            <a href="https://www.gov.kr" target="_blank" rel="noopener noreferrer" class="btn-pill-white">정부24 무료발급 ↗</a>
+            <span>🆓 정부24 <strong>무료(0원)</strong> 발급 후 PDF·캡처 업로드 <small>(보안 PDF 오류 시 [PDF 인쇄]·캡처)</small></span>
+            <a href="https://www.gov.kr/mw/AA020InfoCappView.do?CappBizCD=13100000026" target="_blank" rel="noopener noreferrer" class="btn-pill-white">정부24 토지대장 ↗</a>
           </div>
         </div>
 
@@ -1277,6 +1278,15 @@
   </div>
 
   <script src="/shared/ui/bass.js"></script>
+  <script src="/shared/ui/r3_feedback.js?v=20261216a"></script>
+  <script>
+    (function () {
+      var b = document.getElementById("btnOpenFeedbackHub");
+      if (b) b.addEventListener("click", function () {
+        if (window.R3Feedback) window.R3Feedback.open({ sourceApp: "rent3_promo" });
+      });
+    })();
+  </script>
   <script src="/rent3_promo/app.js?v=7"></script>
 </body>
 </html>

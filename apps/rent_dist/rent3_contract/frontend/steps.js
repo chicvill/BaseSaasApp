@@ -1048,6 +1048,22 @@
         <span id="autoPayGuide">${autoPayGuideHtml()}</span><br>
         🔒 <strong>도어락·공동현관 번호는 입주 당일 잔금 입금을 임대인이 확인한 뒤 임차인 마이홈에 공개됩니다.</strong>
       </div>` : ""}
+      ${done ? (() => {
+        const dep = Number(t.deposit || 0);
+        const rent = Number(t.monthly_rent || 0);
+        const rtmsReq = dep > 60000000 || rent > 300000;
+        return `<div class="bass-card" style="padding:12px 14px;margin:12px 0;border-left:4px solid #2563eb;background:#eff6ff;font-size:13px;line-height:1.68;">
+          <strong>🏛️ 주택임대차 계약 신고 · 확정일자 자동 부여 ${rtmsReq ? "(30일 이내 의무 대상)" : "(확정일자 신청 안내)"}</strong><br>
+          ${rtmsReq
+            ? "보증금 <strong>6,000만 원 초과</strong> 또는 월세 <strong>30만 원 초과</strong> 계약은 체결일로부터 <strong>30일 이내</strong> 신고 대상입니다."
+            : "보증금 6,000만 원 이하·월세 30만 원 이하 계약은 의무 대상은 아니지만 확정일자 부여를 위해 온라인으로 신고하실 수 있습니다."}
+          <br>✅ <strong>공인중개사 개입 없이</strong> 임대인·임차인 직거래 당사자가 직접(어느 한쪽이 아래 계약서 PDF를 첨부해 <strong>단독 신고</strong> 가능) 부동산거래관리시스템에서 신고하면 <strong>확정일자가 무료로 자동 부여</strong>됩니다.
+          <div class="bass-row" style="gap:6px;flex-wrap:wrap;margin-top:8px;">
+            <a class="bass-btn bass-btn--sm bass-btn--primary" href="https://rtms.molit.go.kr" target="_blank" rel="noopener">🏛️ 주택임대차신고 (RTMS) 바로가기 ↗</a>
+            <a class="bass-btn bass-btn--sm" href="https://www.gov.kr" target="_blank" rel="noopener">🏛️ 정부24 전입신고 ↗</a>
+          </div>
+        </div>`;
+      })() : ""}
       ${done ? reservedBannerHtml() : ""}
       ${done ? C.balRegCardHtml() : ""}
       ${done ? `

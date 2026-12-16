@@ -358,6 +358,78 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         for item_id in ("btnSvcHome", "btnSvcMsg", "btnSupportChat"):
             self.assertIn(item_id, first_grp, item_id)
 
+    def test_feedback_board_crud_replies_roles_and_acl(self):
+        """댓글·개선사항 소통함: 방문자/임차인/임대인/관리자 작성·댓글·공감·관리자 상태변경·권한 분리 검증."""
+        lsr = Lessor.first(branch="main")
+        t = Tenant.first(branch="main", status="ACTIVE")
+        self.assertIsNotNone(lsr)
+        self.assertIsNotNone(t)
+        lsr_hdr = {"Authorization": f"Bearer {lessor_token(lsr)}"}
+        tn_hdr = {"Authorization": f"Bearer {tenant_token(t)}"}
+        adm_hdr = {"Authorization": f"Bearer {issue_claims_token('admin', 'admin', None)}"}
+
+        # 1) 비로그인 방문자 글 작성 · 목록 조회 · 공감
+        r_vis = self.client.post(
+            "/api/rent3/feedback",
+            json={"category": "개선 제안", "body": "월세 알림을 하루 전에도 받고 싶어요", "author_name": "예비세입자", "source_app": "rent3_promo"},
+        )
+        self.assertEqual(r_vis.status_code, 200, r_vis.text)
+        pid = r_vis.json()["item"]["id"]
+        self.assertEqual(r_vis.json()["item"]["author_role"], "visitor")
+        self.assertEqual(r_vis.json()["item"]["author_name"], "예비세입자")
+        self.assertEqual(r_vis.json()["item"]["status"], "접수됨")
+
+        r_like = self.client.post(f"/api/rent3/feedback/{pid}/like")
+        self.assertEqual(r_like.status_code, 200, r_like.text)
+        self.assertEqual(r_like.json()["likes"], 1)
+
+        # 2) 임차인 글 작성 → 자동 표시명({건물명}[{호실}호])
+        r_tn = self.client.post(
+            "/api/rent3/feedback",
+            headers=tn_hdr,
+            json={"category": "이용 후기", "body": "퀵 메뉴가 훨씬 보기 편해졌습니다", "source_app": "rent3_tenant"},
+        )
+        self.assertEqual(r_tn.status_code, 200, r_tn.text)
+        tn_pid = r_tn.json()["item"]["id"]
+        self.assertEqual(r_tn.json()["item"]["author_role"], "tenant")
+        self.assertIn(f"[{t.room_no}호]", r_tn.json()["item"]["author_name"])
+
+        # 3) 관리자 댓글 → 상태 자동 '검토 중' + 상태 '반영 완료' 변경 (비관리자는 403)
+        r_rp = self.client.post(
+            f"/api/rent3/feedback/{pid}/replies",
+            headers=adm_hdr,
+            json={"body": "좋은 제안 감사합니다! 다음 업데이트에 반영 검토하겠습니다."},
+        )
+        self.assertEqual(r_rp.status_code, 200, r_rp.text)
+        self.assertEqual(r_rp.json()["item"]["status"], "검토 중")
+        self.assertEqual(r_rp.json()["item"]["reply_count"], 1)
+        self.assertEqual(r_rp.json()["item"]["replies"][0]["author_role"], "admin")
+
+        self.assertEqual(
+            self.client.patch(f"/api/rent3/feedback/{pid}/status", headers=tn_hdr, json={"status": "반영 완료"}).status_code,
+            403,
+        )
+        r_st = self.client.patch(f"/api/rent3/feedback/{pid}/status", headers=adm_hdr, json={"status": "반영 완료"})
+        self.assertEqual(r_st.status_code, 200, r_st.text)
+        self.assertEqual(r_st.json()["item"]["status"], "반영 완료")
+
+        # 4) 삭제 권한: 타인(임대인)이 임차인 글 삭제 시 403, 본인(임차인)은 200, 관리자는 방문자 글 200
+        self.assertEqual(self.client.delete(f"/api/rent3/feedback/{tn_pid}", headers=lsr_hdr).status_code, 403)
+        self.assertEqual(self.client.delete(f"/api/rent3/feedback/{tn_pid}", headers=tn_hdr).status_code, 200)
+        self.assertEqual(self.client.delete(f"/api/rent3/feedback/{pid}", headers=adm_hdr).status_code, 200)
+
+        # 5) 공용 스크립트 서빙 및 퀵 메뉴·홍보 허브 연결 확인
+        r_js = self.client.get("/shared/ui/r3_feedback.js")
+        self.assertEqual(r_js.status_code, 200)
+        self.assertIn("window.R3Feedback", r_js.text)
+        r_hb = self.client.get("/rent3/hamburger.js")
+        self.assertEqual(r_hb.status_code, 200)
+        self.assertIn("btnQuickFeedback", r_hb.text)
+        self.assertIn("댓글 · 개선 사항 접수", r_hb.text)
+        r_pr = self.client.get("/rent3_promo/")
+        self.assertEqual(r_pr.status_code, 200)
+        self.assertIn("btnOpenFeedbackHub", r_pr.text)
+
 
 if __name__ == "__main__":
     unittest.main()

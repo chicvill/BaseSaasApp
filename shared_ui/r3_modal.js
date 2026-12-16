@@ -20,6 +20,9 @@
     "border:1px solid var(--border,#e2e8f0);border-radius:16px 16px 0 0;padding:14px 14px 22px;box-shadow:0 20px 48px rgba(0,0,0,.18)}",
     "@media (min-width:640px){.r3-modal{align-items:center}.r3-modal__box{border-radius:16px}}",
     ".r3-modal__head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;font-size:15px;color:#1e293b}",
+    ".r3-modal__hacts{display:inline-flex;align-items:center;gap:6px;flex:none}",
+    ".r3-modal__pin{min-width:40px;min-height:40px;font-size:16px}",
+    ".r3-modal__pin.is-pinned{background:#fef08a!important;border-color:#eab308!important;color:#0f172a!important}",
     ".r3-modal__x{min-width:40px;min-height:40px;font-size:18px}",
     // 대화 말풍선(계약방 대화·채팅 화면 공용)
     ".cm-list{max-height:46vh;overflow-y:auto;padding:2px 2px 6px}",
@@ -87,20 +90,35 @@
     R3H.close("modal");
   }
 
-  function openModal(title, html) {
+  function openModal(title, html, opts) {
     ensureStyle();
     closeModal();
+    var o = opts || {};
+    var pinnable = Boolean(o.pinnable);
+    var isPinned = pinnable ? (o.pinned !== false) : false;
     var bg = document.createElement("div");
     bg.className = "r3-modal";
     bg.id = "r3Modal";
+    var pinHtml = pinnable
+      ? '<button type="button" class="bass-btn r3-modal__pin' + (isPinned ? " is-pinned" : "") + '" aria-label="창 고정" aria-pressed="' + (isPinned ? "true" : "false") + '" title="고정핀 (자동 닫힘 방지)">📌</button>'
+      : "";
     bg.innerHTML = '<div class="r3-modal__box" role="dialog" aria-modal="true">' +
       '<div class="r3-modal__head"><strong>' + title + '</strong>' +
-      '<button type="button" class="bass-btn r3-modal__x" aria-label="닫기">✕</button></div>' +
+      '<div class="r3-modal__hacts">' + pinHtml +
+      '<button type="button" class="bass-btn r3-modal__x" aria-label="닫기">✕</button></div></div>' +
       '<div class="r3-modal__body">' + html + '</div></div>';
-    bg.addEventListener("mousedown", function (e) { if (e.target === bg) closeModal(); });
+    bg.addEventListener("mousedown", function (e) { if (e.target === bg && !isPinned) closeModal(); });
+    var pinBtn = bg.querySelector(".r3-modal__pin");
+    if (pinBtn) {
+      pinBtn.addEventListener("click", function () {
+        isPinned = !isPinned;
+        pinBtn.classList.toggle("is-pinned", isPinned);
+        pinBtn.setAttribute("aria-pressed", isPinned ? "true" : "false");
+      });
+    }
     bg.querySelector(".r3-modal__x").addEventListener("click", closeModal);
     document.body.appendChild(bg);
-    R3H.open("modal", function () { var mm = document.getElementById("r3Modal"); if (mm) mm.remove(); });
+    R3H.open("modal", function () { if (isPinned) return; var mm = document.getElementById("r3Modal"); if (mm) mm.remove(); });
     return bg.querySelector(".r3-modal__body");
   }
 

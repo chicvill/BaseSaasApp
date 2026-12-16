@@ -693,7 +693,7 @@
         '<span style="font-size:12px;opacity:.75;">대화는 ' + (d.retention_days || 10) + '일 뒤 삭제됩니다. 전화로 나눈 <strong>중요한 통화 내용은 이 채팅창에 남겨 주세요.</strong></span></div>' +
         '<label style="display:flex;align-items:center;gap:8px;margin-top:10px;padding:8px 10px;border-radius:10px;border:1px solid var(--border,#e2e8f0);font-size:13.5px;cursor:pointer;">' +
         '<input type="checkbox" id="r3SupAllow"' + (d.support_access ? " checked" : "") + ' style="width:20px;height:20px;margin:0;">' +
-        '<span><strong>원격 지원 허용</strong> <span id="r3SupAllowState" style="font-size:12px;opacity:.8;">' + (d.support_access ? "— 허용 중: 관리인이 보기 전용으로 접속해 도와드릴 수 있습니다." : "— 꺼짐: 체크하면 바로 적용됩니다.") + "</span></span></label>");
+        '<span><strong>원격 지원 허용</strong> <span id="r3SupAllowState" style="font-size:12px;opacity:.8;">' + (d.support_access ? "— 허용 중: 관리인이 보기 전용으로 접속해 도와드릴 수 있습니다." : "— 꺼짐: 체크하면 바로 적용됩니다.") + "</span></span></label>", { pinnable: true, pinned: true });
       var list = body.querySelector("#r3SupList");
       list.scrollTop = list.scrollHeight;
       startPoll();

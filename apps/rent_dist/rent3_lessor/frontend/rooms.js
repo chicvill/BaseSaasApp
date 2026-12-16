@@ -116,7 +116,7 @@
         </div>
 
         <div style="padding:10px 12px;border-radius:10px;border:1px solid var(--border);margin-bottom:10px;">
-          <div style="font-weight:800;margin-bottom:6px;">② 인터넷등기소에서 PDF 저장 방법 (700원 열람 · PC 전용)</div>
+          <div style="font-weight:800;margin-bottom:6px;">② 등기부등본 발급 · 저장 (700원 열람)</div>
           ${window.R3RegistryGuide
             ? window.R3RegistryGuide.pcPdfStepsHtml({ lessorMode: true }) + window.R3RegistryGuide.summary3GuideHtml()
             : `<ol style="margin:0 0 6px 18px;padding:0;font-size:12.5px;line-height:1.65;">
@@ -1268,9 +1268,9 @@
         ${confirmedBox}
         ${pendingBox}
         <div style="padding:12px 14px;border-radius:12px;border:1px solid var(--border,#e2e8f0);background:var(--surface-2,#f8fafc);display:flex;flex-direction:column;gap:8px;">
-          <button type="button" id="rmBldGovOpen" class="bass-btn bass-btn--primary" style="width:100%;min-height:44px;">🏛️ 주소 복사하고 정부24 열기 ↗</button>
+          <button type="button" id="rmBldGovOpen" class="bass-btn bass-btn--primary" style="width:100%;min-height:44px;">🏛️ 주소 복사하고 정부24 건축물대장 열기 ↗</button>
           <div class="bass-muted" style="font-size:12px;line-height:1.5;">
-            정부24에서 무료 발급 후 <strong>PDF</strong> 또는 <strong>화면 캡처 사진</strong>을 선택해 올려 주세요. (보안 PDF 오류 시 캡처 사진·[PDF로 인쇄] 권장)
+            정부24에서 무료 발급 후 <strong>PDF</strong> 또는 <strong>캡처 사진</strong>을 올려 주세요. (보안 PDF 오류 시 [PDF 인쇄]·캡처)
           </div>
           <input type="file" id="rmBldFile" accept="application/pdf,image/*" class="bass-input">
           <label style="display:flex;gap:6px;align-items:center;font-size:12.5px;cursor:pointer;">
@@ -1285,7 +1285,8 @@
     if (govBtn) govBtn.addEventListener("click", () => {
       const addr = roomAddr || bldgAddr;
       if (addr) copyAddressSync(addr);
-      const w = window.open("https://www.gov.kr", "_blank");
+      const govUrl = (window.R3RegistryGuide && window.R3RegistryGuide.GOV_BUILDING_URL) || "https://www.gov.kr/mw/AA020InfoCappView.do?CappBizCD=15000000098";
+      const w = window.open(govUrl, "_blank");
       if (w) { try { w.opener = null; } catch (_) {} }
       Bass.updateAppAlert("success", addr ? `${r.room_no}호 주소(${addr})를 복사하고 정부24를 열었습니다.` : "정부24를 열었습니다.");
     });

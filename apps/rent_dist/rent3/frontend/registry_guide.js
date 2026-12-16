@@ -9,6 +9,9 @@
     return String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
 
+  const GOV_BUILDING_URL = "https://www.gov.kr/mw/AA020InfoCappView.do?CappBizCD=15000000098";
+  const GOV_LAND_URL = "https://www.gov.kr/mw/AA020InfoCappView.do?CappBizCD=13100000026";
+
   function irosUrl() {
     return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "")
       ? "https://m.iros.go.kr"
@@ -51,28 +54,32 @@
   function pcPdfStepsHtml(opts) {
     const o = opts || {};
     const extraTip = o.lessorMode
-      ? `<div class="bass-muted" style="font-size:12px;margin-top:4px;">💡 다가구·원룸(단독 건물)은 1번만 열람해 올린 뒤 <strong>[같은 건물의 모든 호실에 적용]</strong>을 체크하면 전 호실에 일괄 반영됩니다.</div>`
+      ? `<div class="bass-muted" style="font-size:12px;margin-top:4px;">💡 다가구·원룸은 1회 등록 후 <strong>[같은 건물의 모든 호실에 적용]</strong>으로 일괄 반영됩니다.</div>`
       : "";
     return `
-      <ol style="margin:6px 0 0 18px;padding:0;font-size:12.5px;line-height:1.65;">
-        <li>등기소 로그인(비회원 가능) → <strong>부동산 열람 (700원)</strong> → 복사한 주소 <strong>붙여넣기</strong></li>
-        <li><strong>현재 유효사항 + 주요 등기사항 요약 포함</strong> 선택 후 결제 (최초 열람 후 1시간 무료 재열람)</li>
-        <li><strong>💻 PC 전용:</strong> 열람창 <strong>[인쇄] → PDF로 저장</strong>(또는 Microsoft Print to PDF)으로 저장하세요. <em>(스마트폰은 인쇄·PDF 저장 기능이 지원되지 않습니다.)</em></li>
-      </ol>${extraTip}`;
+      <div style="font-size:12.5px;line-height:1.55;color:#334155;">
+        발급 절차는 인터넷등기소 안내를 따르시고, 저장한 <strong>PDF(PC 인쇄 → PDF 저장)</strong> 또는 <strong>열람 화면 캡처</strong>를 올려 주세요.
+      </div>
+      ${extraTip}
+      <details style="margin-top:6px;">
+        <summary style="cursor:pointer;font-weight:700;font-size:12px;color:#1e40af;">▸ 발급·PDF 저장 상세 안내 보기</summary>
+        <ol style="margin:6px 0 0 18px;padding:0;font-size:12px;line-height:1.65;color:#475569;">
+          <li>등기소 로그인(비회원 가능) → <strong>부동산 열람 (700원)</strong> → 복사한 주소 <strong>붙여넣기</strong></li>
+          <li><strong>현재 유효사항 + 주요 등기사항 요약 포함</strong> 선택 후 결제 (1시간 무료 재열람)</li>
+          <li><strong>💻 PC:</strong> 열람창 <strong>[인쇄] → PDF로 저장</strong> <em>(스마트폰은 화면 캡처 이용)</em></li>
+        </ol>
+      </details>`;
   }
 
   function summary3GuideHtml() {
     return `
-      <div style="margin-top:8px;padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid #cbd5e1;font-size:12.5px;line-height:1.65;">
-        <div style="font-weight:800;color:#0f172a;margin-bottom:4px;">📌 비전문가용 「주요 등기사항 요약」 3줄 확인법</div>
-        <div class="bass-muted" style="font-size:12px;margin-bottom:4px;">열람 결제 시 <strong>「주요 등기사항 요약 포함」</strong>을 체크하면 맨 마지막 페이지에 딱 3칸 요약표가 나옵니다.</div>
+      <details style="margin-top:8px;padding:8px 11px;border-radius:10px;background:#f8fafc;border:1px solid #cbd5e1;font-size:12.5px;line-height:1.6;">
+        <summary style="cursor:pointer;font-weight:800;color:#0f172a;">📌 「주요 등기사항 요약」 3줄 확인법 보기</summary>
+        <div class="bass-muted" style="font-size:12px;margin:6px 0 4px;">열람 시 <strong>「주요 등기사항 요약 포함」</strong>을 체크하면 마지막 페이지에 요약표가 나옵니다.</div>
         <div>① <strong>소유자(갑구)</strong>: 임대인 이름과 같은지 확인</div>
         <div>② <strong>압류·가압류·신탁(갑구)</strong>: <em>"해당사항 없음"</em>이면 안전</div>
         <div>③ <strong>근저당권(을구)</strong>: 채권최고액 합계 확인 (<em>"해당사항 없음"</em>이면 대출 없음)</div>
-        <div style="margin-top:6px;padding-top:6px;border-top:1px dashed #cbd5e1;font-size:12px;color:#1e40af;">
-          🚀 <strong>향후 자동화 예정:</strong> 추후 <strong>하이픈(HYPHEN) 등기부 API</strong> 연동 시 별도 로그인·복사 없이 앱에서 즉시 열람·확인을 지원할 예정입니다.
-        </div>
-      </div>`;
+      </details>`;
   }
 
   function safety2StageHtml() {
@@ -97,6 +104,8 @@
   }
 
   window.R3RegistryGuide = {
+    GOV_BUILDING_URL,
+    GOV_LAND_URL,
     esc,
     irosUrl,
     copySync,

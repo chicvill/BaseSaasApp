@@ -51,7 +51,7 @@
 
   function irosBoxHtml(addr) {
     return `
-      <div style="font-size:12.5px;margin-top:8px;">① 아래 버튼을 누르면 주소가 자동 복사되고 법원등기소가 열립니다. ② <strong>「주요 등기사항 요약」 3줄</strong>을 확인해 아래에 입력·체크하세요.</div>
+      <div style="font-size:12.5px;margin-top:8px;">아래 버튼으로 주소를 복사해 인터넷등기소에서 열람한 뒤, 아래 항목을 입력·체크하세요.</div>
       <div style="margin-top:6px;">
         <input id="irosAddr" class="bass-input" style="width:100%;" readonly value="${esc(addr)}">
       </div>
