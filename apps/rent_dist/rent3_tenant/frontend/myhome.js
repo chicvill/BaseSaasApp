@@ -447,11 +447,27 @@
     const roomNo = r.room_no || ct.room_no || t.room_no || "";
     const dlPwd = r.doorlock_pwd || t.doorlock_pwd || "*1234*";
     const entPwd = b.common_entrance_pwd || "#1004*";
+    const dep = Number(ct.deposit || r.deposit || 0);
+    const rent = Number(ct.monthly_rent || r.monthly_rent || 0);
+    const rtmsReq = dep > 60000000 || rent > 300000;
+    const rtmsHtml = `
+      <div style="padding:11px 13px;border-radius:12px;background:#eff6ff;border:1.5px solid #bfdbfe;color:#1e3a8a;font-size:12.5px;line-height:1.6;margin-bottom:12px;">
+        <div style="font-weight:900;margin-bottom:3px;">🏛️ 주택임대차신고 · 확정일자 ${rtmsReq ? "(30일 이내 의무 대상)" : "(확정일자 안내)"}</div>
+        <div>${rtmsReq
+          ? "보증금 6,000만 원 초과 또는 월세 30만 원 초과 계약입니다."
+          : "보증금 6,000만 원·월세 30만 원 이하 계약도 확정일자 부여를 위해 신고할 수 있습니다."}
+          <strong>공인중개사 개입 없이</strong> 계약서 PDF를 첨부해 당사자 직접(단독 신고 가능) 온라인 신고하면 <strong>확정일자가 무료 자동 부여</strong>됩니다.
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+          <a href="https://rtms.molit.go.kr" target="_blank" rel="noopener" class="bass-btn bass-btn--sm" style="flex:1;justify-content:center;text-decoration:none;background:#fff;border-color:#93c5fd;color:#1d4ed8;font-weight:800;">🏛️ 주택임대차신고 (RTMS) ↗</a>
+          <a href="https://www.gov.kr" target="_blank" rel="noopener" class="bass-btn bass-btn--sm" style="flex:1;justify-content:center;text-decoration:none;background:#fff;">🏛️ 정부24 전입신고 ↗</a>
+        </div>
+      </div>`;
     const wrap = document.createElement("div");
     wrap.id = "r3TenantMoveInModal";
     wrap.style.cssText = "position:fixed;inset:0;z-index:1060;background:rgba(15,23,42,.56);display:flex;align-items:center;justify-content:center;padding:16px;";
     wrap.innerHTML = `
-      <div style="width:100%;max-width:440px;background:#fff;border-radius:18px;padding:20px;box-shadow:0 24px 60px rgba(15,23,42,.3);font-size:14px;line-height:1.65;">
+      <div style="width:100%;max-width:440px;max-height:92vh;overflow-y:auto;background:#fff;border-radius:18px;padding:20px;box-shadow:0 24px 60px rgba(15,23,42,.3);font-size:14px;line-height:1.65;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
           <h3 style="margin:0;font-size:17px;font-weight:900;color:#0f172a;">🎉 입주 안내 — ${esc(b.building_name || "")} ${esc(roomNo)}호</h3>
           <button type="button" id="tnMoveInX" class="bass-btn bass-btn--sm" style="min-width:36px;padding:4px 10px;">✕</button>
@@ -459,18 +475,35 @@
         <div style="padding:12px 14px;border-radius:12px;background:#f0fdf4;border:1.5px solid #86efac;color:#166534;margin-bottom:12px;">
           <strong>잔금 입금 확인 완료!</strong> 입주를 환영합니다. 아래 출입 비밀번호와 최종 계약서를 확인해 주세요.
         </div>
-        <div style="padding:12px 14px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;margin-bottom:14px;">
+        <div style="padding:12px 14px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;margin-bottom:12px;">
           <div style="margin-bottom:6px;">🏢 공동현관 비밀번호: <code style="font-size:15px;font-weight:900;color:#0f172a;">${esc(entPwd)}</code></div>
           <div>🔑 세대 도어락 비밀번호: <code style="font-size:15px;font-weight:900;color:#dc2626;">${esc(dlPwd)}</code></div>
           ${b.wifi_info ? `<div style="margin-top:6px;font-size:12.5px;color:#475569;">📶 Wi-Fi: <code>${esc(b.wifi_info)}</code></div>` : ""}
         </div>
+        ${rtmsHtml}
         <div style="display:flex;flex-direction:column;gap:8px;">
           ${ct.id ? `<button type="button" id="tnMoveInPdfBtn" class="bass-btn" style="width:100%;min-height:42px;">📥 최종 계약서 PDF 보기 · 저장</button>` : ""}
           <button type="button" id="tnMoveInClose" class="bass-btn bass-btn--primary" style="width:100%;min-height:44px;">확인</button>
         </div>
       </div>`;
     document.body.appendChild(wrap);
-    const close = () => wrap.remove();
+    let keysSeenSent = false;
+    const markKeysSeen = () => {
+      if (keysSeenSent) return;
+      keysSeenSent = true;
+      const tid = t.id || S.selectedTenantId;
+      if (!tid) return;
+      Bass.api(APP_ID, `/myhome/${encodeURIComponent(tid)}/notifications/seen`, {
+        method: "POST",
+        body: { kind: "keys_released" },
+      }).then(() => {
+        if (window.R3Notify && typeof R3Notify.refresh === "function") R3Notify.refresh();
+      }).catch(() => {});
+    };
+    const close = () => {
+      markKeysSeen();
+      wrap.remove();
+    };
     wrap.querySelector("#tnMoveInX").addEventListener("click", close);
     wrap.querySelector("#tnMoveInClose").addEventListener("click", close);
     wrap.addEventListener("click", (e) => { if (e.target === wrap) close(); });
@@ -478,15 +511,9 @@
     if (pdfBtn && ct.id) {
       pdfBtn.addEventListener("click", function () {
         Bass.withLock(this, async () => {
-          const tk = Bass.token();
-          const resp = await fetch(`${Bass.apiBase(APP_ID)}/contracts/${encodeURIComponent(ct.id)}/contract.pdf`, {
-            headers: tk ? { Authorization: "Bearer " + tk } : {},
-          });
-          if (!resp.ok) throw new Error("최종 계약서 PDF를 불러올 수 없습니다.");
-          const blob = await resp.blob();
-          const url = URL.createObjectURL(blob);
-          window.open(url, "_blank", "noopener");
-          setTimeout(() => URL.revokeObjectURL(url), 60000);
+          const tid = t.id || S.selectedTenantId;
+          if (!tid) throw new Error("로그인된 임차인 정보를 확인할 수 없습니다.");
+          await openTenantContractPdf(tid, ct.id);
         }, "PDF 불러오는 중…");
       });
     }

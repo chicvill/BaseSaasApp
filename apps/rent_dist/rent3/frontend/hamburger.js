@@ -66,49 +66,49 @@
     "@media (max-width:420px){.r3-hdr-logout{padding:0 9px;font-size:12.5px}.r3-burger--icon,.r3-burger--quick{padding:0 10px;font-size:13px}}",
     ".r3-drawer [data-r3-moved-out]{display:none!important}",
 
-    /* 터치 풀다운 퀵 메뉴 패널 (버튼 바로 아래로 펼쳐짐) */
-    ".r3-drawer{position:fixed;top:58px;left:10px;width:min(320px,calc(100vw - 16px));max-height:calc(100vh - 74px);z-index:9999;overflow-y:auto;",
-    "background:#ffffff!important;color:#0f172a!important;border:1.5px solid #bfdbfe;border-radius:14px;",
-    "box-shadow:0 18px 44px rgba(15,23,42,.24);padding:0 12px 14px;box-sizing:border-box;",
-    "transform-origin:top left;transform:translateY(-8px) scaleY(.96);opacity:0;pointer-events:none;",
-    "transition:transform .16s ease,opacity .16s ease;display:block!important}",
+    /* 터치 풀다운 퀵 메뉴 패널 (초슬림 텍스트 전용 목록) */
+    ".r3-drawer{position:fixed;top:56px;left:10px;width:min(248px,calc(100vw - 16px))!important;max-height:calc(100vh - 70px);z-index:9999;overflow-y:auto;",
+    "background:#ffffff!important;color:#0f172a!important;border:1px solid #cbd5e1;border-radius:12px;",
+    "box-shadow:0 14px 36px rgba(15,23,42,.20);padding:0 8px 8px!important;box-sizing:border-box;",
+    "transform-origin:top left;transform:translateY(-6px) scaleY(.97);opacity:0;pointer-events:none;",
+    "transition:transform .14s ease,opacity .14s ease;display:block!important}",
     ".r3-drawer.is-open{transform:translateY(0) scaleY(1);opacity:1;pointer-events:auto}",
 
     ".r3-drawer__head{position:sticky;top:0;z-index:2;background:#ffffff;display:flex;justify-content:space-between;align-items:center;",
-    "font-weight:900;font-size:15px;padding:11px 2px 9px;border-bottom:1px solid #e2e8f0;margin:0 0 8px}",
-    ".r3-drawer__close{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:10px;",
-    "background:#f1f5f9;border:none;font-size:16px;font-weight:700;cursor:pointer;color:#334155}",
+    "font-weight:800;font-size:13.5px;padding:8px 4px 6px;border-bottom:1px solid #e2e8f0;margin:0 0 6px}",
+    ".r3-drawer__close{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;min-width:28px!important;min-height:28px!important;border-radius:8px;",
+    "background:#f1f5f9;border:none;font-size:14px;font-weight:700;cursor:pointer;color:#334155}",
     ".r3-drawer__close:hover{background:#e2e8f0}",
 
-    ".r3-menu-search{width:100%;box-sizing:border-box;min-height:38px;padding:8px 11px;margin-bottom:10px;",
-    "border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;color:#0f172a;font:inherit;font-size:13.5px;outline:none}",
-    ".r3-menu-search:focus{border-color:var(--primary,#2563eb);background:#ffffff;box-shadow:0 0 0 3px rgba(37,99,235,.12)}",
+    ".r3-menu-search{width:100%;box-sizing:border-box;min-height:32px;padding:5px 9px;margin-bottom:6px;",
+    "border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;color:#0f172a;font:inherit;font-size:13px!important;outline:none}",
+    ".r3-menu-search:focus{border-color:var(--primary,#2563eb);background:#ffffff;box-shadow:0 0 0 2px rgba(37,99,235,.12)}",
     ".r3-drawer:not(.r3-more-open) .r3-more-sec{display:none}",
-    ".r3-more-toggle{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;box-sizing:border-box;min-height:40px;margin:4px 0 8px;padding:8px 12px;border-radius:10px;",
-    "border:1px dashed #94a3b8;background:#f8fafc;color:#334155;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer}",
+    ".r3-more-toggle{display:flex;align-items:center;justify-content:center;gap:4px;width:100%;box-sizing:border-box;min-height:32px;margin:4px 0 6px;padding:5px 8px;border-radius:8px;",
+    "border:1px dashed #cbd5e1;background:#f8fafc;color:#475569;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}",
     ".r3-more-toggle .on{display:none}.r3-more-open .r3-more-toggle .on{display:inline}.r3-more-open .r3-more-toggle .off{display:none}",
-    ".r3-menu-empty{text-align:center;padding:20px 10px;color:#64748b;font-size:13.5px;display:none}",
+    ".r3-menu-empty{text-align:center;padding:16px 8px;color:#64748b;font-size:13px;display:none}",
 
-    ".r3-drawer__section{margin-bottom:10px}",
-    ".r3-drawer__group{font-size:12px;color:#64748b;margin:4px 4px 5px;font-weight:800;display:flex;align-items:center;gap:6px}",
-    ".r3-drawer__grid{display:flex;flex-direction:column;gap:4px}",
+    ".r3-drawer__section{margin-bottom:5px;padding-bottom:5px;border-bottom:1px solid #f1f5f9}",
+    ".r3-drawer__section:last-of-type{margin-bottom:0;padding-bottom:0;border-bottom:0}",
+    ".r3-drawer__group{font-size:12px!important;color:#64748b;margin:1px 6px 2px;font-weight:800;display:flex;align-items:center}",
+    ".r3-drawer__grid{display:flex;flex-direction:column;gap:1px}",
 
-    /* 원래 모양의 가로 1줄 텍스트 메뉴 항목 */
+    /* 아이콘·카드 테두리 제거 — 초컴팩트 텍스트 전용 항목 */
     ".r3-drawer a:not([data-r3-plain]),.r3-drawer button.r3-item,.r3-drawer .tab-btn{",
-    "display:flex!important;flex-direction:row;align-items:center;justify-content:flex-start;gap:9px;",
-    "width:100%;min-height:42px;padding:8px 11px;border-radius:10px;text-align:left;box-sizing:border-box;",
-    "text-decoration:none;color:#0f172a;font:inherit;font-size:14.5px;font-weight:700;line-height:1.35;",
-    "border:1px solid #e2e8f0;background:#ffffff;cursor:pointer;white-space:normal;word-break:keep-all;",
-    "transition:background .12s ease,border-color .12s ease}",
+    "display:flex!important;flex-direction:row;align-items:center;justify-content:flex-start;gap:0;",
+    "width:100%;min-height:30px!important;height:auto!important;padding:5px 8px!important;border-radius:6px!important;text-align:left;box-sizing:border-box;",
+    "text-decoration:none;color:#0f172a!important;font:inherit;font-size:13.5px!important;font-weight:600;line-height:1.3;letter-spacing:-0.01em;",
+    "border:0!important;background:transparent!important;box-shadow:none!important;cursor:pointer;white-space:normal;word-break:keep-all;",
+    "transition:background .1s ease,color .1s ease}",
     ".r3-drawer a:not([data-r3-plain]):hover,.r3-drawer button.r3-item:hover,.r3-drawer .tab-btn:hover{",
-    "background:#eff6ff;border-color:#93c5fd;color:#1d4ed8}",
-    ".r3-drawer a:not([data-r3-plain]):active,.r3-drawer button.r3-item:active,.r3-drawer .tab-btn:active{transform:scale(.99)}",
-    ".r3-drawer .tab-btn.is-active{border:2px solid var(--primary,#2563eb);background:#eff6ff;color:#1d4ed8}",
+    "background:#eff6ff!important;color:#1d4ed8!important}",
+    ".r3-drawer a:not([data-r3-plain]):active,.r3-drawer button.r3-item:active,.r3-drawer .tab-btn:active{background:#dbeafe!important}",
+    ".r3-drawer .tab-btn.is-active{background:#eff6ff!important;color:#1d4ed8!important;font-weight:800!important}",
 
-    ".r3-tile-ico{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:6px;",
-    "font-size:17px;line-height:1;background:transparent!important;flex:none}",
-    ".r3-tile-txt{font-size:14.5px;line-height:1.35;color:inherit;flex:1;min-width:0}",
-    ".r3-drawer .r3-note{font-size:12px;color:#64748b;padding:4px 2px;margin-top:6px;display:block}"
+    ".r3-tile-ico{display:none!important}",
+    ".r3-tile-txt{font-size:13.5px!important;line-height:1.3;color:inherit;flex:1;min-width:0}",
+    ".r3-drawer .r3-note{font-size:12px;color:#64748b;padding:3px 6px;margin-top:4px;display:block}"
   ].join("");
 
   var PALETTE = [
@@ -295,7 +295,7 @@
 
     var head = document.createElement("div");
     head.className = "r3-drawer__head";
-    head.innerHTML = "<span>⚡ 퀵 메뉴</span>";
+    head.innerHTML = "<span>퀵 메뉴</span>";
     var closeBtn = document.createElement("button");
     closeBtn.type = "button";
     closeBtn.className = "r3-drawer__close";
@@ -352,7 +352,7 @@
       var rect = anchor.getBoundingClientRect();
       var vw = window.innerWidth || document.documentElement.clientWidth || 360;
       var vh = window.innerHeight || document.documentElement.clientHeight || 640;
-      var panelW = Math.min(320, vw - 16);
+      var panelW = Math.min(248, vw - 16);
       var top = Math.min(Math.max(Math.round(rect.bottom + 6), 8), Math.max(8, vh - 180));
       var left = Math.round(rect.left);
       if (left + panelW > vw - 8) left = Math.max(8, vw - panelW - 8);

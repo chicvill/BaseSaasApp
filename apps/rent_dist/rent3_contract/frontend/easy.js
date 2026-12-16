@@ -474,6 +474,7 @@
     const p = S.pc;
     roomChip.textContent = `${p.building_name} ${p.room_no}호`;
     if (p.status === "COMPLETED") {
+      const rtmsReq = Number(p.deposit || 0) > 60000000 || Number(p.monthly_rent || 0) > 300000;
       host.innerHTML = `
         <span class="ez-step-tag" style="background:#ecfdf5;color:#065f46;">🎉 본계약 · 회원가입 완료</span>
         <h2 class="ez-title">${esc(p.building_name)} ${esc(p.room_no)}호 계약 완료!</h2>
@@ -482,6 +483,17 @@
           <div class="ez-info-row"><span>보증금 / 월세</span><strong>${fmtWon(p.deposit)} / ${fmtWon(p.monthly_rent)}</strong></div>
           <div class="ez-info-row"><span>입주 예정일</span><strong>${esc(p.move_in_date)} (${p.lease_term_months}개월)</strong></div>
           <div class="ez-info-row"><span>로그인 아이디(번호)</span><strong>${esc(p.applicant_phone)}</strong></div>
+        </div>
+        <div style="margin:12px 0;padding:12px 14px;border-radius:12px;background:#eff6ff;border:1.5px solid #bfdbfe;color:#1e3a8a;font-size:13px;line-height:1.6;">
+          <div style="font-weight:900;margin-bottom:4px;">🏛️ 주택임대차신고 · 확정일자 ${rtmsReq ? "(체결일로부터 30일 이내 의무)" : "(확정일자 안내)"}</div>
+          <div>${rtmsReq
+            ? "보증금 6,000만 원 초과 또는 월세 30만 원 초과 계약은 30일 이내 신고 대상입니다."
+            : "소액 계약도 확정일자 부여를 위해 온라인 신고하실 수 있습니다."}
+            <strong>공인중개사 개입 없이</strong> 임대인·임차인 당사자가 직접(어느 한쪽이 아래 계약서 PDF를 첨부해 <strong>단독 신고</strong> 가능) 신고하면 <strong>확정일자가 무료 자동 부여</strong>됩니다.
+          </div>
+          <div style="margin-top:8px;">
+            <a href="https://rtms.molit.go.kr" target="_blank" rel="noopener" class="ez-btn" style="display:flex;align-items:center;justify-content:center;text-decoration:none;min-height:40px;background:#fff;border:1px solid #93c5fd;color:#1d4ed8;font-weight:800;">🏛️ 부동산거래관리시스템(RTMS) 바로 신고 ↗</a>
+          </div>
         </div>
         <div class="ez-actions" style="flex-direction:column;">
           ${p.created_contract_id ? `<a href="${API}/${encodeURIComponent(p.id)}/contract.pdf?pc_token=${encodeURIComponent(S.pcToken || "")}" target="_blank" rel="noopener" class="ez-btn" style="display:flex;align-items:center;justify-content:center;text-decoration:none;">📥 계약서 · 계약금 영수증 PDF 저장</a>` : ""}

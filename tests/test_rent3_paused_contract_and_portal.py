@@ -61,7 +61,7 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         rt = self.client.get("/rent3_tenant/")
         self.assertEqual(rt.status_code, 200)
         self.assertIn("core.js?v=20261216a", rt.text)
-        self.assertIn("myhome.js?v=20261216b", rt.text)
+        self.assertIn("myhome.js?v=20261216d", rt.text)
         self.assertIn("r3_notify.js?v=20261216a", rt.text)
         self.assertIn("r3_chat_hub.js?v=20261216e", rt.text)
         self.assertIn("app.js?v=20261216a", rt.text)
@@ -429,6 +429,18 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         r_pr = self.client.get("/rent3_promo/")
         self.assertEqual(r_pr.status_code, 200)
         self.assertIn("btnOpenFeedbackHub", r_pr.text)
+
+        # 6) 입주 안내 모달 최종 계약서 PDF 경로·알림 읽음·RTMS 안내 회귀 검증
+        with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_tenant", "frontend", "myhome.js"), encoding="utf-8") as mf:
+            myhome_js = mf.read()
+        self.assertNotIn("/contracts/${encodeURIComponent(ct.id)}/contract.pdf", myhome_js)
+        self.assertIn("await openTenantContractPdf(tid, ct.id);", myhome_js)
+        self.assertIn('body: { kind: "keys_released" }', myhome_js)
+        self.assertIn("https://rtms.molit.go.kr", myhome_js)
+        with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_contract", "frontend", "easy.js"), encoding="utf-8") as ef:
+            easy_js = ef.read()
+        self.assertIn("https://rtms.molit.go.kr", easy_js)
+        self.assertIn("공인중개사 개입 없이", easy_js)
 
 
 if __name__ == "__main__":
