@@ -306,7 +306,10 @@ def submit_onsite_sign(
     signature_name: str,
     facility_memo: str = "",
     new_password: str = "",
+    signature_image: str = "",
 ) -> PreContract:
+    from .contract_pdf import validate_signature_image
+
     if pc.status == "COMPLETED":
         raise Conflict("이미 본계약이 완료된 건입니다.")
     if pc.status in ("CANCELLED", "CLOSED_BY_OTHER"):
@@ -318,8 +321,9 @@ def submit_onsite_sign(
     if not onsite_id_checked:
         raise DomainError("현장 상호 신분증 확인에 체크해 주세요.")
     sig = (signature_name or "").strip()
-    if len(sig) < 2:
-        raise DomainError("전자서명(본인 성명)을 입력해 주세요.")
+    sig_img = validate_signature_image(signature_image)
+    if not sig_img and len(sig) < 2:
+        raise DomainError("자필 서명을 그리거나 본인 성명을 입력해 주세요.")
 
     pw = (new_password or "").strip()
     if pw:
@@ -331,8 +335,10 @@ def submit_onsite_sign(
     chk["onsite_id_checked"] = True
     chk["facility_memo"] = (facility_memo or "").strip()[:300]
     chk["onsite_checked_at"] = now_iso()
+    if sig and not sig.startswith("data:image/"):
+        chk["tenant_signature_name"] = sig
     pc.checks = chk
-    pc.tenant_signature = sig
+    pc.tenant_signature = sig_img or sig
     pc.tenant_signed_at = now_iso()
     pc.status = "ONSITE_READY"
     pc.save(action="precontract_onsite_signed", app_source="rent3_precontract")
@@ -367,6 +373,8 @@ def lessor_approve_onsite(
     id_checked: bool,
     terms_checked: bool,
     lessor_memo: str = "",
+    signature_name: str = "",
+    signature_image: str = "",
 ) -> PreContract:
     """임대인이 현장에서 임차인 신분증과 제시 조건(도배·시설 상태 등)을 확인·승인한다."""
     if pc.branch != normalize_branch_id(lessor.branch):
@@ -377,12 +385,19 @@ def lessor_approve_onsite(
         raise DomainError("임차인 신분증 확인에 체크해 주세요.")
     if not terms_checked:
         raise DomainError("임차인이 제시한 시설·도배 조건 승인에 체크해 주세요.")
+    from .contract_pdf import validate_signature_image
+
     now = now_iso()
     memo = (lessor_memo or "").strip()[:300]
+    lsr_sig_img = validate_signature_image(signature_image)
     pc.lessor_onsite_id_checked = True
     pc.lessor_onsite_terms_checked = True
     pc.lessor_onsite_approved_at = now
     pc.lessor_onsite_memo = memo
+    if lsr_sig_img:
+        pc.lessor_signature = lsr_sig_img
+    elif (signature_name or "").strip():
+        pc.lessor_signature = signature_name.strip()
     chk = dict(pc.checks or {})
     chk["lessor_onsite_approved_at"] = now
     chk["lessor_onsite_memo"] = memo
@@ -528,7 +543,7 @@ def lessor_complete_precontract(
         term_parts.append(f"임대인 확인: {lsr_onsite_memo}")
     agreed_terms = f"[현장 합의 조건] {' / '.join(term_parts)}" if term_parts else ""
 
-    lsr_sig = (lessor_signature or lessor.name or "임대인").strip()
+    lsr_sig = (lessor_signature or pc.lessor_signature or lessor.name or "임대인").strip()
     ct = Contract(
         branch=pc.branch,
         id_building=pc.id_building,
@@ -593,7 +608,7 @@ def lessor_complete_precontract(
         room.save(action="room_occupied_by_precontract", app_source="rent3_precontract")
 
     # 3. 현재 PreContract 완료 + 동일 호실 타 가계약 자동 마감(선착순 계약금 원칙)
-    pc.lessor_signature = (lessor_signature or lessor.name or "임대인").strip()
+    pc.lessor_signature = lsr_sig
     pc.lessor_approved_at = now
     pc.deposit_confirmed_at = now
     pc.created_contract_id = ct.id

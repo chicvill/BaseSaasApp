@@ -63,8 +63,25 @@ def _won(n: Any) -> str:
     return f"{v:,}원"
 
 
+MAX_SIG_IMAGE_CHARS = 600_000
+
+
+def validate_signature_image(signature_image: str) -> str:
+    """자필 서명 data:image URL의 형식·크기를 검증하고 공백을 정리한다(단일 진실 원천)."""
+    from core.errors import DomainError
+
+    raw = (signature_image or "").strip()
+    if not raw:
+        return ""
+    if not raw.startswith("data:image/"):
+        raise DomainError("자필 서명 이미지 형식이 올바르지 않습니다.")
+    if len(raw) > MAX_SIG_IMAGE_CHARS:
+        raise DomainError("자필 서명 이미지 용량이 너무 큽니다. 다시 서명해 주세요.")
+    return raw
+
+
 def _sig_flowable(sig: str, style: Any):
-    """data:image 서명이면 ReportLab Image로, 텍스트 서명이면 Paragraph로 변환."""
+    """data:image 서명이면 투명 배경을 흰색 RGB로 합성해 ReportLab Image로, 텍스트 서명이면 Paragraph로 변환."""
     from reportlab.platypus import Image, Paragraph  # type: ignore[import-untyped]
     from reportlab.lib.units import mm  # type: ignore[import-untyped]
 
@@ -75,8 +92,30 @@ def _sig_flowable(sig: str, style: Any):
             try:
                 img_bytes = base64.b64decode(m.group(1), validate=False)
                 if img_bytes:
-                    bio = io.BytesIO(img_bytes)
-                    img = Image(bio, width=36 * mm, height=13 * mm)
+                    out_bytes = img_bytes
+                    draw_w, draw_h = 38 * mm, 13 * mm
+                    try:
+                        from PIL import Image as PILImage  # type: ignore[import-untyped]
+                        with PILImage.open(io.BytesIO(img_bytes)) as pil_im:
+                            if pil_im.mode in ("RGBA", "LA") or (pil_im.mode == "P" and "transparency" in pil_im.info):
+                                rgba = pil_im.convert("RGBA")
+                                bg = PILImage.new("RGB", rgba.size, (255, 255, 255))
+                                bg.paste(rgba, mask=rgba.split()[-1])
+                                flat = bg
+                            else:
+                                flat = pil_im.convert("RGB")
+                            pw, ph = flat.size
+                            if pw > 0 and ph > 0:
+                                scale = min((38 * mm) / pw, (14 * mm) / ph)
+                                draw_w = max(12 * mm, pw * scale)
+                                draw_h = max(6 * mm, ph * scale)
+                            out_buf = io.BytesIO()
+                            flat.save(out_buf, format="PNG", optimize=True)
+                            out_bytes = out_buf.getvalue()
+                    except Exception:
+                        pass
+                    bio = io.BytesIO(out_bytes)
+                    img = Image(bio, width=draw_w, height=draw_h)
                     img.hAlign = "LEFT"
                     return img
             except Exception:

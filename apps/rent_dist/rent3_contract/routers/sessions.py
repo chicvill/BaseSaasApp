@@ -28,7 +28,7 @@ from apps.rent_dist._rent3_core import (
 )
 from apps.rent_dist._rent3_core.authz import LESSOR_ROLES, claims_from, is_admin, need_claims, public_room, session_party_ok
 from apps.rent_dist._rent3_core.ops import ExpiryRenewalCheck
-from ._deps import APP_SRC, _chat_actor, _digits, _loopback, _session_view, _tenant_of
+from ._deps import APP_SRC, _chat_actor, _digits, _loopback, _session_view, _tenant_of, build_renewal_diff
 
 router = APIRouter()
 
@@ -483,7 +483,10 @@ def get_session(token: str, request: Request):
                 "prev_monthly_rent": prev_ct.monthly_rent,
                 "prev_maintenance_fee": prev_ct.maintenance_fee,
                 "prev_cleaning_fee": prev_ct.cleaning_fee,
+                "prev_move_in_date": prev_ct.move_in_date,
                 "prev_expiry_date": prev_ct.expiry_date,
+                "prev_pay_timing": prev_ct.pay_timing,
+                "prev_special_terms": prev_ct.special_terms,
                 "max_deposit": round(prev_ct.deposit * 1.05),
                 "max_monthly_rent": round(prev_ct.monthly_rent * 1.05),
                 "notice_sent": bool(chk and chk.status in ("RENEWAL_PREVIEWED", "RENEWAL_ACKNOWLEDGED")),
@@ -492,6 +495,7 @@ def get_session(token: str, request: Request):
                 "notice_maintenance_fee": chk.proposed_maintenance_fee if chk else None,
                 "notice_term_months": chk.proposed_term_months if chk else None,
                 "notice_sent_at": chk.renewal_preview_sent_at if chk else "",
+                "diff": build_renewal_diff(prev_ct, s.terms),
             }
     room = Room.get(s.id_room) if s.id_room else None
     room_info = None

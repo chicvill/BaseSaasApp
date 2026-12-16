@@ -16,8 +16,10 @@ os.environ.setdefault("BASS_SEED_PASSWORD", "seed-test-pw")
 from fastapi.testclient import TestClient
 
 from core.gateway import create_gateway
-from apps.rent_dist._rent3_core import Building, CoSignSession, Lessor, Room, Tenant, ensure_pool_seeded, precontract, use_pool_dir
+from apps.rent_dist._rent3_core import Building, Contract, CoSignSession, DirectChat, Lessor, Room, Tenant, contract_pdf, ensure_pool_seeded, precontract, use_pool_dir
 from apps.rent_dist._rent3_core.authz import issue_claims_token, lessor_token, tenant_token
+from apps.rent_dist._rent3_core.domains.cosign_registry import issue_renewal_guest_token
+from apps.rent_dist.rent3_contract.routers._deps import build_renewal_diff
 
 
 class TestRent3PausedContractAndPortal(unittest.TestCase):
@@ -53,7 +55,8 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         rl = self.client.get("/rent3_lessor/")
         self.assertEqual(rl.status_code, 200)
         self.assertIn("ledger.js?v=20261216a", rl.text)
-        self.assertIn("contracts.js?v=20261215c", rl.text)
+        self.assertIn("r3_sigpad.js?v=20261217a", rl.text)
+        self.assertIn("contracts.js?v=20261217c", rl.text)
         self.assertIn("r3_notify.js?v=20261216a", rl.text)
         self.assertIn("r3_chat_hub.js?v=20261216e", rl.text)
         self.assertIn("app.js?v=20261216a", rl.text)
@@ -61,7 +64,8 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         rt = self.client.get("/rent3_tenant/")
         self.assertEqual(rt.status_code, 200)
         self.assertIn("core.js?v=20261216a", rt.text)
-        self.assertIn("myhome.js?v=20261216d", rt.text)
+        self.assertIn("r3_renewal_diff.js?v=20261217a", rt.text)
+        self.assertIn("myhome.js?v=20261217a", rt.text)
         self.assertIn("r3_notify.js?v=20261216a", rt.text)
         self.assertIn("r3_chat_hub.js?v=20261216e", rt.text)
         self.assertIn("app.js?v=20261216a", rt.text)
@@ -76,6 +80,17 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         rc = self.client.get("/rent3_contract/")
         self.assertEqual(rc.status_code, 200)
         self.assertIn("r3_notify.js?v=20261215c", rc.text)
+        self.assertIn("r3_sigpad.js?v=20261217a", rc.text)
+        self.assertIn("r3_renewal_diff.js?v=20261217a", rc.text)
+        self.assertIn("wizard.js?v=20261217a", rc.text)
+        self.assertIn("steps.js?v=20261217b", rc.text)
+        reasy = self.client.get("/rent3_contract/easy.html")
+        self.assertEqual(reasy.status_code, 200)
+        self.assertIn("r3_sigpad.js?v=20261217a", reasy.text)
+        self.assertIn("r3_renewal_diff.js?v=20261217a", reasy.text)
+        self.assertIn("easy.js?v=1.21", reasy.text)
+        self.assertIn("window.R3SigPad", self.client.get("/shared/ui/r3_sigpad.js").text)
+        self.assertIn("window.R3RenewalDiff", self.client.get("/shared/ui/r3_renewal_diff.js").text)
 
     def test_paused_contract_visible_on_lessor_and_tenant_apis(self):
         lsr = Lessor.first(branch="main")
@@ -441,6 +456,350 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
             easy_js = ef.read()
         self.assertIn("https://rtms.molit.go.kr", easy_js)
         self.assertIn("공인중개사 개입 없이", easy_js)
+
+    def test_renewal_diff_exposed_across_apis_and_frontends(self):
+        """연장(재계약) 시 이전 계약 대비 변경 내역(diff)이 백엔드 API와 임차인/계약 화면 전반에 노출되는지 검증."""
+        t = Tenant.first(branch="main", status="ACTIVE")
+        self.assertIsNotNone(t)
+        r = Room.first(branch="main", room_no=t.room_no)
+        self.assertIsNotNone(r)
+
+        prev_ct = Contract(
+            branch="main",
+            id_building=r.id_building,
+            id_room=r.id,
+            room_no=r.room_no,
+            id_tenant=t.id,
+            tenant_name=t.name,
+            tenant_phone=t.phone,
+            deposit=5_000_000,
+            monthly_rent=450_000,
+            maintenance_fee=50_000,
+            cleaning_fee=100_000,
+            move_in_date="2025-12-17",
+            expiry_date="2026-12-16",
+            pay_timing="후불",
+            special_terms="반려동물 사육 금지",
+            status="ACTIVE",
+        ).save(action="test_renewal_prev_ct", app_source="test")
+
+        # 1) 금액·특약 변동 없는 경우: condition_changed_count == 0
+        same_diff = build_renewal_diff(
+            prev_ct,
+            {
+                "deposit": 5_000_000,
+                "monthly_rent": 450_000,
+                "maintenance_fee": 50_000,
+                "cleaning_fee": 100_000,
+                "move_in_date": "2026-12-17",
+                "lease_term_months": 12,
+                "pay_timing": "후불",
+                "special_terms": "반려동물 사육 금지",
+            },
+        )
+        self.assertEqual(same_diff["condition_changed_count"], 0)
+        self.assertTrue(any(it["field"] == "period" and it["changed"] for it in same_diff["items"]))
+
+        # 2) 월세 인상 + 특약 변경 연장 세션 생성 후 두 API 모두 diff 반환 확인
+        ren_sess = CoSignSession(
+            branch="main",
+            id_building=r.id_building,
+            building_name="시크빌",
+            id_room=r.id,
+            room_no=r.room_no,
+            id_tenant=t.id,
+            mode="RENEWAL",
+            prev_contract_id=prev_ct.id,
+            status="IN_PROGRESS",
+            current_step=2,
+            terms={
+                "tenant_name": t.name,
+                "tenant_phone": t.phone,
+                "deposit": 5_000_000,
+                "monthly_rent": 500_000,
+                "maintenance_fee": 50_000,
+                "cleaning_fee": 100_000,
+                "move_in_date": "2026-12-17",
+                "lease_term_months": 12,
+                "pay_timing": "후불",
+                "special_terms": "반려동물 사육 금지, 주차 1대 무료",
+            },
+        ).save(action="test_renewal_sess_diff", app_source="test")
+
+        tn_hdr = {"Authorization": f"Bearer {tenant_token(t)}"}
+        s_res = self.client.get(f"/api/rent3_contract/sessions/{ren_sess.id}", headers=tn_hdr)
+        self.assertEqual(s_res.status_code, 200, s_res.text)
+        rc = s_res.json().get("renewal_context") or {}
+        self.assertIn("diff", rc)
+        diff = rc["diff"]
+        self.assertEqual(diff["condition_changed_count"], 2)
+        by_field = {it["field"]: it for it in diff["items"]}
+        self.assertFalse(by_field["deposit"]["changed"])
+        self.assertEqual(by_field["deposit"]["diff_text"], "동일")
+        self.assertTrue(by_field["monthly_rent"]["changed"])
+        self.assertIn("+50,000원", by_field["monthly_rent"]["diff_text"])
+        self.assertTrue(by_field["special_terms"]["changed"])
+        self.assertEqual(by_field["special_terms"]["diff_text"], "변경됨")
+
+        rtok = issue_renewal_guest_token(ren_sess.id, t.phone)
+        g_res = self.client.get(
+            f"/api/rent3_contract/guest-renewal/{ren_sess.id}?rtok={rtok}",
+            headers=tn_hdr,
+        )
+        self.assertEqual(g_res.status_code, 200, g_res.text)
+        g_body = g_res.json().get("renewal") or {}
+        self.assertIn("renewal_diff", g_body)
+        self.assertEqual(g_body["renewal_diff"]["condition_changed_count"], 2)
+        self.assertEqual(g_body["prev_contract"]["monthly_rent"], 450_000)
+        self.assertEqual(g_body["prev_contract"]["special_terms"], "반려동물 사육 금지")
+
+        # 3) 공용 비교 모듈 및 프론트엔드 4곳 연동 검증
+        checks = [
+            ("shared_ui/r3_renewal_diff.js", ("window.R3RenewalDiff", "이전 계약 대비 변경 비교", "재계약 (변경 후)")),
+            ("apps/rent_dist/rent3_contract/frontend/easy.js", ("renderRenewalComparisonCard", "R3RenewalDiff.renderCard")),
+            ("apps/rent_dist/rent3_contract/frontend/wizard.js", ("buildRenewalDiffHtml", "R3RenewalDiff.renderCard")),
+            ("apps/rent_dist/rent3_contract/frontend/steps.js", ("R3RenewalDiff.renderCard", "rc.diff")),
+            ("apps/rent_dist/rent3_tenant/frontend/myhome.js", ("R3RenewalDiff.renderCard", "연장 재계약 도착")),
+        ]
+        for rel, needles in checks:
+            with open(os.path.join(ROOT, rel), encoding="utf-8") as fh:
+                txt = fh.read()
+            for needle in needles:
+                self.assertIn(needle, txt, f"{rel} missing {needle}")
+
+    def test_renewal_handwritten_signature_pad_and_pdf_sealing(self):
+        """연장(재계약) 시 임차인·임대인 자필 서명(PNG data URL) 저장·채팅 누출 방지·PDF 봉인 검증."""
+        lsr = Lessor.first(branch="main")
+        t = Tenant.first(branch="main", status="ACTIVE")
+        self.assertIsNotNone(lsr)
+        self.assertIsNotNone(t)
+        r = Room.first(branch="main", room_no=t.room_no)
+        self.assertIsNotNone(r)
+
+        # 1x1 유효 PNG data URL
+        tiny_png = (
+            "data:image/png;base64,"
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+        )
+        prev_ct = Contract(
+            branch="main",
+            id_building=r.id_building,
+            id_room=r.id,
+            room_no=r.room_no,
+            id_tenant=t.id,
+            tenant_name=t.name,
+            tenant_phone=t.phone,
+            deposit=5_000_000,
+            monthly_rent=450_000,
+            maintenance_fee=50_000,
+            move_in_date="2025-12-17",
+            expiry_date="2026-12-16",
+            pay_timing="후불",
+            status="ACTIVE",
+        ).save(action="test_hand_sig_prev_ct", app_source="test")
+
+        ren_sess = CoSignSession(
+            branch="main",
+            id_building=r.id_building,
+            building_name="시크빌",
+            id_room=r.id,
+            room_no=r.room_no,
+            id_tenant=t.id,
+            lessor_name=lsr.name,
+            mode="RENEWAL",
+            prev_contract_id=prev_ct.id,
+            status="IN_PROGRESS",
+            current_step=3,
+            renewal_registry_checked_at="2026-12-17T08:00:00+09:00",
+            terms={
+                "tenant_name": t.name,
+                "tenant_phone": t.phone,
+                "deposit": 5_000_000,
+                "monthly_rent": 450_000,
+                "maintenance_fee": 50_000,
+                "move_in_date": "2026-12-17",
+                "lease_term_months": 12,
+                "pay_timing": "후불",
+            },
+        ).save(action="test_hand_sig_sess", app_source="test")
+
+        rtok = issue_renewal_guest_token(ren_sess.id, t.phone)
+        tn_hdr = {"Authorization": f"Bearer {tenant_token(t)}"}
+        lsr_hdr = {"Authorization": f"Bearer {lessor_token(lsr)}"}
+
+        # 1) 임차인 자필 서명 제출
+        r_sign = self.client.post(
+            f"/api/rent3_contract/guest-renewal/{ren_sess.id}/sign",
+            headers=tn_hdr,
+            json={
+                "rtok": rtok,
+                "phone": t.phone,
+                "signature_name": t.name,
+                "signature_image": tiny_png,
+                "option_checked": True,
+                "option_opinion": "에어컨 정상 확인",
+            },
+        )
+        self.assertEqual(r_sign.status_code, 200, r_sign.text)
+        updated = CoSignSession.get(ren_sess.id)
+        self.assertEqual(updated.tenant_signature, tiny_png)
+
+        # 채팅 기록에 base64 문자열이 노출되지 않고 실명이 기록되어야 함
+        chats = DirectChat.find(branch="main", room_no=r.room_no)
+        self.assertTrue(any(c.sender_name == t.name and "data:image/" not in c.message for c in chats))
+
+        # 2) 임대인 대기 목록에 자필 이미지 전달 확인 + 임대인 자필 서명 최종 승인 → PDF 봉인
+        r_pend = self.client.get("/api/rent3_contract/renewal-approvals/pending?branch=main", headers=lsr_hdr)
+        self.assertEqual(r_pend.status_code, 200, r_pend.text)
+        row = next(x for x in r_pend.json()["items"] if x["id"] == ren_sess.id)
+        self.assertEqual(row["tenant_signature"], tiny_png)
+
+        r_app = self.client.post(
+            f"/api/rent3_contract/sessions/{ren_sess.id}/lessor-renewal-approve",
+            headers=lsr_hdr,
+            json={
+                "registry_checked": True,
+                "opinion_checked": True,
+                "lessor_memo": "확인 완료",
+                "signature_name": lsr.name,
+                "signature_image": tiny_png,
+            },
+        )
+        self.assertEqual(r_app.status_code, 200, r_app.text)
+        ct_id = r_app.json()["contract"]["id"]
+        ct = Contract.get(ct_id)
+        self.assertEqual(ct.tenant_signature, tiny_png)
+        self.assertEqual(ct.lessor_signature, tiny_png)
+
+        pdf_bytes = contract_pdf.build_contract_pdf(ct)
+        self.assertTrue(pdf_bytes.startswith(b"%PDF-"))
+        self.assertGreater(len(pdf_bytes), 2000)
+
+        # 3) 프론트엔드 자필 서명 패드 존재 확인
+        with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_contract", "frontend", "easy.js"), encoding="utf-8") as ef:
+            easy_js = ef.read()
+        for needle in ("rnSigCanvas", "btnRnClearSig", "signature_image", "자필 전자서명"):
+            self.assertIn(needle, easy_js, needle)
+        with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_lessor", "frontend", "contracts.js"), encoding="utf-8") as cf:
+            contracts_js = cf.read()
+        for needle in ("raSigCanvas", "raClearSigBtn", "임차인 자필 서명", "signature_image"):
+            self.assertIn(needle, contracts_js, needle)
+
+    def test_onsite_precontract_and_step4_handwritten_signatures_and_pdf(self):
+        """신규 간편 대면 계약(임차인·임대인 자필 서명)과 Step 4 자필 필수 검증 및 RGBA PNG PDF 날인 확인."""
+        import base64
+        import io
+        from PIL import Image, ImageDraw
+        from reportlab.lib.styles import ParagraphStyle  # type: ignore[import-untyped]
+
+        # 1) 투명 배경 RGBA 캔버스 서명 PNG 생성 후 _sig_flowable 변환 확인
+        im = Image.new("RGBA", (600, 130), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        d.line([(40, 80), (220, 40), (420, 90), (540, 50)], fill=(15, 23, 42, 255), width=4)
+        buf = io.BytesIO()
+        im.save(buf, format="PNG")
+        canvas_png = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+
+        fl = contract_pdf._sig_flowable(canvas_png, ParagraphStyle("sigtest"))
+        self.assertEqual(type(fl).__name__, "Image")
+
+        # 2) 간편 대면 신규 계약 전체 흐름: 임차인 자필 서명 → 임대인 현장 승인 자필 서명 → 계약금 확정 → Contract/PDF 반영
+        lsr = Lessor.first(branch="main")
+        self.assertIsNotNone(lsr)
+        lsr_hdr = {"Authorization": f"Bearer {lessor_token(lsr)}"}
+        vacant = next((rm for rm in Room.find(branch="main") if not rm.is_occupied), None)
+        if vacant is None:
+            vacant = Room(
+                branch="main",
+                id_building=Building.first(branch="main").id,
+                room_no="998",
+                deposit=5_000_000,
+                monthly_rent=450_000,
+                maintenance_fee=50_000,
+                is_published=True,
+            ).save(action="test_sig_vacant", app_source="test")
+
+        pc = precontract.create_precontract(
+            branch="main",
+            room_no=vacant.room_no,
+            applicant_name="서명테스트",
+            applicant_phone="010-7788-9900",
+            pin="1234",
+            visit_date="2026-12-20",
+            visit_time="14:00",
+            move_in_date="2026-12-25",
+            lease_term_months=12,
+            checks={
+                "consent_privacy": True,
+                "consent_precontract": True,
+                "consent_direct": True,
+                "registry_checked": True,
+                "terms_checked": True,
+                "precontract_checked": True,
+            },
+        )
+        pc_tok = precontract.issue_pc_token(pc.id, pc.applicant_phone)
+        precontract.reply_visit(pc, "현장에서 뵙겠습니다.")
+
+        r_os = self.client.post(
+            f"/api/rent3_contract/precontract/{pc.id}/onsite-sign",
+            json={
+                "pc_token": pc_tok,
+                "onsite_id_checked": True,
+                "onsite_facility_checked": True,
+                "signature_name": "서명테스트",
+                "signature_image": canvas_png,
+                "facility_memo": "시설 정상",
+            },
+        )
+        self.assertEqual(r_os.status_code, 200, r_os.text)
+        self.assertEqual(r_os.json()["precontract"]["tenant_signature"], canvas_png)
+
+        r_oa = self.client.post(
+            f"/api/rent3_contract/precontract/{pc.id}/lessor-onsite-approve",
+            headers=lsr_hdr,
+            json={
+                "id_checked": True,
+                "terms_checked": True,
+                "lessor_memo": "확인 완료",
+                "signature_image": canvas_png,
+            },
+        )
+        self.assertEqual(r_oa.status_code, 200, r_oa.text)
+        self.assertEqual(r_oa.json()["precontract"]["lessor_signature"], canvas_png)
+
+        r_comp = self.client.post(
+            f"/api/rent3_contract/precontract/{pc.id}/lessor-complete",
+            headers=lsr_hdr,
+            json={"deposit_confirmed": True},
+        )
+        self.assertEqual(r_comp.status_code, 200, r_comp.text)
+        ct_id = r_comp.json()["contract_id"]
+        ct = Contract.get(ct_id)
+        self.assertEqual(ct.tenant_signature, canvas_png)
+        self.assertEqual(ct.lessor_signature, canvas_png)
+
+        pdf_bytes = contract_pdf.build_contract_pdf(ct)
+        self.assertTrue(pdf_bytes.startswith(b"%PDF-"))
+        self.assertIn(b"/Subtype /Image", pdf_bytes)
+
+        # 3) 공용 자필 서명 모듈 및 프론트엔드 자필 필수 검증 확인
+        with open(os.path.join(ROOT, "shared_ui", "r3_sigpad.js"), encoding="utf-8") as spf:
+            sigpad_js = spf.read()
+        for needle in ("window.R3SigPad", "fieldHtml", "previewHtml", "hasStroke", "destroy"):
+            self.assertIn(needle, sigpad_js, needle)
+        with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_contract", "frontend", "easy.js"), encoding="utf-8") as ef:
+            easy_js = ef.read()
+        for needle in ("onSigCanvas", "btnOnClearSig", "onSigPad.hasStroke()", "R3SigPad.bind"):
+            self.assertIn(needle, easy_js, needle)
+        with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_lessor", "frontend", "contracts.js"), encoding="utf-8") as cf:
+            contracts_js = cf.read()
+        for needle in ("oaSigCanvas", "oaClearSigBtn", "oaPad.hasStroke()", "R3SigPad.previewHtml"):
+            self.assertIn(needle, contracts_js, needle)
+        with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_contract", "frontend", "steps.js"), encoding="utf-8") as sf:
+            steps_js = sf.read()
+        self.assertIn("activeSigPad.hasStroke()", steps_js)
+        self.assertIn("sigCanvasHint", steps_js)
 
 
 if __name__ == "__main__":

@@ -119,6 +119,41 @@ if ($portBusy) {
     exit 1
 }
 
+function Test-PortBindable {
+    param([int]$TestPort)
+    $listener = $null
+    try {
+        $listener = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Any, $TestPort)
+        $listener.Start()
+        return $true
+    } catch {
+        return $false
+    } finally {
+        if ($listener) { try { $listener.Stop() } catch {} }
+    }
+}
+
+if (-not $RestoreOnly -and -not (Test-PortBindable -TestPort $Port)) {
+    $origPort = $Port
+    $pickedPort = 0
+    foreach ($cand in @(8888, 9080, 9000, 18080, 28080, 3080, 5080)) {
+        if ($cand -eq $origPort) { continue }
+        $busy = Get-NetTCPConnection -LocalPort $cand -State Listen -ErrorAction SilentlyContinue
+        if (-not $busy -and (Test-PortBindable -TestPort $cand)) {
+            $pickedPort = $cand
+            break
+        }
+    }
+    if ($pickedPort -gt 0) {
+        Write-Host "[WARN] 포트 $origPort 이(가) Windows 시스템 예약(winnat/Hyper-V)에 차단되어 포트 $pickedPort 로 자동 전환합니다." -ForegroundColor Yellow
+        Write-Host "       (8080을 다시 쓰려면 관리자 PowerShell에서: net stop winnat; net start winnat)" -ForegroundColor DarkYellow
+        $Port = $pickedPort
+    } else {
+        Write-Host "[ERROR] 포트 $origPort 및 대체 포트 모두 바인딩할 수 없습니다. 관리자 PowerShell에서 'net stop winnat; net start winnat' 실행 후 다시 시도해 주세요." -ForegroundColor Red
+        exit 1
+    }
+}
+
 # Remove legacy dev sample folder (data\rent3_pool) if still present; local tests always use isolated coolify_live copy
 $legacySampleDir = Join-Path $RootDir "data\rent3_pool"
 if (($TargetDir -ne $legacySampleDir) -and (Test-Path -LiteralPath $legacySampleDir)) {
@@ -190,11 +225,37 @@ $env:RENT3_POOL_DIR = $TargetDir
 $env:RENT3_DEMO_SEED = "0"
 $cryptoStatus = if ($env:MASTER_CRYPTO_KEY -or $env:RENT3_CRYPTO_KEY) { "SET" } else { "NOT SET (optional: data\private\coolify.env)" }
 
+$lanIps = @()
+$tsIps = @()
+try {
+    $allV4 = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+        Where-Object { $_.IPAddress -notlike "127.*" -and $_.IPAddress -notlike "169.254.*" }
+    foreach ($entry in $allV4) {
+        $alias = [string]$entry.InterfaceAlias
+        if ($alias -match "Tailscale") {
+            $tsIps += $entry
+        } elseif ($alias -notmatch "vEthernet|WSL|Hyper-V|Docker|Virtual|VMware|VirtualBox|Loopback") {
+            $lanIps += $entry
+        }
+    }
+} catch {}
+
 Write-Host "============================================================" -ForegroundColor Cyan
 Write-Host " Starting Local Test Server (Isolated Coolify Data Copy)" -ForegroundColor Cyan
 Write-Host " - Pool Dir   : $TargetDir (Coolify 원본과 완전 격리)" -ForegroundColor White
 Write-Host " - Demo Seed  : OFF (개발 샘플 미생성)" -ForegroundColor White
-Write-Host " - Portal URL : http://localhost:$Port/rent3/" -ForegroundColor White
+Write-Host " - PC URL     : http://localhost:$Port/rent3/" -ForegroundColor White
+if ($lanIps.Count -gt 0) {
+    foreach ($ip in $lanIps) {
+        Write-Host (" - Phone URL  : http://{0}:{1}/rent3/  ({2})" -f $ip.IPAddress, $Port, $ip.InterfaceAlias) -ForegroundColor Green
+    }
+    Write-Host (" - Promo URL  : http://{0}:{1}/rent3_promo/" -f $lanIps[0].IPAddress, $Port) -ForegroundColor Green
+} else {
+    Write-Host " - Phone URL  : (LAN IP 감지 안 됨 — ipconfig 확인)" -ForegroundColor DarkGray
+}
+foreach ($ts in $tsIps) {
+    Write-Host (" - Tailscale  : http://{0}:{1}/rent3/  (고정 IP)" -f $ts.IPAddress, $Port) -ForegroundColor Yellow
+}
 Write-Host " - Crypto Key : $cryptoStatus" -ForegroundColor White
 Write-Host "============================================================" -ForegroundColor Cyan
 

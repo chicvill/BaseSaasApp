@@ -666,7 +666,17 @@
       <label class="ez-check-box" id="lblOnId"><input type="checkbox" id="chkOnId"><span>임대인과 현장에서 신분증을 상호 확인했습니다.</span></label>
       <label class="ez-check-box" id="lblOnFac"><input type="checkbox" id="chkOnFac"><span>호실 시설·옵션·벽지 상태를 직접 확인했습니다.</span></label>
       <div class="ez-field"><label>시설·도배 상태 및 제시 조건 (선택)</label><input id="fFacMemo" class="ez-input" placeholder="예: 입주 전 안방 도배 보수 요청, 에어컨·도어락 정상 확인"></div>
-      <div class="ez-field"><label>전자서명 (본인 실명 입력)</label><input id="fSig" class="ez-input" value="${esc(p.applicant_name)}" placeholder="본인 성명"></div>
+      ${window.R3SigPad.fieldHtml({
+        canvasId: "onSigCanvas",
+        clearBtnId: "btnOnClearSig",
+        hintId: "onSigHint",
+        wrapClass: "ez-field",
+        clearBtnClass: "ez-btn ez-btn--sm",
+        width: 600,
+        height: 150,
+        cssHeight: 130,
+      })}
+      <div class="ez-field"><label>정자 서명 성명 확인</label><input id="fSig" class="ez-input" value="${esc(p.applicant_name)}" placeholder="본인 성명"></div>
       <div class="ez-info-list" style="background:#eff6ff;border-color:#bfdbfe;font-size:12.5px;line-height:1.6;">
         <div style="font-weight:800;color:#1e3a8a;margin-bottom:4px;">✨ ${bldgPrefix}입주 회원 특혜</div>
         • 🔑 <strong>도어락 · 공동현관 번호 비대면 안전 수령</strong> (잔금 확인 즉시 개방)<br>
@@ -718,6 +728,12 @@
         S.pc = res.precontract; render();
       } catch (err) { showAlert("err", err.message); }
     });
+    const onSigPad = window.R3SigPad.bind(host, {
+      canvasId: "onSigCanvas",
+      clearBtnId: "btnOnClearSig",
+      hintId: "onSigHint",
+    });
+
     document.getElementById("btnOnsiteSign").addEventListener("click", async function () {
       const idOk = document.getElementById("chkOnId").checked;
       const facOk = document.getElementById("chkOnFac").checked;
@@ -729,8 +745,10 @@
       showAlert("", "");
       if (!idOk || !facOk) { showAlert("err", "현장 신분증 확인 및 시설·옵션 확인을 모두 체크해 주세요."); return; }
       if (!memOk) { showAlert("err", `${p.building_name ? `${p.building_name} ` : ""}입주 회원 특혜 확인 및 자동 회원가입 동의에 체크해 주세요.`); return; }
-      if (sig.length < 2) { showAlert("err", "전자서명(본인 성명)을 입력해 주세요."); return; }
+      if (!onSigPad.hasStroke()) { showAlert("err", "자필 서명 패드에 손가락 또는 마우스로 직접 서명해 주세요."); return; }
+      if (sig.length < 2) { showAlert("err", "정자 서명 성명 확인란에 본인 성명을 입력해 주세요."); return; }
       if (pw !== pw2) { showAlert("err", "비밀번호와 비밀번호 확인이 일치하지 않습니다."); return; }
+      const sigImage = onSigPad.toDataURL();
       this.disabled = true;
       try {
         const res = await api(`/${encodeURIComponent(p.id)}/onsite-sign`, {
@@ -740,6 +758,7 @@
             onsite_id_checked: true,
             onsite_facility_checked: true,
             signature_name: sig,
+            signature_image: sigImage,
             facility_memo: memo,
             new_password: pw,
           }),
@@ -794,6 +813,15 @@
       <div style="font-weight:800;">✅ AI 당일 등기부등본 검토 통과</div>
       <div>열람일시: <strong>${esc(String(rd.viewed_at || "-").replace("T", " "))}</strong> · 소유자: <strong>${esc(rd.owner_name || "-")}</strong> · 근저당: <strong>${fmtWon(rd.mortgage_total)}</strong> · 압류/신탁: <strong>${esc(rd.seizure_or_trust || "없음")}</strong></div>
     </div>`;
+  }
+
+  function renderRenewalComparisonCard(r) {
+    return window.R3RenewalDiff.renderCard(r.renewal_diff, {
+      prev: r.prev_contract,
+      next: r.terms,
+      subtitle: `임차인 ${r.tenant_name || "-"} · 임대인 ${r.lessor_name || "-"}`,
+      margin: "10px 0 12px",
+    });
   }
 
   function renderGuestRenewal() {
@@ -946,8 +974,8 @@
         <span class="ez-step-tag" style="background:#fffbeb;color:#92400e;">⏳ 임대인 최종 확인 · 승인 대기</span>
         <h2 class="ez-title">임대인의 최종 승인을 기다리고 있습니다</h2>
         <p class="ez-sub">당일 등기부 확인과 옵션·시설 의견 및 전자서명이 임대인에게 전달되었습니다. 임대인이 확인·승인하면 연장 계약서 PDF가 바로 생성됩니다.</p>
+        ${renderRenewalComparisonCard(r)}
         <div class="ez-info-list">
-          <div class="ez-info-row"><span>호실 / 조건</span><strong>${esc(r.room_no)}호 · 보 ${fmtWon(t.deposit)} / 월 ${fmtWon(t.monthly_rent)}</strong></div>
           <div class="ez-info-row"><span>등기부 확인</span><strong>✅ AI 검토 및 이상 없음 완료</strong></div>
           <div class="ez-info-row"><span>제출한 옵션·시설 의견</span><strong>${esc(r.tenant_option_opinion || "현 상태 이상 없음")}</strong></div>
           <div class="ez-info-row"><span>전자서명 제출</span><strong>${esc(String(r.tenant_signed_at || "").slice(0, 16).replace("T", " "))}</strong></div>
@@ -995,13 +1023,7 @@
           ${esc(r.lessor_return_reason)}
         </div>` : ""}
 
-      <div class="ez-info-list">
-        <div class="ez-info-row"><span>임차인 / 임대인</span><strong>${esc(r.tenant_name)} / ${esc(r.lessor_name)}</strong></div>
-        <div class="ez-info-row"><span>기존 계약 조건</span><strong>보 ${fmtWon(prev.deposit)} / 월 ${fmtWon(prev.monthly_rent)} (만기 ${esc(prev.expiry_date || "-")})</strong></div>
-        <div class="ez-info-row"><span>연장 보증금 / 월세</span><strong style="color:#1d4ed8;">보 ${fmtWon(t.deposit)} / 월 ${fmtWon(t.monthly_rent)} (${esc(t.pay_timing || "후불")})</strong></div>
-        <div class="ez-info-row"><span>관리비 / 연장 기간</span><strong>${fmtWon(t.maintenance_fee)} / ${Number(t.lease_term_months || 12)}개월</strong></div>
-        <div class="ez-info-row"><span>새 계약 기간</span><strong>${esc(t.move_in_date || "-")} ~ ${esc(t.expiry_est || "-")}</strong></div>
-      </div>
+      ${renderRenewalComparisonCard(r)}
 
       <div style="margin:10px 0;padding:11px 13px;border-radius:12px;background:#f8fafc;border:1px solid #cbd5e1;font-size:12.5px;line-height:1.6;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
@@ -1030,8 +1052,18 @@
              </div>
            </div>
            <label class="ez-check-box" id="lblRnAgree"><input type="checkbox" id="chkRnAgree"><span>위 연장 계약 조건·특약·등기부 확인 및 옵션·시설 의견 제출에 모두 동의합니다.</span></label>
-           <div class="ez-field"><label>전자서명 (본인 실명 입력)</label><input id="fRnSig" class="ez-input" value="${esc(r.tenant_name)}" placeholder="본인 성명"></div>
-           <div class="ez-actions"><button type="button" id="btnRnSign" class="ez-btn ez-btn--pri">✍️ 전자서명 제출 (임대인 최종 승인 요청)</button></div>`
+           ${window.R3SigPad.fieldHtml({
+             canvasId: "rnSigCanvas",
+             clearBtnId: "btnRnClearSig",
+             hintId: "rnSigHint",
+             wrapClass: "ez-field",
+             clearBtnClass: "ez-btn ez-btn--sm",
+             width: 600,
+             height: 150,
+             cssHeight: 130,
+           })}
+           <div class="ez-field"><label>정자 서명 성명 확인</label><input id="fRnSig" class="ez-input" value="${esc(r.tenant_name)}" placeholder="본인 성명"></div>
+           <div class="ez-actions"><button type="button" id="btnRnSign" class="ez-btn ez-btn--pri">✍️ 자필 전자서명 제출 (임대인 최종 승인 요청)</button></div>`
         : `<div style="margin:10px 0;padding:12px 14px;border-radius:12px;background:#fffbeb;border:1.5px solid #f59e0b;color:#78350f;font-size:13px;line-height:1.65;">
              <div style="font-weight:800;color:#92400e;margin-bottom:4px;">🏛️ ② 당일 등기부등본 열람 · AI 검토 (필수)</div>
              <div>법원 인터넷등기소에서 <strong style="color:#dc2626;">당일</strong> 등기부등본을 열람(1,200원)하여 AI의 검토를 받지 않으면 다음으로 진행할 수 없습니다. 신규 근저당·압류·신탁 등으로 <strong>경매 배당 순위가 바뀌는 상황</strong>이면 연장을 중단해야 합니다.</div>
@@ -1127,19 +1159,29 @@
       const agChk = document.getElementById("chkRnAgree");
       optChk.addEventListener("change", () => optChk.closest("label").classList.toggle("is-checked", optChk.checked));
       agChk.addEventListener("change", () => agChk.closest("label").classList.toggle("is-checked", agChk.checked));
+
+      const rnSigPad = window.R3SigPad.bind(host, {
+        canvasId: "rnSigCanvas",
+        clearBtnId: "btnRnClearSig",
+        hintId: "rnSigHint",
+      });
+
       document.getElementById("btnRnSign").addEventListener("click", async function () {
         const sig = document.getElementById("fRnSig").value.trim();
         const opinion = document.getElementById("fRnOpinion").value.trim();
         showAlert("", "");
         if (!optChk.checked) { showAlert("err", "호실 옵션·시설 상태 및 연장 계약 조건 확인 체크박스를 선택해 주세요."); return; }
         if (!agChk.checked) { showAlert("err", "연장 계약 조건 및 특약·등기부 확인·옵션 의견 내용에 동의해 주세요."); return; }
-        if (sig.length < 2) { showAlert("err", "전자서명(본인 성명)을 입력해 주세요."); return; }
+        if (!rnSigPad.hasStroke()) { showAlert("err", "자필 서명 패드에 손가락 또는 마우스로 직접 서명해 주세요."); return; }
+        if (sig.length < 2) { showAlert("err", "정자 서명 성명 확인란에 본인 성명을 입력해 주세요."); return; }
+        const sigImage = rnSigPad.toDataURL();
         this.disabled = true;
         try {
           const res = await renApi("/sign", {
             rtok: S.rtok,
             phone: S.renewalPhone,
             signature_name: sig,
+            signature_image: sigImage,
             option_checked: true,
             option_opinion: opinion,
           });

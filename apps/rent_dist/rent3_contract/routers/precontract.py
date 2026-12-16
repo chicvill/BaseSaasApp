@@ -68,6 +68,7 @@ class OnsiteSignReq(BaseModel):
     onsite_facility_checked: bool = False
     onsite_id_checked: bool = False
     signature_name: str = ""
+    signature_image: str = ""
     facility_memo: str = ""
     new_password: str = ""
 
@@ -85,6 +86,8 @@ class LessorOnsiteApproveReq(BaseModel):
     id_checked: bool = False
     terms_checked: bool = False
     lessor_memo: str = ""
+    signature_name: str = ""
+    signature_image: str = ""
 
 
 class DepositSentReq(BaseModel):
@@ -224,6 +227,7 @@ def precontract_onsite_sign(pc_id: str, req: OnsiteSignReq, request: Request) ->
         onsite_facility_checked=req.onsite_facility_checked,
         onsite_id_checked=req.onsite_id_checked,
         signature_name=req.signature_name,
+        signature_image=req.signature_image,
         facility_memo=req.facility_memo,
         new_password=req.new_password,
     )
@@ -298,7 +302,7 @@ def precontract_lessor_complete(pc_id: str, req: LessorCompleteReq, request: Req
     res = pc_mod.lessor_complete_precontract(
         pc=pc,
         lessor=lsr,
-        lessor_signature=req.lessor_signature or lsr.name,
+        lessor_signature=req.lessor_signature or pc.lessor_signature or lsr.name,
         deposit_confirmed=req.deposit_confirmed,
     )
     extra = f" (타 가계약 {res['closed_others']}건 자동 마감)" if res["closed_others"] else ""
@@ -339,6 +343,8 @@ def precontract_lessor_onsite_approve(pc_id: str, req: LessorOnsiteApproveReq, r
         id_checked=req.id_checked,
         terms_checked=req.terms_checked,
         lessor_memo=req.lessor_memo,
+        signature_name=req.signature_name,
+        signature_image=req.signature_image,
     )
     return {
         "success": True,

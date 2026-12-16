@@ -528,24 +528,43 @@
     const ct = data.contract || {};
     const roomNo = ec.room_no || r.room_no || ct.room_no || "";
     const renUrl = ec.renewal_url || data.renewal_url || `/rent3_contract/?session=${encodeURIComponent(ec.cosign_session_id)}&role=tenant&chat=1`;
+    const prevDep = Number(ct.deposit || 0);
+    const prevRent = Number(ct.monthly_rent || 0);
+    const prevFee = Number(ct.maintenance_fee || 0);
+    const nextDep = Number(ec.proposed_deposit != null ? ec.proposed_deposit : prevDep);
+    const nextRent = Number(ec.proposed_monthly_rent != null ? ec.proposed_monthly_rent : prevRent);
+    const nextFee = Number(ec.proposed_maintenance_fee != null ? ec.proposed_maintenance_fee : prevFee);
+    const nextTerm = Number(ec.proposed_term_months || 12);
+    const diffCardHtml = window.R3RenewalDiff.renderCard(null, {
+      prev: {
+        deposit: prevDep,
+        monthly_rent: prevRent,
+        maintenance_fee: prevFee,
+        move_in_date: ct.move_in_date,
+        expiry_date: ct.expiry_date,
+      },
+      next: {
+        deposit: nextDep,
+        monthly_rent: nextRent,
+        maintenance_fee: nextFee,
+        lease_term_months: nextTerm,
+      },
+      title: "📋 이전 계약 대비 변경 비교",
+      footerHtml: ec.renewal_note
+        ? `<div style="padding:8px 10px;border-top:1px dashed #93c5fd;background:#f8fafc;font-size:12.5px;color:#1e3a8a;">💬 ${esc(ec.renewal_note)}</div>`
+        : "",
+      margin: "0 0 12px",
+    });
     const wrap = document.createElement("div");
     wrap.id = "r3TenantRenewalModal";
     wrap.style.cssText = "position:fixed;inset:0;z-index:965;background:rgba(15,23,42,.56);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;";
     wrap.innerHTML = `
-      <div class="bass-card" style="width:100%;max-width:440px;background:#fff;border-radius:18px;padding:20px;box-shadow:0 24px 60px rgba(15,23,42,.28);font-size:13.5px;line-height:1.65;">
+      <div class="bass-card" style="width:100%;max-width:460px;max-height:92vh;overflow-y:auto;background:#fff;border-radius:18px;padding:20px;box-shadow:0 24px 60px rgba(15,23,42,.28);font-size:13.5px;line-height:1.65;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
           <h3 style="margin:0;font-size:17px;font-weight:900;color:#0f172a;">🤝 ${esc(b.building_name || "")} ${esc(roomNo)}호 연장 재계약 도착</h3>
           <button type="button" id="tnRenCloseX" class="bass-btn bass-btn--sm" style="min-width:36px;padding:4px 10px;">✕</button>
         </div>
-        <div style="padding:12px 14px;border-radius:12px;background:#eff6ff;border:1.5px solid #93c5fd;color:#1e3a8a;margin-bottom:12px;">
-          <div>임대인이 만기(<strong>${esc(ct.expiry_date || "-")}</strong>) 연장 재계약 조건을 보냈습니다.</div>
-          <div style="margin-top:6px;">
-            • 보증금: <strong>${fmtWon(ec.proposed_deposit || 0)}</strong><br>
-            • 월세: <strong>${fmtWon(ec.proposed_monthly_rent || 0)}</strong> · 관리비: <strong>${fmtWon(ec.proposed_maintenance_fee || 0)}</strong><br>
-            • 연장 기간: <strong>${Number(ec.proposed_term_months || 12)}개월</strong>
-          </div>
-          ${ec.renewal_note ? `<div style="margin-top:6px;padding-top:6px;border-top:1px dashed #93c5fd;font-size:12.5px;">💬 ${esc(ec.renewal_note)}</div>` : ""}
-        </div>
+        ${diffCardHtml}
         <div style="font-size:12.5px;color:#475569;margin-bottom:14px;">
           주택임대차보호법 5% 상한 보호 기준이 적용된 조건입니다. 연장 계약방에서 조건을 확인한 뒤 전자서명하시면 재계약이 완료됩니다.
         </div>

@@ -392,9 +392,12 @@ def submit_renewal_tenant_sign(
     signature_name: str,
     option_checked: bool = False,
     option_opinion: str = "",
+    signature_image: str = "",
     app_source: str = "rent3_contract",
 ) -> CoSignSession:
     """연장 계약 임차인 옵션·의견 확인 및 전자서명 제출 — 임대인 최종 확인·승인 대기(2-A안)."""
+    from ..contract_pdf import validate_signature_image
+
     if self.mode != "RENEWAL":
         raise DomainError("연장 계약 세션에서만 사용할 수 있습니다.")
     if self.status == "COMPLETED":
@@ -408,8 +411,11 @@ def submit_renewal_tenant_sign(
     if not option_checked:
         raise DomainError("호실 옵션·시설 상태 및 연장 계약 조건 확인에 체크해 주세요.")
     sig = (signature_name or "").strip()
-    if len(sig) < 2:
-        raise DomainError("전자서명(본인 성명)을 2자 이상 입력해 주세요.")
+    sig_img = validate_signature_image(signature_image)
+    if not sig_img and len(sig) < 2:
+        raise DomainError("자필 서명을 그리거나 본인 성명을 2자 이상 입력해 주세요.")
+    signer_name = sig if (sig and not sig.startswith("data:image/")) else str((self.terms or {}).get("tenant_name") or "임차인").strip()
+    stored_sig = sig_img or sig
 
     self.ensure_renewal_ready()
     if self.call_status == "CALLING":
@@ -428,7 +434,7 @@ def submit_renewal_tenant_sign(
     self.tenant_option_opinion = opinion_clean
     self.step3_tenant_agreed = True
     self.tenant_verified = True
-    self.tenant_signature = sig
+    self.tenant_signature = stored_sig
     self.tenant_signed_at = ts
     self.lessor_return_reason = ""
     if self.current_step < 4:
@@ -438,7 +444,7 @@ def submit_renewal_tenant_sign(
     from .. import contract_chat
     contract_chat.system_note(
         saved,
-        f"✍️ 임차인({sig})이 등기부·옵션 확인 및 전자서명을 제출했습니다. [옵션·시설 의견: {opinion_clean}] 임대인의 최종 확인·승인을 기다리고 있습니다.",
+        f"✍️ 임차인({signer_name})이 등기부·옵션 확인 및 자필 전자서명을 제출했습니다. [옵션·시설 의견: {opinion_clean}] 임대인의 최종 확인·승인을 기다리고 있습니다.",
         step=4,
     )
     try:
@@ -447,9 +453,9 @@ def submit_renewal_tenant_sign(
             id_room=saved.id_room,
             room_no=saved.room_no,
             sender_role="tenant",
-            sender_name=sig,
+            sender_name=signer_name,
             message=(
-                f"[✍️ {saved.room_no}호 연장 계약 서명·의견 도착] 등기부 확인 및 전자서명을 완료했습니다.\n"
+                f"[✍️ {saved.room_no}호 연장 계약 서명·의견 도착] 등기부 확인 및 자필 전자서명을 완료했습니다.\n"
                 f"• 옵션·시설 의견: {opinion_clean}\n"
                 "임대인 앱에서 확인 후 최종 승인해 주세요."
             ),
@@ -461,7 +467,7 @@ def submit_renewal_tenant_sign(
         webpush.notify_lessor(
             saved.branch,
             title=f"🤝 {saved.room_no}호 연장 계약 최종 승인 대기",
-            body=f"{sig}님이 서명·옵션 의견('{opinion_clean}')을 제출했습니다. 확인 후 승인해 주세요.",
+            body=f"{signer_name}님이 자필 서명·옵션 의견('{opinion_clean}')을 제출했습니다. 확인 후 승인해 주세요.",
             url="/rent3_lessor/",
             tag=f"renewal-appr-{saved.id}",
         )
@@ -476,6 +482,7 @@ def approve_renewal_by_lessor(
     opinion_checked: bool = False,
     lessor_memo: str = "",
     signature_name: str = "",
+    signature_image: str = "",
     app_source: str = "rent3_lessor",
 ) -> Dict[str, Any]:
     """임대인이 임차인의 등기부 확인 내역 및 옵션·시설 의견을 확인·합의하고 연장 계약을 최종 체결(봉인)한다."""
@@ -502,8 +509,11 @@ def approve_renewal_by_lessor(
     self.step3_tenant_agreed = True
     if self.current_step < 4:
         self.current_step = 4
+    from ..contract_pdf import validate_signature_image
+
     self.lessor_verified = True
-    self.lessor_signature = (signature_name or self.lessor_name or "임대인").strip()
+    lsr_sig_img = validate_signature_image(signature_image)
+    self.lessor_signature = lsr_sig_img or (signature_name or self.lessor_name or "임대인").strip()
     self.lessor_signed_at = ts
     self.integrity_hash = self.compute_integrity_hash()
     if self.current_step < 5:

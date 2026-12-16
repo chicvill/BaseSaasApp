@@ -604,6 +604,29 @@
     });
   }
 
+  // ── 연장 재계약 이전 계약 대비 변경 비교 카드 ──
+  function buildRenewalDiffHtml(s) {
+    if (!isRenewal(s)) return "";
+    const rc = S.renewalContext || null;
+    if (!rc || !window.R3RenewalDiff) return "";
+    return window.R3RenewalDiff.renderCard(rc.diff, {
+      prev: {
+        deposit: rc.prev_deposit,
+        monthly_rent: rc.prev_monthly_rent,
+        maintenance_fee: rc.prev_maintenance_fee,
+        cleaning_fee: rc.prev_cleaning_fee,
+        move_in_date: rc.prev_move_in_date,
+        expiry_date: rc.prev_expiry_date,
+        pay_timing: rc.prev_pay_timing,
+        special_terms: rc.prev_special_terms,
+      },
+      next: s.terms || {},
+      title: "🔄 재계약 내용 · 이전 계약 대비 변경 비교",
+      subtitle: `노란색으로 표시된 항목이 기존 계약(${rc.prev_move_in_date ? `${rc.prev_move_in_date} ~ ${rc.prev_expiry_date || "-"}` : `만기 ${rc.prev_expiry_date || "-"}`}) 대비 달라진 조건입니다.`,
+      margin: "0 0 10px",
+    });
+  }
+
   // ── 단계별 3컬럼 테이블 생성 ──
   function renderStepBody(s, step) {
     const t = s.terms || {};
@@ -641,7 +664,8 @@
 
       case "renewal_reg": {
         const checkedAt = s.renewal_registry_checked_at || "";
-        const regTable = tableHtml(s, [
+        const diffBox = buildRenewalDiffHtml(s);
+        const regTable = diffBox + tableHtml(s, [
           [
             `<strong>연장 전 최신 등기부등본 열람 · 이상 없음 확인 (필수)</strong><div class="wz-sub">법원 인터넷등기소에서 최신 등기부를 열람하여 소유자 일치·신규 근저당·압류·신탁 및 경매 배당 순위 이상 없음을 확인합니다.</div>`,
             dash(),
@@ -747,6 +771,7 @@
 
       case "terms": {
         const summary = `보증금 ${fmtWon(t.deposit)} · 월세 ${fmtWon(t.monthly_rent)} · 관리비 ${fmtWon(t.maintenance_fee)} · ${t.move_in_date || "-"} (${t.lease_term_months || 12}개월)`;
+        const diffBox = buildRenewalDiffHtml(s);
         const openCnt = Number((S.chatSummary && S.chatSummary.open_count) || 0);
         const openItems = Array.isArray(S.chatSummary && S.chatSummary.open_items) ? S.chatSummary.open_items : [];
         const openBanner = openCnt > 0
@@ -757,7 +782,7 @@
                ${actBtn("💬 제안 확인 · 수락/거절 열기", "open_chat", true)}
              </div>`
           : "";
-        return openBanner + tableHtml(s, [
+        return diffBox + openBanner + tableHtml(s, [
           [
             `<strong>표준임대차계약서 · 특약 동의 (v${s.revision})</strong><div class="wz-sub">${esc(summary)}</div>`,
             cellFor("lessor", Boolean(s.step3_lessor_agreed), `동의 (v${s.revision})`, "", actBtn("📄 계약서 확인·동의", "open_terms", true)),

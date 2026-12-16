@@ -32,7 +32,7 @@ from apps.rent_dist._rent3_core.domains.cosign_registry import (
     verify_renewal_guest_token,
 )
 from apps.rent_dist._rent3_core.pool import now_iso
-from ._deps import APP_SRC, REGISTRY_AI_MAX_CALLS, _session_view
+from ._deps import APP_SRC, REGISTRY_AI_MAX_CALLS, _session_view, build_renewal_diff
 
 router = APIRouter()
 guest_router = APIRouter()
@@ -88,7 +88,8 @@ class GuestRenewalRegistryReq(BaseModel):
 class GuestRenewalSignReq(BaseModel):
     rtok: str
     phone: str = ""
-    signature_name: str
+    signature_name: str = ""
+    signature_image: str = ""
     option_checked: bool = False
     option_opinion: str = ""
 
@@ -105,6 +106,7 @@ class LessorRenewalApproveReq(BaseModel):
     opinion_checked: bool = False
     lessor_memo: str = ""
     signature_name: str = ""
+    signature_image: str = ""
 
 
 class LessorRenewalReturnReq(BaseModel):
@@ -230,6 +232,14 @@ def _guest_renewal_view(s: CoSignSession, rtok: str, verified: bool = False) -> 
             "has_file": bool(rd.get("file")),
         }
 
+    renewal_diff = build_renewal_diff(prev_ct, {
+        **t_info,
+        "move_in_date": mi,
+        "expiry_date": exp_est,
+        "lease_term_months": months,
+        "special_terms": str(t_info.get("special_terms") or "") if verified else "",
+    })
+
     return {
         "id": s.id,
         "session_code": s.session_code,
@@ -248,7 +258,7 @@ def _guest_renewal_view(s: CoSignSession, rtok: str, verified: bool = False) -> 
             "maintenance_fee": int(t_info.get("maintenance_fee") or 0),
             "cleaning_fee": int(t_info.get("cleaning_fee") or 0),
             "move_in_date": mi,
-            "expiry_est": exp_est,
+            "expiry_est": renewal_diff.get("new_end") or exp_est,
             "lease_term_months": months,
             "pay_timing": str(t_info.get("pay_timing") or "후불"),
             "special_terms": str(t_info.get("special_terms") or "") if verified else "",
@@ -257,8 +267,13 @@ def _guest_renewal_view(s: CoSignSession, rtok: str, verified: bool = False) -> 
             "deposit": int(prev_ct.deposit) if prev_ct else 0,
             "monthly_rent": int(prev_ct.monthly_rent) if prev_ct else 0,
             "maintenance_fee": int(prev_ct.maintenance_fee) if prev_ct else 0,
+            "cleaning_fee": int(prev_ct.cleaning_fee) if prev_ct else 0,
+            "move_in_date": (prev_ct.move_in_date or "") if prev_ct else "",
             "expiry_date": (prev_ct.expiry_date or "") if prev_ct else "",
+            "pay_timing": (prev_ct.pay_timing or "후불") if prev_ct else "후불",
+            "special_terms": (prev_ct.special_terms or "") if (prev_ct and verified) else "",
         },
+        "renewal_diff": renewal_diff,
         "lessor_registry_attested_at": s.lessor_registry_attested_at or "",
         "lessor_registry": lessor_reg_view if verified else None,
         "options": opts if verified else [],
@@ -372,6 +387,7 @@ def guest_renewal_sign(session_id: str, req: GuestRenewalSignReq, request: Reque
     s = _load_guest_renewal(session_id, req.rtok, phone=req.phone, require_phone=True, request=request)
     s.submit_renewal_tenant_sign(
         signature_name=req.signature_name,
+        signature_image=req.signature_image,
         option_checked=req.option_checked,
         option_opinion=req.option_opinion,
         app_source=APP_SRC,
@@ -736,6 +752,7 @@ def lessor_renewal_approve(session_id: str, req: LessorRenewalApproveReq, reques
         opinion_checked=req.opinion_checked,
         lessor_memo=req.lessor_memo,
         signature_name=req.signature_name,
+        signature_image=req.signature_image,
         app_source=APP_SRC,
     )
     ct = res.get("contract") or {}

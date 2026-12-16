@@ -1294,7 +1294,8 @@
           <button type="button" class="bass-btn bass-btn--sm js-oa-close" style="min-width:34px;">✕</button>
         </div>
         <div style="padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;font-size:12.5px;line-height:1.6;margin-bottom:10px;">
-          <div><strong>${E(p.applicant_name)} (${E(p.applicant_phone)})</strong></div>
+          <div><strong>${E(p.applicant_name)} (${E(p.applicant_phone)})</strong>${window.R3SigPad.isImageSig(p.tenant_signature) ? ` · <span style="color:#047857;font-weight:800;">✍️ 자필 서명 완료</span>` : ""}</div>
+          ${window.R3SigPad.isImageSig(p.tenant_signature) ? window.R3SigPad.previewHtml(p.tenant_signature, { alt: "임차인 자필 서명" }) : ""}
           <div>방문: <strong>${E(p.visit_date)} ${E(p.visit_time)}</strong> · 입주: <strong>${E(p.move_in_date || "-")}</strong></div>
           <div>보증금 ${fmtWon(p.deposit)} (계약금 <strong style="color:#1d4ed8;">${fmtWon(p.contract_deposit)}</strong>) · 월세 ${fmtWon(p.monthly_rent)}</div>
         </div>
@@ -1310,16 +1311,34 @@
           <input type="checkbox" id="oaChkTerms" style="margin-top:3px;width:17px;height:17px;flex:none;">
           <span>임차인이 제시한 시설·도배 조건을 확인하고 승인합니다.</span>
         </label>
-        <input id="oaMemo" class="bass-input" placeholder="임대인 확인·합의 메모 (선택, 예: 입주 전 도배 부분 보수 합의)" style="margin-bottom:12px;">
+        <input id="oaMemo" class="bass-input" placeholder="임대인 확인·합의 메모 (선택, 예: 입주 전 도배 부분 보수 합의)" style="margin-bottom:10px;">
+        ${window.R3SigPad.fieldHtml({
+          canvasId: "oaSigCanvas",
+          clearBtnId: "oaClearSigBtn",
+          hintId: "oaSigHint",
+          label: "✍️ 임대인 자필 전자서명 (손가락·마우스로 서명) *",
+          hintText: "임대인 자필 서명을 그려 주세요",
+          wrapStyle: "margin-bottom:12px;",
+          borderRadius: 10,
+          width: 520,
+          height: 120,
+          cssHeight: 104,
+        })}
         <div style="display:flex;gap:8px;justify-content:flex-end;">
           <button type="button" class="bass-btn bass-btn--sm js-oa-close">나중에</button>
-          <button type="button" id="oaSubmitBtn" class="bass-btn bass-btn--primary" style="flex:1;min-height:44px;">✅ 신분증 · 조건 승인 (계약금 송금 열기)</button>
+          <button type="button" id="oaSubmitBtn" class="bass-btn bass-btn--primary" style="flex:1;min-height:44px;">✅ 자필 서명 · 신분증·조건 승인</button>
         </div>
       </div>`;
     document.body.appendChild(wrap);
-    const closeOa = () => wrap.remove();
+    const oaPad = window.R3SigPad.bind(wrap, {
+      canvasId: "oaSigCanvas",
+      clearBtnId: "oaClearSigBtn",
+      hintId: "oaSigHint",
+    });
+    const closeOa = () => { oaPad.destroy(); wrap.remove(); };
     wrap.querySelectorAll(".js-oa-close").forEach((b) => b.addEventListener("click", closeOa));
     wrap.addEventListener("click", (e) => { if (e.target === wrap) closeOa(); });
+
     wrap.querySelector("#oaSubmitBtn").addEventListener("click", function () {
       const idOk = wrap.querySelector("#oaChkId").checked;
       const termsOk = wrap.querySelector("#oaChkTerms").checked;
@@ -1331,11 +1350,16 @@
         Bass.updateAppAlert("warning", "임차인이 제시한 시설·도배 조건 승인에 체크해 주세요.");
         return;
       }
+      if (!oaPad.hasStroke()) {
+        Bass.updateAppAlert("warning", "임대인 자필 서명 패드에 직접 서명해 주세요.");
+        return;
+      }
       const lessorMemo = (wrap.querySelector("#oaMemo").value || "").trim();
+      const sigImage = oaPad.toDataURL();
       Bass.withLock(this, async () => {
         const done = await Bass.request(`/api/rent3_contract/precontract/${encodeURIComponent(p.id)}/lessor-onsite-approve`, {
           method: "POST",
-          body: { id_checked: true, terms_checked: true, lessor_memo: lessorMemo },
+          body: { id_checked: true, terms_checked: true, lessor_memo: lessorMemo, signature_image: sigImage },
         });
         Bass.updateAppAlert("success", done.message || "신분증 및 제시 조건을 승인했습니다.");
         closeOa();
@@ -1362,7 +1386,8 @@
           <button type="button" class="bass-btn bass-btn--sm js-ra-close" style="min-width:34px;">✕</button>
         </div>
         <div style="padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;font-size:12.5px;line-height:1.6;margin-bottom:10px;">
-          <div><strong>${E(rn.tenant_name)} (${E(rn.tenant_phone)})</strong> · 서명: <strong>${E(rn.tenant_signature || rn.tenant_name)}</strong></div>
+          <div><strong>${E(rn.tenant_name)} (${E(rn.tenant_phone)})</strong>${window.R3SigPad.isImageSig(rn.tenant_signature) ? ` · <span style="color:#047857;font-weight:800;">✍️ 자필 서명 제출 완료</span>` : ` · ${window.R3SigPad.previewHtml(rn.tenant_signature, { fallbackName: rn.tenant_name })}`}</div>
+          ${window.R3SigPad.isImageSig(rn.tenant_signature) ? window.R3SigPad.previewHtml(rn.tenant_signature, { alt: "임차인 자필 서명" }) : ""}
           <div>보증금 <strong>${fmtWon(rn.deposit)}</strong> / 월세 <strong>${fmtWon(rn.monthly_rent)}</strong> / 관리비 ${fmtWon(rn.maintenance_fee)}</div>
           <div>적용일: <strong>${E(rn.move_in_date || "-")}</strong> · 기간: <strong>${Number(rn.lease_term_months || 12)}개월</strong></div>
         </div>
@@ -1385,9 +1410,21 @@
           <input type="checkbox" id="raChkOpt" style="margin-top:3px;width:17px;height:17px;flex:none;">
           <span>임차인이 제시한 옵션·시설 의견을 확인·합의하였으며 연장 계약을 최종 승인합니다.</span>
         </label>
-        <input id="raMemo" class="bass-input" placeholder="임대인 합의 메모 (선택, 예: 에어컨 필터 청소 지원 합의)" style="margin-bottom:12px;">
+        <input id="raMemo" class="bass-input" placeholder="임대인 합의 메모 (선택, 예: 에어컨 필터 청소 지원 합의)" style="margin-bottom:10px;">
+        ${window.R3SigPad.fieldHtml({
+          canvasId: "raSigCanvas",
+          clearBtnId: "raClearSigBtn",
+          hintId: "raSigHint",
+          label: "✍️ 임대인 자필 전자서명 (손가락·마우스로 서명) *",
+          hintText: "임대인 자필 서명을 그려 주세요",
+          wrapStyle: "margin-bottom:12px;",
+          borderRadius: 10,
+          width: 520,
+          height: 120,
+          cssHeight: 104,
+        })}
         <div style="display:flex;flex-direction:column;gap:8px;">
-          <button type="button" id="raApproveBtn" class="bass-btn bass-btn--primary" style="width:100%;min-height:46px;">✅ 의견 확인 · 연장 계약 최종 체결 (PDF 발급)</button>
+          <button type="button" id="raApproveBtn" class="bass-btn bass-btn--primary" style="width:100%;min-height:46px;">✅ 자필 서명 · 연장 계약 최종 체결 (PDF 발급)</button>
           <div style="display:flex;gap:8px;">
             <button type="button" id="raReturnBtn" class="bass-btn bass-btn--sm" style="flex:1;color:#b45309;border-color:#fcd34d;">↩️ 의견 재협의 요청</button>
             <button type="button" class="bass-btn bass-btn--sm js-ra-close">나중에</button>
@@ -1395,7 +1432,12 @@
         </div>
       </div>`;
     document.body.appendChild(wrap);
-    const closeRa = () => wrap.remove();
+    const raPad = window.R3SigPad.bind(wrap, {
+      canvasId: "raSigCanvas",
+      clearBtnId: "raClearSigBtn",
+      hintId: "raSigHint",
+    });
+    const closeRa = () => { raPad.destroy(); wrap.remove(); };
     wrap.querySelectorAll(".js-ra-close").forEach((b) => b.addEventListener("click", closeRa));
     wrap.addEventListener("click", (e) => { if (e.target === wrap) closeRa(); });
 
@@ -1423,11 +1465,22 @@
         Bass.updateAppAlert("warning", "등기부 확인 내역 및 임차인 옵션·시설 의견 합의 체크를 모두 선택해 주세요.");
         return;
       }
+      if (!raPad.hasStroke()) {
+        Bass.updateAppAlert("warning", "임대인 자필 서명 패드에 직접 서명해 주세요.");
+        return;
+      }
       const memo = (wrap.querySelector("#raMemo").value || "").trim();
+      const sigImage = raPad.toDataURL();
       Bass.withLock(this, async () => {
         const done = await Bass.request(`/api/rent3_contract/sessions/${encodeURIComponent(rn.id)}/lessor-renewal-approve`, {
           method: "POST",
-          body: { registry_checked: true, opinion_checked: true, lessor_memo: memo },
+          body: {
+            registry_checked: true,
+            opinion_checked: true,
+            lessor_memo: memo,
+            signature_name: rn.lessor_name || "",
+            signature_image: sigImage,
+          },
         });
         Bass.updateAppAlert("success", done.message || "연장 계약을 최종 승인하고 PDF를 발급했습니다.");
         closeRa();

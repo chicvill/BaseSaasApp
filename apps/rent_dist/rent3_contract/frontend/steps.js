@@ -581,10 +581,16 @@
       <h3 style="margin:0 0 6px;">${s.mode === "RENEWAL" ? `③ 비대면 재계약 표준계약서 내용 확인 및 동의 (Revision v${s.revision})` : `③ 표준계약서 내용 확인 및 조건·특약 동의 (Revision v${s.revision})`}</h3>
       ${agreedMine ? `<div class="bass-card" style="padding:10px 12px;margin-bottom:8px;border-color:var(--ok);background:#f0fdf4;font-size:13px;">✅ 나는 표준계약서 내용에 동의했습니다. 상대방이 동의하면 전자서명이 열립니다.</div>` : ""}
       ${buildStandardContractSheetHtml(s)}
-      ${s.mode === "RENEWAL" ? `<div class="call-banner" style="margin:0 0 10px;border-color:var(--primary-2);background:#f0f9ff;color:#0c4a6e;">
-        <strong>🔄 비대면 재계약</strong> — 기존 계약 당사자이므로 신분증·1원 계좌인증은 생략되지만, <strong>최신 등기부등본 열람 및 이상 없음 체크 후 재계약 승인 → 전자서명</strong>으로 체결됩니다.
-        ${rc ? `<div style="font-size:12.5px;margin-top:4px;">기존 계약: 보증금 ${fmtWon(rc.prev_deposit)} · 월세 ${fmtWon(rc.prev_monthly_rent)} · 관리비 ${fmtWon(rc.prev_maintenance_fee)} (5% 상한: 보증금 ${fmtWon(rc.max_deposit)} · 월세 ${fmtWon(rc.max_monthly_rent)})${rc.notice_sent ? `<br>문자·예고 조건: 보증금 ${fmtWon(rc.notice_deposit)} · 월세 ${fmtWon(rc.notice_monthly_rent)} · 관리비 ${fmtWon(rc.notice_maintenance_fee)} (${Number(rc.notice_term_months || 12)}개월)` : ""}</div>` : ""}
-      </div>` : ""}
+      ${s.mode === "RENEWAL" ? (() => {
+        const diffTable = (rc && rc.diff && window.R3RenewalDiff)
+          ? window.R3RenewalDiff.renderCard(rc.diff, { margin: "8px 0 0" })
+          : "";
+        return `<div class="call-banner" style="margin:0 0 10px;border-color:var(--primary-2);background:#f0f9ff;color:#0c4a6e;">
+          <strong>🔄 비대면 재계약</strong> — 기존 계약 당사자이므로 신분증·1원 계좌인증은 생략되지만, <strong>최신 등기부등본 열람 및 이상 없음 체크 후 재계약 승인 → 전자서명</strong>으로 체결됩니다.
+          ${rc ? `<div style="font-size:12px;margin-top:4px;">법정 5% 상한: 보증금 최대 ${fmtWon(rc.max_deposit)} · 월세 최대 ${fmtWon(rc.max_monthly_rent)}</div>` : ""}
+          ${diffTable}
+        </div>`;
+      })() : ""}
       <p class="bass-muted" style="font-size:12.5px;margin:0 0 8px;">${isLessorEdit
         ? "임시 표준계약서(PDF)와 동일한 항목을 여기서 바로 조율·저장할 수 있습니다. 저장하면 임차인 화면에 즉시 반영됩니다."
         : "임대조건은 매물 표준임대조건서(PDF)를 기준으로 임대인이 조율·반영합니다(읽기 전용). 내용을 확인한 뒤 아래 [동의]를 눌러 주세요."}</p>
@@ -854,9 +860,10 @@
   }
 
   // ───────────── 4단계: 전자서명 ─────────────
-  let sigEndHandler = null;
+  let activeSigPad = null;
 
   function renderStep4(s) {
+    if (activeSigPad) { activeSigPad.destroy(); activeSigPad = null; }
     const mySig = currentRole === "lessor" ? s.lessor_signature : s.tenant_signature;
     const defaultName = currentRole === "lessor" ? s.lessor_name : ((s.terms && s.terms.tenant_name) || "임차인");
 
@@ -919,15 +926,22 @@
       ${s.integrity_hash ? `<div class="bass-card" style="padding:12px;margin-bottom:12px;font-size:12px;">🔐 <strong>SHA-256 무결성 봉인 해시:</strong> <code>${esc(s.integrity_hash)}</code></div>` : ""}
       ${S.sealedContract && S.sealedContract.chat_digest ? `<div class="bass-card" style="padding:12px;margin-bottom:12px;font-size:12px;">💬 <strong>협상 채팅 기록 ${Number(S.sealedContract.chat_digest_count || 0)}건 해시:</strong> <code>${esc(S.sealedContract.chat_digest)}</code></div>` : ""}
 
-      <label class="bass-label">${currentRole === "lessor" ? "🏢 임대인(갑)" : "🔑 임차인(을)"} 자필 서명 패드 (마우스/터치 드로잉)</label>
-      <canvas id="sigCanvas" class="sig-pad" width="600" height="110"></canvas>
+      ${window.R3SigPad.fieldHtml({
+        canvasId: "sigCanvas",
+        clearBtnId: "btnClearCanvas",
+        hintId: "sigCanvasHint",
+        canvasClass: "sig-pad",
+        label: `${currentRole === "lessor" ? "🏢 임대인(갑)" : "🔑 임차인(을)"} 자필 서명 패드 (손가락·마우스로 직접 서명) *`,
+        width: 600,
+        height: 130,
+        cssHeight: 124,
+      })}
       <div class="field-grid" style="margin-top:10px;">
         <div>
           <label class="bass-label">정자 서명 성명 확인</label>
           <input id="sigText" class="bass-input" value="${esc(mySig && !mySig.startsWith("data:") ? mySig : `${defaultName} (자필전자서명)`)}">
         </div>
         <div class="bass-row" style="align-items:flex-end;">
-          <button id="btnClearCanvas" class="bass-btn" type="button">지우기</button>
           <button id="btnSubmitSign" class="bass-btn bass-btn--primary" style="flex:1;" type="button" ${!canSignNow ? "disabled" : ""}>
             ✍️ 전자서명 날인 완료
           </button>
@@ -946,56 +960,20 @@
     const jump3 = document.getElementById("btnJumpStep3");
     if (jump3) jump3.addEventListener("click", () => { S.viewStep = 3; C.renderWorkspace(); });
 
-    const canvas = document.getElementById("sigCanvas");
-    const ctx = canvas.getContext("2d");
-    ctx.lineWidth = 2.5;
-    ctx.lineCap = "round";
-    ctx.strokeStyle = "#0f172a";
-    let drawing = false;
-    let hasStroke = false;
-
-    const pos = (ev) => {
-      const rect = canvas.getBoundingClientRect();
-      const pt = ev.touches ? ev.touches[0] : ev;
-      return {
-        x: ((pt.clientX - rect.left) / rect.width) * canvas.width,
-        y: ((pt.clientY - rect.top) / rect.height) * canvas.height,
-      };
-    };
-    canvas.addEventListener("pointerdown", (ev) => {
-      drawing = true;
-      hasStroke = true;
-      S.isEditingForm = true;
-      if (canvas.setPointerCapture) {
-        try { canvas.setPointerCapture(ev.pointerId); } catch (_) {}
-      }
-      const p = pos(ev);
-      ctx.beginPath();
-      ctx.moveTo(p.x, p.y);
-    });
-    canvas.addEventListener("pointermove", (ev) => {
-      if (!drawing) return;
-      const p = pos(ev);
-      ctx.lineTo(p.x, p.y);
-      ctx.stroke();
-    });
-    if (sigEndHandler) {
-      window.removeEventListener("pointerup", sigEndHandler);
-      window.removeEventListener("pointercancel", sigEndHandler);
-    }
-    sigEndHandler = () => { drawing = false; };
-    window.addEventListener("pointerup", sigEndHandler);
-    window.addEventListener("pointercancel", sigEndHandler);
-
-    document.getElementById("btnClearCanvas").addEventListener("click", () => {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      hasStroke = false;
+    activeSigPad = window.R3SigPad.bind(D.elStepPanel, {
+      canvasId: "sigCanvas",
+      clearBtnId: "btnClearCanvas",
+      hintId: "sigCanvasHint",
+      onStroke: () => { S.isEditingForm = true; },
     });
 
     document.getElementById("btnSubmitSign").addEventListener("click", function () {
+      if (!activeSigPad || !activeSigPad.hasStroke()) {
+        Bass.updateAppAlert("warning", "자필 서명 패드에 손가락 또는 마우스로 직접 서명해 주세요.");
+        return;
+      }
       Bass.withLock(this, async () => {
-        const textSig = document.getElementById("sigText").value.trim();
-        const sigPayload = hasStroke ? canvas.toDataURL("image/png") : textSig;
+        const sigPayload = activeSigPad.toDataURL();
         const res = await Bass.api(APP_ID, `/sessions/${s.id}/step4/sign`, {
           method: "POST",
           body: { role: currentRole, signature: sigPayload, expected_revision: s.revision },
