@@ -285,6 +285,10 @@
             <input id="fbAddr" class="bass-input" placeholder="실제 주소 (예: 인천 서해구 석남동 507-34)" value="${esc(a.building.address)}">
             <input id="fbValue" type="number" class="bass-input" placeholder="건물 가치(원, 선택)" value="${a.building.property_value || ""}">
           </div>
+          <label class="check-row" style="margin:4px 0 6px;">
+            <span style="font-size:12.5px;"><strong>🏠 다가구주택 (건물 전체 단일 등기부)</strong> — 체크 시 임차인의 등기부 확인으로 최신화될 때 같은 건물 전 호실에 자동 반영됩니다.</span>
+            <input type="checkbox" id="fbMultifamily" ${a.building.is_multifamily ? "checked" : ""}>
+          </label>
           <button id="btnBldgSave" class="bass-btn bass-btn--sm" type="button">건물 정보 저장</button>
         </div>
         <div style="margin-top:8px;">
@@ -335,7 +339,8 @@
     });
     act("btnBldgSave", async () => {
       const r = await Bass.api(APP_ID, "/franchise/building", { method: "POST", body: {
-        branch: S.currentBranch, building_name: $q("fbName").value.trim(), address: $q("fbAddr").value.trim(), property_value: Number($q("fbValue").value || 0) } });
+        branch: S.currentBranch, building_name: $q("fbName").value.trim(), address: $q("fbAddr").value.trim(), property_value: Number($q("fbValue").value || 0),
+        is_multifamily: Boolean($q("fbMultifamily") && $q("fbMultifamily").checked) } });
       Bass.updateAppAlert("success", r.message);
     });
     const frIros = $q("btnFrIros");
@@ -507,6 +512,13 @@
     openModal("🏢 건물 정보 및 과세·종소세 대상 호실 수정", `
       <label class="r3-fld">건물 이름<input id="bdName" class="bass-input" value="${Bass.escapeHtml(b.building_name || "")}"></label>
       <label class="r3-fld" style="margin-top:8px;">주소<input id="bdAddr" class="bass-input" value="${Bass.escapeHtml(b.address || "")}"></label>
+      <label style="display:flex;align-items:flex-start;gap:8px;margin-top:10px;padding:10px 12px;border-radius:10px;border:1.5px solid #cbd5e1;background:#f8fafc;cursor:pointer;font-size:13px;line-height:1.5;">
+        <input id="bdMultifamily" type="checkbox" ${b.is_multifamily ? "checked" : ""} style="margin-top:3px;width:18px;height:18px;flex:none;">
+        <span>
+          <strong>🏠 다가구주택 (건물 전체 단일 등기부)</strong><br>
+          <small class="bass-muted">체크 시 한 호실의 등기부가 등록되거나 임차인 확인으로 최신화될 때 같은 건물 전 호실에 자동 반영되며, 매물 상세에도 다가구주택으로 표시됩니다. (다세대·오피스텔·구분등기 건물은 해제)</small>
+        </span>
+      </label>
       <label class="r3-fld" style="margin-top:8px;">부가가치세 납부 대상 호실 (사무실·상가, 쉼표 구분)
         <input id="bdVatRooms" class="bass-input" value="${Bass.escapeHtml(vatStr)}" placeholder="예: 201, 202, 203, 301, 302, 303">
       </label>
@@ -522,6 +534,7 @@
             branch: S.currentBranch,
             building_name: $m("bdName").value,
             address: $m("bdAddr").value,
+            is_multifamily: Boolean($m("bdMultifamily") && $m("bdMultifamily").checked),
             vat_rooms: $m("bdVatRooms").value,
             income_tax_rooms: $m("bdIncRooms").value,
           },
@@ -843,13 +856,26 @@
       $nr("nrPreMoveout").checked = Boolean(r && r.pre_moveout_notice);
       $nr("btnUnpublishRoom").style.display = isLive ? "inline-flex" : "none";
       $nr("btnPreviewListingPdf").style.display = r ? "inline-flex" : "none";
-      $nr("btnCreateRoom").textContent = isLive ? "📢 변경 내용으로 다시 등록 (PDF 갱신)" : (isOcc ? "📢 전출예정 사전 매물 등록 (PDF 생성)" : "📢 임대매물 등록 (PDF 자동 생성)");
+      const hasReg = Boolean(r && r.registry_checked && r.registry_info);
+      const createBtn = $nr("btnCreateRoom");
+      createBtn.disabled = Boolean(r && !hasReg);
+      createBtn.style.opacity = (r && !hasReg) ? ".55" : "";
+      createBtn.style.cursor = (r && !hasReg) ? "not-allowed" : "";
+      createBtn.textContent = !r
+        ? "🏠 새 호실 먼저 생성 (비공개 → 등기부 등재)"
+        : (isLive ? "📢 변경 내용으로 다시 등록 (PDF 갱신)" : (isOcc ? "📢 전출예정 사전 매물 등록 (PDF 생성)" : "📢 임대매물 등록 (PDF 자동 생성)"));
       const regWrap = $nr("nrRegistryConfirmWrap");
       if (regWrap) {
         if (!r) {
-          regWrap.style.display = "none";
-          regWrap.innerHTML = "";
-        } else if (r.registry_checked && r.registry_info) {
+          regWrap.style.display = "block";
+          regWrap.style.borderColor = "#fcd34d";
+          regWrap.style.background = "#fffbeb";
+          regWrap.innerHTML = `
+            <div style="font-size:12.5px;color:#92400e;line-height:1.55;">
+              ℹ️ <strong>새 호실은 등기부등본 등재 후 매물로 공개됩니다.</strong><br>
+              아래 버튼으로 호실을 먼저 생성(비공개)하면 바로 등기부등본 등재 창이 열리며, 등재 및 현황 일치·책임 확인을 마친 뒤 포털에 공개할 수 있습니다.
+            </div>`;
+        } else if (hasReg) {
           const ri = r.registry_info || {};
           const verAt = E(ri.verified_at || "-");
           const owner = E(ri.owner_name || "-");
@@ -860,7 +886,10 @@
           regWrap.style.borderColor = "#2563eb";
           regWrap.style.background = "#eff6ff";
           regWrap.innerHTML = `
-            <div style="font-size:13px;font-weight:800;color:#1e3a8a;margin-bottom:4px;">📜 등재된 등기부등본 현황 일치 확인 (임대인 필수 서약)</div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+              <div style="font-size:13px;font-weight:800;color:#1e3a8a;">📜 등재된 등기부등본 현황 일치 확인 (임대인 필수 서약)</div>
+              <button type="button" id="nrEditRegistryBtn" class="bass-btn bass-btn--sm" style="min-height:28px;font-size:11.5px;padding:2px 8px;">🔄 등기부 갱신</button>
+            </div>
             <div style="font-size:12.5px;color:#334155;line-height:1.55;margin-bottom:6px;">
               등재일: <strong>${verAt}</strong> · 소유자: <strong>${owner}</strong> · 근저당: <strong>${mortCnt}건 (${mortAmt}원)</strong> · 압류·신탁: <strong>${E(ri.seizure_or_trust || "없음")}</strong>
               ${prevConfAt ? `<br><span style="color:#15803d;">✅ 직전 확인 시각: ${E(prevConfAt)}</span>` : ""}
@@ -870,17 +899,18 @@
               <span>[필수] 업로드한 등기부등본(${verAt} 등재)이 현재 등기부 상태(소유자·근저당·압류·신탁 등)와 다름없음을 확인하며, 사실과 다를 경우 임대인이 법적 책임을 부담합니다.</span>
             </label>
           `;
+          const editRegBtn = regWrap.querySelector("#nrEditRegistryBtn");
+          if (editRegBtn) editRegBtn.addEventListener("click", () => openRoomRegistryModal(r.room_no));
         } else {
           regWrap.style.display = "block";
-          regWrap.style.borderColor = "#cbd5e1";
-          regWrap.style.background = "#f8fafc";
+          regWrap.style.borderColor = "#fca5a5";
+          regWrap.style.background = "#fef2f2";
           regWrap.innerHTML = `
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-              <div style="font-size:12.5px;color:#475569;line-height:1.5;">
-                ℹ️ <strong>${E(r.room_no)}호 등기부등본 미등재</strong> — 등기부등본을 먼저 등재하고 현황 일치를 확인하시면 포털에 <strong>🛡️ 등기클린</strong>과 확인 시각이 함께 공개됩니다.
-              </div>
-              <button type="button" id="nrGoRegistryBtn" class="bass-btn bass-btn--sm" style="white-space:nowrap;">📜 등기부등본 등재</button>
+            <div style="font-size:13px;font-weight:800;color:#991b1b;margin-bottom:4px;">⚠️ 확정된 등기부등본이 없습니다 (매물 공개 불가)</div>
+            <div style="font-size:12.5px;color:#991b1b;line-height:1.55;margin-bottom:8px;">
+              <strong>${E(r.room_no)}호</strong>의 등기부등본을 먼저 등재하고 현재 상태 일치·책임 확인을 완료해야 포털에 매물을 등록(공개)할 수 있습니다.
             </div>
+            <button type="button" id="nrGoRegistryBtn" class="bass-btn bass-btn--primary bass-btn--sm" style="white-space:nowrap;">📜 등기부등본 먼저 등재하기</button>
           `;
           const goRegBtn = regWrap.querySelector("#nrGoRegistryBtn");
           if (goRegBtn) goRegBtn.addEventListener("click", () => openRoomRegistryModal(r.room_no));
@@ -1026,12 +1056,19 @@
           Bass.updateAppAlert("warning", "입주 중인 호실은 세입자의 전출 계획 확정 확인을 체크해 주세요.");
           return;
         }
+        const isNewRoom = sel === "__new__" || !picked;
         const regChkEl = $nr("nrRegAccuracyChk");
         const hasCheckedReg = Boolean(picked && picked.registry_checked && picked.registry_info);
-        if (hasCheckedReg && (!regChkEl || !regChkEl.checked)) {
-          Bass.updateAppAlert("warning", "업로드한 등기부등본이 현재 상태와 다름없음을 확인 체크해 주세요.");
-          if (regChkEl) regChkEl.focus();
-          return;
+        if (!isNewRoom) {
+          if (!hasCheckedReg) {
+            Bass.updateAppAlert("warning", "확정된 등기부등본이 없습니다. 먼저 [📜 등기부등본 등재]를 완료한 뒤 매물을 등록해 주세요.");
+            return;
+          }
+          if (!regChkEl || !regChkEl.checked) {
+            Bass.updateAppAlert("warning", "업로드한 등기부등본이 현재 상태와 다름없음을 확인·책임 동의에 체크해 주세요.");
+            if (regChkEl) regChkEl.focus();
+            return;
+          }
         }
         const avail = $nr("nrAvailNow").checked ? "즉시입주" : $nr("nrAvail").value;
         if (!avail || (isOcc && avail === "즉시입주")) {
@@ -1059,14 +1096,20 @@
             available_from: avail,
             status_description: $nr("nrDesc").value.trim() || "신규 등록 호실",
             listing_spec,
-            is_published: true,
+            is_published: !isNewRoom,
             pre_moveout_notice: isOcc ? Boolean($nr("nrPreMoveout").checked) : null,
             registry_accuracy_confirmed: Boolean(regChkEl && regChkEl.checked),
+            require_registry: !isNewRoom,
           },
         });
-        Bass.updateAppAlert("success", res.message);
+        Bass.updateAppAlert("success", isNewRoom
+          ? `${roomNo}호를 비공개 상태로 생성했습니다. 이어서 등기부등본을 등재한 뒤 매물로 공개해 주세요.`
+          : res.message);
         await L.refresh();
-        if (res.room && res.room.id) {
+        if (isNewRoom) {
+          S.listingTargetRoomNo = roomNo;
+          openRoomRegistryModal(roomNo);
+        } else if (res.room && res.room.id) {
           showPromoModal(res.room.id, res.room.room_no);
         }
       });
@@ -1149,7 +1192,7 @@
              <span>이상 없음을 확인합니다.</span>
            </label>
            <label style="display:flex;gap:8px;align-items:center;min-height:34px;cursor:pointer;">
-             <input type="checkbox" id="rmRegAll" style="width:17px;height:17px;">
+             <input type="checkbox" id="rmRegAll" style="width:17px;height:17px;" ${(S.dash && S.dash.building && S.dash.building.is_multifamily) ? "checked" : ""}>
              <span>같은 건물의 모든 호실에 적용 (다가구·원룸 1회 등록)</span>
            </label>
            <button id="rmRegConfirm" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:44px;margin-top:8px;" ${ri.owner_matches ? "" : "disabled"}>✅ 완료</button>
@@ -1255,7 +1298,7 @@
              <span>이상 없음을 확인합니다.</span>
            </label>
            <label style="display:flex;gap:8px;align-items:center;min-height:34px;cursor:pointer;">
-             <input type="checkbox" id="rmBldAll" style="width:17px;height:17px;">
+             <input type="checkbox" id="rmBldAll" style="width:17px;height:17px;" ${(S.dash && S.dash.building && S.dash.building.is_multifamily) ? "checked" : ""}>
              <span>같은 건물의 모든 호실에 적용 (다가구·원룸 1회 등록)</span>
            </label>
            <button id="rmBldConfirm" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:44px;margin-top:8px;">✅ 완료</button>

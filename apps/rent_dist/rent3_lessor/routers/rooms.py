@@ -61,6 +61,7 @@ class RoomCreateReq(BaseModel):
     is_published: bool = True
     pre_moveout_notice: Optional[bool] = None
     registry_accuracy_confirmed: bool = False
+    require_registry: bool = False
     option_list: Optional[List[Any]] = None
     listing_spec: Optional[Dict[str, Any]] = None
 
@@ -111,6 +112,7 @@ class BuildingEditReq(BaseModel):
     address: str = ""
     vat_rooms: Optional[Any] = None
     income_tax_rooms: Optional[Any] = None
+    is_multifamily: Optional[bool] = None
 
 
 @router.get("/dashboard")
@@ -308,6 +310,11 @@ def create_or_update_room(req: RoomCreateReq):
         opts_norm = listing_pdf.options_to_room_list(listing_pdf._clean_str_list(req.option_list))
 
     if existing:
+        if req.is_published and req.require_registry and not (existing.registry_checked and existing.registry_info):
+            raise DomainError(
+                "확정된 등기부등본이 없어 매물을 등록(공개)할 수 없습니다.",
+                hint="먼저 [📜 등기부등본 등재]에서 호실 등기부등본을 확정 등록한 뒤 현황 일치·책임 확인을 체크해 주세요.",
+            )
         if req.is_published and existing.registry_checked and existing.registry_info:
             if not req.registry_accuracy_confirmed:
                 raise DomainError(
@@ -815,6 +822,8 @@ def edit_building(req: BuildingEditReq):
         b.vat_rooms = _parse_room_list(req.vat_rooms)
     if req.income_tax_rooms is not None:
         b.income_tax_rooms = _parse_room_list(req.income_tax_rooms)
+    if req.is_multifamily is not None:
+        b.is_multifamily = bool(req.is_multifamily)
     b.save(action="building_edited", app_source=APP_SRC)
     return {"success": True, "message": f"건물 정보를 저장했습니다 ({b.building_name}).", "building": b.model_dump()}
 

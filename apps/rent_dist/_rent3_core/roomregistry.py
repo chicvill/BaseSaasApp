@@ -256,6 +256,15 @@ def overwrite_from_balance(
     room.registry_info = info
     room.registry_checked = True
     room.save(action="room_registry_overwritten_from_balance", app_source=app_source)
+    bldg = Building.get(room.id_building) if room.id_building else Building.first(branch=room.branch)
+    if bldg is not None and bool(getattr(bldg, "is_multifamily", False)):
+        shared_copy = {k: v for k, v in info.items() if k not in ("risks", "ai_calls", "read_at")}
+        shared_copy["shared_from"] = room.id
+        for o in Room.find(branch=room.branch):
+            if o.id != room.id:
+                o.registry_info = dict(shared_copy)
+                o.registry_checked = True
+                o.save(action="room_registry_shared_multifamily", app_source=app_source)
     return True
 
 

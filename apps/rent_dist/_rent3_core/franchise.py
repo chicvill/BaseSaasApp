@@ -452,6 +452,7 @@ def application_summary(lessor: Any, building: Any) -> Dict[str, Any]:
             "building_name": getattr(building, "building_name", "") if building else "",
             "address": addr,
             "property_value": getattr(building, "property_value", 0) if building else 0,
+            "is_multifamily": bool(getattr(building, "is_multifamily", False)) if building else False,
             "address_has_lot_number": has_real_address,
         },
         "registry": {

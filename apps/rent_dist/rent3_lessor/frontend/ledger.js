@@ -590,8 +590,20 @@
       else if (key === "listing") { S.listingTargetRoomNo = r.room_no; L.switchTab("rooms"); }
       else if (key === "broker") { S.brokerTargetRoomNo = r.room_no; L.switchTab("broker"); }
       else if (key === "pubtoggle") {
+        if (!r.is_published) {
+          const hasReg = Boolean(r.registry_checked && r.registry_info);
+          if (!hasReg) {
+            Bass.updateAppAlert("warning", "등기부등본이 미등재 상태입니다. 먼저 호실 등기부등본을 등재하고 매물등록에서 현황 일치·책임 확인을 완료해 주세요.");
+            L.openRoomRegistryModal(r.room_no);
+            return;
+          }
+          Bass.updateAppAlert("info", "매물 공개 전 등기부등본 현황 일치·책임 확인 체크를 완료한 뒤 등록해 주세요.");
+          S.listingTargetRoomNo = r.room_no;
+          L.switchTab("rooms");
+          return;
+        }
         Bass.withLock(null, async () => {
-          const res = await Bass.api(APP_ID, `/rooms/${encodeURIComponent(r.id)}/publish`, { method: "POST", body: { is_published: !r.is_published } });
+          const res = await Bass.api(APP_ID, `/rooms/${encodeURIComponent(r.id)}/publish`, { method: "POST", body: { is_published: false } });
           Bass.updateAppAlert("success", res.message);
           await L.refresh();
         }).catch(Bass.showError);

@@ -136,6 +136,7 @@ def ensure_pool_seeded(force: bool = False) -> None:
         property_value=1850000000,
         manager_phone="010-2222-1111",
         biz_company_name="시크빌",
+        is_multifamily=False,
         vat_rooms=["201", "202", "203", "301", "302", "303"],
         income_tax_rooms=[
             "201", "202", "203",
@@ -158,6 +159,7 @@ def ensure_pool_seeded(force: bool = False) -> None:
         wifi_info="Sunho_Giga / sunho1004",
         property_value=1150000000,
         manager_phone="010-3333-2222",
+        is_multifamily=True,
     ).save("seeded", app_source=src)
 
     Building(
@@ -171,6 +173,7 @@ def ensure_pool_seeded(force: bool = False) -> None:
         wifi_info="Sinbi_Fiber / sinbi7788",
         property_value=1450000000,
         manager_phone="010-4444-3333",
+        is_multifamily=True,
         vat_rooms=["101"],
         income_tax_rooms=["101", "201", "202"],
     ).save("seeded", app_source=src)

@@ -210,6 +210,7 @@ def list_open_listings(request: Request, branch: Optional[str] = None):
             "lessor_registry_preview": room_registry.public_summary(r),
             "building_name": b.building_name if b else r.branch,
             "address": b.address if b else "",
+            "is_multifamily": bool(getattr(b, "is_multifamily", False)) if b else False,
             "lessor_name": lessor.name if lessor else "임대인",
             "lessor_phone": lessor.phone if lessor else "",
             "options": spec["options"],

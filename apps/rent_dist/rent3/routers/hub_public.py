@@ -145,6 +145,7 @@ def portal_landing(request: Request) -> Dict[str, Any]:
             "branch": r.branch,
             "building_name": b.building_name if b else r.branch,
             "address": b.address if b else "",
+            "is_multifamily": bool(getattr(b, "is_multifamily", False)) if b else False,
             "room_no": r.room_no,
             "name": r.name or f"{r.room_no}호",
             "room_category": r.room_category,
@@ -250,6 +251,7 @@ def portal_landing(request: Request) -> Dict[str, Any]:
                 "branch": b.branch,
                 "building_name": b.building_name,
                 "address": b.address,
+                "is_multifamily": bool(getattr(b, "is_multifamily", False)),
                 "manager_phone": b.manager_phone,
             }
             for b in buildings

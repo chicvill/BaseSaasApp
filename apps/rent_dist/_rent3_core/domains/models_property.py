@@ -39,6 +39,7 @@ class Building(PoolObj):
     biz_company_name: str = ""               # 공급자 상호(미입력 시 building_name 사용)
     biz_type: str = "부동산업"               # 공급자 업태
     biz_item: str = "비주거용 건물 임대업"   # 공급자 종목
+    is_multifamily: bool = False             # 다가구주택 여부 (단일 등기부 건물 — 한 호실 등기부 최신화 시 전 호실 자동 반영)
 
     @staticmethod
     def _clean_room_tok(x: Any) -> str:

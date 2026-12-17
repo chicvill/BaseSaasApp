@@ -54,7 +54,8 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
 
         rl = self.client.get("/rent3_lessor/")
         self.assertEqual(rl.status_code, 200)
-        self.assertIn("ledger.js?v=20261216a", rl.text)
+        self.assertIn("ledger.js?v=20261217a", rl.text)
+        self.assertIn("rooms.js?v=20261217b", rl.text)
         self.assertIn("r3_sigpad.js?v=20261217a", rl.text)
         self.assertIn("r3_voice_guide.js?v=20261217a", rl.text)
         self.assertIn("contracts.js?v=20261217f", rl.text)
@@ -896,6 +897,203 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
             for m in re.finditer(r'R3VoiceGuide\.say\(\s*"([a-z0-9_.]+)"', src):
                 k = m.group(1)
                 self.assertIn(k, msgs, f"{rel} references missing voice key: {k}")
+
+    def test_listing_publish_requires_registry_and_accuracy_confirmation(self):
+        """매물 등록(공개) 시 등기부등본 등재 및 임대인 현황 일치·책임 확인 필수 차단 검증."""
+        lsr = Lessor.first(branch="main")
+        self.assertIsNotNone(lsr)
+        lsr_hdr = {"Authorization": f"Bearer {lessor_token(lsr)}"}
+        bldg = Building.first(branch="main")
+        rm = Room(
+            branch="main",
+            id_building=bldg.id,
+            room_no="997",
+            deposit=5_000_000,
+            monthly_rent=450_000,
+            maintenance_fee=50_000,
+            is_published=False,
+            registry_checked=False,
+            registry_info={},
+        ).save(action="test_listing_reg_seed", app_source="test")
+
+        # 1) 등기부 미등재 상태에서 매물 공개(require_registry=True) → 400 차단
+        r_no_reg = self.client.post(
+            "/api/rent3_lessor/rooms",
+            headers=lsr_hdr,
+            json={
+                "branch": "main",
+                "room_no": "997",
+                "deposit": 5_000_000,
+                "monthly_rent": 450_000,
+                "is_published": True,
+                "require_registry": True,
+                "registry_accuracy_confirmed": False,
+            },
+        )
+        self.assertEqual(r_no_reg.status_code, 400, r_no_reg.text)
+        self.assertIn("등기부등본", r_no_reg.text)
+
+        # 2) 등기부 등재 후 책임 확인 체크 미체크 → 400 차단
+        rm.registry_checked = True
+        rm.registry_info = {"owner_name": lsr.name, "mortgage_amount": 0, "seizure_or_trust": "없음", "verified_at": "2026-12-17"}
+        rm.save(action="test_listing_reg_set", app_source="test")
+
+        r_no_chk = self.client.post(
+            "/api/rent3_lessor/rooms",
+            headers=lsr_hdr,
+            json={
+                "branch": "main",
+                "room_no": "997",
+                "deposit": 5_000_000,
+                "monthly_rent": 450_000,
+                "is_published": True,
+                "require_registry": True,
+                "registry_accuracy_confirmed": False,
+            },
+        )
+        self.assertEqual(r_no_chk.status_code, 400, r_no_chk.text)
+
+        # 3) 등기부 등재 + 책임 확인 체크 → 200 공개 성공 및 확인 시각 기록
+        r_ok = self.client.post(
+            "/api/rent3_lessor/rooms",
+            headers=lsr_hdr,
+            json={
+                "branch": "main",
+                "room_no": "997",
+                "deposit": 5_000_000,
+                "monthly_rent": 450_000,
+                "is_published": True,
+                "require_registry": True,
+                "registry_accuracy_confirmed": True,
+            },
+        )
+        self.assertEqual(r_ok.status_code, 200, r_ok.text)
+        rm_after = Room.get(rm.id)
+        self.assertTrue(rm_after.is_published)
+        self.assertTrue((rm_after.registry_info or {}).get("lessor_accuracy_confirmed"))
+
+        # 4) 프론트엔드 rooms.js / ledger.js 필수 차단 가드 확인
+        with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_lessor", "frontend", "rooms.js"), encoding="utf-8") as rf:
+            rooms_js = rf.read()
+        for needle in ("nrRegAccuracyChk", "require_registry", "매물 공개 불가", "등기부등본 먼저 등재하기"):
+            self.assertIn(needle, rooms_js, needle)
+        with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_lessor", "frontend", "ledger.js"), encoding="utf-8") as lf:
+            ledger_js = lf.read()
+        self.assertIn("openRoomRegistryModal", ledger_js)
+        self.assertIn("현황 일치·책임 확인", ledger_js)
+
+    def test_building_multifamily_setting_and_registry_propagation(self):
+        """건물 기초자료 다가구주택 체크 설정, 포털 노출 및 임차인 등기부 최신화 시 타 호실 자동 반영 분기 검증."""
+        from apps.rent_dist._rent3_core import roomregistry as rr
+
+        lsr = Lessor.first(branch="main")
+        bldg = Building.first(branch="main")
+        self.assertIsNotNone(lsr)
+        self.assertIsNotNone(bldg)
+        lsr_hdr = {"Authorization": f"Bearer {lessor_token(lsr)}"}
+
+        # 1) 건물 기초자료 수정 API로 다가구주택(is_multifamily=True) 저장
+        r_ed = self.client.post(
+            "/api/rent3_lessor/building/edit",
+            headers=lsr_hdr,
+            json={
+                "branch": "main",
+                "building_name": bldg.building_name or "시크빌",
+                "address": bldg.address or "인천 서구",
+                "is_multifamily": True,
+            },
+        )
+        self.assertEqual(r_ed.status_code, 200, r_ed.text)
+        self.assertTrue(r_ed.json()["building"]["is_multifamily"])
+        self.assertTrue(Building.first(branch="main").is_multifamily)
+
+        # 2) 공개 매물 목록에도 is_multifamily=True 노출 확인
+        rooms = Room.find(branch="main")
+        self.assertGreaterEqual(len(rooms), 2)
+        rm_a = next((x for x in rooms if not x.is_occupied), None)
+        if rm_a is None:
+            rm_a = Room(
+                branch="main",
+                id_building=bldg.id,
+                room_no="996",
+                deposit=5_000_000,
+                monthly_rent=450_000,
+                maintenance_fee=50_000,
+                is_published=True,
+            ).save(action="test_mf_vacant", app_source="test")
+        else:
+            rm_a.is_published = True
+            rm_a.save(action="test_mf_pub", app_source="test")
+        rm_b = next(x for x in Room.find(branch="main") if x.id != rm_a.id)
+        r_pub = self.client.get("/api/rent3/pool/landing")
+        self.assertEqual(r_pub.status_code, 200)
+        item_a = next((x for x in r_pub.json().get("listings", []) if x["id"] == rm_a.id), None)
+        self.assertIsNotNone(item_a)
+        self.assertTrue(item_a["is_multifamily"])
+        r_tpub = self.client.get("/api/rent3_tenant/listings?branch=main")
+        self.assertEqual(r_tpub.status_code, 200)
+        t_item_a = next((x for x in r_tpub.json().get("listings", []) if x["id"] == rm_a.id), None)
+        self.assertIsNotNone(t_item_a)
+        self.assertTrue(t_item_a["is_multifamily"])
+
+        # 3) 다가구주택(True) 상태에서 한 호실 등기부 최신화 → 같은 건물 타 호실에도 자동 전파
+        ok = rr.overwrite_from_verified_read(
+            rm_a,
+            "ct_mf_1",
+            {
+                "status": "ok",
+                "owner_name": lsr.name,
+                "mortgage_total": 0,
+                "mortgage_count": 0,
+                "seizure_or_trust": "없음",
+                "issue_number": "MF-SHARED-001",
+                "viewed_at": "2026-12-17",
+            },
+            source="tenant_renewal",
+        )
+        self.assertTrue(ok)
+        rm_b_after = Room.get(rm_b.id)
+        self.assertTrue(rm_b_after.registry_checked)
+        self.assertEqual((rm_b_after.registry_info or {}).get("issue_number"), "MF-SHARED-001")
+        self.assertEqual((rm_b_after.registry_info or {}).get("shared_from"), rm_a.id)
+
+        # 4) 다가구주택 해제(False, 구분등기) 후 한 호실 최신화 → 타 호실은 변경되지 않음
+        r_ed2 = self.client.post(
+            "/api/rent3_lessor/building/edit",
+            headers=lsr_hdr,
+            json={
+                "branch": "main",
+                "building_name": bldg.building_name or "시크빌",
+                "address": bldg.address or "인천 서구",
+                "is_multifamily": False,
+            },
+        )
+        self.assertEqual(r_ed2.status_code, 200, r_ed2.text)
+        rr.overwrite_from_verified_read(
+            rm_a,
+            "ct_mf_2",
+            {
+                "status": "ok",
+                "owner_name": lsr.name,
+                "mortgage_total": 0,
+                "mortgage_count": 0,
+                "seizure_or_trust": "없음",
+                "issue_number": "UNIT-ONLY-002",
+                "viewed_at": "2026-12-17",
+            },
+            source="tenant_renewal",
+        )
+        self.assertEqual((Room.get(rm_a.id).registry_info or {}).get("issue_number"), "UNIT-ONLY-002")
+        self.assertEqual((Room.get(rm_b.id).registry_info or {}).get("issue_number"), "MF-SHARED-001")
+
+        # 5) 프론트엔드 체크박스 및 포털 표시 확인
+        with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_lessor", "frontend", "rooms.js"), encoding="utf-8") as rf:
+            rooms_js = rf.read()
+        for needle in ("bdMultifamily", "fbMultifamily", "is_multifamily"):
+            self.assertIn(needle, rooms_js, needle)
+        with open(os.path.join(ROOT, "apps", "rent_dist", "rent3", "frontend", "listing_modal.js"), encoding="utf-8") as lm:
+            lm_js = lm.read()
+        self.assertIn("listing.is_multifamily", lm_js)
 
 
 if __name__ == "__main__":

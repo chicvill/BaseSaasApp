@@ -39,6 +39,7 @@ class FranchiseBuildingReq(BaseModel):
     building_name: str = ""
     address: str = ""
     property_value: int = 0
+    is_multifamily: Optional[bool] = None
 
 
 class FranchiseRegistryReq(BaseModel):
@@ -90,6 +91,8 @@ def franchise_building(req: FranchiseBuildingReq):
         raise DomainError("건물 가치는 0 이상이어야 합니다.")
     if req.property_value:
         b.property_value = req.property_value
+    if req.is_multifamily is not None:
+        b.is_multifamily = bool(req.is_multifamily)
     b.save(action="franchise_building_updated", app_source=APP_SRC)
     return {"success": True, "message": "건물 정보를 저장했습니다.", "application": fr.application_summary(lsr, b)}
 

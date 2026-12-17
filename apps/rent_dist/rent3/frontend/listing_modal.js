@@ -379,7 +379,7 @@
               <table class="r3-lm-table">
                 <tr><th>소재지(주소)</th><td>${esc(listing.address || "-")} (${esc(listing.building_name || "")} ${esc(listing.room_no || "")}호)</td></tr>
                 <tr><th>전용면적 · 층/향</th><td>전용 ${areaSqm || "-"}㎡${pyeong ? ` (약 ${pyeong}평)` : ""} · ${esc(floorStr)}${listing.direction ? ` · ${esc(listing.direction)}` : ""}</td></tr>
-                <tr><th>임대기간 · 유형</th><td>기본 ${termMonths}개월 · ${esc(listing.room_category || "주거용 원룸")}${listing.vat_applicable ? " (부가세 별도)" : ""}</td></tr>
+                <tr><th>임대기간 · 유형</th><td>기본 ${termMonths}개월 · ${esc(listing.room_category || "주거용 원룸")}${listing.vat_applicable ? " (부가세 별도)" : ""}${listing.is_multifamily ? ' · <strong style="color:#1d4ed8;">🏠 다가구주택 (단일 등기부)</strong>' : ""}</td></tr>
                 <tr><th>등기부 · 임대인</th><td>${listing.clean_title ? "🛡️ 등기클린 (소유자 일치·근저당/압류 없음)" : "계약 시 등기부등본 직접 대조"}${loggedIn && listing.lessor_name ? ` · 소유주 ${esc(listing.lessor_name)}` : " · 로그인 후 확인"}</td></tr>
               </table>
               <div class="r3-lm-pdf-box" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
