@@ -10,6 +10,13 @@
     downloadWithAuth, copyText, copyAndSms, openModal, closeModal,
   } = L;
 
+  function shareOrigin() {
+    const h = window.location.hostname || "";
+    const isPrivateLan = /^(localhost|127\.0\.0\.1|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h);
+    if (isPrivateLan) return `http://${window.location.host}`;
+    return window.location.origin;
+  }
+
   // 📵 분실 폰: 그 임차인의 간편 비밀번호·바로가기를 모두 해제
   function revokeShortcuts(no) {
     if (!window.confirm(`${no}호 임차인의 간편 비밀번호와 바로가기를 모두 해제할까요? (비밀번호 로그인은 그대로 됩니다)`)) return;
@@ -670,8 +677,8 @@
           const tm = chk.proposed_term_months != null ? Number(chk.proposed_term_months) : v.tm;
           await L.refresh();
           const targetPath = (res && res.guest_renewal_url) || `/rent3_contract/?session=${encodeURIComponent(sid)}&role=tenant`;
-          const url = `${window.location.origin}${targetPath}`;
-          const callMsg = `[${bldgName()}] ${no}호 ${ct.tenant_name}님, 계약 만기(${dotDate(ct.expiry_date)})를 앞두고 비대면 재계약 창으로 호출합니다.\n보증금 ${fmtWon(d)} / 월세 ${fmtWon(rt)} / 관리비 ${fmtWon(fe)} (${tm}개월 연장)\n로그인 없이 아래 링크에서 최신 등기부등본 확인 후 전자서명만 하시면 비대면 재계약이 완료됩니다.\n${url}`;
+          const url = `${shareOrigin()}${targetPath}`;
+          const callMsg = `[${bldgName()}] ${no}호 ${ct.tenant_name}님, 계약 만기(${dotDate(ct.expiry_date)})를 앞두고 비대면 재계약 창을 열었습니다.\n보증금 ${fmtWon(d)} / 월세 ${fmtWon(rt)} / 관리비 ${fmtWon(fe)} (${tm}개월 연장)\n아래 링크에서 입주 회원가입(또는 로그인) 후 당일 등기부등본 확인과 자필 전자서명으로 재계약이 완료됩니다.\n${url}`;
           await copyAndSms(callMsg, phone);
           Bass.updateAppAlert("success", `${no}호 재계약 조건(보증금 ${fmtWon(d)} / 월세 ${fmtWon(rt)})을 재계약 창에 반영하고 호출 문자를 준비했습니다.`);
           showExpiryModal(no);
@@ -1948,11 +1955,11 @@
           const chk = (res && res.check) || {};
           const sid = chk.cosign_session_id || (liveRen && liveRen.id) || "";
           const targetPath = (res && (res.guest_renewal_url || res.invite_url)) || `/rent3_contract/?session=${encodeURIComponent(sid)}&role=tenant`;
-          const fullUrl = `${window.location.origin}${targetPath}`;
-          const msg = `[${bname}] ${no}호 ${ct.tenant_name}님, 계약 만기(${dotDate(ct.expiry_date)})를 앞두고 비대면 연장 재계약 창을 열었습니다.\n보증금 ${fmtWon(v.d)} / 월세 ${fmtWon(v.rt)} / 관리비 ${fmtWon(v.fe)} (${v.tm}개월 연장)\n로그인 없이 아래 링크에서 최신 등기부등본 확인 후 전자서명만으로 재계약이 완료되며, 완료 후 원하시면 비밀번호를 설정해 입주 회원으로 가입하실 수 있습니다.\n${fullUrl}`;
+          const fullUrl = `${shareOrigin()}${targetPath}`;
+          const msg = `[${bname}] ${no}호 ${ct.tenant_name}님, 계약 만기(${dotDate(ct.expiry_date)})를 앞두고 비대면 연장 재계약 창을 열었습니다.\n보증금 ${fmtWon(v.d)} / 월세 ${fmtWon(v.rt)} / 관리비 ${fmtWon(v.fe)} (${v.tm}개월 연장)\n연말정산 자료 및 계약서 보관을 위해 아래 링크에서 입주 회원가입(또는 로그인) 후 최신 등기부등본 확인과 자필 전자서명으로 재계약이 완료됩니다.\n${fullUrl}`;
           await L.refresh();
           await copyAndSms(msg, phone);
-          Bass.updateAppAlert("success", `${no}호 로그인 없는 연장 계약 링크 문자를 준비했습니다.`);
+          Bass.updateAppAlert("success", `${no}호 연장 재계약 안내 문자를 준비했습니다.`);
           showRenewalContractModal(no);
         }, "링크 생성 중…");
       });
@@ -1983,8 +1990,8 @@
           const chk = (res && res.check) || {};
           const sid = chk.cosign_session_id || (liveRen && liveRen.id) || "";
           const targetPath = (res && res.guest_renewal_url) || `/rent3_contract/?session=${encodeURIComponent(sid)}&role=tenant`;
-          const url = `${window.location.origin}${targetPath}`;
-          const msg = `[${bldgName()}] ${no}호 ${ct.tenant_name}님, 계약 만기(${dotDate(ct.expiry_date)})를 앞두고 비대면 연장 재계약 창을 열었습니다.\n보증금 ${fmtWon(v.d)} / 월세 ${fmtWon(v.rt)} / 관리비 ${fmtWon(v.fe)} (${v.tm}개월 연장)\n아래 링크에서 등기부 확인 및 조건 승인 후 전자서명만 하시면 비대면 재계약이 완료됩니다.\n${url}`;
+          const url = `${shareOrigin()}${targetPath}`;
+          const msg = `[${bldgName()}] ${no}호 ${ct.tenant_name}님, 계약 만기(${dotDate(ct.expiry_date)})를 앞두고 비대면 연장 재계약 창을 열었습니다.\n보증금 ${fmtWon(v.d)} / 월세 ${fmtWon(v.rt)} / 관리비 ${fmtWon(v.fe)} (${v.tm}개월 연장)\n아래 링크에서 입주 회원가입(또는 로그인) 후 당일 등기부 확인 및 자필 전자서명으로 비대면 재계약이 완료됩니다.\n${url}`;
           await L.refresh();
           await copyAndSms(msg, phone);
           Bass.updateAppAlert("success", `${no}호 연장 계약 조건을 저장하고 임차인 호출 문자를 준비했습니다.`);

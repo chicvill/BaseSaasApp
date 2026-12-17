@@ -57,7 +57,7 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertIn("ledger.js?v=20261216a", rl.text)
         self.assertIn("r3_sigpad.js?v=20261217a", rl.text)
         self.assertIn("r3_voice_guide.js?v=20261217a", rl.text)
-        self.assertIn("contracts.js?v=20261217d", rl.text)
+        self.assertIn("contracts.js?v=20261217e", rl.text)
         self.assertIn("r3_notify.js?v=20261216a", rl.text)
         self.assertIn("r3_chat_hub.js?v=20261216e", rl.text)
         self.assertIn("app.js?v=20261217a", rl.text)
@@ -95,6 +95,10 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertIn("easy.js?v=1.25", reasy.text)
         self.assertIn("position: fixed;", reasy.text)
         self.assertIn("bottom: calc(18px", reasy.text)
+        rren = self.client.get("/rent3_contract/renewal.html")
+        self.assertEqual(rren.status_code, 200)
+        for needle in ("r3_sigpad.js?v=20261217a", "r3_renewal_diff.js?v=20261217a", "r3_voice_guide.js?v=20261217a", "easy.js?v=1.25", "bottom: calc(18px"):
+            self.assertIn(needle, rren.text, needle)
         base_css = self.client.get("/shared/ui/base.css").text
         self.assertIn("bottom: calc(74px", base_css)
         self.assertIn("window.R3SigPad", self.client.get("/shared/ui/r3_sigpad.js").text)
