@@ -92,7 +92,7 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertIn("r3_sigpad.js?v=20261217a", reasy.text)
         self.assertIn("r3_renewal_diff.js?v=20261217a", reasy.text)
         self.assertIn("r3_voice_guide.js?v=20261217a", reasy.text)
-        self.assertIn("easy.js?v=1.24", reasy.text)
+        self.assertIn("easy.js?v=1.25", reasy.text)
         self.assertIn("position: fixed;", reasy.text)
         self.assertIn("bottom: calc(18px", reasy.text)
         base_css = self.client.get("/shared/ui/base.css").text
@@ -668,6 +668,15 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
             self.assertEqual(r_su.status_code, 200, r_su.text)
             self.assertTrue(r_su.json().get("token"))
             self.assertTrue(r_su.json()["renewal"]["tenant_activated"])
+
+            # 이미 가입된 회원이 동일 비밀번호로 재요청 시 막히지 않고 즉시 로그인 통과
+            r_su_again = self.client.post(
+                f"/api/rent3_contract/guest-renewal/{ren_sess.id}/signup",
+                json={"rtok": rtok, "phone": t.phone, "password": "renew1234", "agree_privacy": True},
+            )
+            self.assertEqual(r_su_again.status_code, 200, r_su_again.text)
+            self.assertTrue(r_su_again.json().get("already_member"))
+            self.assertTrue(r_su_again.json().get("token"))
 
         # 1) 임차인 자필 서명 제출
         r_sign = self.client.post(

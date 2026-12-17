@@ -920,9 +920,18 @@
         <div class="ez-field"><label>비밀번호 설정 (영문+숫자 8자 이상) *</label><input id="rnPrePw" type="password" class="ez-input" placeholder="예: hong1234"></div>
         <div class="ez-field"><label>비밀번호 확인 *</label><input id="rnPrePw2" type="password" class="ez-input" placeholder="비밀번호를 한 번 더 입력해 주세요"></div>
         <label class="ez-check-box is-checked" id="lblRnPrePrivacy"><input type="checkbox" id="chkRnPrePrivacy" checked><span>개인정보 수집·이용에 동의하고 ${bldgPrefix}입주 회원으로 가입합니다.</span></label>
-        <div class="ez-actions"><button type="button" id="btnRnPreSignup" class="ez-btn ez-btn--pri">✨ 회원가입 완료하고 연장 계약 시작 →</button></div>`;
+        <div class="ez-actions" style="flex-direction:column;gap:8px;">
+          <button type="button" id="btnRnPreSignup" class="ez-btn ez-btn--pri">✨ 회원가입 완료하고 연장 계약 시작 →</button>
+          <button type="button" id="btnRnGoLogin" class="ez-btn ez-btn--sm">이미 가입한 회원입니다 · 로그인으로 이동 →</button>
+        </div>`;
       const chkPre = document.getElementById("chkRnPrePrivacy");
       chkPre.addEventListener("change", () => chkPre.closest("label").classList.toggle("is-checked", chkPre.checked));
+      document.getElementById("btnRnGoLogin").addEventListener("click", () => {
+        S.renewalPhone = (document.getElementById("rnPrePhone").value || "").trim() || S.renewalPhone;
+        S.renewal = { ...S.renewal, tenant_activated: true };
+        showAlert("", "");
+        renderGuestRenewal();
+      });
       document.getElementById("btnRnPreSignup").addEventListener("click", async function () {
         const phone = document.getElementById("rnPrePhone").value.trim();
         const pw = document.getElementById("rnPrePw").value.trim();
@@ -943,7 +952,15 @@
           showAlert("ok", res.message);
           renderGuestRenewal();
         } catch (err) {
-          showAlert("err", err.message);
+          const emsg = String((err && err.message) || "");
+          if (emsg.includes("이미 회원가입")) {
+            S.renewalPhone = phone;
+            S.renewal = { ...S.renewal, tenant_activated: true };
+            showAlert("err", `${emsg} 기존 비밀번호로 로그인해 주세요.`);
+            renderGuestRenewal();
+            return;
+          }
+          showAlert("err", emsg || "회원가입 처리 중 오류가 발생했습니다.");
           this.disabled = false;
         }
       });
@@ -957,7 +974,7 @@
         <span class="ez-step-tag" style="background:#eff6ff;color:#1d4ed8;">🔐 회원 로그인 · 연장 재계약</span>
         <h2 class="ez-title">${esc(r.building_name)} ${esc(r.room_no)}호 연장 계약 이어하기</h2>
         <p class="ez-sub"><strong>${esc(r.tenant_name)}</strong>님(${esc(r.tenant_phone)}) 계정으로 로그인하시면 진행 중인 연장 재계약 화면이 바로 열립니다.</p>
-        <div class="ez-field"><label>휴대폰 번호</label><input id="rnLoginPhone" type="tel" inputmode="tel" class="ez-input" placeholder="010-0000-0000"></div>
+        <div class="ez-field"><label>휴대폰 번호</label><input id="rnLoginPhone" type="tel" inputmode="tel" class="ez-input" value="${esc(S.renewalPhone || "")}" placeholder="010-0000-0000"></div>
         <div class="ez-field"><label>비밀번호 (회원가입 시 설정한 비밀번호)</label><input id="rnLoginPw" type="password" class="ez-input" placeholder="영문+숫자 8자 이상 비밀번호"></div>
         <div class="ez-actions"><button type="button" id="btnRnMemberLogin" class="ez-btn ez-btn--pri">🔓 로그인하고 연장 계약 이어하기 →</button></div>`;
       document.getElementById("btnRnMemberLogin").addEventListener("click", async function () {

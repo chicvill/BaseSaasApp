@@ -169,10 +169,22 @@ def _mask_name(n: str) -> str:
     return s[0] + "*" * (len(s) - 2) + s[-1]
 
 
+def _resolve_renewal_tenant(s: CoSignSession, prev_ct: Optional[Contract] = None) -> Optional[Tenant]:
+    """연장 세션의 임차인 계정을 일관된 규칙으로 조회한다(id_tenant -> 이전 계약 id_tenant -> 지점+전화번호)."""
+    t_obj = Tenant.get(s.id_tenant) if s.id_tenant else None
+    if t_obj is None and prev_ct is not None and prev_ct.id_tenant:
+        t_obj = Tenant.get(prev_ct.id_tenant)
+    if t_obj is None:
+        dig = _digits((s.terms or {}).get("tenant_phone") or (prev_ct.tenant_phone if prev_ct else ""))
+        if dig:
+            t_obj = next((x for x in Tenant.all() if x.branch == s.branch and _digits(x.phone) == dig), None)
+    return t_obj
+
+
 def _guest_renewal_view(s: CoSignSession, rtok: str, verified: bool = False) -> Dict[str, Any]:
     t_info = dict(s.terms or {})
     prev_ct = Contract.get(s.prev_contract_id) if s.prev_contract_id else None
-    t_obj = Tenant.get(s.id_tenant) if s.id_tenant else None
+    t_obj = _resolve_renewal_tenant(s, prev_ct)
     room = Room.get(s.id_room) if s.id_room else None
     tenant_activated = bool(t_obj and connect.activated(t_obj))
     raw_name = str(t_info.get("tenant_name") or (prev_ct.tenant_name if prev_ct else "") or "")
@@ -361,10 +373,8 @@ def guest_renewal_registry_ai(session_id: str, req: GuestRenewalAiReq, request: 
 
 def _require_renewal_member_activated(s: CoSignSession) -> None:
     """연장 계약자는 연말정산·계약서 보관을 위해 입주 회원가입(비밀번호 설정)을 먼저 마쳐야 한다."""
-    t_obj = Tenant.get(s.id_tenant) if s.id_tenant else None
-    if t_obj is None:
-        dig = _digits((s.terms or {}).get("tenant_phone"))
-        t_obj = next((x for x in Tenant.all() if x.branch == s.branch and _digits(x.phone) == dig), None)
+    prev_ct = Contract.get(s.prev_contract_id) if s.prev_contract_id else None
+    t_obj = _resolve_renewal_tenant(s, prev_ct)
     if t_obj is not None and not connect.activated(t_obj):
         raise DomainError(
             "연장 계약은 먼저 입주 회원가입(비밀번호 설정)을 완료해야 진행할 수 있습니다.",
@@ -426,13 +436,32 @@ def guest_renewal_signup(session_id: str, req: GuestRenewalSignupReq, request: R
     pw = (req.password or "").strip()
     passwords.validate_new_password(pw)
 
-    t = Tenant.get(s.id_tenant) if s.id_tenant else None
-    if t is None:
-        dig = _digits((s.terms or {}).get("tenant_phone"))
-        t = next((x for x in Tenant.all() if x.branch == s.branch and _digits(x.phone) == dig), None)
+    prev_ct = Contract.get(s.prev_contract_id) if s.prev_contract_id else None
+    t = _resolve_renewal_tenant(s, prev_ct)
     if t is None:
         raise DomainError("임차인 정보를 찾을 수 없습니다.")
     if connect.activated(t):
+        if passwords.verify(t.password, pw):
+            if s.status == "IN_PROGRESS":
+                s.ensure_renewal_ready()
+            tok = tenant_token(t)
+            return {
+                "success": True,
+                "already_member": True,
+                "token": tok,
+                "user": {
+                    "id": t.id,
+                    "username": t.id,
+                    "name": t.name,
+                    "phone": t.phone,
+                    "role": "tenant",
+                    "branch": t.branch,
+                    "room_no": t.room_no,
+                    "tenant_id": t.id,
+                },
+                "message": "이미 가입된 회원으로 확인되어 바로 로그인했습니다. 연장 계약을 이어서 진행합니다.",
+                "renewal": _guest_renewal_view(s, req.rtok, verified=True),
+            }
         raise DomainError(
             "이미 회원가입이 완료된 계정입니다.",
             hint="기존에 설정하신 비밀번호로 로그인하여 연장 계약을 이어서 진행해 주세요.",
