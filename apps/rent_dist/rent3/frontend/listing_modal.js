@@ -220,6 +220,7 @@
     if (!listing) return;
     ensureStyle();
     close();
+    if (window.R3VoiceGuide) window.R3VoiceGuide.say("listing.detail", null, { force: true });
 
     const options = opts || {};
     const loggedIn = isUserLoggedIn();
@@ -845,6 +846,7 @@
     if (!listing) return;
     ensureStyle();
     closeRegistryPreview();
+    if (window.R3VoiceGuide) window.R3VoiceGuide.say("listing.registry", null, { force: true });
     const options = opts || {};
     const pv = listing.lessor_registry_preview || null;
     const roomNoStr = String(listing.room_no || "").trim();

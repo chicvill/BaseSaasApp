@@ -1146,6 +1146,9 @@
 
     bodyEl.innerHTML = renderStepBody(s, active);
     bindBody(bodyEl, s);
+    if (window.R3VoiceGuide && active && active.key) {
+      window.R3VoiceGuide.say(`wizard.${active.key}`, null, { role: currentRole });
+    }
 
     // 체험 모드(샘플빌): 내 차례가 끝나 상대방 응답이 필요한 상태라면 대기 버튼을 누르지 않아도 바로 응답 메시지 창을 연다.
     if (!adminProxy && isDemoBranch(s.branch) && (s.status === "IN_PROGRESS" || isPostSealDemoActive(s))) {

@@ -118,6 +118,7 @@
       return;
     }
     const r = S.room;
+    if (window.R3VoiceGuide) window.R3VoiceGuide.say("easy.new_form");
     const pv = r.lessor_registry_preview || null;
     const docUrl = (pv && pv.has_file && pv.doc_url) ? pv.doc_url : "";
     const allAgreed = Boolean(
@@ -364,6 +365,7 @@
 
   function renderOnlineStatus() {
     if (S._waitTimer) { clearInterval(S._waitTimer); S._waitTimer = null; }
+    if (window.R3VoiceGuide) window.R3VoiceGuide.say("easy.pre_booked");
     const p = S.pc;
     const visitReplied = Boolean(p.lessor_visit_replied_at || p.lessor_visit_reply);
     roomChip.textContent = `${p.building_name} ${p.room_no}호`;
@@ -438,6 +440,7 @@
   }
 
   function renderLookup() {
+    if (window.R3VoiceGuide) window.R3VoiceGuide.say("easy.lookup");
     let savedPhone = "";
     try { savedPhone = localStorage.getItem("r3_easy_last_phone") || ""; } catch (_) {}
     host.innerHTML = `
@@ -474,6 +477,7 @@
     const p = S.pc;
     roomChip.textContent = `${p.building_name} ${p.room_no}호`;
     if (p.status === "COMPLETED") {
+      if (window.R3VoiceGuide) window.R3VoiceGuide.say("easy.completed");
       const rtmsReq = Number(p.deposit || 0) > 60000000 || Number(p.monthly_rent || 0) > 300000;
       host.innerHTML = `
         <span class="ez-step-tag" style="background:#ecfdf5;color:#065f46;">🎉 본계약 · 회원가입 완료</span>
@@ -551,6 +555,7 @@
       return;
     }
     if (p.status === "ONSITE_READY" && !p.lessor_onsite_approved_at) {
+      if (window.R3VoiceGuide) window.R3VoiceGuide.say("easy.onsite_wait");
       const facMemo = (p.checks && p.checks.facility_memo) ? String(p.checks.facility_memo) : "별도 제시 조건 없음 (현 상태 합의)";
       host.innerHTML = `
         <span class="ez-step-tag" style="background:#fffbeb;color:#92400e;">⏳ 임대인 현장 확인 · 조건 승인 대기</span>
@@ -584,6 +589,7 @@
       return;
     }
     if (p.status === "ONSITE_READY") {
+      if (window.R3VoiceGuide) window.R3VoiceGuide.say("easy.deposit_wait");
       const depSent = Boolean(p.deposit_sent_at);
       const acctTxt = p.lessor_account || "임대인 안내 계좌";
       const copyTarget = `${p.lessor_account_raw || acctTxt} ${p.contract_deposit}원`.trim();
@@ -654,6 +660,7 @@
     }
 
     const bldgPrefix = p.building_name ? `${esc(p.building_name)} ` : "";
+    if (window.R3VoiceGuide) window.R3VoiceGuide.say("easy.onsite_sign");
     host.innerHTML = `
       <span class="ez-step-tag" style="background:#ecfdf5;color:#065f46;">✅ 가계약 접수 완료 (예약번호 ${esc(p.code)})</span>
       <h2 class="ez-title">방문 후 시설 확인 · 본계약</h2>
@@ -861,6 +868,7 @@
 
     // State D: COMPLETED — contract sealed + PDF available, optional signup (declining keeps contract!)
     if (r.status === "COMPLETED") {
+      if (window.R3VoiceGuide) window.R3VoiceGuide.say("easy.renewal_done");
       const t = r.terms || {};
       host.innerHTML = `
         <span class="ez-step-tag" style="background:#ecfdf5;color:#065f46;">🎉 연장 재계약 최종 체결 완료</span>
@@ -943,6 +951,7 @@
 
     // State A: Phone verification (no login required unless JWT auto-verified)
     if (!r.verified) {
+      if (window.R3VoiceGuide) window.R3VoiceGuide.say("easy.renewal_verify");
       host.innerHTML = `
         <span class="ez-step-tag" style="background:#eff6ff;color:#1d4ed8;">🤝 비대면 연장 재계약</span>
         <h2 class="ez-title">${esc(r.building_name)} ${esc(r.room_no)}호 연장 계약 안내</h2>
@@ -969,6 +978,7 @@
 
     // State C2: Waiting for lessor final review & approval modal (Option 2-A)
     if (r.awaiting_lessor_approval) {
+      if (window.R3VoiceGuide) window.R3VoiceGuide.say("easy.renewal_wait");
       const t = r.terms || {};
       host.innerHTML = `
         <span class="ez-step-tag" style="background:#fffbeb;color:#92400e;">⏳ 임대인 최종 확인 · 승인 대기</span>
@@ -1008,6 +1018,7 @@
     const lr = r.lessor_registry || {};
     const rd = r.renewal_registry_read || null;
     const regChecked = Boolean(r.renewal_registry_checked_at);
+    if (window.R3VoiceGuide) window.R3VoiceGuide.say(regChecked ? "easy.renewal_sign" : "easy.renewal_reg");
     const opts = Array.isArray(r.options) ? r.options : [];
     const aiBlocked = Boolean(rd && ((rd.differences && rd.differences.length) || rd.seizure_or_trust === "있음" || (rd.status === "ok" && !rd.recent)));
     const aiReady = Boolean(rd && rd.has_file && !aiBlocked);

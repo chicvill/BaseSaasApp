@@ -52,6 +52,9 @@
     document.querySelectorAll(".tab-panel").forEach((sec) => {
       sec.style.display = sec.id === `tab-${tabName}` ? "" : "none";
     });
+    if (window.Rent3PromoAudio) {
+      window.Rent3PromoAudio.onTabChange(tabName);
+    }
   }
 
   function bindFileReadout(inputId, labelId) {
@@ -970,6 +973,7 @@
   // ── Boot ──────────────────────────────────────────────────────────────────────
   async function boot() {
     initTabs();
+    if (window.Rent3PromoAudio) window.Rent3PromoAudio.init("registry");
     initPwaAndShare();
     initRegistryDiag();
     initBuildingDiag();

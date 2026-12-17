@@ -176,6 +176,7 @@
   function showSmartContractModal(no, initialMode = "") {
     const r = roomOf(no);
     if (!r) return;
+    if (window.R3VoiceGuide) window.R3VoiceGuide.say("lessor.modal_smart_contract", null, { force: true });
     const ct = r.contract || null;
     const isOcc = Boolean(r.is_occupied && ct);
     const curDep = Number((ct && ct.deposit != null) ? ct.deposit : (r.deposit || 0));
@@ -1282,6 +1283,7 @@
   function openLessorOnsiteApproveModal(p, onApproved) {
     const prev = document.getElementById("r3OnsiteApproveModal");
     if (prev) prev.remove();
+    if (window.R3VoiceGuide) window.R3VoiceGuide.say("lessor.modal_onsite_approve", null, { force: true });
     const E = Bass.escapeHtml;
     const facMemo = (p.checks && p.checks.facility_memo) ? String(p.checks.facility_memo) : "";
     const wrap = document.createElement("div");
@@ -1373,6 +1375,7 @@
   function openLessorRenewalApproveModal(rn, onApproved) {
     const prev = document.getElementById("r3RenewalApproveModal");
     if (prev) prev.remove();
+    if (window.R3VoiceGuide) window.R3VoiceGuide.say("lessor.modal_renewal_approve", null, { force: true });
     const E = Bass.escapeHtml;
     const ai = rn.renewal_registry_ai || null;
     const opts = Array.isArray(rn.options) ? rn.options : [];

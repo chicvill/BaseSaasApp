@@ -439,6 +439,7 @@
   function openMoveInWelcomeModal(data) {
     const prev = document.getElementById("r3TenantMoveInModal");
     if (prev) prev.remove();
+    if (window.R3VoiceGuide) window.R3VoiceGuide.say("tenant.movein_modal", null, { force: true });
     const esc = Bass.escapeHtml;
     const t = data.tenant || {};
     const b = data.building || {};
@@ -522,6 +523,7 @@
   function openRenewalInviteModal(ec, data) {
     const prev = document.getElementById("r3TenantRenewalModal");
     if (prev) prev.remove();
+    if (window.R3VoiceGuide) window.R3VoiceGuide.say("tenant.renewal_modal", null, { force: true });
     const esc = Bass.escapeHtml;
     const b = data.building || {};
     const r = data.room || {};
@@ -1110,6 +1112,7 @@
   }
 
   async function loadMyhome() {
+    if (window.R3VoiceGuide) window.R3VoiceGuide.say("tenant.myhome");
     if (!S.selectedTenantId) {
       elMyhome.innerHTML = R3Shell.isAdminSession()
         ? `<div class="bass-card">관리인 계정입니다. 관리인 페이지의 <strong>원격 지원</strong>에서 호실을 골라 들어오세요. <a class="bass-btn bass-btn--sm" href="/rent3_admin/">← 관리인 페이지로</a></div>`
@@ -1319,6 +1322,7 @@
   }
 
   async function loadListings() {
+    if (window.R3VoiceGuide) window.R3VoiceGuide.say("tenant.listings");
     const data = await Bass.api(APP_ID, "/listings");
     document.getElementById("poolBadge").textContent = `JSON Pool v${data.pool_revision}`;
     const allList = data.listings || [];

@@ -296,6 +296,14 @@ class TestRent3PromoGateway(unittest.TestCase):
         self.assertEqual(r_manifest.status_code, 200)
         self.assertEqual(r_manifest.json()["short_name"], "임대차안심")
 
+        self.assertIn('id="btnAudioGuide"', r_index.text)
+        self.assertIn('id="audioGuideBar"', r_index.text)
+        self.assertIn("/rent3_promo/audio_guide.js", r_index.text)
+        r_audio = self.client.get("/rent3_promo/audio_guide.js")
+        self.assertEqual(r_audio.status_code, 200)
+        for needle in ("window.Rent3PromoAudio", "AudioContext", "speechSynthesis", "registry:", "calc:", "guide:", "fun:", "demo:"):
+            self.assertIn(needle, r_audio.text, needle)
+
     def test_public_apis_work_without_login(self):
         g = self.client.get("/api/rent3_promo/guides")
         self.assertEqual(g.status_code, 200)

@@ -191,6 +191,64 @@
       border-color: #fde047;
       color: #422006;
     }
+    .btn-chip--audio-on {
+      background: linear-gradient(135deg, #0ea5e9, #0284c7);
+      border-color: rgba(255, 255, 255, 0.72);
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.22);
+    }
+
+    /* Audio Guide Bar */
+    .audio-guide-bar {
+      display: none;
+      margin: 0 0 12px;
+      padding: 9px 12px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, #eff6ff 0%, #f0f9ff 100%);
+      border: 1.5px solid #bfdbfe;
+      box-shadow: 0 6px 16px rgba(29, 78, 216, 0.08);
+      font-size: 0.8rem;
+      color: #1e3a8a;
+    }
+    .audio-guide-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .audio-guide-caption {
+      flex: 1 1 200px;
+      line-height: 1.45;
+      font-weight: 600;
+      color: #1e293b;
+    }
+    .audio-guide-btns {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .audio-mini-btn {
+      border: 1px solid #93c5fd;
+      background: #fff;
+      color: #1d4ed8;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 0.74rem;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .audio-mini-btn--pri {
+      border-color: #1d4ed8;
+      background: #1d4ed8;
+      color: #fff;
+    }
+    .audio-mini-btn--ghost {
+      border-color: transparent;
+      background: transparent;
+      color: #64748b;
+      padding: 4px 6px;
+    }
 
     /* Main Shell & Floating Pill Nav */
     .shell {
@@ -723,6 +781,7 @@
           </div>
         </div>
         <div class="top-actions">
+          <button type="button" id="btnAudioGuide" class="btn-chip" aria-pressed="false">🔇 음성안내</button>
           <button type="button" id="btnInstallPwa" class="btn-chip btn-chip--accent">📲 앱 설치</button>
           <button type="button" id="btnShareHub" class="btn-chip btn-chip--share">🔗 SNS 공유</button>
           <button type="button" id="btnOpenFeedbackHub" class="btn-chip">💡 댓글·개선</button>
@@ -734,6 +793,23 @@
 
   <main class="shell">
     <div id="app-alert"></div>
+    <div id="audioGuideBar" class="audio-guide-bar" role="region" aria-label="음성 및 배경음 안내">
+      <div id="audioGuideInvite" class="audio-guide-row">
+        <span>🎧 <strong>잔잔한 배경음</strong>과 하단 메뉴별 <strong>음성 안내</strong>를 켜시겠어요?</span>
+        <div class="audio-guide-btns">
+          <button type="button" id="btnAudioGuideStart" class="audio-mini-btn audio-mini-btn--pri">🔊 안내 켜기</button>
+          <button type="button" id="btnAudioGuideDismiss" class="audio-mini-btn audio-mini-btn--ghost" aria-label="안내 닫기">✕</button>
+        </div>
+      </div>
+      <div id="audioGuideActive" class="audio-guide-row" style="display:none;">
+        <div class="audio-guide-caption">🔊 <span id="audioGuideCaption"></span></div>
+        <div class="audio-guide-btns">
+          <button type="button" id="btnAudioReplay" class="audio-mini-btn">🔁 다시 듣기</button>
+          <button type="button" id="btnAudioBgmToggle" class="audio-mini-btn">🎵 배경음 끄기</button>
+          <button type="button" id="btnAudioGuideOff" class="audio-mini-btn">🔇 끄기</button>
+        </div>
+      </div>
+    </div>
 
     <!-- TAB 1: 무료 AI 서류 진단 (등기부등본 / 건축물대장 / 토지대장) -->
     <section id="tab-registry" class="tab-panel">
@@ -1287,6 +1363,7 @@
       });
     })();
   </script>
-  <script src="/rent3_promo/app.js?v=7"></script>
+  <script src="/rent3_promo/audio_guide.js?v=1"></script>
+  <script src="/rent3_promo/app.js?v=8"></script>
 </body>
 </html>

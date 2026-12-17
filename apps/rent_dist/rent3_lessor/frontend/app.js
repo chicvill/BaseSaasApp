@@ -106,6 +106,7 @@
     document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("is-active", b.dataset.tab === tabName));
     document.querySelectorAll("#lessorBottomNav [data-ltab]").forEach((b) => b.classList.toggle("is-active", b.dataset.ltab === tabName));
     renderTab();
+    if (window.R3VoiceGuide) window.R3VoiceGuide.say(`lessor.tab_${tabName}`);
   }
 
   function renderTab() {

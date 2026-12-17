@@ -56,16 +56,18 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertEqual(rl.status_code, 200)
         self.assertIn("ledger.js?v=20261216a", rl.text)
         self.assertIn("r3_sigpad.js?v=20261217a", rl.text)
-        self.assertIn("contracts.js?v=20261217c", rl.text)
+        self.assertIn("r3_voice_guide.js?v=20261217a", rl.text)
+        self.assertIn("contracts.js?v=20261217d", rl.text)
         self.assertIn("r3_notify.js?v=20261216a", rl.text)
         self.assertIn("r3_chat_hub.js?v=20261216e", rl.text)
-        self.assertIn("app.js?v=20261216a", rl.text)
+        self.assertIn("app.js?v=20261217a", rl.text)
 
         rt = self.client.get("/rent3_tenant/")
         self.assertEqual(rt.status_code, 200)
         self.assertIn("core.js?v=20261216a", rt.text)
         self.assertIn("r3_renewal_diff.js?v=20261217a", rt.text)
-        self.assertIn("myhome.js?v=20261217a", rt.text)
+        self.assertIn("r3_voice_guide.js?v=20261217a", rt.text)
+        self.assertIn("myhome.js?v=20261217b", rt.text)
         self.assertIn("r3_notify.js?v=20261216a", rt.text)
         self.assertIn("r3_chat_hub.js?v=20261216e", rt.text)
         self.assertIn("app.js?v=20261216a", rt.text)
@@ -82,15 +84,19 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertIn("r3_notify.js?v=20261215c", rc.text)
         self.assertIn("r3_sigpad.js?v=20261217a", rc.text)
         self.assertIn("r3_renewal_diff.js?v=20261217a", rc.text)
-        self.assertIn("wizard.js?v=20261217a", rc.text)
+        self.assertIn("r3_voice_guide.js?v=20261217a", rc.text)
+        self.assertIn("wizard.js?v=20261217b", rc.text)
         self.assertIn("steps.js?v=20261217b", rc.text)
         reasy = self.client.get("/rent3_contract/easy.html")
         self.assertEqual(reasy.status_code, 200)
         self.assertIn("r3_sigpad.js?v=20261217a", reasy.text)
         self.assertIn("r3_renewal_diff.js?v=20261217a", reasy.text)
-        self.assertIn("easy.js?v=1.21", reasy.text)
+        self.assertIn("r3_voice_guide.js?v=20261217a", reasy.text)
+        self.assertIn("easy.js?v=1.22", reasy.text)
         self.assertIn("window.R3SigPad", self.client.get("/shared/ui/r3_sigpad.js").text)
         self.assertIn("window.R3RenewalDiff", self.client.get("/shared/ui/r3_renewal_diff.js").text)
+        self.assertIn("window.R3VoiceGuide", self.client.get("/shared/ui/r3_voice_guide.js").text)
+        self.assertIn("r3_voice_guide.js?v=20261217a", r.text)
 
     def test_paused_contract_visible_on_lessor_and_tenant_apis(self):
         lsr = Lessor.first(branch="main")
@@ -800,6 +806,42 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
             steps_js = sf.read()
         self.assertIn("activeSigPad.hasStroke()", steps_js)
         self.assertIn("sigCanvasHint", steps_js)
+
+    def test_voice_guide_catalog_and_all_app_hooks(self):
+        """외부 JSON 음성 안내 카탈로그(ko.json) 서빙 및 매물·임차인·임대인·계약방 키 정합성 검증."""
+        import re
+
+        r_cat = self.client.get("/shared/ui/voice_guides/ko.json")
+        self.assertEqual(r_cat.status_code, 200, r_cat.text)
+        cat = r_cat.json()
+        self.assertEqual(cat.get("lang"), "ko-KR")
+        msgs = cat.get("messages") or {}
+        self.assertGreaterEqual(len(msgs), 30)
+
+        for req_key in (
+            "listing.detail", "listing.registry",
+            "tenant.myhome", "tenant.listings", "tenant.movein_modal", "tenant.renewal_modal",
+            "lessor.tab_ledger", "lessor.tab_rooms", "lessor.tab_expiry",
+            "lessor.modal_smart_contract", "lessor.modal_onsite_approve", "lessor.modal_renewal_approve",
+            "easy.new_form", "easy.onsite_sign", "easy.renewal_reg", "easy.renewal_sign",
+            "wizard.enter", "wizard.id_check", "wizard.terms", "wizard.sign", "wizard.completed",
+        ):
+            self.assertIn(req_key, msgs, req_key)
+            self.assertTrue(str(msgs[req_key]).strip(), req_key)
+
+        # 정적 코드에서 호출하는 모든 고정 키가 ko.json에 존재하는지 교차 검증
+        targets = [
+            "apps/rent_dist/rent3/frontend/listing_modal.js",
+            "apps/rent_dist/rent3_tenant/frontend/myhome.js",
+            "apps/rent_dist/rent3_lessor/frontend/contracts.js",
+            "apps/rent_dist/rent3_contract/frontend/easy.js",
+        ]
+        for rel in targets:
+            with open(os.path.join(ROOT, rel), encoding="utf-8") as fh:
+                src = fh.read()
+            for m in re.finditer(r'R3VoiceGuide\.say\(\s*"([a-z0-9_.]+)"', src):
+                k = m.group(1)
+                self.assertIn(k, msgs, f"{rel} references missing voice key: {k}")
 
 
 if __name__ == "__main__":
