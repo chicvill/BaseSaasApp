@@ -92,7 +92,7 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertIn("r3_sigpad.js?v=20261217a", reasy.text)
         self.assertIn("r3_renewal_diff.js?v=20261217a", reasy.text)
         self.assertIn("r3_voice_guide.js?v=20261217a", reasy.text)
-        self.assertIn("easy.js?v=1.22", reasy.text)
+        self.assertIn("easy.js?v=1.23", reasy.text)
         self.assertIn("window.R3SigPad", self.client.get("/shared/ui/r3_sigpad.js").text)
         self.assertIn("window.R3RenewalDiff", self.client.get("/shared/ui/r3_renewal_diff.js").text)
         self.assertIn("window.R3VoiceGuide", self.client.get("/shared/ui/r3_voice_guide.js").text)
@@ -633,6 +633,38 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         tn_hdr = {"Authorization": f"Bearer {tenant_token(t)}"}
         lsr_hdr = {"Authorization": f"Bearer {lessor_token(lsr)}"}
 
+        # 0) 미가입 입주자는 연장 서명 전 먼저 입주 회원가입 필수 (차단 → /signup 완료 → 서명 가능)
+        if not t.activated_at:
+            r_blk = self.client.post(
+                f"/api/rent3_contract/guest-renewal/{ren_sess.id}/sign",
+                headers=tn_hdr,
+                json={
+                    "rtok": rtok,
+                    "phone": t.phone,
+                    "signature_name": t.name,
+                    "signature_image": tiny_png,
+                    "option_checked": True,
+                    "option_opinion": "에어컨 정상 확인",
+                },
+            )
+            self.assertEqual(r_blk.status_code, 400, r_blk.text)
+            self.assertIn("입주 회원가입", r_blk.text)
+
+            r_bad_login = self.client.post(
+                "/api/rent3/pool/auth/login",
+                json={"login_mode": "account", "identifier": t.phone, "password": "1111"},
+            )
+            self.assertEqual(r_bad_login.status_code, 401)
+            self.assertIn("회원가입이 완료되지 않은 연장 계약 대상자", r_bad_login.text)
+
+            r_su = self.client.post(
+                f"/api/rent3_contract/guest-renewal/{ren_sess.id}/signup",
+                json={"rtok": rtok, "phone": t.phone, "password": "renew1234", "agree_privacy": True},
+            )
+            self.assertEqual(r_su.status_code, 200, r_su.text)
+            self.assertTrue(r_su.json().get("token"))
+            self.assertTrue(r_su.json()["renewal"]["tenant_activated"])
+
         # 1) 임차인 자필 서명 제출
         r_sign = self.client.post(
             f"/api/rent3_contract/guest-renewal/{ren_sess.id}/sign",
@@ -681,11 +713,12 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertTrue(pdf_bytes.startswith(b"%PDF-"))
         self.assertGreater(len(pdf_bytes), 2000)
 
-        # 3) 프론트엔드 자필 서명 패드 존재 확인
+        # 3) 프론트엔드 자필 서명 패드 및 회원가입 우선 연장 UI 확인
         with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_contract", "frontend", "easy.js"), encoding="utf-8") as ef:
             easy_js = ef.read()
-        for needle in ("rnSigCanvas", "btnRnClearSig", "signature_image", "자필 전자서명"):
+        for needle in ("rnSigCanvas", "btnRnClearSig", "signature_image", "자필 전자서명", "btnRnPreSignup", "btnRnMemberLogin", 'modeTabs.style.display = "none"'):
             self.assertIn(needle, easy_js, needle)
+        self.assertNotIn("btnRnDeclineSignup", easy_js)
         with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_lessor", "frontend", "contracts.js"), encoding="utf-8") as cf:
             contracts_js = cf.read()
         for needle in ("raSigCanvas", "raClearSigBtn", "임차인 자필 서명", "signature_image"):

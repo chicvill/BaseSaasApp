@@ -833,6 +833,7 @@
 
   function renderGuestRenewal() {
     if (S._waitTimer) { clearInterval(S._waitTimer); S._waitTimer = null; }
+    if (modeTabs) modeTabs.style.display = "none";
     if (!S.renewalId || !S.rtok || S.renewalLoadError) {
       host.innerHTML = `<div style="text-align:center;padding:24px 8px;">
         <div style="font-size:15px;font-weight:800;margin-bottom:8px;color:#991b1b;">연장 계약 링크가 올바르지 않거나 만료되었습니다</div>
@@ -885,88 +886,93 @@
           ${r.lessor_opinion_memo ? `<div class="ez-info-row"><span>임대인 합의 메모</span><strong>${esc(r.lessor_opinion_memo)}</strong></div>` : ""}
         </div>
         <div class="ez-actions" style="flex-direction:column;gap:8px;margin-bottom:14px;">
-          ${r.pdf_url ? `<a href="${esc(r.pdf_url)}" target="_blank" rel="noopener" class="ez-btn ez-btn--pri" style="display:flex;align-items:center;justify-content:center;text-decoration:none;">📥 연장 계약서 PDF 저장 (로그인 불필요)</a>` : ""}
+          ${r.pdf_url ? `<a href="${esc(r.pdf_url)}" target="_blank" rel="noopener" class="ez-btn ez-btn--pri" style="display:flex;align-items:center;justify-content:center;text-decoration:none;">📥 연장 계약서 PDF 저장</a>` : ""}
         </div>
-        ${r.tenant_activated
-          ? `<div style="padding:12px 14px;border-radius:12px;background:#ecfdf5;border:1.5px solid #86efac;color:#065f46;font-size:13px;line-height:1.6;">
-               <strong>✅ ${bldgPrefix}입주 회원 등록 완료!</strong><br>
-               아이디(<strong>${esc(r.tenant_phone)}</strong>)로 내 집 앱을 바로 이용하실 수 있습니다.
-               <div style="margin-top:8px;"><a href="/rent3_tenant/" class="ez-btn ez-btn--pri" style="display:flex;align-items:center;justify-content:center;text-decoration:none;">🏠 내 집 앱으로 이동 →</a></div>
-             </div>`
-          : (S.renewalSignupDeclined
-            ? `<div style="padding:12px 14px;border-radius:12px;background:#f8fafc;border:1px solid #cbd5e1;color:#334155;font-size:13px;line-height:1.6;">
-                 <strong>✅ 회원가입 없이 연장 계약을 마쳤습니다.</strong><br>
-                 체결된 연장 계약서(${esc(r.created_contract_id || "")})는 그대로 유효하게 보관되며, 위 <strong>[연장 계약서 PDF 저장]</strong>으로 언제든 저장하실 수 있습니다.
-               </div>`
-            : `<div style="padding:14px;border-radius:14px;background:#eff6ff;border:1.5px solid #93c5fd;">
-                 <div style="font-weight:900;font-size:15px;color:#1e3a8a;margin-bottom:4px;">✨ ${bldgPrefix}입주 회원 가입 (선택)</div>
-                 <div style="font-size:12.5px;color:#b45309;font-weight:700;margin-bottom:8px;">※ 회원가입을 거부하셔도 방금 체결된 연장 계약은 그대로 유지됩니다.</div>
-                 <div style="font-size:12.5px;color:#1e3a8a;line-height:1.6;margin-bottom:10px;">
-                   • 📄 <strong>계약서 · 영수증 PDF 영구 보관</strong> 및 연말정산 납부확인서 원클릭 발급<br>
-                   • 💰 <strong>월세 · 관리비 수납 실시간 확인</strong> 및 임대인 1:1 채팅 · A/S
-                 </div>
-                 <div class="ez-field"><label>로그인 아이디</label><input class="ez-input" value="${esc(r.tenant_phone)}" readonly style="background:#f8fafc;"></div>
-                 <div class="ez-field"><label>비밀번호 설정 (영문+숫자 8자 이상)</label><input id="rnNewPw" type="password" class="ez-input" placeholder="예: hong1234"></div>
-                 <div class="ez-field"><label>비밀번호 확인</label><input id="rnNewPw2" type="password" class="ez-input" placeholder="비밀번호를 한 번 더 입력해 주세요"></div>
-                 <label class="ez-check-box" id="lblRnPrivacy"><input type="checkbox" id="chkRnPrivacy" checked><span>개인정보 수집·이용에 동의하고 ${bldgPrefix}입주 회원으로 가입합니다.</span></label>
-                 <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
-                   <button type="button" id="btnRnSignup" class="ez-btn ez-btn--pri">✨ 비밀번호 설정하고 입주 회원 가입하기</button>
-                   <button type="button" id="btnRnDeclineSignup" class="ez-btn ez-btn--sm">가입하지 않고 끝내기 (계약은 그대로 유지)</button>
-                 </div>
-               </div>`)}`;
-
-      const chkPrv = document.getElementById("chkRnPrivacy");
-      if (chkPrv) chkPrv.addEventListener("change", () => chkPrv.closest("label").classList.toggle("is-checked", chkPrv.checked));
-      const btnDecline = document.getElementById("btnRnDeclineSignup");
-      if (btnDecline) {
-        btnDecline.addEventListener("click", () => {
-          S.renewalSignupDeclined = true;
-          renderGuestRenewal();
-        });
-      }
-      const btnSignup = document.getElementById("btnRnSignup");
-      if (btnSignup) {
-        btnSignup.addEventListener("click", async function () {
-          const pw = document.getElementById("rnNewPw").value.trim();
-          const pw2 = document.getElementById("rnNewPw2").value.trim();
-          const prv = document.getElementById("chkRnPrivacy").checked;
-          showAlert("", "");
-          if (!pw) { showAlert("err", "비밀번호(영문+숫자 8자 이상)를 입력해 주세요."); return; }
-          if (pw !== pw2) { showAlert("err", "비밀번호와 비밀번호 확인이 일치하지 않습니다."); return; }
-          if (!prv) { showAlert("err", "개인정보 수집·이용에 동의해 주세요."); return; }
-          this.disabled = true;
-          try {
-            const res = await renApi("/optional-signup", { rtok: S.rtok, phone: S.renewalPhone, password: pw, agree_privacy: true });
-            S.renewal = res.renewal;
-            showAlert("ok", res.message);
-            renderGuestRenewal();
-          } catch (err) {
-            showAlert("err", err.message);
-            this.disabled = false;
-          }
-        });
-      }
+        <div style="padding:12px 14px;border-radius:12px;background:#ecfdf5;border:1.5px solid #86efac;color:#065f46;font-size:13px;line-height:1.6;">
+          <strong>✅ ${bldgPrefix}입주 회원 계약 보관 완료</strong><br>
+          연말정산 월세 납부확인서와 연장 계약서 PDF를 내 집 앱에서 언제든 확인하실 수 있습니다.
+          <div style="margin-top:8px;"><a href="/rent3_tenant/" class="ez-btn ez-btn--pri" style="display:flex;align-items:center;justify-content:center;text-decoration:none;">🏠 내 집 앱으로 이동 (연말정산 · 납부 확인) →</a></div>
+        </div>`;
       return;
     }
 
-    // State A: Phone verification (no login required unless JWT auto-verified)
+    // State A1: 미가입 기존 입주자 -> 회원가입(영문+숫자 8자 비밀번호) 먼저 완료 후 즉시 연장 계약 진행
+    if (!r.tenant_activated) {
+      if (window.R3VoiceGuide) window.R3VoiceGuide.say("easy.renewal_verify");
+      host.innerHTML = `
+        <span class="ez-step-tag" style="background:#eff6ff;color:#1d4ed8;">✨ 입주 회원가입 · 연장 재계약</span>
+        <h2 class="ez-title">${esc(r.building_name)} ${esc(r.room_no)}호 입주 회원가입</h2>
+        <p class="ez-sub"><strong>${esc(r.tenant_name)}</strong>님(${esc(r.tenant_phone)}) 앞으로 연장 재계약이 도착했습니다.<br>연말정산 납부확인서·연장 계약서 보관 및 중단 시 이어하기를 위해 <strong>먼저 입주 회원가입(비밀번호 설정)</strong>을 완료해 주세요.</p>
+        <div class="ez-info-list" style="background:#eff6ff;border-color:#bfdbfe;font-size:12.5px;line-height:1.6;">
+          • 📄 <strong>연말정산 월세 납부확인서</strong> 및 연장 계약서 PDF 영구 보관<br>
+          • 🤝 계약 도중 창을 닫아도 <strong>설정한 비밀번호 로그인으로 즉시 이어하기</strong><br>
+          • 💬 임대인 1:1 채팅 · 월세 수납 확인 · A/S 요청
+        </div>
+        <div class="ez-field"><label>본인 휴대폰 번호 확인 (또는 뒷자리 4자리) *</label><input id="rnPrePhone" type="tel" inputmode="tel" class="ez-input" placeholder="010-0000-0000 또는 뒷자리 4자리"></div>
+        <div class="ez-field"><label>비밀번호 설정 (영문+숫자 8자 이상) *</label><input id="rnPrePw" type="password" class="ez-input" placeholder="예: hong1234"></div>
+        <div class="ez-field"><label>비밀번호 확인 *</label><input id="rnPrePw2" type="password" class="ez-input" placeholder="비밀번호를 한 번 더 입력해 주세요"></div>
+        <label class="ez-check-box is-checked" id="lblRnPrePrivacy"><input type="checkbox" id="chkRnPrePrivacy" checked><span>개인정보 수집·이용에 동의하고 ${bldgPrefix}입주 회원으로 가입합니다.</span></label>
+        <div class="ez-actions"><button type="button" id="btnRnPreSignup" class="ez-btn ez-btn--pri">✨ 회원가입 완료하고 연장 계약 시작 →</button></div>`;
+      const chkPre = document.getElementById("chkRnPrePrivacy");
+      chkPre.addEventListener("change", () => chkPre.closest("label").classList.toggle("is-checked", chkPre.checked));
+      document.getElementById("btnRnPreSignup").addEventListener("click", async function () {
+        const phone = document.getElementById("rnPrePhone").value.trim();
+        const pw = document.getElementById("rnPrePw").value.trim();
+        const pw2 = document.getElementById("rnPrePw2").value.trim();
+        showAlert("", "");
+        if (!phone) { showAlert("err", "등록된 휴대폰 번호 또는 뒷자리 4자리를 입력해 주세요."); return; }
+        if (!pw) { showAlert("err", "비밀번호(영문+숫자 8자 이상)를 입력해 주세요."); return; }
+        if (pw !== pw2) { showAlert("err", "비밀번호와 비밀번호 확인이 일치하지 않습니다."); return; }
+        if (!chkPre.checked) { showAlert("err", "개인정보 수집·이용에 동의해 주세요."); return; }
+        this.disabled = true;
+        try {
+          const res = await renApi("/signup", { rtok: S.rtok, phone, password: pw, agree_privacy: true });
+          if (res.token) {
+            try { localStorage.setItem("bass_token", res.token); } catch (_) {}
+          }
+          S.renewalPhone = phone;
+          S.renewal = res.renewal;
+          showAlert("ok", res.message);
+          renderGuestRenewal();
+        } catch (err) {
+          showAlert("err", err.message);
+          this.disabled = false;
+        }
+      });
+      return;
+    }
+
+    // State A2: 이미 가입된 입주자(미로그인 상태) -> 회원 로그인으로 본인 확인 후 연장 이어하기
     if (!r.verified) {
       if (window.R3VoiceGuide) window.R3VoiceGuide.say("easy.renewal_verify");
       host.innerHTML = `
-        <span class="ez-step-tag" style="background:#eff6ff;color:#1d4ed8;">🤝 비대면 연장 재계약</span>
-        <h2 class="ez-title">${esc(r.building_name)} ${esc(r.room_no)}호 연장 계약 안내</h2>
-        <p class="ez-sub"><strong>${esc(r.tenant_name)}</strong>님(${esc(r.tenant_phone)}) 앞으로 연장 재계약 조건이 도착했습니다. 로그인 없이 본인 휴대폰 번호만 확인하면 바로 진행됩니다.</p>
-        <div class="ez-field"><label>임차인 휴대폰 번호 (또는 뒷자리 4자리)</label><input id="rnVerPhone" type="tel" inputmode="tel" class="ez-input" placeholder="010-0000-0000 또는 뒷자리 4자리"></div>
-        <div class="ez-actions"><button type="button" id="btnRnVerify" class="ez-btn ez-btn--pri">🔓 본인 확인하고 연장 계약 열기 →</button></div>`;
-      document.getElementById("btnRnVerify").addEventListener("click", async function () {
-        const phone = document.getElementById("rnVerPhone").value.trim();
+        <span class="ez-step-tag" style="background:#eff6ff;color:#1d4ed8;">🔐 회원 로그인 · 연장 재계약</span>
+        <h2 class="ez-title">${esc(r.building_name)} ${esc(r.room_no)}호 연장 계약 이어하기</h2>
+        <p class="ez-sub"><strong>${esc(r.tenant_name)}</strong>님(${esc(r.tenant_phone)}) 계정으로 로그인하시면 진행 중인 연장 재계약 화면이 바로 열립니다.</p>
+        <div class="ez-field"><label>휴대폰 번호</label><input id="rnLoginPhone" type="tel" inputmode="tel" class="ez-input" placeholder="010-0000-0000"></div>
+        <div class="ez-field"><label>비밀번호 (회원가입 시 설정한 비밀번호)</label><input id="rnLoginPw" type="password" class="ez-input" placeholder="영문+숫자 8자 이상 비밀번호"></div>
+        <div class="ez-actions"><button type="button" id="btnRnMemberLogin" class="ez-btn ez-btn--pri">🔓 로그인하고 연장 계약 이어하기 →</button></div>`;
+      document.getElementById("btnRnMemberLogin").addEventListener("click", async function () {
+        const phone = document.getElementById("rnLoginPhone").value.trim();
+        const pw = document.getElementById("rnLoginPw").value.trim();
         showAlert("", "");
-        if (!phone) { showAlert("err", "등록된 휴대폰 번호 또는 뒷자리 4자리를 입력해 주세요."); return; }
+        if (!phone || !pw) { showAlert("err", "휴대폰 번호와 비밀번호를 모두 입력해 주세요."); return; }
         this.disabled = true;
         try {
-          const res = await renApi("/verify-phone", { rtok: S.rtok, phone });
+          const lResp = await fetch("/api/rent3/pool/auth/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ login_mode: "account", identifier: phone, password: pw }),
+          });
+          const lData = await lResp.json().catch(() => ({}));
+          if (!lResp.ok || !lData.token) {
+            throw new Error(lData.message || lData.detail || "로그인에 실패했습니다. 비밀번호를 확인해 주세요.");
+          }
+          try { localStorage.setItem("bass_token", lData.token); } catch (_) {}
           S.renewalPhone = phone;
+          const res = await renApi(`?rtok=${encodeURIComponent(S.rtok)}`);
           S.renewal = res.renewal;
+          showAlert("ok", "로그인 완료! 연장 재계약을 이어서 진행합니다.");
           renderGuestRenewal();
         } catch (err) {
           showAlert("err", err.message);

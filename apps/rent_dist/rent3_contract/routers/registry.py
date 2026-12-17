@@ -27,7 +27,7 @@ from apps.rent_dist._rent3_core import (
     registry_ai,
     roomregistry as rr,
 )
-from apps.rent_dist._rent3_core.authz import LESSOR_ROLES, claims_from, is_admin, need_claims
+from apps.rent_dist._rent3_core.authz import LESSOR_ROLES, claims_from, is_admin, need_claims, tenant_token
 from apps.rent_dist._rent3_core.domains.cosign_registry import (
     verify_renewal_guest_token,
 )
@@ -359,9 +359,23 @@ def guest_renewal_registry_ai(session_id: str, req: GuestRenewalAiReq, request: 
     }
 
 
+def _require_renewal_member_activated(s: CoSignSession) -> None:
+    """연장 계약자는 연말정산·계약서 보관을 위해 입주 회원가입(비밀번호 설정)을 먼저 마쳐야 한다."""
+    t_obj = Tenant.get(s.id_tenant) if s.id_tenant else None
+    if t_obj is None:
+        dig = _digits((s.terms or {}).get("tenant_phone"))
+        t_obj = next((x for x in Tenant.all() if x.branch == s.branch and _digits(x.phone) == dig), None)
+    if t_obj is not None and not connect.activated(t_obj):
+        raise DomainError(
+            "연장 계약은 먼저 입주 회원가입(비밀번호 설정)을 완료해야 진행할 수 있습니다.",
+            hint="연말정산 납부확인서 및 계약서 보관을 위해 영문+숫자 8자 이상 비밀번호로 회원가입 후 이어서 진행해 주세요.",
+        )
+
+
 @guest_router.post("/guest-renewal/{session_id}/registry-check")
 def guest_renewal_registry_check(session_id: str, req: GuestRenewalRegistryReq, request: Request) -> Dict[str, Any]:
     s = _load_guest_renewal(session_id, req.rtok, phone=req.phone, require_phone=True, request=request)
+    _require_renewal_member_activated(s)
     s.confirm_renewal_registry(
         role="tenant",
         ok=req.ok,
@@ -385,6 +399,7 @@ def guest_renewal_registry_check(session_id: str, req: GuestRenewalRegistryReq, 
 @guest_router.post("/guest-renewal/{session_id}/sign")
 def guest_renewal_sign(session_id: str, req: GuestRenewalSignReq, request: Request) -> Dict[str, Any]:
     s = _load_guest_renewal(session_id, req.rtok, phone=req.phone, require_phone=True, request=request)
+    _require_renewal_member_activated(s)
     s.submit_renewal_tenant_sign(
         signature_name=req.signature_name,
         signature_image=req.signature_image,
@@ -399,11 +414,13 @@ def guest_renewal_sign(session_id: str, req: GuestRenewalSignReq, request: Reque
     }
 
 
+@guest_router.post("/guest-renewal/{session_id}/signup")
 @guest_router.post("/guest-renewal/{session_id}/optional-signup")
-def guest_renewal_optional_signup(session_id: str, req: GuestRenewalSignupReq) -> Dict[str, Any]:
-    s = _load_guest_renewal(session_id, req.rtok, phone=req.phone, require_phone=True)
-    if s.status != "COMPLETED":
-        raise DomainError("연장 계약 서명 완료 후 입주 회원 가입을 진행할 수 있습니다.")
+def guest_renewal_signup(session_id: str, req: GuestRenewalSignupReq, request: Request) -> Dict[str, Any]:
+    """연장 계약 입주자 회원가입(비밀번호 설정) — 계약 진행 전·후 언제든 가입 및 즉시 로그인 토큰을 발급한다."""
+    s = _load_guest_renewal(session_id, req.rtok, phone=req.phone, require_phone=True, request=request)
+    if s.status == "CANCELLED":
+        raise DomainError("중단된 연장 계약에서는 회원가입을 진행할 수 없습니다.")
     if not req.agree_privacy:
         raise DomainError("개인정보 수집·이용에 동의해 주세요.")
     pw = (req.password or "").strip()
@@ -415,17 +432,36 @@ def guest_renewal_optional_signup(session_id: str, req: GuestRenewalSignupReq) -
         t = next((x for x in Tenant.all() if x.branch == s.branch and _digits(x.phone) == dig), None)
     if t is None:
         raise DomainError("임차인 정보를 찾을 수 없습니다.")
+    if connect.activated(t):
+        raise DomainError(
+            "이미 회원가입이 완료된 계정입니다.",
+            hint="기존에 설정하신 비밀번호로 로그인하여 연장 계약을 이어서 진행해 주세요.",
+        )
 
     now = now_iso()
     t.password = passwords.hash_password(pw)
     t.activated_at = now
     t.password_changed_at = now
     t.status = "ACTIVE"
-    t.save(action="guest_renewal_optional_signup", app_source=APP_SRC)
+    t.save(action="renewal_member_signup", app_source=APP_SRC)
     consent.record_consent(t, True, False)
+    if s.status == "IN_PROGRESS":
+        s.ensure_renewal_ready()
+    tok = tenant_token(t)
     return {
         "success": True,
-        "message": "🎉 입주 회원가입이 완료되었습니다! 이제 내 집 앱으로 로그인하실 수 있습니다.",
+        "token": tok,
+        "user": {
+            "id": t.id,
+            "username": t.id,
+            "name": t.name,
+            "phone": t.phone,
+            "role": "tenant",
+            "branch": t.branch,
+            "room_no": t.room_no,
+            "tenant_id": t.id,
+        },
+        "message": "🎉 입주 회원가입이 완료되었습니다! 이제 로그인 상태로 연장 계약을 바로 이어서 진행합니다.",
         "renewal": _guest_renewal_view(s, req.rtok, verified=True),
     }
 

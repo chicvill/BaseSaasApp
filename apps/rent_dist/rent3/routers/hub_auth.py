@@ -19,6 +19,7 @@ from apps.rent_dist._rent3_core import (
     Tenant,
     acquisition,
     backup as bk,
+    connect,
     consent as cs,
     contract_chat,
     date_today,
@@ -357,6 +358,21 @@ def _portal_role_login(req: PortalLoginReq, request: Request) -> Dict[str, Any]:
             matched_tenant.password = pwd.hash_password(pw)
             matched_tenant.save("password_hashed", app_source="rent3_portal")
         if not valid_pw:
+            if not connect.activated(matched_tenant):
+                has_active_ren = any(
+                    s.mode == "RENEWAL" and s.status in ("IN_PROGRESS", "PAUSED")
+                    and (s.id_tenant == matched_tenant.id or _digits((s.terms or {}).get("tenant_phone")) == _digits(matched_tenant.phone))
+                    for s in CoSignSession.all()
+                )
+                if has_active_ren:
+                    raise Unauthorized(
+                        "아직 입주 회원가입이 완료되지 않은 연장 계약 대상자입니다.",
+                        hint="연말정산·계약서 보관을 위해 먼저 회원가입이 필요합니다. 위 '✨ 본인인증 회원가입' 탭 또는 임대인이 보낸 연장 계약 링크에서 비밀번호(영문+숫자 8자 이상)를 설정해 주세요.",
+                    )
+                raise Unauthorized(
+                    "아직 앱 비밀번호가 설정되지 않은 기존 입주자입니다.",
+                    hint="임대인에게 받은 연결(초대) 링크에서 비밀번호(영문+숫자 8자 이상)를 먼저 설정해 주세요.",
+                )
             raise Unauthorized(
                 "임차인 비밀번호가 올바르지 않습니다.",
                 hint="가입할 때 설정한 비밀번호를 확인해 주세요.",
@@ -1069,9 +1085,52 @@ def portal_register(req: PortalRegisterReq, request: Request) -> Dict[str, Any]:
         }
         return _attach_refresh(out_lsr, keep_logged_in=req.keep_logged_in, device_id=req.device_id)
 
-    # 예비임차인 (prospect) 가입
+    # 예비임차인 (prospect) 가입 또는 미가입 연장 계약 입주자 활성화
     existing_t = next((t for t in Tenant.all() if _digits(t.phone) == phone_digits), None)
     if existing_t:
+        if not connect.activated(existing_t) and fr._norm_name(existing_t.name) == fr._norm_name(name):
+            active_ren = next(
+                (
+                    s for s in sorted(CoSignSession.all(), key=lambda x: x.updated_at or "", reverse=True)
+                    if s.mode == "RENEWAL" and s.status in ("IN_PROGRESS", "PAUSED")
+                    and (s.id_tenant == existing_t.id or _digits((s.terms or {}).get("tenant_phone")) == phone_digits)
+                ),
+                None,
+            )
+            if active_ren is not None:
+                from apps.rent_dist._rent3_core.domains.cosign_registry import issue_renewal_guest_token
+                now = now_iso()
+                existing_t.password = pwd.hash_password(pw)
+                existing_t.activated_at = now
+                existing_t.password_changed_at = now
+                existing_t.consents = new_consents
+                if req.email.strip():
+                    existing_t.email = req.email.strip()
+                existing_t.save("renewal_tenant_activated_via_portal", app_source="rent3_portal")
+                rtok = issue_renewal_guest_token(active_ren.id, str((active_ren.terms or {}).get("tenant_phone") or existing_t.phone))
+                ren_url = f"/rent3_contract/easy.html?renewal={active_ren.id}&rtok={rtok}"
+                out_ren: Dict[str, Any] = {
+                    "success": True,
+                    "role": "tenant",
+                    "role_label": f"입주 임차인 ({existing_t.room_no}호)",
+                    "redirect_url": ren_url,
+                    "token": tenant_token(existing_t),
+                    "user": {
+                        "id": existing_t.id,
+                        "username": existing_t.id,
+                        "name": existing_t.name,
+                        "phone": existing_t.phone,
+                        "role": "tenant",
+                        "role_label": f"입주 임차인 ({existing_t.room_no}호)",
+                        "branch": existing_t.branch,
+                        "room_no": existing_t.room_no,
+                        "tenant_id": existing_t.id,
+                        "login_auth_verified": True,
+                        "redirect_url": ren_url,
+                    },
+                    "message": f"{existing_t.name}님 입주 회원가입이 완료되었습니다! 진행 중인 {active_ren.room_no}호 연장 재계약 화면으로 이동합니다.",
+                }
+                return _attach_refresh(out_ren, keep_logged_in=req.keep_logged_in, device_id=req.device_id)
         raise Conflict("이미 등록된 휴대폰 번호입니다.", hint="로그인 탭에서 휴대폰 번호로 바로 로그인해 주세요.")
 
     new_t = Tenant(
