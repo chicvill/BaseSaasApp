@@ -57,7 +57,7 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertIn("ledger.js?v=20261216a", rl.text)
         self.assertIn("r3_sigpad.js?v=20261217a", rl.text)
         self.assertIn("r3_voice_guide.js?v=20261217a", rl.text)
-        self.assertIn("contracts.js?v=20261217e", rl.text)
+        self.assertIn("contracts.js?v=20261217f", rl.text)
         self.assertIn("r3_notify.js?v=20261216a", rl.text)
         self.assertIn("r3_chat_hub.js?v=20261216e", rl.text)
         self.assertIn("app.js?v=20261217a", rl.text)
@@ -92,12 +92,12 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertIn("r3_sigpad.js?v=20261217a", reasy.text)
         self.assertIn("r3_renewal_diff.js?v=20261217a", reasy.text)
         self.assertIn("r3_voice_guide.js?v=20261217a", reasy.text)
-        self.assertIn("easy.js?v=1.25", reasy.text)
+        self.assertIn("easy.js?v=1.26", reasy.text)
         self.assertIn("position: fixed;", reasy.text)
         self.assertIn("bottom: calc(18px", reasy.text)
         rren = self.client.get("/rent3_contract/renewal.html")
         self.assertEqual(rren.status_code, 200)
-        for needle in ("r3_sigpad.js?v=20261217a", "r3_renewal_diff.js?v=20261217a", "r3_voice_guide.js?v=20261217a", "easy.js?v=1.25", "bottom: calc(18px"):
+        for needle in ("r3_sigpad.js?v=20261217a", "r3_renewal_diff.js?v=20261217a", "r3_voice_guide.js?v=20261217a", "easy.js?v=1.26", "bottom: calc(18px"):
             self.assertIn(needle, rren.text, needle)
         base_css = self.client.get("/shared/ui/base.css").text
         self.assertIn("bottom: calc(74px", base_css)
@@ -736,10 +736,14 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         for needle in ("rnSigCanvas", "btnRnClearSig", "signature_image", "자필 전자서명", "btnRnPreSignup", "btnRnMemberLogin", 'modeTabs.style.display = "none"'):
             self.assertIn(needle, easy_js, needle)
         self.assertNotIn("btnRnDeclineSignup", easy_js)
+        self.assertNotIn("임대인 게시 등기부등본", easy_js)
+        self.assertNotIn("임대인 등기부 책임 확인", easy_js)
         with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_lessor", "frontend", "contracts.js"), encoding="utf-8") as cf:
             contracts_js = cf.read()
         for needle in ("raSigCanvas", "raClearSigBtn", "임차인 자필 서명", "signature_image"):
             self.assertIn(needle, contracts_js, needle)
+        self.assertNotIn("rnRegRespChk", contracts_js)
+        self.assertNotIn("exRegRespChk", contracts_js)
 
     def test_onsite_precontract_and_step4_handwritten_signatures_and_pdf(self):
         """신규 간편 대면 계약(임차인·임대인 자필 서명)과 Step 4 자필 필수 검증 및 RGBA PNG PDF 날인 확인."""

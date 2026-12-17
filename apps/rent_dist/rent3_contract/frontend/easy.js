@@ -888,7 +888,6 @@
           <div class="ez-info-row"><span>연장 보증금 / 월세</span><strong>${fmtWon(t.deposit)} / ${fmtWon(t.monthly_rent)} (${esc(t.pay_timing || "후불")})</strong></div>
           <div class="ez-info-row"><span>관리비 / 연장 기간</span><strong>${fmtWon(t.maintenance_fee)} / ${Number(t.lease_term_months || 12)}개월</strong></div>
           <div class="ez-info-row"><span>적용 시작일 ~ 만기</span><strong>${esc(t.move_in_date || "-")} ~ ${esc(t.expiry_est || "-")}</strong></div>
-          <div class="ez-info-row"><span>임대인 등기부 책임 확인</span><strong>${r.lessor_registry_attested_at ? "✅ 확인됨" : "✅ 게시됨"}</strong></div>
           <div class="ez-info-row"><span>임차인 당일 등기부 AI 확인</span><strong>✅ 완료</strong></div>
           <div class="ez-info-row"><span>옵션·시설 합의 내역</span><strong>${esc(r.tenant_option_opinion || "현 상태 이상 없음")}</strong></div>
           ${r.lessor_opinion_memo ? `<div class="ez-info-row"><span>임대인 합의 메모</span><strong>${esc(r.lessor_opinion_memo)}</strong></div>` : ""}
@@ -1043,10 +1042,9 @@
       return;
     }
 
-    // State C1: Verified & IN_PROGRESS -> mandatory lessor-doc review + same-day AI registry check (1-B) + option opinion & sign (2-A)
+    // State C1: Verified & IN_PROGRESS -> same-day AI registry check (1-B) + option opinion & sign (2-A)
     const t = r.terms || {};
     const prev = r.prev_contract || {};
-    const lr = r.lessor_registry || {};
     const rd = r.renewal_registry_read || null;
     const regChecked = Boolean(r.renewal_registry_checked_at);
     if (window.R3VoiceGuide) window.R3VoiceGuide.say(regChecked ? "easy.renewal_sign" : "easy.renewal_reg");
@@ -1057,7 +1055,7 @@
     host.innerHTML = `
       <span class="ez-step-tag" style="background:#eff6ff;color:#1d4ed8;">🤝 비대면 연장 재계약</span>
       <h2 class="ez-title">${esc(r.building_name)} ${esc(r.room_no)}호 연장 계약 확인</h2>
-      <p class="ez-sub">임대인이 책임 확인한 등기부와 당일 열람본을 AI로 대조하고, 옵션·시설 의견을 남긴 뒤 전자서명하세요.</p>
+      <p class="ez-sub">이전 계약 대비 변경 조건을 확인하고, 당일 등기부등본 AI 검토와 옵션·시설 의견 입력 후 자필 전자서명하세요.</p>
 
       ${r.lessor_return_reason ? `
         <div style="margin:0 0 12px;padding:11px 13px;border-radius:12px;background:#fff7ed;border:1.5px solid #f97316;color:#9a3412;font-size:13px;line-height:1.6;">
@@ -1067,21 +1065,12 @@
 
       ${renderRenewalComparisonCard(r)}
 
-      <div style="margin:10px 0;padding:11px 13px;border-radius:12px;background:#f8fafc;border:1px solid #cbd5e1;font-size:12.5px;line-height:1.6;">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
-          <strong>📜 ① 임대인 게시 등기부등본 ${r.lessor_registry_attested_at ? "(임대인 책임 확인 완료)" : ""}</strong>
-          ${lr.doc_url ? `<a href="${esc(lr.doc_url)}" target="_blank" rel="noopener" class="ez-btn ez-btn--sm" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none;min-height:32px;font-size:12px;padding:0 10px;">📄 원본 보기 ↗</a>` : ""}
-        </div>
-        <div>소유자: <strong>${esc(lr.owner_name || r.lessor_name || "-")}</strong> · 근저당: <strong>${fmtWon(lr.mortgage_amount)}</strong> · 압류·신탁: <strong>${esc(lr.seizure_or_trust || "없음")}</strong></div>
-        ${r.lessor_registry_attested_at ? `<div style="color:#047857;font-size:11.5px;margin-top:2px;">✅ 임대인 현재 상태 일치 책임 확인 (${esc(String(r.lessor_registry_attested_at).slice(0, 16).replace("T", " "))})</div>` : ""}
-      </div>
-
       ${regChecked
         ? `<div style="margin:10px 0;padding:11px 13px;border-radius:12px;background:#ecfdf5;border:1.5px solid #86efac;color:#065f46;font-size:13px;line-height:1.6;">
-             <strong>✅ ② 당일 등기부등본 AI 검토 · 이상 없음 확인 완료</strong> (${esc(String(r.renewal_registry_checked_at).slice(0, 16).replace("T", " "))})
+             <strong>✅ ① 당일 등기부등본 AI 검토 · 이상 없음 확인 완료</strong> (${esc(String(r.renewal_registry_checked_at).slice(0, 16).replace("T", " "))})
            </div>
            <div style="margin:10px 0;padding:12px 14px;border-radius:12px;background:#f8fafc;border:1.5px solid #93c5fd;font-size:13px;line-height:1.6;">
-             <div style="font-weight:800;color:#1e3a8a;margin-bottom:6px;">🛋️ ③ 호실 옵션 · 시설 확인 및 임차인 의견</div>
+             <div style="font-weight:800;color:#1e3a8a;margin-bottom:6px;">🛋️ ② 호실 옵션 · 시설 확인 및 임차인 의견</div>
              <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;">
                ${opts.length
                  ? opts.map((op) => `<span style="padding:3px 9px;border-radius:999px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;font-size:12px;font-weight:700;">${esc(op)}</span>`).join("")
@@ -1107,7 +1096,7 @@
            <div class="ez-field"><label>정자 서명 성명 확인</label><input id="fRnSig" class="ez-input" value="${esc(r.tenant_name)}" placeholder="본인 성명"></div>
            <div class="ez-actions"><button type="button" id="btnRnSign" class="ez-btn ez-btn--pri">✍️ 자필 전자서명 제출 (임대인 최종 승인 요청)</button></div>`
         : `<div style="margin:10px 0;padding:12px 14px;border-radius:12px;background:#fffbeb;border:1.5px solid #f59e0b;color:#78350f;font-size:13px;line-height:1.65;">
-             <div style="font-weight:800;color:#92400e;margin-bottom:4px;">🏛️ ② 당일 등기부등본 열람 · AI 검토 (필수)</div>
+             <div style="font-weight:800;color:#92400e;margin-bottom:4px;">🏛️ ① 당일 등기부등본 열람 · AI 검토 (필수)</div>
              <div>법원 인터넷등기소에서 <strong style="color:#dc2626;">당일</strong> 등기부등본을 열람(1,200원)하여 AI의 검토를 받지 않으면 다음으로 진행할 수 없습니다. 신규 근저당·압류·신탁 등으로 <strong>경매 배당 순위가 바뀌는 상황</strong>이면 연장을 중단해야 합니다.</div>
              <button type="button" id="btnRnOpenIros" class="ez-btn" style="margin-top:10px;margin-bottom:10px;">🏛️ 주소 복사하고 법원 인터넷등기소 열기 ↗</button>
              <div style="padding:10px;border-radius:10px;background:#fff;border:1px solid #cbd5e1;margin-bottom:10px;">

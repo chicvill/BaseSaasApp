@@ -555,7 +555,7 @@
             </details>`
           : `
             <div style="padding:8px 10px;border-radius:10px;background:#ecfdf5;border:1px solid #86efac;color:#065f46;font-size:13px;margin-bottom:10px;">
-              ✅ <strong>연장 희망 확정</strong> · 아래 조건 및 등기부 확인 후 호출하세요
+              ✅ <strong>연장 희망 확정</strong> · 아래 조건 확인 후 임차인을 호출하세요
             </div>
             <div class="r3-grid">
               <label class="r3-fld">보증금 <span class="bass-muted">최대 ${fmtWon(maxDep)}</span><input id="exDep" class="bass-input" type="number" value="${dep0}"></label>
@@ -563,16 +563,8 @@
               <label class="r3-fld">관리비<input id="exFee" class="bass-input" type="number" value="${fee0}"></label>
               <label class="r3-fld">연장 개월<input id="exTerm" class="bass-input" type="number" value="${(ec && ec.proposed_term_months) || 12}"></label>
             </div>
-            ${r.registry_checked && r.registry_info
-              ? `<label style="display:flex;gap:8px;align-items:flex-start;padding:9px 10px;border-radius:10px;border:1.5px solid #2563eb;background:#eff6ff;margin-top:10px;cursor:pointer;font-size:12.5px;line-height:1.5;color:#1e3a8a;font-weight:700;">
-                   <input type="checkbox" id="exRegRespChk" style="margin-top:2px;width:17px;height:17px;flex:none;">
-                   <span>[필수] 호실에 게시된 등기부등본(${Bass.escapeHtml(r.registry_info.owner_name || "-")} · 확인일 ${Bass.escapeHtml(r.registry_info.verified_at || "-")})이 현재 상태와 다름없음을 확인하며 이에 책임집니다.</span>
-                 </label>`
-              : `<div style="padding:9px 10px;border-radius:10px;background:#fef2f2;border:1px solid #fca5a5;color:#991b1b;font-size:12.5px;margin-top:10px;">
-                   ⚠️ 등기부등본이 미등록 상태입니다. 먼저 호실 메뉴 <strong>[등기부등본 등재]</strong>를 완료해 주세요.
-                 </div>`}
             <div style="display:grid;gap:8px;margin-top:10px;">
-              <button id="exCopy2" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:48px;font-size:15px;" ${r.registry_checked && r.registry_info ? "" : "disabled"}>📞 재계약 조건 저장 · 임차인 호출 문자</button>
+              <button id="exCopy2" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:48px;font-size:15px;">📞 재계약 조건 저장 · 임차인 호출 문자</button>
               ${ec && ec.cosign_session_id ? `<a class="bass-btn" href="/rent3_contract/?session=${Bass.escapeHtml(ec.cosign_session_id)}&role=lessor&chat=1" style="display:flex;align-items:center;justify-content:center;width:100%;min-height:44px;text-decoration:none;box-sizing:border-box;">🤝 재계약방 바로 입장 →</a>` : ""}
             </div>
             <details style="margin-top:12px;font-size:12.5px;color:#64748b;">
@@ -644,11 +636,6 @@
           Bass.updateAppAlert("warning", `월세는 법정 5% 상한(${fmtWon(maxRent)}) 이내로 입력해 주세요.`);
           return null;
         }
-        const regChk = $m("exRegRespChk");
-        if (!r.registry_checked || !r.registry_info || !regChk || !regChk.checked) {
-          Bass.updateAppAlert("warning", "게시된 등기부등본이 현재 상태와 다름없음을 확인·책임 동의에 체크해 주세요.");
-          return null;
-        }
         return { d, rt, fe, tm };
       };
       const openOrSyncRenewal = async (v) => {
@@ -659,7 +646,6 @@
             proposed_deposit: v.d, proposed_monthly_rent: v.rt,
             proposed_maintenance_fee: v.fe, proposed_term_months: v.tm,
             renewal_note: "전출의사가 없으셔서 연장 재계약 조건을 사전 예고드립니다.", open_cosign_session: true,
-            lessor_registry_responsibility_checked: true,
           },
         });
       };
@@ -1772,8 +1758,6 @@
     const term0 = Number((ecPrev && ec.proposed_term_months) || nt.lease_term_months || 12);
     const phone = ct.tenant_phone || (r.tenant && r.tenant.phone) || "";
     const isActivated = Boolean(r.tenant_activated);
-    const hasReg = Boolean(r.registry_checked && r.registry_info);
-    const ri = r.registry_info || {};
     const optList = (Array.isArray(r.option_list) ? r.option_list : [])
       .map((o) => (typeof o === "string" ? o : (o && o.item ? `${o.item}${Number(o.quantity || 1) > 1 ? `×${o.quantity}` : ""}` : "")))
       .filter(Boolean);
@@ -1790,28 +1774,6 @@
         ⚡ 진행 중인 연장 계약방 입장 →
       </a>` : "");
 
-    const regCardHtml = hasReg
-      ? `<div style="padding:10px 12px;border-radius:10px;background:#f8fafc;border:1.5px solid #cbd5e1;font-size:12.5px;line-height:1.6;margin-bottom:10px;">
-           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
-             <strong>🏛️ 호실 등기부등본 (${E(ri.verified_at || "확인됨")})</strong>
-             <span style="display:inline-flex;gap:4px;">
-               ${ri.file ? `<button id="rnViewRegDocBtn" type="button" class="bass-btn bass-btn--sm" style="min-height:28px;font-size:11.5px;padding:2px 8px;">📄 원본 보기</button>` : ""}
-               <button id="rnEditRegBtn" type="button" class="bass-btn bass-btn--sm" style="min-height:28px;font-size:11.5px;padding:2px 8px;">🔄 갱신</button>
-             </span>
-           </div>
-           <div>소유자: <strong>${E(ri.owner_name || "-")}</strong> · 근저당: <strong>${fmtWon(ri.mortgage_amount || 0)}</strong> · 압류·신탁: <strong>${E(ri.seizure_or_trust || "없음")}</strong></div>
-           ${optList.length ? `<div style="margin-top:4px;color:#475569;">🛋️ 호실 옵션: ${E(optList.join(", "))}</div>` : ""}
-           <label style="display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:8px;border:1.5px solid #2563eb;background:#eff6ff;margin-top:8px;cursor:pointer;font-size:12.5px;line-height:1.5;color:#1e3a8a;font-weight:700;">
-             <input type="checkbox" id="rnRegRespChk" style="margin-top:2px;width:17px;height:17px;flex:none;">
-             <span>[필수] 게시(제시)된 등기부등본이 현재 호실의 권리 상태와 다름없음을 확인하며, 사실과 다를 경우 이에 책임집니다.</span>
-           </label>
-         </div>`
-      : `<div style="padding:11px 12px;border-radius:10px;background:#fef2f2;border:1.5px solid #fca5a5;color:#991b1b;font-size:12.5px;line-height:1.6;margin-bottom:10px;">
-           <div style="font-weight:800;margin-bottom:4px;">⚠️ 확정된 등기부등본이 없습니다</div>
-           <div>임대인이 호실 등기부등본을 등록하고 책임 확인을 완료해야 연장 계약을 시작할 수 있습니다.</div>
-           <button id="rnGoRegisterRegBtn" type="button" class="bass-btn bass-btn--primary bass-btn--sm" style="margin-top:8px;">📜 등기부등본 먼저 등재하기</button>
-         </div>`;
-
     let actionBody = "";
     if (r.reservation) {
       actionBody = `<div style="padding:10px 12px;border-radius:10px;background:#fffbeb;border:1px solid #fbbf24;font-size:13px;color:#92400e;">⚠️ 이미 다음 계약(연장 또는 예약)이 체결되어 있어 새로 시작할 수 없습니다.</div>`;
@@ -1827,17 +1789,15 @@
              앱 가입이 완료된 임차인입니다. 시작하면 임차인 <strong>내 집 앱</strong>에 푸시 알림과 연장 계약 자동 팝업이 즉시 전달됩니다.
            </div>`
         : `<div style="padding:9px 11px;border-radius:10px;background:#fffbeb;border:1px solid #fcd34d;color:#92400e;font-size:12.5px;line-height:1.55;margin-bottom:10px;">
-             아직 <strong>${E(bname)}</strong> 앱에 가입하지 않은 임차인입니다. 아래 버튼을 누르면 <strong>로그인 없이 당일 등기부 AI 확인·옵션 의견·전자서명 → 임대인 최종 승인</strong>으로 이어지는 링크 문자가 준비됩니다.
+             아직 <strong>${E(bname)}</strong> 앱에 가입하지 않은 임차인입니다. 아래 버튼을 누르면 <strong>입주 회원가입 → 당일 등기부 AI 확인·옵션 의견·자필 서명 → 임대인 최종 승인</strong>으로 이어지는 링크 문자가 준비됩니다.
            </div>`;
-      const disAttr = hasReg ? "" : " disabled style=\"opacity:.55;cursor:not-allowed;\"";
       const actionBtns = isActivated
-        ? `<button id="rnStartEnter" class="bass-btn bass-btn--primary" type="button"${hasReg ? ' style="width:100%;min-height:48px;font-size:15px;"' : ' disabled style="width:100%;min-height:48px;font-size:15px;opacity:.55;"'}>🤝 ${liveRen ? "조건 갱신 · 연장 계약방 입장 →" : "연장 계약 시작 · 앱 자동 알림 &amp; 계약방 입장 →"}</button>
-           <button id="rnStartSms" class="bass-btn" type="button"${hasReg ? ' style="width:100%;min-height:42px;"' : ' disabled style="width:100%;min-height:42px;opacity:.55;"'}>📲 (보조) 연장 링크 문자 복사</button>`
-        : `<button id="rnStartInviteSms" class="bass-btn bass-btn--primary" type="button"${hasReg ? ' style="width:100%;min-height:48px;font-size:14.5px;"' : ' disabled style="width:100%;min-height:48px;font-size:14.5px;opacity:.55;"'}>📲 로그인 없는 연장 계약 링크 문자 보내기</button>
-           <button id="rnStartEnter" class="bass-btn" type="button"${hasReg ? ' style="width:100%;min-height:42px;"' : ' disabled style="width:100%;min-height:42px;opacity:.55;"'}>🤝 조건 저장 · 연장 계약방 먼저 입장 →</button>`;
+        ? `<button id="rnStartEnter" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:48px;font-size:15px;">🤝 ${liveRen ? "조건 갱신 · 연장 계약방 입장 →" : "연장 계약 시작 · 앱 자동 알림 &amp; 계약방 입장 →"}</button>
+           <button id="rnStartSms" class="bass-btn" type="button" style="width:100%;min-height:42px;">📲 (보조) 연장 링크 문자 복사</button>`
+        : `<button id="rnStartInviteSms" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:48px;font-size:14.5px;">📲 연장 계약 링크 문자 보내기</button>
+           <button id="rnStartEnter" class="bass-btn" type="button" style="width:100%;min-height:42px;">🤝 조건 저장 · 연장 계약방 먼저 입장 →</button>`;
       actionBody = `
         ${guideBox}
-        ${regCardHtml}
         <div class="r3-grid">
           <label class="r3-fld">연장 보증금(원) <small class="bass-muted">상한 ${fmtWon(maxDep)}</small><input id="rnDep" class="bass-input" type="number" min="0" value="${dep0}"></label>
           <label class="r3-fld">연장 월세(원) <small class="bass-muted">상한 ${fmtWon(maxRent)}</small><input id="rnRent" class="bass-input" type="number" min="0" value="${rent0}"></label>
@@ -1858,7 +1818,8 @@
           ${isActivated ? '<span class="bass-badge bass-badge--ok">✅ 앱 가입 완료</span>' : '<span class="bass-badge bass-badge--warn">⚠️ 앱 미가입 임차인</span>'}
         </div>
         <div>만기일: <strong>${E(dotDate(ct.expiry_date) || "-")}</strong> · 현재: 보 <strong>${fmtWon(curDep)}</strong> · 월 <strong>${fmtWon(curRent)}</strong> · 관 <strong>${fmtWon(curFee)}</strong></div>
-        <div class="bass-muted">법정 5% 상한: 보증금 ${fmtWon(maxDep)} / 월세 ${fmtWon(maxRent)} (연장 계약은 임대인이 시작합니다)</div>
+        <div class="bass-muted">법정 5% 상한: 보증금 ${fmtWon(maxDep)} / 월세 ${fmtWon(maxRent)} (임차인이 당일 등기부를 직접 열람·AI 확인 후 서명합니다)</div>
+        ${optList.length ? `<div style="margin-top:3px;color:#475569;">🛋️ 호실 옵션: ${E(optList.join(", "))}</div>` : ""}
       </div>
       ${liveBanner}
       ${actionBody}`);
@@ -1878,43 +1839,10 @@
         });
       });
     }
-    if ($m("rnViewRegDocBtn")) {
-      $m("rnViewRegDocBtn").addEventListener("click", function () {
-        Bass.withLock(this, async () => {
-          const headers = {};
-          const tk = Bass.token();
-          if (tk) headers["Authorization"] = "Bearer " + tk;
-          const resp = await fetch(`${Bass.apiBase(APP_ID)}/rooms/${encodeURIComponent(r.id)}/registry/doc`, { headers });
-          if (!resp.ok) throw new Error("등록된 등기부등본 파일을 불러올 수 없습니다.");
-          const blob = await resp.blob();
-          const url = URL.createObjectURL(blob);
-          window.open(url, "_blank", "noopener");
-          setTimeout(() => URL.revokeObjectURL(url), 60000);
-        }, "여는 중…");
-      });
-    }
-    if ($m("rnEditRegBtn")) {
-      $m("rnEditRegBtn").addEventListener("click", () => {
-        closeModal();
-        if (typeof L.openRoomRegistryModal === "function") L.openRoomRegistryModal(no);
-      });
-    }
-    if ($m("rnGoRegisterRegBtn")) {
-      $m("rnGoRegisterRegBtn").addEventListener("click", () => {
-        closeModal();
-        if (typeof L.openRoomRegistryModal === "function") L.openRoomRegistryModal(no);
-      });
-    }
     if ($m("rnGoExpiry")) {
       $m("rnGoExpiry").addEventListener("click", () => showExpiryModal(no));
     }
     const readRenewalInputs = () => {
-      const regChk = $m("rnRegRespChk");
-      if (!hasReg || !regChk || !regChk.checked) {
-        Bass.updateAppAlert("warning", "게시된 등기부등본이 현재 상태와 다름없음을 확인·책임 동의에 체크해 주세요.");
-        if (regChk) regChk.focus();
-        return null;
-      }
       const d = Number($m("rnDep").value || 0);
       const rt = Number($m("rnRent").value || 0);
       const fe = Number($m("rnFee").value || 0);
@@ -1942,7 +1870,6 @@
           proposed_term_months: v.tm,
           renewal_note: v.note || "기존 임차인 연장 재계약 조건을 안내드립니다.",
           open_cosign_session: true,
-          lessor_registry_responsibility_checked: true,
         },
       });
     };
