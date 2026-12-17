@@ -43,17 +43,19 @@
     a { color: inherit; }
     button { font-family: inherit; }
 
-    /* Bass Alert Stack */
+    /* Bass Alert Stack (하단 플로팅) */
     .bass-alert-stack {
       position: fixed;
-      top: 14px;
+      bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+      top: auto;
       left: 50%;
       transform: translateX(-50%);
       width: min(94vw, 520px);
-      z-index: 2100;
+      z-index: 100500;
       display: flex;
       flex-direction: column;
       gap: 8px;
+      pointer-events: none;
     }
     .bass-alert {
       display: flex;
@@ -63,8 +65,9 @@
       border-radius: 16px;
       background: #fff;
       border: 1.5px solid #cbd5e1;
-      box-shadow: 0 16px 40px rgba(15, 23, 42, 0.18);
+      box-shadow: 0 16px 40px rgba(15, 23, 42, 0.24);
       font-size: 0.9rem;
+      pointer-events: auto;
     }
     .bass-alert--success { border-color: #34d399; background: #ecfdf5; color: #065f46; }
     .bass-alert--warning { border-color: #fbbf24; background: #fffbeb; color: #92400e; }

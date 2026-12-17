@@ -82,7 +82,10 @@
     if (!el) {
       el = document.createElement("div");
       el.id = "app-alert";
-      (document.querySelector("main") || document.body).prepend(el);
+      document.body.appendChild(el);
+    } else if (document.body && el.parentElement !== document.body) {
+      // 어떤 모달/컨테이너 안의 stacking context에도 가리지 않도록 body 직속으로 이동
+      document.body.appendChild(el);
     }
     el.classList.add("bass-alert-stack");
     el.setAttribute("role", "status");

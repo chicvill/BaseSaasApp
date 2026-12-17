@@ -92,7 +92,11 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertIn("r3_sigpad.js?v=20261217a", reasy.text)
         self.assertIn("r3_renewal_diff.js?v=20261217a", reasy.text)
         self.assertIn("r3_voice_guide.js?v=20261217a", reasy.text)
-        self.assertIn("easy.js?v=1.23", reasy.text)
+        self.assertIn("easy.js?v=1.24", reasy.text)
+        self.assertIn("position: fixed;", reasy.text)
+        self.assertIn("bottom: calc(18px", reasy.text)
+        base_css = self.client.get("/shared/ui/base.css").text
+        self.assertIn("bottom: calc(74px", base_css)
         self.assertIn("window.R3SigPad", self.client.get("/shared/ui/r3_sigpad.js").text)
         self.assertIn("window.R3RenewalDiff", self.client.get("/shared/ui/r3_renewal_diff.js").text)
         self.assertIn("window.R3VoiceGuide", self.client.get("/shared/ui/r3_voice_guide.js").text)

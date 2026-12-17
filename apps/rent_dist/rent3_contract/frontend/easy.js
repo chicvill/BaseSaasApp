@@ -74,11 +74,19 @@
     const v = Number(n || 0);
     return `${v.toLocaleString("ko-KR")}원`;
   }
+  let ezAlertTimer = null;
   function showAlert(kind, msg) {
+    if (ezAlertTimer) { clearTimeout(ezAlertTimer); ezAlertTimer = null; }
     alertEl.className = "ez-alert" + (kind ? ` is-${kind}` : "");
-    alertEl.textContent = msg || "";
-    if (msg && (kind === "err" || kind === "ok") && typeof alertEl.scrollIntoView === "function") {
-      try { alertEl.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (_) {}
+    if (!msg) {
+      alertEl.innerHTML = "";
+      return;
+    }
+    alertEl.innerHTML = `<span style="flex:1;word-break:keep-all;">${kind === "err" ? "⚠️ " : "✅ "}${esc(msg)}</span><button type="button" class="ez-alert__close">확인</button>`;
+    const closeBtn = alertEl.querySelector(".ez-alert__close");
+    if (closeBtn) closeBtn.addEventListener("click", () => showAlert("", ""));
+    if (kind === "ok") {
+      ezAlertTimer = setTimeout(() => showAlert("", ""), 5500);
     }
   }
   async function api(path, opts) {

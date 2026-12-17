@@ -35,9 +35,21 @@
     .ez-btn { flex: 1; min-height: 48px; border-radius: 12px; border: 1px solid #cbd5e1; background: #fff; color: #0f172a; font-size: 15px; font-weight: 800; cursor: pointer; }
     .ez-btn--pri { border: 0; background: #2563eb; color: #fff; }
     .ez-btn--sm { flex: 0 0 auto; padding: 0 14px; min-height: 44px; font-size: 13.5px; }
-    .ez-alert { padding: 10px 12px; border-radius: 12px; font-size: 13px; font-weight: 700; margin-bottom: 12px; line-height: 1.5; display: none; }
-    .ez-alert.is-err { display: block; background: #fef2f2; border: 1px solid #fca5a5; color: #991b1b; }
-    .ez-alert.is-ok { display: block; background: #ecfdf5; border: 1px solid #86efac; color: #065f46; }
+    .ez-alert {
+      position: fixed; left: 50%; transform: translateX(-50%);
+      bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+      width: min(94vw, 460px); z-index: 100500;
+      padding: 13px 14px; border-radius: 16px; font-size: 13.5px; font-weight: 800;
+      line-height: 1.5; display: none; align-items: center; justify-content: space-between; gap: 10px;
+      box-shadow: 0 14px 36px rgba(15, 23, 42, .26); box-sizing: border-box;
+    }
+    .ez-alert.is-err { display: flex; background: #fef2f2; border: 1.5px solid #ef4444; color: #991b1b; }
+    .ez-alert.is-ok { display: flex; background: #ecfdf5; border: 1.5px solid #22c55e; color: #065f46; }
+    .ez-alert__close {
+      flex: none; border: 1px solid currentColor; background: #fff; color: inherit;
+      border-radius: 10px; min-width: 52px; min-height: 36px; padding: 4px 10px;
+      font-size: 12.5px; font-weight: 800; cursor: pointer;
+    }
   </style>
 </head>
 <body>
@@ -68,6 +80,6 @@
   <script src="/shared/ui/r3_voice_guide.js?v=20261217a"></script>
   <script src="/rent3/registry_guide.js?v=20261211d"></script>
   <script src="/rent3/listing_modal.js?v=20261217a"></script>
-  <script src="easy.js?v=1.23"></script>
+  <script src="easy.js?v=1.24"></script>
 </body>
 </html>
