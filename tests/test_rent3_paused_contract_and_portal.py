@@ -55,7 +55,7 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         rl = self.client.get("/rent3_lessor/")
         self.assertEqual(rl.status_code, 200)
         self.assertIn("ledger.js?v=20261217a", rl.text)
-        self.assertIn("rooms.js?v=20261217b", rl.text)
+        self.assertIn("rooms.js?v=20261217c", rl.text)
         self.assertIn("r3_sigpad.js?v=20261217a", rl.text)
         self.assertIn("r3_voice_guide.js?v=20261217a", rl.text)
         self.assertIn("contracts.js?v=20261217f", rl.text)
@@ -68,7 +68,7 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertIn("core.js?v=20261216a", rt.text)
         self.assertIn("r3_renewal_diff.js?v=20261217a", rt.text)
         self.assertIn("r3_voice_guide.js?v=20261217a", rt.text)
-        self.assertIn("myhome.js?v=20261217b", rt.text)
+        self.assertIn("myhome.js?v=20261217c", rt.text)
         self.assertIn("r3_notify.js?v=20261216a", rt.text)
         self.assertIn("r3_chat_hub.js?v=20261216e", rt.text)
         self.assertIn("app.js?v=20261216a", rt.text)
@@ -93,12 +93,12 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertIn("r3_sigpad.js?v=20261217a", reasy.text)
         self.assertIn("r3_renewal_diff.js?v=20261217a", reasy.text)
         self.assertIn("r3_voice_guide.js?v=20261217a", reasy.text)
-        self.assertIn("easy.js?v=1.26", reasy.text)
+        self.assertIn("easy.js?v=1.27", reasy.text)
         self.assertIn("position: fixed;", reasy.text)
         self.assertIn("bottom: calc(18px", reasy.text)
         rren = self.client.get("/rent3_contract/renewal.html")
         self.assertEqual(rren.status_code, 200)
-        for needle in ("r3_sigpad.js?v=20261217a", "r3_renewal_diff.js?v=20261217a", "r3_voice_guide.js?v=20261217a", "easy.js?v=1.26", "bottom: calc(18px"):
+        for needle in ("r3_sigpad.js?v=20261217a", "r3_renewal_diff.js?v=20261217a", "r3_voice_guide.js?v=20261217a", "easy.js?v=1.27", "bottom: calc(18px"):
             self.assertIn(needle, rren.text, needle)
         base_css = self.client.get("/shared/ui/base.css").text
         self.assertIn("bottom: calc(74px", base_css)

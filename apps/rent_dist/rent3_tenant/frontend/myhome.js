@@ -281,7 +281,8 @@
                <div id="tnBalIrosMsg" style="font-size:12px;color:#1e40af;margin-top:6px;"></div>
 
                <div style="margin-top:10px;padding-top:10px;border-top:1px dashed #93c5fd;">
-                 <div style="font-size:12.5px;font-weight:800;color:#1e3a8a;margin-bottom:6px;">📤 당일 열람한 등기부등본 파일 올리기 (PDF · 사진)</div>
+                 <div style="font-size:12.5px;font-weight:800;color:#1e3a8a;margin-bottom:4px;">📤 당일 열람한 등기부등본 파일 올리기 (PDF · 캡처 사진)</div>
+                 <div style="font-size:11.5px;color:#1d4ed8;line-height:1.5;margin-bottom:6px;">💡 PDF 저장이 익숙하지 않다면 <strong>열람한 화면을 캡처(스크린샷)한 사진</strong>을 올려도 AI가 판독합니다.</div>
                  <input type="file" id="tnBalRegFile" accept="application/pdf,image/*" class="bass-input" style="margin-bottom:6px;background:#fff;">
                  <label style="display:flex;gap:6px;align-items:center;font-size:12px;color:#334155;margin-bottom:8px;cursor:pointer;">
                    <input type="checkbox" id="tnBalRegConsent" checked> AI 읽기에 동의(파일이 AI 서비스로 전송됩니다)

@@ -137,7 +137,8 @@
         </div>
         ${currentRole === "tenant" ? `
           <div style="padding:10px 12px;border-radius:10px;border:1px solid #93c5fd;background:#eff6ff;">
-            <div style="font-weight:800;color:#1e3a8a;margin-bottom:6px;">③ 저장한 등기부 PDF·사진 바로 AI 분석</div>
+            <div style="font-weight:800;color:#1e3a8a;margin-bottom:4px;">③ 저장한 등기부 PDF·캡처 사진 바로 AI 분석</div>
+            <div style="font-size:11.5px;color:#1d4ed8;line-height:1.5;margin-bottom:6px;">💡 PDF 저장이 익숙하지 않다면 <strong>열람한 화면을 캡처(스크린샷)한 사진</strong>을 올려도 AI가 판독합니다.</div>
             <input type="file" id="gmRegFile" accept="application/pdf,image/*" class="bass-input" style="margin-bottom:6px;">
             <label style="display:flex;gap:6px;align-items:center;font-size:12.5px;margin-bottom:8px;cursor:pointer;">
               <input type="checkbox" id="gmRegConsent" checked> AI(Google Gemini) 등기부 분석 전송에 동의합니다 (참고용)

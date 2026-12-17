@@ -128,7 +128,8 @@
 
         ${allowUpload && (roomId || sorted.length) ? `
           <div style="padding:10px 12px;border-radius:10px;border:1px solid #93c5fd;background:#eff6ff;">
-            <div style="font-weight:800;color:#1e3a8a;margin-bottom:6px;">③ 다운받은 PDF·사진 올려서 AI 분석하기</div>
+            <div style="font-weight:800;color:#1e3a8a;margin-bottom:4px;">③ 다운받은 PDF·캡처 사진 올려서 AI 분석하기</div>
+            <div style="font-size:11.5px;color:#1d4ed8;line-height:1.5;margin-bottom:6px;">💡 PDF 저장이 익숙하지 않다면 <strong>열람한 화면을 캡처(스크린샷)한 사진</strong>을 올려도 AI가 판독합니다.</div>
             ${!roomId && sorted.length ? `
               <label class="bass-label">적용할 기준 호실</label>
               <select id="rgRoomPick" class="bass-select" style="margin-bottom:8px;">
@@ -1206,7 +1207,7 @@
         <div style="padding:12px 14px;border-radius:12px;border:1px solid var(--border,#e2e8f0);background:var(--surface-2,#f8fafc);display:flex;flex-direction:column;gap:8px;">
           <button type="button" id="rmRegIrosOpen" class="bass-btn bass-btn--primary" style="width:100%;min-height:44px;">🏛️ 주소 복사하고 법원등기소 열기 ↗</button>
           <div class="bass-muted" style="font-size:12px;line-height:1.5;">
-            열람 후 <strong>PDF 저장(PC)</strong> 또는 <strong>사진 촬영</strong>한 파일을 선택해 올려 주세요.
+            열람 후 <strong>PDF 저장(PC)</strong> 또는 <strong>열람 화면 캡처(스크린샷)·촬영 사진</strong>을 올려도 AI가 판독합니다.
           </div>
           <input type="file" id="rmRegFile" accept="application/pdf,image/*" class="bass-input">
           <label style="display:flex;gap:6px;align-items:center;font-size:12.5px;cursor:pointer;">

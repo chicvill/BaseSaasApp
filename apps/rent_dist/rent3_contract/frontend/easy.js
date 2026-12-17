@@ -1100,7 +1100,8 @@
              <div>법원 인터넷등기소에서 <strong style="color:#dc2626;">당일</strong> 등기부등본을 열람(1,200원)하여 AI의 검토를 받지 않으면 다음으로 진행할 수 없습니다. 신규 근저당·압류·신탁 등으로 <strong>경매 배당 순위가 바뀌는 상황</strong>이면 연장을 중단해야 합니다.</div>
              <button type="button" id="btnRnOpenIros" class="ez-btn" style="margin-top:10px;margin-bottom:10px;">🏛️ 주소 복사하고 법원 인터넷등기소 열기 ↗</button>
              <div style="padding:10px;border-radius:10px;background:#fff;border:1px solid #cbd5e1;margin-bottom:10px;">
-               <label style="display:block;font-size:12.5px;font-weight:800;color:#0f172a;margin-bottom:6px;">당일 등기부등본 PDF · 사진 선택</label>
+               <label style="display:block;font-size:12.5px;font-weight:800;color:#0f172a;margin-bottom:4px;">당일 등기부등본 PDF · 캡처 사진 선택</label>
+               <div style="font-size:11.5px;color:#1d4ed8;line-height:1.5;margin-bottom:6px;">💡 PDF 저장이 익숙하지 않다면 <strong>열람한 화면을 캡처(스크린샷)한 사진</strong>을 올려도 AI가 판독합니다.</div>
                <input id="rnRegFile" type="file" accept="application/pdf,image/*" class="ez-input" style="padding:8px;min-height:42px;margin-bottom:8px;">
                <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#475569;margin-bottom:8px;cursor:pointer;">
                  <input type="checkbox" id="chkRnAiConsent" checked> AI(Gemini) 등기부 판독 및 증빙 보관에 동의합니다.
