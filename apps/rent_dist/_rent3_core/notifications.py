@@ -302,7 +302,27 @@ def _l_precontracts(l: Lessor) -> List[Optional[Dict[str, Any]]]:
     return out
 
 
-LESSOR_COLLECTORS: List[Callable[[Lessor], Any]] = [_l_precontracts, _l_prelist_alerts, _l_mail, _l_checkout, _l_ops, _l_expiry, _l_keys, _l_franchise, _l_messages, _l_support, _l_unpaid, _l_contract]
+def _l_renthome(l: Lessor) -> List[Optional[Dict[str, Any]]]:
+    """등록 민간임대주택 3개월 이내 렌트홈(지자체) 계약 신고 D-Day 알림."""
+    from . import registered_rental as _rr
+    from .models import normalize_branch_id
+    out: List[Optional[Dict[str, Any]]] = []
+    b_id = normalize_branch_id(l.branch)
+    link = _l_base(l) + "&tab=ledger"
+    for r in _rr.pending_renthome_reports(b_id):
+        sev = "urgent" if r["urgency"] in ("OVERDUE", "D1", "D7") else ("normal" if r["urgency"] == "D30" else "info")
+        out.append(_item(
+            f"renthome:{r['contract_id']}",
+            f"🏛️ {r['room_no']}호 렌트홈 계약 신고 ({r['dday_label']})",
+            1,
+            link,
+            sev,
+            detail=f"{r['tenant_name']} · {r['contract_kind']} · 마감 {r['due_date']}",
+        ))
+    return out
+
+
+LESSOR_COLLECTORS: List[Callable[[Lessor], Any]] = [_l_renthome, _l_precontracts, _l_prelist_alerts, _l_mail, _l_checkout, _l_ops, _l_expiry, _l_keys, _l_franchise, _l_messages, _l_support, _l_unpaid, _l_contract]
 
 
 # ───────────────────────── 관리인 ─────────────────────────

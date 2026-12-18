@@ -92,6 +92,10 @@ class Contract(PoolObj):
     fixed_date_no: str = ""                  # 대법원 확정일자 번호 (FIX-YYYYMMDD-XXXXXX)
     cleaning_fee: int = 0                    # 퇴실 청소비 약정액: 계약서에 '퇴실할 때 임차인이 청소비를 부담'하기로 한 금액. 전출 정산 때 보증금에서 이 금액만 공제한다(0 = 약정 없음)
     renews_contract_id: str = ""             # 연장(재계약) 계약이면 이어받는 이전 계약 id. 만기 전에 미리 체결하면 SCHEDULED 로 두었다가 시작일에 이전 계약을 RENEWED 로 닫고 ACTIVE 가 된다
+    renthome_report_required: bool = False   # 지자체 등록 민간임대주택 호실 계약: 계약일로부터 3개월 이내 렌트홈 신고 의무
+    renthome_report_due_date: str = ""       # 렌트홈 신고 마감일 (YYYY-MM-DD, 계약일 + 3개월)
+    renthome_reported_at: str = ""           # 임대인이 렌트홈 신고 완료 체크한 시각 (ISO)
+    renthome_report_memo: str = ""           # 렌트홈 신고 접수번호 또는 메모
     status: str = "ACTIVE"                   # ACTIVE / TERMINATED / RENEWED / SCHEDULED(미리 체결한 예약 계약: 새 입주자 또는 연장) / CANCELLED(예약 취소)
 
     def summary(self) -> str:

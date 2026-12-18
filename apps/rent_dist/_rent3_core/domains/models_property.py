@@ -40,6 +40,12 @@ class Building(PoolObj):
     biz_type: str = "부동산업"               # 공급자 업태
     biz_item: str = "비주거용 건물 임대업"   # 공급자 종목
     is_multifamily: bool = False             # 다가구주택 여부 (단일 등기부 건물 — 한 호실 등기부 최신화 시 전 호실 자동 반영)
+    is_registered_rental: bool = False       # 지자체 등록 주택임대사업자(민간임대주택) 여부
+    rental_reg_type: str = ""                # "" | "SHORT_6Y" (6년 단기) | "LONG_10Y" (10년 장기)
+    rental_reg_number: str = ""              # 지자체 임대사업자 등록번호
+    rental_obligation_start: str = ""        # 임대의무기간 시작일 (YYYY-MM-DD)
+    rental_obligation_end: str = ""          # 임대의무기간 만료일 (YYYY-MM-DD)
+    registered_rental_rooms: List[str] = Field(default_factory=list)  # 등록 대상 호실 리스트 (비우면 건물 전체 등록)
 
     @staticmethod
     def _clean_room_tok(x: Any) -> str:
@@ -71,6 +77,31 @@ class Building(PoolObj):
         if not cleaned:
             return True
         return rn in cleaned
+
+    def clean_registered_rental_rooms(self) -> List[str]:
+        out: List[str] = []
+        for x in (self.registered_rental_rooms or []):
+            t = self._clean_room_tok(x)
+            if t and t not in out:
+                out.append(t)
+        return out
+
+    def is_registered_rental_room(self, room_no: str) -> bool:
+        if not self.is_registered_rental:
+            return False
+        cleaned = self.clean_registered_rental_rooms()
+        if not cleaned:
+            return True
+        rn = self._clean_room_tok(room_no)
+        return rn in cleaned
+
+    def rental_reg_label(self) -> str:
+        t = str(self.rental_reg_type or "").strip().upper()
+        if t == "SHORT_6Y":
+            return "6년 단기 민간임대"
+        if t == "LONG_10Y":
+            return "10년 장기 민간임대"
+        return "등록 민간임대주택"
 
     def summary(self) -> str:
         return f"건물 {self.building_name} ({self.branch})"

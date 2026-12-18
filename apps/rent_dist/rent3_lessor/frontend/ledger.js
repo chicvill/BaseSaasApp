@@ -678,6 +678,32 @@
             </div>`;
         }).join("")}
       </div>` : "";
+    const renthomeReports = (S.dash && S.dash.renthome_reports) || [];
+    const renthomeHtml = renthomeReports.length ? `
+      <div class="bass-card" id="renthomeAlertCard" style="padding:10px 12px;margin-bottom:12px;border:2px solid #dc2626;background:#fef2f2;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+          <div style="font-weight:800;font-size:14px;color:#991b1b;">🏛️ 렌트홈(지자체) 3개월 내 계약 신고 필요 ${renthomeReports.length}건</div>
+          <span class="bass-muted" style="font-size:12px;">지연 신고 시 과태료 주의</span>
+        </div>
+        ${renthomeReports.map((r) => {
+          const badgeCls = (r.urgency === "OVERDUE" || r.urgency === "D1") ? "bass-badge--err" : (r.urgency === "D7" ? "bass-badge--warn" : "bass-badge--info");
+          return `
+            <div data-rh-cid="${Bass.escapeHtml(r.contract_id)}" style="padding:8px 0;border-top:1px solid rgba(220,38,38,.2);font-size:13px;line-height:1.55;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+                <span><strong>${Bass.escapeHtml(r.room_no)}호 ${Bass.escapeHtml(r.tenant_name || "")}님</strong> · ${Bass.escapeHtml(r.contract_kind || "계약")}</span>
+                <span class="bass-badge ${badgeCls}" style="font-size:12px;">${Bass.escapeHtml(r.dday_label || "")}</span>
+              </div>
+              <div class="bass-muted" style="font-size:12px;margin-bottom:6px;">
+                체결일 ${Bass.escapeHtml(r.contract_date || "-")} · 마감 <strong style="color:#991b1b;">${Bass.escapeHtml(r.due_date || "-")}</strong> · 보 ${fmtWon(r.deposit)} / 월 ${fmtWon(r.monthly_rent)}
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="bass-btn bass-btn--sm btn-rh-copy" data-cid="${Bass.escapeHtml(r.contract_id)}" style="min-height:38px;">📋 신고 내용 복사</button>
+                <a class="bass-btn bass-btn--sm" href="${Bass.escapeHtml(r.renthome_url || "https://www.renthome.go.kr")}" target="_blank" rel="noopener" style="min-height:38px;display:inline-flex;align-items:center;text-decoration:none;">🏛️ 렌트홈 열기 ↗</a>
+                <button type="button" class="bass-btn bass-btn--sm bass-btn--primary btn-rh-done" data-cid="${Bass.escapeHtml(r.contract_id)}" data-room="${Bass.escapeHtml(r.room_no)}" style="min-height:38px;">✅ 신고 완료</button>
+              </div>
+            </div>`;
+        }).join("")}
+      </div>` : "";
     const listingAlerts = S.dash.listing_alerts || [];
     const listingAlertsHtml = listingAlerts.length ? `
       <div class="bass-card" style="padding:10px 12px;margin-bottom:12px;border-left:4px solid var(--primary,#2563eb);background:rgba(37,99,235,.06);">
@@ -778,6 +804,7 @@
         <div id="lsrAiRes" style="margin-top:8px;"></div>
       </div>
 
+      ${renthomeHtml}
       ${incomingCallsHtml}
       ${resumableSessionsHtml}
       ${listingAlertsHtml}
@@ -809,6 +836,31 @@
     elTabContent.querySelectorAll(".btn-go-listing-pdf").forEach((b) => b.addEventListener("click", () => {
       S.listingTargetRoomNo = b.dataset.room;
       L.switchTab("rooms");
+    }));
+    elTabContent.querySelectorAll(".btn-rh-copy").forEach((b) => b.addEventListener("click", async () => {
+      const rec = renthomeReports.find((x) => x.contract_id === b.dataset.cid);
+      if (!rec) return;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(rec.copy_text);
+        else copyText(rec.copy_text);
+        Bass.updateAppAlert("success", `${rec.room_no}호 렌트홈 신고 내용을 복사했습니다.`);
+      } catch (_) {
+        window.prompt("아래 내용을 복사하세요:", rec.copy_text);
+      }
+    }));
+    elTabContent.querySelectorAll(".btn-rh-done").forEach((b) => b.addEventListener("click", function () {
+      const cid = b.dataset.cid;
+      const rno = b.dataset.room || "";
+      const memo = window.prompt(`${rno}호 렌트홈 신고 완료 처리합니다.\n접수번호 또는 메모가 있으면 입력해 주세요 (생략 가능):`, "");
+      if (memo === null) return;
+      Bass.withLock(this, async () => {
+        const res = await Bass.api(APP_ID, `/contracts/${encodeURIComponent(cid)}/renthome-report`, {
+          method: "POST",
+          body: { branch: S.currentBranch, memo: String(memo || "").trim() },
+        });
+        Bass.updateAppAlert("success", res.message);
+        await L.refresh();
+      });
     }));
     elTabContent.querySelectorAll("[data-conn]").forEach((card) => {
       const id = card.dataset.conn;

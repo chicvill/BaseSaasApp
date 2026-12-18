@@ -159,6 +159,11 @@ class CheckoutPaidReq(BaseModel):
     memo: str = ""
 
 
+class RentHomeReportCompleteReq(BaseModel):
+    branch: str = "main"
+    memo: str = ""
+
+
 @router.post("/contracts/edit")
 def edit_contract(req: ContractEditReq):
     """계약 내용(보증금·월세·관리비·전입일·만기·연락처·사업자정보·메모) 수정. 호실 기본 금액과 임차인 연락처·사업자정보도 맞춘다."""
@@ -174,6 +179,11 @@ def edit_contract(req: ContractEditReq):
                 raise DomainError(f"{label} 형식이 올바르지 않습니다 (예: 2026-03-15).")
     if min(req.deposit, req.monthly_rent, req.maintenance_fee) < 0:
         raise DomainError("금액은 0원 이상이어야 합니다.")
+    terms_changed = (
+        int(ct.deposit or 0) != int(req.deposit)
+        or int(ct.monthly_rent or 0) != int(req.monthly_rent)
+        or (bool(req.expiry_date) and ct.expiry_date != req.expiry_date)
+    )
     ct.deposit, ct.monthly_rent, ct.maintenance_fee = req.deposit, req.monthly_rent, req.maintenance_fee
     if req.cleaning_fee is not None:
         if req.cleaning_fee < 0:
@@ -223,6 +233,11 @@ def edit_contract(req: ContractEditReq):
     elif req.tax_invoice_requested is not None:
         ct.vat_target = req.tax_invoice_requested
     ct.vat = ct.compute_vat()
+    if terms_changed:
+        from apps.rent_dist._rent3_core import registered_rental as _rr_mod
+        if _rr_mod.apply_renthome_requirement(ct):
+            ct.renthome_report_due_date = _rr_mod.compute_due_date(date_today().isoformat())
+            ct.renthome_reported_at = ""
     ct.save(action="contract_edited", app_source=APP_SRC)
     room = Room.get(ct.id_room)
     if room:
@@ -645,3 +660,18 @@ def mark_checkout_paid(settlement_id: str, req: Optional[CheckoutPaidReq] = None
 def complete_checkout(settlement_id: str, req: Optional[CheckoutPaidReq] = None):
     """(예전 이름) 송금 완료 표시 — mark-paid 와 같다. 퇴실 확정은 임차인 수취 확인 뒤에 이루어진다."""
     return mark_checkout_paid(settlement_id, req)
+
+
+@router.post("/contracts/{contract_id}/renthome-report")
+def complete_renthome_report(contract_id: str, req: Optional[RentHomeReportCompleteReq] = None):
+    """등록 민간임대주택 계약의 렌트홈(지자체) 3개월 이내 신고 완료를 체크한다."""
+    from apps.rent_dist._rent3_core import registered_rental as _rr_mod
+    ct = Contract.require(contract_id)
+    if req and req.branch and normalize_branch_id(ct.branch) != normalize_branch_id(req.branch):
+        raise Forbidden("다른 지점의 계약은 처리할 수 없습니다.")
+    _rr_mod.mark_renthome_reported(ct, memo=(req.memo if req else ""), app_source=APP_SRC)
+    return {
+        "success": True,
+        "message": f"{ct.room_no}호({ct.tenant_name}님) 렌트홈 임대차계약 신고 완료를 기록했습니다.",
+        "contract": ct.model_dump(),
+    }

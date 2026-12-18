@@ -113,13 +113,19 @@ class BuildingEditReq(BaseModel):
     vat_rooms: Optional[Any] = None
     income_tax_rooms: Optional[Any] = None
     is_multifamily: Optional[bool] = None
+    is_registered_rental: Optional[bool] = None
+    rental_reg_type: Optional[str] = None
+    rental_reg_number: Optional[str] = None
+    rental_obligation_start: Optional[str] = None
+    rental_obligation_end: Optional[str] = None
+    registered_rental_rooms: Optional[Any] = None
 
 
 @router.get("/dashboard")
 def get_dashboard(request: Request, branch: str = "main", up_to_ym: Optional[str] = None, as_of_date: Optional[str] = None):
     ExpiryRenewalCheck.activate_due()           # 공개일이 된 사전 매물을 올린다(스케줄러가 없어 조회 때 확인)
     ensure_pool_seeded()
-    from apps.rent_dist._rent3_core import feebilling as _fb
+    from apps.rent_dist._rent3_core import feebilling as _fb, registered_rental as _rr_mod
     _fb.ensure_notices(branch=normalize_branch_id(branch))      # 이번 달 가맹비 청구·통보가 아직 없으면 만든다(여러 번 불러도 한 번만)
     b_id = normalize_branch_id(branch)
     ref_dt = RentBillingNotice._parse_ref_date(as_of_date)
@@ -195,6 +201,7 @@ def get_dashboard(request: Request, branch: str = "main", up_to_ym: Optional[str
             "billing_schedule": bill_sched,
             "billing_notices": bill_notices,
             "terms_pdf_url": listing_pdf.listing_pdf_url(r.id),
+            "registered_rental_cap": _rr_mod.cap_summary(r, bldg=bldg),
         }
         room_cards.append(card)
         if ct and ((exp_win and exp_win["in_6_to_2_months_window"]) or exp_chk is not None):
@@ -247,6 +254,7 @@ def get_dashboard(request: Request, branch: str = "main", up_to_ym: Optional[str
         "connect_requests": connect.pending_for_branch(b_id),
         "expiry_notice_rooms": expiry_notice_rooms,
         "listing_alerts": ExpiryRenewalCheck.lessor_listing_alerts(b_id),
+        "renthome_reports": _rr_mod.pending_renthome_reports(b_id, as_of=ref_dt),
         "recent_billing_notices": [bn.model_dump() for bn in recent_billing_notices],
         "payments": [p.model_dump() for p in payments[:30]],
         "outlays": [{**o.model_dump(), "category_label": o.category_label} for o in outlays],
@@ -310,6 +318,9 @@ def create_or_update_room(req: RoomCreateReq):
         opts_norm = listing_pdf.options_to_room_list(listing_pdf._clean_str_list(req.option_list))
 
     if existing:
+        if req.is_published and bldg is not None and bldg.is_registered_rental_room(existing.room_no):
+            from apps.rent_dist._rent3_core import registered_rental as _rr_cap
+            _rr_cap.validate_new_lease_cap(existing, req.deposit, req.monthly_rent, bldg=bldg)
         if req.is_published and req.require_registry and not (existing.registry_checked and existing.registry_info):
             raise DomainError(
                 "확정된 등기부등본이 없어 매물을 등록(공개)할 수 없습니다.",
@@ -824,6 +835,19 @@ def edit_building(req: BuildingEditReq):
         b.income_tax_rooms = _parse_room_list(req.income_tax_rooms)
     if req.is_multifamily is not None:
         b.is_multifamily = bool(req.is_multifamily)
+    if req.is_registered_rental is not None:
+        b.is_registered_rental = bool(req.is_registered_rental)
+    if req.rental_reg_type is not None:
+        from apps.rent_dist._rent3_core import registered_rental as _rr_mod
+        b.rental_reg_type = _rr_mod.normalize_reg_type(req.rental_reg_type)
+    if req.rental_reg_number is not None:
+        b.rental_reg_number = str(req.rental_reg_number or "").strip()[:60]
+    if req.rental_obligation_start is not None:
+        b.rental_obligation_start = str(req.rental_obligation_start or "").strip()[:10]
+    if req.rental_obligation_end is not None:
+        b.rental_obligation_end = str(req.rental_obligation_end or "").strip()[:10]
+    if req.registered_rental_rooms is not None:
+        b.registered_rental_rooms = _parse_room_list(req.registered_rental_rooms)
     b.save(action="building_edited", app_source=APP_SRC)
     return {"success": True, "message": f"건물 정보를 저장했습니다 ({b.building_name}).", "building": b.model_dump()}
 

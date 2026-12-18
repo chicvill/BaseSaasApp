@@ -218,7 +218,7 @@ def update_terms(
     if merged != self.terms:
         changed = True
 
-    # 재계약(RENEWAL) 시 법정 5% 상한 실시간 검증
+    # 재계약(RENEWAL) 시 법정 5% 상한 실시간 검증 / 등록 민간임대주택은 신규 세입자 교체 시에도 5% 상한 검증
     if self.mode == "RENEWAL" and self.prev_contract_id:
         prev_ct = Contract.get(self.prev_contract_id)
         if prev_ct:
@@ -226,6 +226,13 @@ def update_terms(
                 new_deposit=int(merged.get("deposit", 0)),
                 new_rent=int(merged.get("monthly_rent", 0)),
             )
+    elif self.mode != "RENEWAL":
+        from .. import registered_rental as _rr
+        _rr.validate_new_lease_cap(
+            Room.get(self.id_room) if self.id_room else None,
+            new_deposit=int(merged.get("deposit", 0)),
+            new_rent=int(merged.get("monthly_rent", 0)),
+        )
 
     if changed:
         self.terms = merged
@@ -784,6 +791,8 @@ def complete_step5_and_seal(
     if reuse_id:
         ct.id = reuse_id
     ct.vat = ct.compute_vat()
+    from .. import registered_rental as _rr
+    _rr.apply_renthome_requirement(ct, room=room)
     ct.save(action="contract_sealed_from_cosign", app_source=app_source)
     try:
         from .. import contract_pdf as _cpdf

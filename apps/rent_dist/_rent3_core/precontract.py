@@ -582,6 +582,8 @@ def lessor_complete_precontract(
         },
         lessor_memo=f"비대면 체크리스트 계약 완료 (예약번호 {pc.code})",
     )
+    from . import registered_rental as _rr
+    _rr.apply_renthome_requirement(ct, room=room)
     ct.save(action="precontract_sealed", app_source="rent3_precontract")
     try:
         from . import contract_pdf

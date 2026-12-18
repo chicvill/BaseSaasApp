@@ -54,8 +54,8 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
 
         rl = self.client.get("/rent3_lessor/")
         self.assertEqual(rl.status_code, 200)
-        self.assertIn("ledger.js?v=20261217a", rl.text)
-        self.assertIn("rooms.js?v=20261217c", rl.text)
+        self.assertIn("ledger.js?v=20261217b", rl.text)
+        self.assertIn("rooms.js?v=20261217d", rl.text)
         self.assertIn("r3_sigpad.js?v=20261217a", rl.text)
         self.assertIn("r3_voice_guide.js?v=20261217a", rl.text)
         self.assertIn("contracts.js?v=20261217f", rl.text)
@@ -1094,6 +1094,164 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         with open(os.path.join(ROOT, "apps", "rent_dist", "rent3", "frontend", "listing_modal.js"), encoding="utf-8") as lm:
             lm_js = lm.read()
         self.assertIn("listing.is_multifamily", lm_js)
+
+    def test_registered_rental_phase1_cap_and_renthome_alerts(self):
+        """주택임대사업자(등록 민간임대주택) 1단계: 건물/호실 설정, 신규 교체 5% 상한 검증, 렌트홈 3개월 신고 D-Day 알림·완료 처리."""
+        from apps.rent_dist._rent3_core import notifications as notif_mod, registered_rental as rr_mod
+
+        lsr = Lessor.first(branch="main")
+        bldg = Building.first(branch="main")
+        self.assertIsNotNone(lsr)
+        self.assertIsNotNone(bldg)
+        lsr_hdr = {"Authorization": f"Bearer {lessor_token(lsr)}"}
+
+        # 1) 건물 기초자료에 6년 단기 민간임대 + 특정 호실(995) 지정 저장
+        r_ed = self.client.post(
+            "/api/rent3_lessor/building/edit",
+            headers=lsr_hdr,
+            json={
+                "branch": "main",
+                "building_name": bldg.building_name or "시크빌",
+                "address": bldg.address or "인천 서구",
+                "is_registered_rental": True,
+                "rental_reg_type": "SHORT_6Y",
+                "rental_reg_number": "제2026-인천서구-0123호",
+                "rental_obligation_start": "2026-01-01",
+                "rental_obligation_end": "2032-01-01",
+                "registered_rental_rooms": "995",
+            },
+        )
+        self.assertEqual(r_ed.status_code, 200, r_ed.text)
+        b_now = Building.first(branch="main")
+        self.assertTrue(b_now.is_registered_rental)
+        self.assertTrue(b_now.is_registered_rental_room("995"))
+        self.assertFalse(b_now.is_registered_rental_room("201"))
+
+        # 2) 등록 호실 995 + 직전 종료 계약(보증금 500만 / 월세 40만 → 5% 상한 525만 / 42만) 시드
+        rm = Room(
+            branch="main",
+            id_building=b_now.id,
+            room_no="995",
+            deposit=5_000_000,
+            monthly_rent=400_000,
+            maintenance_fee=50_000,
+            is_published=False,
+            registry_checked=True,
+            registry_info={"owner_name": lsr.name, "mortgage_amount": 0, "seizure_or_trust": "없음", "verified_at": "2026-12-17"},
+        ).save(action="test_rr_room", app_source="test")
+        Contract(
+            branch="main",
+            id_building=b_now.id,
+            id_room=rm.id,
+            room_no="995",
+            id_lessor=lsr.id,
+            lessor_name=lsr.name,
+            tenant_name="이전세입자",
+            deposit=5_000_000,
+            monthly_rent=400_000,
+            maintenance_fee=50_000,
+            contract_date="2025-12-01",
+            move_in_date="2025-12-10",
+            expiry_date="2026-12-10",
+            ended_at="2026-12-10",
+            status="ENDED",
+        ).save(action="test_rr_prev_ct", app_source="test")
+
+        # 3) 신규 세입자용 매물 등록 시 5% 초과(43만 원) → 400 차단, 5% 이내(42만 원) → 200 통과
+        r_over = self.client.post(
+            "/api/rent3_lessor/rooms",
+            headers=lsr_hdr,
+            json={
+                "branch": "main",
+                "room_no": "995",
+                "deposit": 5_000_000,
+                "monthly_rent": 430_000,
+                "maintenance_fee": 50_000,
+                "is_published": True,
+                "require_registry": True,
+                "registry_accuracy_confirmed": True,
+            },
+        )
+        self.assertEqual(r_over.status_code, 400, r_over.text)
+        self.assertIn("5% 상한", r_over.text)
+
+        r_ok = self.client.post(
+            "/api/rent3_lessor/rooms",
+            headers=lsr_hdr,
+            json={
+                "branch": "main",
+                "room_no": "995",
+                "deposit": 5_250_000,
+                "monthly_rent": 420_000,
+                "maintenance_fee": 50_000,
+                "is_published": True,
+                "require_registry": True,
+                "registry_accuracy_confirmed": True,
+            },
+        )
+        self.assertEqual(r_ok.status_code, 200, r_ok.text)
+
+        # 4) 포털 매물 목록에 등록 민간임대주택 배지 필드 노출 확인
+        r_land = self.client.get("/api/rent3/pool/landing")
+        self.assertEqual(r_land.status_code, 200)
+        pub_995 = next((x for x in r_land.json().get("listings", []) if x["id"] == rm.id), None)
+        self.assertIsNotNone(pub_995)
+        self.assertTrue(pub_995["is_registered_rental"])
+        self.assertEqual(pub_995["rental_reg_label"], "6년 단기 민간임대")
+
+        # 5) 신규 계약 체결 시 렌트홈 3개월 신고 의무 자동 생성 → 대시보드/알림 노출 → 완료 처리 후 해소
+        ct_new = Contract(
+            branch="main",
+            id_building=b_now.id,
+            id_room=rm.id,
+            room_no="995",
+            id_lessor=lsr.id,
+            lessor_name=lsr.name,
+            tenant_name="신규임차인",
+            tenant_phone="010-9955-0011",
+            deposit=5_250_000,
+            monthly_rent=420_000,
+            maintenance_fee=50_000,
+            contract_date="2026-12-17",
+            move_in_date="2026-12-20",
+            expiry_date="2027-12-20",
+            status="ACTIVE",
+        )
+        self.assertTrue(rr_mod.apply_renthome_requirement(ct_new, room=rm, bldg=b_now))
+        self.assertEqual(ct_new.renthome_report_due_date, "2027-03-17")
+        ct_new.save(action="test_rr_new_ct", app_source="test")
+
+        d_res = self.client.get("/api/rent3_lessor/dashboard?branch=main", headers=lsr_hdr)
+        self.assertEqual(d_res.status_code, 200)
+        rh_list = d_res.json().get("renthome_reports", [])
+        self.assertTrue(any(x["contract_id"] == ct_new.id and x["due_date"] == "2027-03-17" for x in rh_list), rh_list)
+
+        nf = notif_mod.summary("lessor", lsr)
+        self.assertTrue(any(it["key"] == f"renthome:{ct_new.id}" for it in nf.get("items", [])), nf)
+
+        r_done = self.client.post(
+            f"/api/rent3_lessor/contracts/{ct_new.id}/renthome-report",
+            headers=lsr_hdr,
+            json={"branch": "main", "memo": "렌트홈-2026-12345"},
+        )
+        self.assertEqual(r_done.status_code, 200, r_done.text)
+        ct_after = Contract.get(ct_new.id)
+        self.assertTrue(bool(ct_after.renthome_reported_at))
+        self.assertEqual(ct_after.renthome_report_memo, "렌트홈-2026-12345")
+
+        d_res2 = self.client.get("/api/rent3_lessor/dashboard?branch=main", headers=lsr_hdr)
+        self.assertFalse(any(x["contract_id"] == ct_new.id for x in d_res2.json().get("renthome_reports", [])))
+
+        # 6) 프론트엔드 UI 훅 확인
+        with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_lessor", "frontend", "rooms.js"), encoding="utf-8") as rf:
+            rooms_js = rf.read()
+        for needle in ("bdRegRental", "bdRegType", "bdRegNumber", "registered_rental_cap", "5% 상한 의무 적용 호실"):
+            self.assertIn(needle, rooms_js, needle)
+        with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_lessor", "frontend", "ledger.js"), encoding="utf-8") as lf:
+            ledger_js = lf.read()
+        for needle in ("renthomeAlertCard", "btn-rh-copy", "btn-rh-done", "/renthome-report"):
+            self.assertIn(needle, ledger_js, needle)
+        self.assertIn("listing.is_registered_rental", lm_js)
 
 
 if __name__ == "__main__":

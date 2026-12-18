@@ -401,6 +401,8 @@ class BrokerContractOnboarding:
             status="ACTIVE",
         )
         ct.vat = ct.compute_vat()
+        from . import registered_rental as _rr
+        _rr.apply_renthome_requirement(ct, room=room, bldg=bldg)
         ct.save(action="broker_paper_contract_registered", app_source=app_source)
 
         # 3) Room 호실 상태 입주 배정 및 직거래 공실 광고 자동 비노출 -> rooms.json 즉시 업데이트

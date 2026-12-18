@@ -510,7 +510,10 @@
     const b = (S.dash && S.dash.building) || {};
     const vatStr = (b.vat_rooms || []).join(", ");
     const incStr = (b.income_tax_rooms || []).join(", ");
-    openModal("🏢 건물 정보 및 과세·종소세 대상 호실 수정", `
+    const regRoomsStr = (b.registered_rental_rooms || []).join(", ");
+    const isReg = Boolean(b.is_registered_rental);
+    const regType = String(b.rental_reg_type || "SHORT_6Y");
+    openModal("🏢 건물 정보 · 주택임대사업자 · 과세 대상 호실 수정", `
       <label class="r3-fld">건물 이름<input id="bdName" class="bass-input" value="${Bass.escapeHtml(b.building_name || "")}"></label>
       <label class="r3-fld" style="margin-top:8px;">주소<input id="bdAddr" class="bass-input" value="${Bass.escapeHtml(b.address || "")}"></label>
       <label style="display:flex;align-items:flex-start;gap:8px;margin-top:10px;padding:10px 12px;border-radius:10px;border:1.5px solid #cbd5e1;background:#f8fafc;cursor:pointer;font-size:13px;line-height:1.5;">
@@ -520,6 +523,37 @@
           <small class="bass-muted">체크 시 한 호실의 등기부가 등록되거나 임차인 확인으로 최신화될 때 같은 건물 전 호실에 자동 반영되며, 매물 상세에도 다가구주택으로 표시됩니다. (다세대·오피스텔·구분등기 건물은 해제)</small>
         </span>
       </label>
+      <div style="margin-top:10px;padding:10px 12px;border-radius:10px;border:1.5px solid #93c5fd;background:#eff6ff;">
+        <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-size:13px;line-height:1.5;color:#1e3a8a;">
+          <input id="bdRegRental" type="checkbox" ${isReg ? "checked" : ""} style="margin-top:3px;width:18px;height:18px;flex:none;">
+          <span>
+            <strong>🏛️ 지자체 등록 주택임대사업자 (민간임대주택)</strong><br>
+            <small style="color:#334155;">체크 시 신규 임차인 교체 포함 <strong>5% 인상 상한 자동 검증</strong>, 계약 후 <strong>3개월 이내 렌트홈 신고 D-Day 알림</strong>, 포털 <strong>안심임대 배지</strong>가 자동 적용됩니다.</small>
+          </span>
+        </label>
+        <div id="bdRegRentalBox" style="display:${isReg ? "grid" : "none"};gap:8px;margin-top:10px;padding-top:10px;border-top:1px dashed #93c5fd;">
+          <div class="r3-grid">
+            <label class="r3-fld">임대 등록 유형
+              <select id="bdRegType" class="bass-select">
+                <option value="SHORT_6Y" ${regType === "SHORT_6Y" ? "selected" : ""}>6년 단기 민간임대 (비아파트)</option>
+                <option value="LONG_10Y" ${regType === "LONG_10Y" ? "selected" : ""}>10년 장기 일반민간임대</option>
+              </select>
+            </label>
+            <label class="r3-fld">지자체 임대사업자 등록번호
+              <input id="bdRegNumber" class="bass-input" value="${Bass.escapeHtml(b.rental_reg_number || "")}" placeholder="예: 제2026-인천서구-0123호">
+            </label>
+            <label class="r3-fld">임대의무기간 시작일
+              <input id="bdRegStart" class="bass-input" type="date" value="${Bass.escapeHtml(b.rental_obligation_start || "")}">
+            </label>
+            <label class="r3-fld">임대의무기간 만료일
+              <input id="bdRegEnd" class="bass-input" type="date" value="${Bass.escapeHtml(b.rental_obligation_end || "")}">
+            </label>
+          </div>
+          <label class="r3-fld">등록 대상 호실 (쉼표 구분 · 비우면 건물 전체 호실 적용)
+            <input id="bdRegRooms" class="bass-input" value="${Bass.escapeHtml(regRoomsStr)}" placeholder="예: 401, 402, 501 (비워두면 전 호실 적용)">
+          </label>
+        </div>
+      </div>
       <label class="r3-fld" style="margin-top:8px;">부가가치세 납부 대상 호실 (사무실·상가, 쉼표 구분)
         <input id="bdVatRooms" class="bass-input" value="${Bass.escapeHtml(vatStr)}" placeholder="예: 201, 202, 203, 301, 302, 303">
       </label>
@@ -527,6 +561,9 @@
         <input id="bdIncRooms" class="bass-input" value="${Bass.escapeHtml(incStr)}" placeholder="예: 201, 202, 203, 301, 302, 303, 401, 402, 403...">
       </label>
       <button id="bdSave" class="bass-btn bass-btn--sm bass-btn--primary" type="button" style="margin-top:10px;">💾 저장</button>`);
+    $m("bdRegRental").addEventListener("change", () => {
+      $m("bdRegRentalBox").style.display = $m("bdRegRental").checked ? "grid" : "none";
+    });
     $m("bdSave").addEventListener("click", function () {
       Bass.withLock(this, async () => {
         const res = await Bass.api(APP_ID, "/building/edit", {
@@ -536,6 +573,12 @@
             building_name: $m("bdName").value,
             address: $m("bdAddr").value,
             is_multifamily: Boolean($m("bdMultifamily") && $m("bdMultifamily").checked),
+            is_registered_rental: Boolean($m("bdRegRental") && $m("bdRegRental").checked),
+            rental_reg_type: $m("bdRegType") ? $m("bdRegType").value : "",
+            rental_reg_number: $m("bdRegNumber") ? $m("bdRegNumber").value : "",
+            rental_obligation_start: $m("bdRegStart") ? $m("bdRegStart").value : "",
+            rental_obligation_end: $m("bdRegEnd") ? $m("bdRegEnd").value : "",
+            registered_rental_rooms: $m("bdRegRooms") ? $m("bdRegRooms").value : "",
             vat_rooms: $m("bdVatRooms").value,
             income_tax_rooms: $m("bdIncRooms").value,
           },
@@ -927,15 +970,25 @@
         syncAvailInputs();
         return;
       }
+      const rrcap = r.registered_rental_cap || null;
+      const capHtml = rrcap && rrcap.registered
+        ? `<div style="margin-top:6px;padding:8px 10px;border-radius:9px;background:#eef2ff;border:1.5px solid #818cf8;color:#312e81;font-size:12.5px;line-height:1.55;">
+             <strong>🏛️ ${E(rrcap.rental_reg_label || "등록 민간임대주택")} — 5% 상한 의무 적용 호실</strong><br>
+             ${rrcap.has_prev_contract
+               ? `직전 계약(${E(rrcap.prev_tenant_name || "-")}) 기준: 보증금 <strong>${Number(rrcap.prev_deposit || 0).toLocaleString()}원</strong> · 월세 <strong>${Number(rrcap.prev_monthly_rent || 0).toLocaleString()}원</strong><br>
+                  신규 세입자 교체 시에도 <strong>보증금 ${Number(rrcap.max_deposit || 0).toLocaleString()}원 / 월세 ${Number(rrcap.max_monthly_rent || 0).toLocaleString()}원</strong> 이내로만 등록할 수 있습니다.`
+               : `최초 등록 계약 이후부터 신규·연장 계약 모두 직전 임대료 대비 5% 상한이 적용됩니다.`}
+           </div>`
+        : "";
       if (isOcc && r.contract) {
         const c = r.contract;
         const maxDep5 = Math.round(Number(c.deposit || 0) * 1.05);
         const maxRent5 = Math.round(Number(c.monthly_rent || 0) * 1.05);
         $nr("nrCurTermsHint").innerHTML =
           `현재 계약: 보증금 <strong>${Number(c.deposit || 0).toLocaleString()}원</strong> / 월세 <strong>${Number(c.monthly_rent || 0).toLocaleString()}원</strong> / 관리비 ${Number(c.maintenance_fee || 0).toLocaleString()}원 / 청소비 ${Number(c.cleaning_fee || 0).toLocaleString()}원<br>` +
-          `<span class="bass-muted">참고(+5% 기준): 보증금 ${maxDep5.toLocaleString()}원 · 월세 ${maxRent5.toLocaleString()}원 (신규 임차인용 매물 조건은 자유롭게 입력 가능)</span>`;
+          (rrcap && rrcap.registered ? capHtml : `<span class="bass-muted">참고(+5% 기준): 보증금 ${maxDep5.toLocaleString()}원 · 월세 ${maxRent5.toLocaleString()}원 (신규 임차인용 매물 조건은 자유롭게 입력 가능)</span>`);
       } else {
-        $nr("nrCurTermsHint").innerHTML = "";
+        $nr("nrCurTermsHint").innerHTML = capHtml;
       }
       const lm = isOcc ? { ...r, ...(r.next_terms || {}), ...(r.next_listing || {}) } : r;
       $nr("nrCat").value = lm.room_category || "주거용 원룸";
@@ -1069,6 +1122,19 @@
             Bass.updateAppAlert("warning", "업로드한 등기부등본이 현재 상태와 다름없음을 확인·책임 동의에 체크해 주세요.");
             if (regChkEl) regChkEl.focus();
             return;
+          }
+          const rrcap = picked && picked.registered_rental_cap;
+          if (rrcap && rrcap.registered && rrcap.has_prev_contract) {
+            const depVal = Number($nr("nrDep").value || 0);
+            const rentVal = Number($nr("nrRent").value || 0);
+            if (rrcap.max_deposit != null && depVal > Number(rrcap.max_deposit)) {
+              Bass.updateAppAlert("warning", `등록 민간임대주택 5% 상한 초과: 보증금은 ${Number(rrcap.max_deposit).toLocaleString()}원 이하로 입력해 주세요.`);
+              return;
+            }
+            if (rrcap.max_monthly_rent != null && rentVal > Number(rrcap.max_monthly_rent)) {
+              Bass.updateAppAlert("warning", `등록 민간임대주택 5% 상한 초과: 월세는 ${Number(rrcap.max_monthly_rent).toLocaleString()}원 이하로 입력해 주세요.`);
+              return;
+            }
           }
         }
         const avail = $nr("nrAvailNow").checked ? "즉시입주" : $nr("nrAvail").value;
