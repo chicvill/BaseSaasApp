@@ -1226,8 +1226,8 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         rh_list = d_res.json().get("renthome_reports", [])
         self.assertTrue(any(x["contract_id"] == ct_new.id and x["due_date"] == "2027-03-17" for x in rh_list), rh_list)
 
-        nf = notif_mod.summary("lessor", lsr)
-        self.assertTrue(any(it["key"] == f"renthome:{ct_new.id}" for it in nf.get("items", [])), nf)
+        nf = notif_mod.summary("lessor", lsr, key=f"lessor:{lsr.id}", use_cache=False)
+        self.assertTrue(any(it.get("kind") == f"renthome:{ct_new.id}" for it in nf.get("items", [])), nf)
 
         r_done = self.client.post(
             f"/api/rent3_lessor/contracts/{ct_new.id}/renthome-report",
@@ -1251,6 +1251,8 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
             ledger_js = lf.read()
         for needle in ("renthomeAlertCard", "btn-rh-copy", "btn-rh-done", "/renthome-report"):
             self.assertIn(needle, ledger_js, needle)
+        with open(os.path.join(ROOT, "apps", "rent_dist", "rent3", "frontend", "listing_modal.js"), encoding="utf-8") as lmf:
+            lm_js = lmf.read()
         self.assertIn("listing.is_registered_rental", lm_js)
 
 
