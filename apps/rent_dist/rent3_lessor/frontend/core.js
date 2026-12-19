@@ -42,6 +42,8 @@
       { label: "🏢 건물 정보 수정", id: "btnEditBuilding" },
       { label: "📷 사업자등록증 촬영 (임대인용 · 임차인용)", id: "btnBizRegModal" },
       { label: "📑 부가세 · 소득세 대상 호실 설정", tab: "bldgtax" },
+      { label: "🛡️ 임대사업자 · 등록 임대주택 계약 관리", id: "btnRegContracts" },
+      { label: "🏛️ 임대사업자 · 임대의무기간 트래커", id: "btnObligation" },
     ] },
     { title: "내 설정", more: true, items: [
       { label: "🔐 내 정보 · 비밀번호 변경", id: "btnMyAccount", userOnly: true },

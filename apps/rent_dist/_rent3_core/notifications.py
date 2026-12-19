@@ -322,7 +322,49 @@ def _l_renthome(l: Lessor) -> List[Optional[Dict[str, Any]]]:
     return out
 
 
-LESSOR_COLLECTORS: List[Callable[[Lessor], Any]] = [_l_renthome, _l_precontracts, _l_prelist_alerts, _l_mail, _l_checkout, _l_ops, _l_expiry, _l_keys, _l_franchise, _l_messages, _l_support, _l_unpaid, _l_contract]
+def _l_guarantee(l: Lessor) -> List[Optional[Dict[str, Any]]]:
+    """등록 민간임대주택 임대보증금 보증 처리 필요(동의서·가입 증권)·보증기간 만료 임박 알림 + 임대의무기간 만료 임박."""
+    from . import registered_rental as _rr
+    from .models import normalize_branch_id
+    out: List[Optional[Dict[str, Any]]] = []
+    b_id = normalize_branch_id(l.branch)
+    link = _l_base(l) + "&tab=ledger"
+    titles = {
+        "SIGN_CONSENT": "임대보증금 보증 미가입 동의서 필요",
+        "ENROLL": "임대보증금 보증 가입 필요",
+        "RENEW": "임대보증금 보증기간 만료 임박",
+        "EXPIRED": "임대보증금 보증기간 만료",
+    }
+    for r in _rr.registered_contracts_overview(b_id):
+        g = r["guarantee"]
+        if not g["needs_action"]:
+            continue
+        sev = "urgent" if g["action"] in ("ENROLL", "EXPIRED") or (g["days_left"] is not None and g["days_left"] <= 7) else "normal"
+        detail = f"{r['tenant_name']} · 보증금 {r['deposit']:,}원"
+        if g["days_left"] is not None:
+            detail += f" · D-{g['days_left']}" if g["days_left"] >= 0 else f" · D+{abs(g['days_left'])}"
+        out.append(_item(
+            f"guarantee:{r['contract_id']}:{g['action']}",
+            f"🛡️ {r['room_no']}호 {titles.get(g['action'], '임대보증금 보증 확인')}",
+            1,
+            link,
+            sev,
+            detail=detail,
+        ))
+    ob = _rr.obligation_tracker(b_id)
+    if ob and ob["status"] in ("EXPIRING", "EXPIRED"):
+        out.append(_item(
+            f"obligation:{b_id}:{ob['status']}",
+            f"🏛️ 임대의무기간 {ob['label']}",
+            1,
+            link,
+            "urgent" if ob["status"] == "EXPIRED" or (ob["days_left"] is not None and ob["days_left"] <= 30) else "normal",
+            detail=f"{ob['reg_label']} · 만료일(자동말소 예정) {ob['end']}",
+        ))
+    return out
+
+
+LESSOR_COLLECTORS: List[Callable[[Lessor], Any]] = [_l_renthome, _l_guarantee, _l_precontracts, _l_prelist_alerts, _l_mail, _l_checkout, _l_ops, _l_expiry, _l_keys, _l_franchise, _l_messages, _l_support, _l_unpaid, _l_contract]
 
 
 # ───────────────────────── 관리인 ─────────────────────────

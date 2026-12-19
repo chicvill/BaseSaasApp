@@ -46,6 +46,8 @@ class Building(PoolObj):
     rental_obligation_start: str = ""        # 임대의무기간 시작일 (YYYY-MM-DD)
     rental_obligation_end: str = ""          # 임대의무기간 만료일 (YYYY-MM-DD)
     registered_rental_rooms: List[str] = Field(default_factory=list)  # 등록 대상 호실 리스트 (비우면 건물 전체 등록)
+    rental_region: str = ""                  # 임대보증금 보증 면제 판정(최우선변제금) 지역: ""(주소로 추정) | SEOUL | OVERCROWDED | METRO | OTHER
+    rental_boki_registered: str = ""        # 임대사업자 등록 부기등기 여부: ""(미확인) | "Y"(완료) | "N"(미완료)
 
     @staticmethod
     def _clean_room_tok(x: Any) -> str:

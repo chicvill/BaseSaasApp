@@ -513,6 +513,9 @@
     const regRoomsStr = (b.registered_rental_rooms || []).join(", ");
     const isReg = Boolean(b.is_registered_rental);
     const regType = String(b.rental_reg_type || "SHORT_6Y");
+    const grRegions = (S.dash && S.dash.guarantee_regions) || [];
+    const regRegion = String(b.rental_region || "");
+    const regBoki = String(b.rental_boki_registered || "");
     openModal("🏢 건물 정보 · 주택임대사업자 · 과세 대상 호실 수정", `
       <label class="r3-fld">건물 이름<input id="bdName" class="bass-input" value="${Bass.escapeHtml(b.building_name || "")}"></label>
       <label class="r3-fld" style="margin-top:8px;">주소<input id="bdAddr" class="bass-input" value="${Bass.escapeHtml(b.address || "")}"></label>
@@ -552,6 +555,22 @@
           <label class="r3-fld">등록 대상 호실 (쉼표 구분 · 비우면 건물 전체 호실 적용)
             <input id="bdRegRooms" class="bass-input" value="${Bass.escapeHtml(regRoomsStr)}" placeholder="예: 401, 402, 501 (비워두면 전 호실 적용)">
           </label>
+          <div class="r3-grid">
+            <label class="r3-fld">보증 면제 판정 지역 (최우선변제금 기준)
+              <select id="bdRegRegion" class="bass-select">
+                <option value="" ${regRegion === "" ? "selected" : ""}>주소로 자동 추정 (확정 권장)</option>
+                ${grRegions.map((g) => `<option value="${Bass.escapeHtml(g.code)}" ${regRegion === g.code ? "selected" : ""}>${Bass.escapeHtml(g.label)} · ${Math.round(g.limit / 10000).toLocaleString()}만 원 이하</option>`).join("")}
+              </select>
+            </label>
+            <label class="r3-fld">임대사업자 부기등기
+              <select id="bdRegBoki" class="bass-select">
+                <option value="" ${regBoki === "" ? "selected" : ""}>미확인</option>
+                <option value="Y" ${regBoki === "Y" ? "selected" : ""}>부기등기 완료</option>
+                <option value="N" ${regBoki === "N" ? "selected" : ""}>부기등기 미완료</option>
+              </select>
+            </label>
+          </div>
+          <small class="bass-muted" style="line-height:1.5;">임대보증금이 <strong>최우선변제금 이하</strong>이면 임차인의 <strong>보증 미가입 동의서</strong>로 가입이 면제되고, 초과하면 <strong>보증 가입·증권 등록</strong>이 필요합니다. 인천·남양주·시흥처럼 일부만 과밀억제권역인 곳은 지역을 직접 선택해 주세요.</small>
         </div>
       </div>
       <label class="r3-fld" style="margin-top:8px;">부가가치세 납부 대상 호실 (사무실·상가, 쉼표 구분)
@@ -579,6 +598,8 @@
             rental_obligation_start: $m("bdRegStart") ? $m("bdRegStart").value : "",
             rental_obligation_end: $m("bdRegEnd") ? $m("bdRegEnd").value : "",
             registered_rental_rooms: $m("bdRegRooms") ? $m("bdRegRooms").value : "",
+            rental_region: $m("bdRegRegion") ? $m("bdRegRegion").value : "",
+            rental_boki_registered: $m("bdRegBoki") ? $m("bdRegBoki").value : "",
             vat_rooms: $m("bdVatRooms").value,
             income_tax_rooms: $m("bdIncRooms").value,
           },
