@@ -2,7 +2,8 @@
  *
  * 설계 원칙:
  *   - 안내 문구는 /shared/ui/voice_guides/{lang}.json 에 분리 저장해 문구 수정·다국어 확장이 쉽다.
- *   - 기본 OFF(공공장소 배려 · 브라우저 자동재생 정책 준수), 한 번 켜면 localStorage로 페이지 이동 후에도 유지된다.
+ *   - 기본 ON. 사용자가 끄면(🔊 버튼) localStorage에 OFF가 저장되어 페이지 이동 후에도 유지되고, 다시 켜면 ON으로 바뀐다.
+ *   - 브라우저 자동재생 정책상 첫 클릭·터치 이후부터 소리가 난다.
  *   - 버튼 클릭으로 화면·단계·모달이 바뀔 때 이전 음성을 즉시 중단하고 새 안내를 1문장으로 읽어 준다.
  */
 (function () {
@@ -14,14 +15,15 @@
 
   const catalogs = {};
   let catalogPromise = null;
-  let enabled = false;
+  let enabled = true;
   let activeLang = DEFAULT_LANG;
   let lastKey = "";
   let lastText = "";
   let capTimer = null;
 
   try {
-    enabled = localStorage.getItem(ON_KEY) === "1";
+    // 저장값이 없으면(처음 방문) ON, 사용자가 직접 끈 경우("0")에만 OFF 유지
+    enabled = localStorage.getItem(ON_KEY) !== "0";
     activeLang = localStorage.getItem(LANG_KEY) || DEFAULT_LANG;
   } catch (_) {}
 

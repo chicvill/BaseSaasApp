@@ -57,7 +57,7 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertIn("ledger.js?v=20261219a", rl.text)
         self.assertIn("rooms.js?v=20261218a", rl.text)
         self.assertIn("r3_sigpad.js?v=20261217a", rl.text)
-        self.assertIn("r3_voice_guide.js?v=20261217a", rl.text)
+        self.assertIn("r3_voice_guide.js?v=20261219b", rl.text)
         self.assertIn("contracts.js?v=20261217f", rl.text)
         self.assertIn("r3_notify.js?v=20261216a", rl.text)
         self.assertIn("r3_chat_hub.js?v=20261216e", rl.text)
@@ -67,7 +67,7 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertEqual(rt.status_code, 200)
         self.assertIn("core.js?v=20261216a", rt.text)
         self.assertIn("r3_renewal_diff.js?v=20261217a", rt.text)
-        self.assertIn("r3_voice_guide.js?v=20261217a", rt.text)
+        self.assertIn("r3_voice_guide.js?v=20261219b", rt.text)
         self.assertIn("myhome.js?v=20261217c", rt.text)
         self.assertIn("r3_notify.js?v=20261216a", rt.text)
         self.assertIn("r3_chat_hub.js?v=20261216e", rt.text)
@@ -85,27 +85,27 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertIn("r3_notify.js?v=20261215c", rc.text)
         self.assertIn("r3_sigpad.js?v=20261217a", rc.text)
         self.assertIn("r3_renewal_diff.js?v=20261217a", rc.text)
-        self.assertIn("r3_voice_guide.js?v=20261217a", rc.text)
+        self.assertIn("r3_voice_guide.js?v=20261219b", rc.text)
         self.assertIn("wizard.js?v=20261217b", rc.text)
         self.assertIn("steps.js?v=20261217b", rc.text)
         reasy = self.client.get("/rent3_contract/easy.html")
         self.assertEqual(reasy.status_code, 200)
         self.assertIn("r3_sigpad.js?v=20261217a", reasy.text)
         self.assertIn("r3_renewal_diff.js?v=20261217a", reasy.text)
-        self.assertIn("r3_voice_guide.js?v=20261217a", reasy.text)
+        self.assertIn("r3_voice_guide.js?v=20261219b", reasy.text)
         self.assertIn("easy.js?v=1.27", reasy.text)
         self.assertIn("position: fixed;", reasy.text)
         self.assertIn("bottom: calc(18px", reasy.text)
         rren = self.client.get("/rent3_contract/renewal.html")
         self.assertEqual(rren.status_code, 200)
-        for needle in ("r3_sigpad.js?v=20261217a", "r3_renewal_diff.js?v=20261217a", "r3_voice_guide.js?v=20261217a", "easy.js?v=1.27", "bottom: calc(18px"):
+        for needle in ("r3_sigpad.js?v=20261217a", "r3_renewal_diff.js?v=20261217a", "r3_voice_guide.js?v=20261219b", "easy.js?v=1.27", "bottom: calc(18px"):
             self.assertIn(needle, rren.text, needle)
         base_css = self.client.get("/shared/ui/base.css").text
         self.assertIn("bottom: calc(74px", base_css)
         self.assertIn("window.R3SigPad", self.client.get("/shared/ui/r3_sigpad.js").text)
         self.assertIn("window.R3RenewalDiff", self.client.get("/shared/ui/r3_renewal_diff.js").text)
         self.assertIn("window.R3VoiceGuide", self.client.get("/shared/ui/r3_voice_guide.js").text)
-        self.assertIn("r3_voice_guide.js?v=20261217a", r.text)
+        self.assertIn("r3_voice_guide.js?v=20261219b", r.text)
 
     def test_paused_contract_visible_on_lessor_and_tenant_apis(self):
         lsr = Lessor.first(branch="main")
@@ -1258,3 +1258,10 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_voice_guide_defaults_on_and_respects_saved_off():
+    from pathlib import Path
+    js = (Path(__file__).resolve().parents[1] / "shared_ui" / "r3_voice_guide.js").read_text(encoding="utf-8")
+    assert 'localStorage.getItem(ON_KEY) !== "0"' in js
+    assert "let enabled = true;" in js
