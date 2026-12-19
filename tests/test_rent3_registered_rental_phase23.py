@@ -422,6 +422,17 @@ class TestRegisteredRentalPhase23(unittest.TestCase):
         self.assertNotIn("${obligationHtml}", ledger)
         self.assertIn("${regBannerHtml}", ledger)
 
+    def test_files_frontend_prompts_login_on_401(self):
+        """files 화면도 photos 와 같이 미로그인(401)이면 로그인 창을 띄운다."""
+        fe = os.path.join(ROOT, "apps", "files", "frontend")
+        rd = lambda *p: open(os.path.join(fe, *p), encoding="utf-8").read()
+        auth, api = rd("js", "auth_compat.js"), rd("js", "api.js")
+        self.assertIn("promptLogin", auth)
+        self.assertIn("filesLoginModal", auth)
+        self.assertNotIn("photosLogin", auth)
+        self.assertIn("handleUnauthorized", api)
+        self.assertIn("promptLogin", api)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,5 @@
 import { state } from './js/state.js?v=2.0';
-import { MQnetAuth } from './js/auth_compat.js?v=2.0';
+import { MQnetAuth } from './js/auth_compat.js?v=2.1';
 import {
   fetchList, searchFiles, uploadFiles, deleteItems, copyItems, moveItems,
   getDownloadUrl, getRawUrl, openFileInDefaultApp, revealInExplorer,
