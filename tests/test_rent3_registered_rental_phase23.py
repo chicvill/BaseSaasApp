@@ -433,6 +433,13 @@ class TestRegisteredRentalPhase23(unittest.TestCase):
         self.assertIn("handleUnauthorized", api)
         self.assertIn("promptLogin", api)
 
+    def test_bridge_forward_passes_media_cookie_as_authorization(self):
+        """img/video 요청(쿠키만 있음)도 브릿지로 중계될 때 인증이 따라가야 한다."""
+        for app in ("photos", "files"):
+            src = open(os.path.join(ROOT, "apps", app, "backend", "services", "pc_bridge.py"), encoding="utf-8").read()
+            self.assertIn('request.cookies.get("bass_media_token")', src, app)
+            self.assertIn('fwd_headers["authorization"]', src, app)
+
 
 if __name__ == "__main__":
     unittest.main()
