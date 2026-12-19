@@ -54,14 +54,14 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
 
         rl = self.client.get("/rent3_lessor/")
         self.assertEqual(rl.status_code, 200)
-        self.assertIn("ledger.js?v=20261218a", rl.text)
+        self.assertIn("ledger.js?v=20261219a", rl.text)
         self.assertIn("rooms.js?v=20261218a", rl.text)
         self.assertIn("r3_sigpad.js?v=20261217a", rl.text)
         self.assertIn("r3_voice_guide.js?v=20261217a", rl.text)
         self.assertIn("contracts.js?v=20261217f", rl.text)
         self.assertIn("r3_notify.js?v=20261216a", rl.text)
         self.assertIn("r3_chat_hub.js?v=20261216e", rl.text)
-        self.assertIn("app.js?v=20261217a", rl.text)
+        self.assertIn("app.js?v=20261219a", rl.text)
 
         rt = self.client.get("/rent3_tenant/")
         self.assertEqual(rt.status_code, 200)

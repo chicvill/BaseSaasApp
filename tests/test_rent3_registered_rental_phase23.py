@@ -403,8 +403,24 @@ class TestRegisteredRentalPhase23(unittest.TestCase):
         self.assertIn("housing_separate_tax_mixed", tax)
         r = self.client.get("/rent3_lessor/")
         self.assertEqual(r.status_code, 200)
-        for v in ("ledger.js?v=20261218a", "rooms.js?v=20261218a", "tax.js?v=20261218a"):
+        for v in ("ledger.js?v=20261219a", "rooms.js?v=20261218a", "tax.js?v=20261218a"):
             self.assertIn(v, r.text)
+
+    def test_registered_cards_move_to_quick_menu_modals(self):
+        """등록 임대주택 카드·의무기간 트래커는 수납 현황이 아닌 퀵 메뉴 모달에서 처리한다."""
+        fe = os.path.join(ROOT, "apps", "rent_dist", "rent3_lessor", "frontend")
+        rd = lambda n: open(os.path.join(fe, n), encoding="utf-8").read()
+        core, app, ledger = rd("core.js"), rd("app.js"), rd("ledger.js")
+        for needle in ('id: "btnRegContracts"', 'id: "btnObligation"'):
+            self.assertIn(needle, core, needle)
+        for needle in ('bind("btnRegContracts"', 'bind("btnObligation"'):
+            self.assertIn(needle, app, needle)
+        for needle in ("showRegisteredContractsModal", "showObligationModal", "registeredBlocks"):
+            self.assertIn(needle, ledger, needle)
+        # 수납 현황 본문에는 카드 전체가 아니라 조치 필요 배너만 남는다
+        self.assertNotIn("${regContractsHtml}", ledger)
+        self.assertNotIn("${obligationHtml}", ledger)
+        self.assertIn("${regBannerHtml}", ledger)
 
 
 if __name__ == "__main__":

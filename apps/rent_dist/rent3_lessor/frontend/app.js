@@ -153,6 +153,8 @@
     bind("btnShortcut", () => R3Shell.openShortcutSettings());
     bind("btnFullLogin", () => fullLogin());
     bind("btnEditBuilding", () => L.showBuildingModal());
+    bind("btnRegContracts", () => L.showRegisteredContractsModal());
+    bind("btnObligation", () => L.showObligationModal());
     bind("btnLedgerCsv", () => L.showLedgerCsvModal());
     bind("btnTaxInvoice", () => L.goTaxView("invoice"));
     bind("btnMgmtFee", () => L.showMgmtFeeModal().catch(Bass.showError));

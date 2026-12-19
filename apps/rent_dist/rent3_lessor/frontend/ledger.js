@@ -12,6 +12,97 @@
     copyAndSms, openModal, closeModal,
   } = L;
 
+  // 🛡️ 등록 임대주택 카드(계약 관리 · 의무기간 트래커): 수납 현황 첫 화면이 아니라 퀵 메뉴의 모달에서 처리한다
+  function registeredBlocks() {
+    const obT = (S.dash && S.dash.obligation_tracker) || null;
+    const obBadge = !obT ? "" : (obT.status === "EXPIRED" ? "bass-badge--err" : (obT.status === "EXPIRING" ? "bass-badge--warn" : "bass-badge--info"));
+    const obligationHtml = obT ? `
+      <div class="bass-card" id="obligationTrackerCard" style="padding:10px 12px;margin-bottom:12px;border:1.5px solid ${obT.status === "EXPIRED" ? "#dc2626" : (obT.status === "EXPIRING" ? "#f59e0b" : "#93c5fd")};background:#f8fafc;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+          <div style="font-weight:800;font-size:14px;">🏛️ 임대의무기간 트래커 · ${Bass.escapeHtml(obT.reg_label || "")}</div>
+          <span class="bass-badge ${obBadge}" style="font-size:12px;">${Bass.escapeHtml(obT.label || "")}</span>
+        </div>
+        <div class="bass-muted" style="font-size:12px;">적용 ${Bass.escapeHtml(obT.scope || "")}${obT.reg_number ? ` · 등록번호 ${Bass.escapeHtml(obT.reg_number)}` : ""}</div>
+        ${obT.has_dates ? `
+          <div style="height:8px;border-radius:6px;background:#e2e8f0;overflow:hidden;margin:8px 0 4px;"><div style="height:100%;width:${Number(obT.progress_pct) || 0}%;background:${obT.status === "ACTIVE" ? "#2563eb" : "#f59e0b"};"></div></div>
+          <div style="font-size:12.5px;line-height:1.6;">${Bass.escapeHtml(obT.start || "-")} ~ ${Bass.escapeHtml(obT.end || "-")}${obT.end_estimated ? " (유형 기준 계산값)" : ""} · 진행 ${Number(obT.progress_pct) || 0}% · 자동말소 예정일 <strong>${Bass.escapeHtml(obT.auto_cancel_date || "-")}</strong></div>`
+          : `<div style="font-size:13px;margin:6px 0;">더보기 ▸ 건물 정보 수정에서 임대의무기간 시작일·만료일을 입력해 주세요.</div>`}
+        <div class="bass-muted" style="font-size:12px;line-height:1.5;">${Bass.escapeHtml(obT.note || "")}</div>
+      </div>` : "";
+    const regContracts = (S.dash && S.dash.registered_contracts) || [];
+    const regNeed = regContracts.filter((r) => r.needs_action).length;
+    const regContractsHtml = regContracts.length ? `
+      <div class="bass-card" id="registeredContractsCard" style="padding:10px 12px;margin-bottom:12px;border:2px solid ${regNeed ? "#dc2626" : "#16a34a"};background:${regNeed ? "#fef2f2" : "#f0fdf4"};">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+          <div style="font-weight:800;font-size:14px;color:${regNeed ? "#991b1b" : "#166534"};">🛡️ 등록 임대주택 계약 관리 · 임대보증금 보증 · 계약서 권리관계</div>
+          <span class="bass-muted" style="font-size:12px;">${regNeed ? `조치 필요 ${regNeed}건 · 미가입 시 과태료 주의` : "모두 처리됨"}</span>
+        </div>
+        ${regContracts.map((r) => {
+          const g = r.guarantee || {};
+          const dsc = r.disclosure || {};
+          const act = g.action;
+          const badgeCls = (act === "ENROLL" || act === "EXPIRED") ? "bass-badge--err" : ((act === "SIGN_CONSENT" || act === "RENEW") ? "bass-badge--warn" : "bass-badge--info");
+          const dd = g.days_left === null || g.days_left === undefined ? "" : (g.days_left >= 0 ? ` · 만료 D-${g.days_left}` : ` · 만료 D+${Math.abs(g.days_left)}`);
+          return `
+            <div data-rc-cid="${Bass.escapeHtml(r.contract_id)}" style="padding:8px 0;border-top:1px solid rgba(100,116,139,.25);font-size:13px;line-height:1.55;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:3px;">
+                <span><strong>${Bass.escapeHtml(r.room_no)}호 ${Bass.escapeHtml(r.tenant_name || "")}님</strong> · 보증금 ${fmtWon(r.deposit)}</span>
+                <span class="bass-badge ${badgeCls}" style="font-size:12px;">${Bass.escapeHtml(g.status_label || "")}${Bass.escapeHtml(dd)}</span>
+              </div>
+              ${g.guide ? `<div style="font-size:12.5px;color:#7f1d1d;margin-bottom:4px;">${Bass.escapeHtml(g.guide)}</div>` : ""}
+              ${g.status === "ENROLLED" ? `<div class="bass-muted" style="font-size:12px;">${Bass.escapeHtml(g.insurer || "")} · 보증서 ${Bass.escapeHtml(g.policy_no || "")} · ${Bass.escapeHtml(g.coverage_start || "-")} ~ ${Bass.escapeHtml(g.coverage_end || "-")}</div>` : ""}
+              ${dsc.confirmed ? "" : `<div style="font-size:12.5px;color:#92400e;margin-bottom:4px;">📋 계약서 확인란(선순위 담보권·체납)이 비어 있습니다.</div>`}
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                ${act === "SIGN_CONSENT" ? `<button type="button" class="bass-btn bass-btn--sm bass-btn--primary btn-gr-consent" data-cid="${Bass.escapeHtml(r.contract_id)}" style="min-height:38px;">✍️ 미가입 동의 서명</button>` : ""}
+                ${(act === "ENROLL" || act === "RENEW" || act === "EXPIRED") ? `<button type="button" class="bass-btn bass-btn--sm bass-btn--primary btn-gr-enroll" data-cid="${Bass.escapeHtml(r.contract_id)}" style="min-height:38px;">🛡️ 보증 가입 등록</button>` : ""}
+                ${act === "SIGN_CONSENT" ? `<button type="button" class="bass-btn bass-btn--sm btn-gr-other" data-cid="${Bass.escapeHtml(r.contract_id)}" style="min-height:38px;">기타 면제 사유</button>` : ""}
+                <button type="button" class="bass-btn bass-btn--sm btn-gr-disc" data-cid="${Bass.escapeHtml(r.contract_id)}" style="min-height:38px;">📋 권리관계 확인${dsc.confirmed ? " ✓" : ""}</button>
+                <button type="button" class="bass-btn bass-btn--sm btn-gr-pdf" data-cid="${Bass.escapeHtml(r.contract_id)}" data-room="${Bass.escapeHtml(r.room_no)}" style="min-height:38px;">📄 계약서 PDF (보증·별첨 포함)</button>
+              </div>
+            </div>`;
+        }).join("")}
+      </div>` : "";
+    return { obligationHtml, regContractsHtml, regContracts, regNeed };
+  }
+
+  function wireRegisteredHandlers(root, regContracts) {
+    const regRowOf = (cid) => regContracts.find((x) => x.contract_id === cid);
+    root.querySelectorAll(".btn-gr-consent").forEach((b) => b.addEventListener("click", () => { const r = regRowOf(b.dataset.cid); if (r) closeModal(); showGuaranteeConsentModal(r); }));
+    root.querySelectorAll(".btn-gr-enroll").forEach((b) => b.addEventListener("click", () => { const r = regRowOf(b.dataset.cid); if (r) closeModal(); showGuaranteeEnrollModal(r); }));
+    root.querySelectorAll(".btn-gr-disc").forEach((b) => b.addEventListener("click", () => { const r = regRowOf(b.dataset.cid); if (r) closeModal(); showDisclosureModal(r); }));
+    root.querySelectorAll(".btn-gr-pdf").forEach((b) => b.addEventListener("click", () => {
+      const rn = String(b.dataset.room || "").endsWith("호") ? b.dataset.room : `${b.dataset.room}호`;
+      downloadWithAuth(`/contracts/${encodeURIComponent(b.dataset.cid)}/contract.pdf`, `스마트계약서_${rn}.pdf`, false);
+    }));
+    root.querySelectorAll(".btn-gr-other").forEach((b) => b.addEventListener("click", function () {
+      const r = regRowOf(b.dataset.cid);
+      if (!r) return;
+      const why = window.prompt(`${r.room_no}호 임대보증금 보증 가입 면제 사유를 입력해 주세요.\n(예: 선순위 담보권과 보증금 합계가 주택가격의 60% 미만 — 해당 동의서·근거 서식은 별도 보관)`, "");
+      if (why === null) return;
+      Bass.withLock(this, async () => {
+        const res = await Bass.api(APP_ID, `/contracts/${encodeURIComponent(r.contract_id)}/deposit-guarantee/waive-other`, {
+          method: "POST",
+          body: { branch: S.currentBranch, reason: String(why || "").trim() },
+        });
+        Bass.updateAppAlert("success", res.message);
+        closeModal(); await L.refresh();
+      });
+    }));
+  }
+
+  function showRegisteredContractsModal() {
+    const info = registeredBlocks();
+    const body = openModal("🛡️ 등록 임대주택 계약 관리", info.regContractsHtml
+      || `<div class="bass-muted" style="font-size:13.5px;line-height:1.6;">등록 임대주택 계약이 없습니다.<br>퀵 메뉴 ▸ 건물 정보 수정에서 등록 임대주택 정보(등록번호·지역)를 입력하면 이곳에 계약별 보증·권리관계 관리가 나타납니다.</div>`);
+    wireRegisteredHandlers(body, info.regContracts);
+  }
+
+  function showObligationModal() {
+    const info = registeredBlocks();
+    openModal("🏛️ 임대의무기간 트래커", info.obligationHtml
+      || `<div class="bass-muted" style="font-size:13.5px;line-height:1.6;">등록 임대주택으로 설정된 건물이 아닙니다.<br>퀵 메뉴 ▸ 건물 정보 수정에서 임대사업자 등록 정보와 의무기간 시작일·만료일을 입력해 주세요.</div>`);
+  }
+
   // 🛡️ 등록 민간임대주택 — 임대보증금 보증 미가입 동의서(임차인 자필 서명)
   function showGuaranteeConsentModal(row) {
     const E = Bass.escapeHtml;
@@ -837,54 +928,9 @@
             </div>`;
         }).join("")}
       </div>` : "";
-    const obT = (S.dash && S.dash.obligation_tracker) || null;
-    const obBadge = !obT ? "" : (obT.status === "EXPIRED" ? "bass-badge--err" : (obT.status === "EXPIRING" ? "bass-badge--warn" : "bass-badge--info"));
-    const obligationHtml = obT ? `
-      <div class="bass-card" id="obligationTrackerCard" style="padding:10px 12px;margin-bottom:12px;border:1.5px solid ${obT.status === "EXPIRED" ? "#dc2626" : (obT.status === "EXPIRING" ? "#f59e0b" : "#93c5fd")};background:#f8fafc;">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
-          <div style="font-weight:800;font-size:14px;">🏛️ 임대의무기간 트래커 · ${Bass.escapeHtml(obT.reg_label || "")}</div>
-          <span class="bass-badge ${obBadge}" style="font-size:12px;">${Bass.escapeHtml(obT.label || "")}</span>
-        </div>
-        <div class="bass-muted" style="font-size:12px;">적용 ${Bass.escapeHtml(obT.scope || "")}${obT.reg_number ? ` · 등록번호 ${Bass.escapeHtml(obT.reg_number)}` : ""}</div>
-        ${obT.has_dates ? `
-          <div style="height:8px;border-radius:6px;background:#e2e8f0;overflow:hidden;margin:8px 0 4px;"><div style="height:100%;width:${Number(obT.progress_pct) || 0}%;background:${obT.status === "ACTIVE" ? "#2563eb" : "#f59e0b"};"></div></div>
-          <div style="font-size:12.5px;line-height:1.6;">${Bass.escapeHtml(obT.start || "-")} ~ ${Bass.escapeHtml(obT.end || "-")}${obT.end_estimated ? " (유형 기준 계산값)" : ""} · 진행 ${Number(obT.progress_pct) || 0}% · 자동말소 예정일 <strong>${Bass.escapeHtml(obT.auto_cancel_date || "-")}</strong></div>`
-          : `<div style="font-size:13px;margin:6px 0;">더보기 ▸ 건물 정보 수정에서 임대의무기간 시작일·만료일을 입력해 주세요.</div>`}
-        <div class="bass-muted" style="font-size:12px;line-height:1.5;">${Bass.escapeHtml(obT.note || "")}</div>
-      </div>` : "";
-    const regContracts = (S.dash && S.dash.registered_contracts) || [];
-    const regNeed = regContracts.filter((r) => r.needs_action).length;
-    const regContractsHtml = regContracts.length ? `
-      <div class="bass-card" id="registeredContractsCard" style="padding:10px 12px;margin-bottom:12px;border:2px solid ${regNeed ? "#dc2626" : "#16a34a"};background:${regNeed ? "#fef2f2" : "#f0fdf4"};">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-          <div style="font-weight:800;font-size:14px;color:${regNeed ? "#991b1b" : "#166534"};">🛡️ 등록 임대주택 계약 관리 · 임대보증금 보증 · 계약서 권리관계</div>
-          <span class="bass-muted" style="font-size:12px;">${regNeed ? `조치 필요 ${regNeed}건 · 미가입 시 과태료 주의` : "모두 처리됨"}</span>
-        </div>
-        ${regContracts.map((r) => {
-          const g = r.guarantee || {};
-          const dsc = r.disclosure || {};
-          const act = g.action;
-          const badgeCls = (act === "ENROLL" || act === "EXPIRED") ? "bass-badge--err" : ((act === "SIGN_CONSENT" || act === "RENEW") ? "bass-badge--warn" : "bass-badge--info");
-          const dd = g.days_left === null || g.days_left === undefined ? "" : (g.days_left >= 0 ? ` · 만료 D-${g.days_left}` : ` · 만료 D+${Math.abs(g.days_left)}`);
-          return `
-            <div data-rc-cid="${Bass.escapeHtml(r.contract_id)}" style="padding:8px 0;border-top:1px solid rgba(100,116,139,.25);font-size:13px;line-height:1.55;">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:3px;">
-                <span><strong>${Bass.escapeHtml(r.room_no)}호 ${Bass.escapeHtml(r.tenant_name || "")}님</strong> · 보증금 ${fmtWon(r.deposit)}</span>
-                <span class="bass-badge ${badgeCls}" style="font-size:12px;">${Bass.escapeHtml(g.status_label || "")}${Bass.escapeHtml(dd)}</span>
-              </div>
-              ${g.guide ? `<div style="font-size:12.5px;color:#7f1d1d;margin-bottom:4px;">${Bass.escapeHtml(g.guide)}</div>` : ""}
-              ${g.status === "ENROLLED" ? `<div class="bass-muted" style="font-size:12px;">${Bass.escapeHtml(g.insurer || "")} · 보증서 ${Bass.escapeHtml(g.policy_no || "")} · ${Bass.escapeHtml(g.coverage_start || "-")} ~ ${Bass.escapeHtml(g.coverage_end || "-")}</div>` : ""}
-              ${dsc.confirmed ? "" : `<div style="font-size:12.5px;color:#92400e;margin-bottom:4px;">📋 계약서 확인란(선순위 담보권·체납)이 비어 있습니다.</div>`}
-              <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                ${act === "SIGN_CONSENT" ? `<button type="button" class="bass-btn bass-btn--sm bass-btn--primary btn-gr-consent" data-cid="${Bass.escapeHtml(r.contract_id)}" style="min-height:38px;">✍️ 미가입 동의 서명</button>` : ""}
-                ${(act === "ENROLL" || act === "RENEW" || act === "EXPIRED") ? `<button type="button" class="bass-btn bass-btn--sm bass-btn--primary btn-gr-enroll" data-cid="${Bass.escapeHtml(r.contract_id)}" style="min-height:38px;">🛡️ 보증 가입 등록</button>` : ""}
-                ${act === "SIGN_CONSENT" ? `<button type="button" class="bass-btn bass-btn--sm btn-gr-other" data-cid="${Bass.escapeHtml(r.contract_id)}" style="min-height:38px;">기타 면제 사유</button>` : ""}
-                <button type="button" class="bass-btn bass-btn--sm btn-gr-disc" data-cid="${Bass.escapeHtml(r.contract_id)}" style="min-height:38px;">📋 권리관계 확인${dsc.confirmed ? " ✓" : ""}</button>
-                <button type="button" class="bass-btn bass-btn--sm btn-gr-pdf" data-cid="${Bass.escapeHtml(r.contract_id)}" data-room="${Bass.escapeHtml(r.room_no)}" style="min-height:38px;">📄 계약서 PDF (보증·별첨 포함)</button>
-              </div>
-            </div>`;
-        }).join("")}
-      </div>` : "";
+    const regInfo = registeredBlocks();
+    const regBannerHtml = regInfo.regNeed ? `
+      <button type="button" id="btnRegBanner" class="bass-btn" style="width:100%;margin-bottom:12px;min-height:44px;border:2px solid #dc2626;background:#fef2f2;color:#991b1b;font-weight:800;">🛡️ 등록 임대주택 조치 필요 ${regInfo.regNeed}건 · 눌러서 처리 (퀵 메뉴 ▸ 등록 임대주택 계약 관리)</button>` : "";
     const listingAlerts = S.dash.listing_alerts || [];
     const listingAlertsHtml = listingAlerts.length ? `
       <div class="bass-card" style="padding:10px 12px;margin-bottom:12px;border-left:4px solid var(--primary,#2563eb);background:rgba(37,99,235,.06);">
@@ -985,8 +1031,7 @@
         <div id="lsrAiRes" style="margin-top:8px;"></div>
       </div>
 
-      ${regContractsHtml}
-      ${obligationHtml}
+      ${regBannerHtml}
       ${renthomeHtml}
       ${incomingCallsHtml}
       ${resumableSessionsHtml}
@@ -1045,28 +1090,8 @@
         await L.refresh();
       });
     }));
-    const regRowOf = (cid) => regContracts.find((x) => x.contract_id === cid);
-    elTabContent.querySelectorAll(".btn-gr-consent").forEach((b) => b.addEventListener("click", () => { const r = regRowOf(b.dataset.cid); if (r) showGuaranteeConsentModal(r); }));
-    elTabContent.querySelectorAll(".btn-gr-enroll").forEach((b) => b.addEventListener("click", () => { const r = regRowOf(b.dataset.cid); if (r) showGuaranteeEnrollModal(r); }));
-    elTabContent.querySelectorAll(".btn-gr-disc").forEach((b) => b.addEventListener("click", () => { const r = regRowOf(b.dataset.cid); if (r) showDisclosureModal(r); }));
-    elTabContent.querySelectorAll(".btn-gr-pdf").forEach((b) => b.addEventListener("click", () => {
-      const rn = String(b.dataset.room || "").endsWith("호") ? b.dataset.room : `${b.dataset.room}호`;
-      downloadWithAuth(`/contracts/${encodeURIComponent(b.dataset.cid)}/contract.pdf`, `스마트계약서_${rn}.pdf`, false);
-    }));
-    elTabContent.querySelectorAll(".btn-gr-other").forEach((b) => b.addEventListener("click", function () {
-      const r = regRowOf(b.dataset.cid);
-      if (!r) return;
-      const why = window.prompt(`${r.room_no}호 임대보증금 보증 가입 면제 사유를 입력해 주세요.\n(예: 선순위 담보권과 보증금 합계가 주택가격의 60% 미만 — 해당 동의서·근거 서식은 별도 보관)`, "");
-      if (why === null) return;
-      Bass.withLock(this, async () => {
-        const res = await Bass.api(APP_ID, `/contracts/${encodeURIComponent(r.contract_id)}/deposit-guarantee/waive-other`, {
-          method: "POST",
-          body: { branch: S.currentBranch, reason: String(why || "").trim() },
-        });
-        Bass.updateAppAlert("success", res.message);
-        await L.refresh();
-      });
-    }));
+    const regBannerBtn = document.getElementById("btnRegBanner");
+    if (regBannerBtn) regBannerBtn.addEventListener("click", () => showRegisteredContractsModal());
     elTabContent.querySelectorAll("[data-conn]").forEach((card) => {
       const id = card.dataset.conn;
       card.querySelector(".cn-ok").addEventListener("click", function () {
@@ -1404,5 +1429,6 @@
     showLedgerStateModal, renderPayInline, reservationCardHtml,
     openRoomModal, renderRoomPanel, openRoomContextMenu, closeRoomContextMenu,
     renderLedgerTab, showLedgerCsvModal,
+    showRegisteredContractsModal, showObligationModal,
   });
 })();
