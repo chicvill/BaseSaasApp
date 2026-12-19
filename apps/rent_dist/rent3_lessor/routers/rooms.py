@@ -119,6 +119,8 @@ class BuildingEditReq(BaseModel):
     rental_obligation_start: Optional[str] = None
     rental_obligation_end: Optional[str] = None
     registered_rental_rooms: Optional[Any] = None
+    rental_region: Optional[str] = None
+    rental_boki_registered: Optional[str] = None
 
 
 @router.get("/dashboard")
@@ -255,6 +257,9 @@ def get_dashboard(request: Request, branch: str = "main", up_to_ym: Optional[str
         "expiry_notice_rooms": expiry_notice_rooms,
         "listing_alerts": ExpiryRenewalCheck.lessor_listing_alerts(b_id),
         "renthome_reports": _rr_mod.pending_renthome_reports(b_id, as_of=ref_dt),
+        "registered_contracts": _rr_mod.registered_contracts_overview(b_id, as_of=ref_dt),
+        "obligation_tracker": _rr_mod.obligation_tracker(b_id, as_of=ref_dt),
+        "guarantee_regions": [{"code": k, "label": v, "limit": _rr_mod.PRIORITY_REPAYMENT_LIMITS[k]} for k, v in _rr_mod.GUARANTEE_REGIONS.items()],
         "recent_billing_notices": [bn.model_dump() for bn in recent_billing_notices],
         "payments": [p.model_dump() for p in payments[:30]],
         "outlays": [{**o.model_dump(), "category_label": o.category_label} for o in outlays],
@@ -848,6 +853,17 @@ def edit_building(req: BuildingEditReq):
         b.rental_obligation_end = str(req.rental_obligation_end or "").strip()[:10]
     if req.registered_rental_rooms is not None:
         b.registered_rental_rooms = _parse_room_list(req.registered_rental_rooms)
+    if req.rental_region is not None:
+        from apps.rent_dist._rent3_core import registered_rental as _rr_reg
+        rg = str(req.rental_region or "").strip().upper()
+        if rg and rg not in _rr_reg.GUARANTEE_REGIONS:
+            raise DomainError("보증 판정 지역 값이 올바르지 않습니다.")
+        b.rental_region = rg
+    if req.rental_boki_registered is not None:
+        bk = str(req.rental_boki_registered or "").strip().upper()
+        if bk not in ("", "Y", "N"):
+            raise DomainError("부기등기 여부 값이 올바르지 않습니다.")
+        b.rental_boki_registered = bk
     b.save(action="building_edited", app_source=APP_SRC)
     return {"success": True, "message": f"건물 정보를 저장했습니다 ({b.building_name}).", "building": b.model_dump()}
 

@@ -134,7 +134,7 @@ def build_contract_pdf(
     from reportlab.lib.pagesizes import A4  # type: ignore[import-untyped]
     from reportlab.lib.styles import ParagraphStyle  # type: ignore[import-untyped]
     from reportlab.lib.units import mm  # type: ignore[import-untyped]
-    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle  # type: ignore[import-untyped]
+    from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle  # type: ignore[import-untyped]
 
     reg_font, bold_font = _ensure_korean_fonts()
     b = building or (Building.get(ct.id_building) if ct.id_building else None)
@@ -201,7 +201,11 @@ def build_contract_pdf(
     header_tbl = Table(
         [[
             [
-                Paragraph(f"표준 부동산 임대차 전자계약서 ({_xml_escape(ct.lease_type or '월세')})", s_title),
+                Paragraph(
+                    f"표준 부동산 임대차 전자계약서 ({_xml_escape(ct.lease_type or '월세')})"
+                    + (" · 등록임대" if (ct.is_registered_rental or ct.renthome_report_required) else ""),
+                    s_title,
+                ),
                 Paragraph(
                     f"계약번호: {_xml_escape(ct.id)} · 체결일: {_xml_escape(ct.contract_date or '-')} · 상태: {_xml_escape(ct.status)}",
                     s_sub,
@@ -285,7 +289,69 @@ def build_contract_pdf(
         s_sub,
     )
 
-    doc.build([header_tbl, Spacer(1, 6), body_tbl, Spacer(1, 8), footer_note])
+    story: List[Any] = [header_tbl, Spacer(1, 6), body_tbl, Spacer(1, 8)]
+
+    # 등록 민간임대주택: 표준임대차계약서(별지 제24호) 확인 항목 + (미가입 동의 시) 별첨 동의서
+    if ct.is_registered_rental or ct.renthome_report_required:
+        from . import registered_rental as _rr
+
+        reg_rows = [[th(lbl), p(val)] for lbl, val in _rr.standard_form_rows(ct, b)]
+        reg_tbl = Table(reg_rows, colWidths=[44 * mm, 138 * mm])
+        reg_tbl.setStyle(TableStyle([
+            ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#94a3b8")),
+            ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#eff6ff")),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 6),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ]))
+        story += [
+            Paragraph("【등록 민간임대주택 표준임대차계약서 확인 항목 (민간임대주택법 시행규칙 별지 제24호서식)】", s_th),
+            Spacer(1, 3),
+            reg_tbl,
+            Spacer(1, 8),
+            footer_note,
+        ]
+        ga = _rr.guarantee_assessment(ct, b)
+        if ga["status"] == "WAIVED_CONSENT":
+            if ga["consent_method"] == "PAPER":
+                sig_cell = [p(f"종이 동의서(자필 서명본) 별도 보관: {ct.deposit_guarantee_consent_memo or '-'}")]
+            else:
+                sig_cell = [_sig_flowable(ct.deposit_guarantee_consent_signature, s_td)]
+            consent_rows = [
+                [th("임대사업자(갑)"), p(f"{ct.lessor_name or '-'} (등록번호 {((ct.rental_reg_snapshot or {}).get('reg_number') or '-')})")],
+                [th("임차인(을)"), p(f"{ct.deposit_guarantee_consent_by or ct.tenant_name or '-'} ({ct.tenant_phone or '-'})")],
+                [th("임대주택"), p(addr_line)],
+                [th("임대보증금"), p(_won(ct.deposit))],
+                [th("적용 지역 · 최우선변제금"), p(f"{ga['region']['label']} · {_won(ga['limit'])} ({ga['region']['basis']})")],
+                [th("동의 내용"), p(ga["consent_text"])],
+                [th("동의 일시 · 방식"), p(f"{str(ga['consent_at'] or '')[:16].replace('T', ' ')} · "
+                                          f"{'전자 자필서명' if ga['consent_method'] != 'PAPER' else '종이 서명본 보관'}")],
+                [th("임차인 서명"), sig_cell],
+                [th("무결성 해시 (SHA-256)"), p(ct.deposit_guarantee_consent_sha256 or "-", s_mono)],
+            ]
+            consent_tbl = Table(consent_rows, colWidths=[44 * mm, 138 * mm])
+            consent_tbl.setStyle(TableStyle([
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#94a3b8")),
+                ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#f1f5f9")),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+                ("TOPPADDING", (0, 0), (-1, -1), 5),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+            ]))
+            story += [
+                PageBreak(),
+                Paragraph("[별첨] 임대보증금 보증 미가입 임차인 동의서", s_title),
+                Paragraph(f"계약번호: {_xml_escape(ct.id)} · 보증금이 최우선변제금 이하인 경우 · 민간임대주택법 시행규칙 별지 제25호의2서식 항목을 준용한 전자 동의 기록", s_sub),
+                Spacer(1, 8),
+                consent_tbl,
+            ]
+    else:
+        story.append(footer_note)
+
+    doc.build(story)
     return buf.getvalue()
 
 
