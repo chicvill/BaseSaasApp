@@ -354,7 +354,7 @@ def landlord_promo(request: Request, channel: str = "cafe", season: str = "none"
     if public_url:
         base_url = public_url
     elif not host or host_only in ("localhost", "127.0.0.1", "0.0.0.0", "testserver"):
-        base_url = "https://saas.34.31.10.12.sslip.io"
+        base_url = "https://rent3.chicvill.store"
     else:
         base_url = f"{proto}://{host}"
     return {"success": True, "seasons": lp.SEASONS, "post": lp.generate(channel, season, campaign, base_url)}
