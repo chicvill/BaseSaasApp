@@ -1,0 +1,94 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rent3 Corp</title>
+<style>
+body{font-family:system-ui,"Malgun Gothic",sans-serif;margin:0;background:#f6f7f9;color:#1b1f24}
+header{background:#1f3a5f;color:#fff;padding:10px 16px;display:flex;justify-content:space-between;align-items:center}
+nav{display:flex;flex-wrap:wrap;gap:4px;padding:8px 16px;background:#fff;border-bottom:1px solid #dde}
+nav button{border:0;background:#eef1f6;padding:6px 12px;border-radius:6px;cursor:pointer}nav button.on{background:#1f3a5f;color:#fff}
+main{padding:16px;max-width:1100px;margin:auto}table{border-collapse:collapse;width:100%;background:#fff}
+th,td{border:1px solid #dde;padding:6px 8px;text-align:left;font-size:14px}th{background:#eef1f6}td.n{text-align:right}
+.card{background:#fff;border:1px solid #dde;border-radius:8px;padding:12px 16px;margin:0 8px 8px 0;display:inline-block;min-width:150px}
+.warn{color:#b45309}.bad{color:#b91c1c}.ok{color:#15803d}input,select{padding:6px;margin:2px}button.act{padding:5px 10px;margin:2px;cursor:pointer}
+#login{max-width:320px;margin:80px auto;background:#fff;padding:24px;border-radius:8px}.note{color:#667;font-size:13px}
+</style></head><body>
+<div id="login" style="display:none"><h3>Rent3 Corp 로그인</h3><input id="u" placeholder="아이디"><br><input id="p" type="password" placeholder="비밀번호"><br>
+<button class="act" onclick="doLogin()">로그인</button><div id="le" class="bad"></div></div>
+<div id="app" style="display:none"><header><b id="title"></b><span><span id="who"></span> <button onclick="logout()">로그아웃</button></span></header>
+<nav id="nav"></nav><main id="main"></main></div>
+<script>
+let T=sessionStorage.getItem('t'),ME=null;
+const won=v=>v==null?'—':Number(v).toLocaleString()+'원';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const BASE=window.RENT3_CORP_API||'/api';const U=p=>p.startsWith('/api')?BASE+p.slice(4):p;
+async function api(path,opt={}){const r=await fetch(U(path),{...opt,headers:{'Content-Type':'application/json',Authorization:'Bearer '+T,...(opt.headers||{})}});
+ if(r.status==401){logout(true);throw 'login'}const j=await r.json().catch(()=>({}));if(!r.ok)throw (j.detail||r.statusText);return j}
+function tbl(cols,rows){return '<table><tr>'+cols.map(c=>'<th>'+c[0]+'</th>').join('')+'</tr>'+rows.map(r=>'<tr>'+cols.map(c=>{const v=c[1](r);return '<td'+(c[2]?' class="n"':'')+'>'+(c[2]?won(v):esc(v))+'</td>'}).join('')+'</tr>').join('')+'</table>'}
+const SCREENS={
+ '대시보드':async()=>{const d=await api('/api/dashboard');return `<div class=card>미수금<br><b>${won(d.unpaid_total)}</b></div><div class=card>수납 기록 없는 계약<br><b class=warn>${d.no_payment_records}건</b></div><div class=card>공실/입주<br><b>${d.vacant} / ${d.occupied}</b></div><div class=card>내 결재 대기<br><b>${d.pending_approvals}건</b></div><div class=card>감사 로그<br><b class=${d.audit_ok?'ok':'bad'}>${d.audit_ok?'정상':'변조 의심'}</b></div><p class=note>세금계산서: ${esc(JSON.stringify(d.invoices))}</p>`},
+
+ '입력':async()=>{const cs=await api('/api/contracts');const opt=cs.map(c=>`<option value="${esc(c.id)}">${esc(c.unit_no)} ${esc(c.tenant)} (${esc(c.id)})</option>`).join('');
+  const today=new Date().toISOString().slice(0,10);
+  return `<p class=note>입력은 모두 감사 로그에 남습니다. 잘못 입력한 수납은 '취소'(사유 필수)만 가능하고, 가져온 데이터는 여기서 고치지 않습니다.</p>
+  <h4>수납 입력</h4><select id=pc>${opt}</select><input id=pm placeholder="귀속월 2026-11"><input id=pd type=date value="${today}"><input id=pr type=number placeholder="임대료"><input id=pa type=number placeholder="관리비"><input id=pv type=number placeholder="부가세"><label><input id=pdup type=checkbox>중복 허용</label><button class=act onclick="send('/api/payments',{contract_id:pc.value,billing_month:pm.value,paid_date:pd.value,rent:+pr.value||0,maintenance:+pa.value||0,vat:+pv.value||0,allow_duplicate:pdup.checked})">저장</button>
+  <p><input id=vs placeholder="취소할 수납 번호 manual:1"><input id=vr placeholder="취소 사유"><button class=act onclick="send('/api/payments/void?sid='+encodeURIComponent(vs.value),{reason:vr.value})">직접 입력 수납 취소</button></p>
+  <h4>지출 입력</h4><input id=ed type=date value="${today}"><select id=ec><option>cleaning</option><option>elevator</option><option>electric_common</option><option>water_common</option><option>safety_fire</option><option>insurance</option><option>repair_maint</option><option>internet_tv</option><option>platform_fee</option><option>congrat_condol</option><option>other</option></select><input id=et placeholder="내용"><input id=ea type=number placeholder="금액"><input id=ev placeholder="거래처"><select id=ee><option>TAX_INVOICE</option><option>INVOICE</option><option>CARD</option><option>CASH_RECEIPT</option><option>RECEIPT</option><option>NONE</option></select><input id=eap type=number placeholder="결재 번호(100만원 이상)"><button class=act onclick="send('/api/expenses',{expense_date:ed.value,category:ec.value,title:et.value,amount:+ea.value,vendor:ev.value,evidence_type:ee.value,approval_id:+eap.value||null})">저장</button>
+  <p>증빙 파일: <input id=fs placeholder="지출 번호 manual:2"><input id=ff type=file accept=".pdf,.jpg,.jpeg,.png"><button class=act onclick="upload()">올리기</button></p>
+  <h4>자산 등록</h4><input id=an placeholder="자산 이름"><select id=ak><option>BUILDING</option><option>LAND</option></select><input id=aq placeholder="취득월 2020-01"><input id=ac type=number placeholder="취득가"><input id=al type=number placeholder="내용연수(비우면 기본)"><button class=act onclick="send('/api/assets',{name:an.value,kind:ak.value,acquired_on:aq.value,cost:+ac.value,life_years:+al.value||null})">저장</button>
+  <p><input id=ds placeholder="처분할 자산 번호"><input id=dm placeholder="처분월 2026-12"><button class=act onclick="send('/api/assets/dispose?sid='+encodeURIComponent(ds.value),{disposed_on:dm.value})">처분 표시</button></p>
+  <h4>세금계산서 발행 표시 (홈택스 발행 후)</h4><select id=ic>${opt}</select><input id=iy placeholder="귀속월 2026-11"><input id=in placeholder="국세청 승인번호 24자리(8-8-8)" size=34><input id=id type=date value="${today}"><button class=act onclick="send('/api/invoices/mark-issued',{contract_id:ic.value,ym:iy.value,nts_no:in.value,issued_date:id.value})">발행 완료 표시</button>
+  <div id=msg></div>`},
+ '청구·수납':async()=>tbl([['호실',r=>r.unit_no],['임차인',r=>r.tenant],['청구 누계',r=>r.total_due,1],['수납 누계',r=>r.total_paid,1],['미수',r=>r.total_unpaid,1],['가장 오래된 미납월',r=>r.oldest_unpaid_ym],['비고',r=>r.no_payment_records?'수납 기록 없음(누락 확인)':'']],await api('/api/ledger')),
+ '세금계산서':async()=>'<p class=note>발행 처리는 홈택스에서 사람이 합니다. 이 화면은 대상과 보류 사유 확인용입니다.</p>'+tbl([['귀속월',r=>r.ym],['계약',r=>r.contract_source_id],['공급가액',r=>r.supply_amount,1],['세액',r=>r.tax_amount,1],['상태',r=>r.status],['사유',r=>JSON.parse(r.reasons_json).map(x=>x.msg||x.code).join(' / ')]],await api('/api/invoices')),
+ '지출':async()=>tbl([['일자',r=>r.expense_date],['분류',r=>r.category],['내용',r=>r.title],['금액',r=>r.amount,1],['증빙',r=>r.evidence_type]],await api('/api/expenses')),
+ '결재':async()=>{const rows=await api('/api/approvals');return `<div><input id=ak placeholder="종류(EXPENSE 등)" value=EXPENSE><input id=at placeholder="제목"><input id=aa type=number placeholder="금액"><button class=act onclick="newAp()">작성</button></div>`+
+  tbl([['번호',r=>r.id],['종류',r=>r.kind],['제목',r=>r.title],['금액',r=>r.amount,1],['상태',r=>r.status+(r.status=='REQUESTED'?' ('+r.current_step+'/'+r.steps+'단계)':'')],['요청자',r=>r.requester]],rows)+
+  '<p>'+rows.map(r=>`<span class=card>#${r.id} <button class=act onclick="apAct(${r.id},'request')">요청</button><button class=act onclick="apAct(${r.id},'approve')">승인</button><button class=act onclick="apAct(${r.id},'reject')">반려</button><button class=act onclick="apAct(${r.id},'confirm')">확정</button></span>`).join('')+'</p>'},
+ '자산':async()=>{const a=await api('/api/assets');return '<p class=note>내용연수 등은 세무사 확인 전 임시 가정입니다.</p>'+tbl([['자산',r=>r.name],['구분',r=>r.kind],['취득월',r=>r.acquired_on],['취득가',r=>r.cost,1],['최근 결산 상각누계',r=>r.schedule.length?r.schedule[r.schedule.length-1].accumulated:0,1],['장부가',r=>r.schedule.length?r.schedule[r.schedule.length-1].book_value:r.cost,1]],a)},
+ '보고':async()=>{const p=await api('/api/reports/pnl'),a=await api('/api/reports/aging');return `<h4>${p.period.join(' ~ ')} 손익(청구 기준 근사)</h4><div class=card>수익 ${won(p.revenue['계'])}</div><div class=card>비용 ${won(p.total_expenses)}</div><div class=card>영업이익 ${won(p.operating_profit)}</div><p class=note>${p.notes.map(esc).join(' · ')}</p><h4>미수금 연령</h4>`+tbl([['구간',r=>r[0]],['금액',r=>r[1],1]],Object.entries(a.buckets))+`<p><button class=act onclick="dl()">세무사 자료 zip 내려받기(올해)</button></p>`},
+ '지배구조':async()=>{const g=await api('/api/governance');return `<p>${esc(g.entity.name)} · 자본금 ${won(g.entity.capital)} · 결의서 요구 기준 ${won(g.entity.shareholder_approval_threshold)}</p><h4>주주</h4>`+tbl([['이름',r=>r.name],['주식수',r=>r.shares]],g.shareholders)+'<h4>임원</h4>'+tbl([['이름',r=>r.name],['역할',r=>r.role],['임기 종료',r=>r.term_end]],g.directors)+'<h4>결의서</h4>'+tbl([['번호',r=>r.id],['종류',r=>r.kind],['일자',r=>r.resolved_on],['제목',r=>r.title],['금액',r=>r.amount,1],['증빙',r=>r.evidence_ref]],g.resolutions)},
+ '내 비밀번호':async()=>`<p class=note>${ME.must_change?'<b class=bad>임시 비밀번호입니다. 본인만 아는 비밀번호로 바꿔야 다른 화면을 쓸 수 있습니다.</b><br>':''}10자 이상, 영문·숫자·기호 중 2가지 이상을 섞어 주세요. 아이디와 같거나 흔한 비밀번호는 안 됩니다. 바꾸면 다른 기기의 로그인은 끊어집니다.</p>
+  <div><input id=pw0 type=password placeholder="현재(임시) 비밀번호" autocomplete=current-password></div><div><input id=pw1 type=password placeholder="새 비밀번호" autocomplete=new-password></div><div><input id=pw2 type=password placeholder="새 비밀번호 확인" autocomplete=new-password></div>
+  <button class=act onclick="changePw()">비밀번호 바꾸기</button><div id=msg></div>`,
+ '사용자 관리':async()=>{const us=await api('/api/users');const ro=['대표','임원','경리','현장 관리인','세무사'];
+  const sel=(id,cur)=>`<select id="${id}">`+ro.map(r=>`<option${r==cur?' selected':''}>${r}</option>`).join('')+'</select>';
+  return `<p class=note>직원 계정을 만들고 역할을 정합니다. 임시 비밀번호는 만든 직후 한 번만 보입니다. 사용자에게 직접 전달하세요. 사용자는 첫 로그인에서 본인 비밀번호로 바꿉니다. 비밀번호는 대표도 알 수 없습니다(바꾼 뒤).</p>
+  <h4>새 사용자</h4><input id=nu placeholder="아이디(영문 소문자·숫자 3~30자)">${sel('nr','경리')}<input id=nt placeholder="임시 비밀번호(비우면 자동 생성)"><button class=act onclick="newUser()">만들기</button><div id=msg></div>
+  <h4>사용자 목록</h4>`+tbl([['아이디',r=>r.username],['역할',r=>r.role],['상태',r=>r.active?'사용':'중지'],['비밀번호',r=>r.must_change?'임시(변경 전)':'본인 설정']],us)+
+  '<p>'+us.filter(r=>r.username!=ME.username).map(r=>`<span class=card><b>${esc(r.username)}</b><br>${sel('r_'+r.username,r.role)}<button class=act onclick="setRole('${esc(r.username)}')">역할 저장</button><br><button class=act onclick="toggleUser('${esc(r.username)}',${r.active?0:1})">${r.active?'사용 중지':'사용 재개'}</button><button class=act onclick="tempPw('${esc(r.username)}')">임시 비밀번호 재설정</button></span>`).join('')+'</p>'+(ME.sso?await ssoPanel(us):'')},
+ '감사 로그':async()=>{const a=await api('/api/audit');return `<p class=${a.verify.ok?'ok':'bad'}>체인 검증: ${a.verify.ok?'정상':'깨짐(seq '+a.verify.broken_seq+')'} · ${a.verify.count}건 · 마지막 해시 ${a.verify.last_hash.slice(0,16)}… (월말에 따로 보관)</p>`+tbl([['seq',r=>r.seq],['시각',r=>r.at],['행위자',r=>r.actor],['행위',r=>r.action],['대상',r=>r.target]],a.entries)}};
+async function show(n,forced){document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.textContent==n));
+ try{document.getElementById('main').innerHTML=await SCREENS[n]()}catch(e){if(e!='login')document.getElementById('main').innerHTML='<p class=bad>'+esc(e)+'</p>'}}
+async function send(path,body){try{const r=await api(path,{method:'POST',body:JSON.stringify(body)});document.getElementById('msg').innerHTML='<p class=ok>저장됨: '+esc(JSON.stringify(r))+'</p>'}catch(e){document.getElementById('msg').innerHTML='<p class=bad>'+esc(e)+'</p>'}}
+async function upload(){const f=ff.files[0];if(!f){alert('파일을 고르세요');return}const u8=new Uint8Array(await f.arrayBuffer());let bin='';for(let i=0;i<u8.length;i+=8192)bin+=String.fromCharCode.apply(null,u8.subarray(i,i+8192));const b=btoa(bin);await send('/api/expenses/attachment?sid='+encodeURIComponent(fs.value),{filename:f.name,content_b64:b})}
+async function changePw(){if(pw1.value!==pw2.value){msg.innerHTML='<p class=bad>새 비밀번호 확인이 다릅니다.</p>';return}
+ try{await api('/api/password',{method:'POST',body:JSON.stringify({current:pw0.value,new:pw1.value})});alert('비밀번호를 바꿨습니다.');start()}catch(e){msg.innerHTML='<p class=bad>'+esc(e)+'</p>'}}
+function showTemp(r){document.getElementById('msg').innerHTML='<div class=card style="background:#fff7e6"><b>'+esc(r.username)+'</b> 임시 비밀번호<br><span style="font-size:20px;font-family:monospace;user-select:all">'+esc(r.temp_password)+'</span><br><span class=note>지금 한 번만 보입니다. 사용자에게 직접 전달하세요. 첫 로그인에서 바꾸게 됩니다.</span></div>'}
+async function newUser(){try{const r=await api('/api/users',{method:'POST',body:JSON.stringify({username:nu.value,role:nr.value,temp_password:nt.value||null})});const m=await SCREENS['사용자 관리']();document.getElementById('main').innerHTML=m;showTemp(r)}catch(e){msg.innerHTML='<p class=bad>'+esc(e)+'</p>'}}
+async function setRole(n){try{await api('/api/users/'+encodeURIComponent(n)+'/update',{method:'POST',body:JSON.stringify({role:document.getElementById('r_'+n).value})});show('사용자 관리')}catch(e){alert(e)}}
+async function toggleUser(n,a){if(!confirm(n+' 사용자를 '+(a?'다시 사용':'사용 중지')+'할까요?'))return;try{await api('/api/users/'+encodeURIComponent(n)+'/update',{method:'POST',body:JSON.stringify({active:!!a})});show('사용자 관리')}catch(e){alert(e)}}
+async function tempPw(n){if(!confirm(n+' 의 비밀번호를 임시 비밀번호로 다시 정할까요? 지금 로그인된 곳은 모두 끊어집니다.'))return;try{const r=await api('/api/users/'+encodeURIComponent(n)+'/reset-password',{method:'POST',body:JSON.stringify({})});const m=await SCREENS['사용자 관리']();document.getElementById('main').innerHTML=m;showTemp(r)}catch(e){alert(e)}}
+async function newAp(){try{await api('/api/approvals',{method:'POST',body:JSON.stringify({kind:ak.value,title:at.value,amount:+aa.value})});show('결재')}catch(e){alert(e)}}
+async function apAct(id,a){let b={};if(a=='reject'){const r=prompt('반려 사유');if(!r)return;b={reason:r}}try{await api(`/api/approvals/${id}/${a}`,{method:'POST',body:JSON.stringify(b)});show('결재')}catch(e){alert(e)}}
+async function dl(){const y=new Date().getFullYear();const r=await fetch(U(`/api/package?start=${y}-01&end=${y}-12`),{headers:{Authorization:'Bearer '+T}});if(!r.ok){alert((await r.json()).detail);return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download=`세무사자료_${y}.zip`;a.click()}
+async function doLogin(){try{const r=await fetch(U('/api/login'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u.value,password:p.value})});const j=await r.json();if(!r.ok)throw j.detail;T=j.token;sessionStorage.setItem('t',T);p.value='';start()}catch(e){le.textContent=e}}
+function logout(q){if(T&&!q)fetch(U('/api/logout'),{method:'POST',headers:{Authorization:'Bearer '+T}});T=null;sessionStorage.removeItem('t');document.getElementById('app').style.display='none';document.getElementById('login').style.display='block'}
+async function start(){try{ME=await api('/api/me')}catch(e){logout(true);return}
+ document.getElementById('login').style.display='none';document.getElementById('app').style.display='block';title.textContent='Rent3 Corp · '+ME.entity_name;who.textContent=ME.username+' ('+ME.role+')';
+ if(ME.must_change){nav.innerHTML='';show('내 비밀번호',true);return}
+ const base=['대시보드','청구·수납','결재','내 비밀번호'];
+ const allowed=Object.keys(SCREENS).filter(n=>ME.can.view_amount||base.includes(n)).filter(n=>n!='입력'||ME.can.enter).filter(n=>n!='감사 로그'||ME.can.view_audit).filter(n=>n!='사용자 관리'||ME.can.manage_users);
+ nav.innerHTML=allowed.map(n=>`<button onclick="show('${n}')">${n}</button>`).join('');show(allowed[0])}
+async function ssoPanel(us){const ls=await api('/api/sso/links');
+ return `<h4>Rent3 로그인 연결</h4><p class=note>Rent3 에 로그인한 사람이 이 법인 앱에 자동으로 들어오려면, 대표가 Rent3 아이디를 법인 앱 사용자에 연결해야 합니다. 권한은 Rent3 역할이 아니라 연결된 법인 앱 사용자의 역할을 따릅니다. 연결이 없으면 들어올 수 없습니다.</p>
+  <input id=sl placeholder="Rent3 아이디"><select id=su>`+us.filter(r=>r.active).map(r=>`<option>${esc(r.username)}</option>`).join('')+`</select><button class=act onclick="ssoLink()">연결</button><div id=smsg></div>`+
+  tbl([['Rent3 아이디',r=>r.rent3_user],['법인 앱 사용자',r=>r.username],['연결한 사람',r=>r.linked_by],['연결 시각',r=>r.linked_at]],ls)+
+  '<p>'+ls.map(r=>`<button class=act onclick="ssoUnlink('${esc(r.rent3_user)}')">${esc(r.rent3_user)} 연결 해제</button>`).join('')+'</p>'}
+async function ssoLink(){try{await api('/api/sso/links',{method:'POST',body:JSON.stringify({rent3_user:sl.value,username:su.value})});show('사용자 관리')}catch(e){smsg.innerHTML='<p class=bad>'+esc(e)+'</p>'}}
+async function ssoUnlink(n){if(!confirm(n+' 연결을 해제할까요? 이 연결로 열린 세션도 끊깁니다.'))return;try{await api('/api/sso/links/delete',{method:'POST',body:JSON.stringify({rent3_user:n})});show('사용자 관리')}catch(e){alert(e)}}
+async function trySso(){const rt=window.RENT3_CORP_SSO&&localStorage.getItem('bass_token');
+ if(rt){try{const r=await fetch(U('/api/sso/exchange'),{method:'POST',headers:{Authorization:'Bearer '+rt}});const j=await r.json();
+   if(r.ok){T=j.token;sessionStorage.setItem('t',T);start();return}logout(true);le.textContent=j.detail||'';return}catch(e){}}
+ logout(true)}
+T?start():trySso();
+</script></body></html>

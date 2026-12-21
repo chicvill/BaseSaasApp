@@ -1,0 +1,96 @@
+{
+  "_note": "모든 값은 개발용 임시 가정값입니다. 결합 직전 세무사·공식 자료로 확인하고, 확인 전에는 실제 신고 자료로 쓰지 않습니다.",
+  "rules": [
+    {
+      "key": "vat_rate",
+      "value": 0.1,
+      "from": "2000-01-01",
+      "to": null,
+      "source": "일반 지식(부가가치세 표준세율)",
+      "needs_review": true
+    },
+    {
+      "key": "imputed_rent_rate",
+      "value": 0.03,
+      "from": "2026-01-01",
+      "to": "2026-12-31",
+      "source": "가정값. 실제 적용 이율은 고시 값으로 교체",
+      "needs_review": true
+    },
+    {
+      "key": "building_useful_life_years",
+      "value": 40,
+      "from": "2026-01-01",
+      "to": null,
+      "source": "가정값. 건물 구조별 내용연수로 교체",
+      "needs_review": true
+    },
+    {
+      "key": "depreciation_method",
+      "value": "straight_line",
+      "from": "2026-01-01",
+      "to": null,
+      "source": "가정값",
+      "needs_review": true
+    },
+    {
+      "key": "capital_small_company_limit",
+      "value": 1000000000,
+      "from": "2026-01-01",
+      "to": null,
+      "source": "소규모회사 특례 기준(자본금 10억 원 미만). 법제처 원문 확인 필요",
+      "needs_review": true
+    },
+    {
+      "key": "vat_rounding",
+      "value": "half_up",
+      "from": "2026-01-01",
+      "to": null,
+      "source": "임시 기본값(원 미만 반올림, .5는 올림). Rent3 는 파이썬 round() 라 .5에서 짝수로 반올림한다. 세무사 확인 필요",
+      "needs_review": true
+    },
+    {
+      "key": "vat_non_deductible_categories",
+      "value": [
+        "insurance",
+        "congrat_condol"
+      ],
+      "from": "2026-01-01",
+      "to": null,
+      "source": "Rent3 models_utils.VAT_NON_DEDUCTIBLE_CATEGORIES 를 옮김. 법령 근거는 아직 확인하지 않음",
+      "needs_review": true
+    },
+    {
+      "key": "invoice_issue_deadline_day",
+      "value": 10,
+      "from": "2026-01-01",
+      "to": null,
+      "source": "일반 지식: 공급시기가 속하는 달의 다음 달 10일까지 발급. 공급시기(약정일 기준)와 기한 모두 세무사 확인 필요",
+      "needs_review": true
+    },
+    {
+      "key": "depreciation_rounding",
+      "value": "half_up",
+      "from": "2000-01-01",
+      "to": null,
+      "source": "임시 기본값: 누계상각액을 원 미만 반올림(.5 올림)으로 계산하고 연도 상각액은 누계의 차로 구한다. 세무사 확인 필요",
+      "needs_review": true
+    },
+    {
+      "key": "depreciation_first_month_included",
+      "value": true,
+      "from": "2000-01-01",
+      "to": null,
+      "source": "임시 기본값: 취득(사용 개시)한 달부터 월할 상각에 포함. 세무사 확인 필요",
+      "needs_review": true
+    },
+    {
+      "key": "depreciation_salvage_ratio",
+      "value": 0,
+      "from": "2000-01-01",
+      "to": null,
+      "source": "임시 기본값: 잔존가액 0. 실제 적용 방식은 세무사 확인 필요",
+      "needs_review": true
+    }
+  ]
+}
