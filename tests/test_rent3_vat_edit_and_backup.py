@@ -85,9 +85,11 @@ class TestRent3VatEditAndBackup(unittest.TestCase):
         p = os.path.join(ROOT, "apps", "rent_dist", "rent3_lessor", "frontend", "contracts.js")
         with open(p, encoding="utf-8") as fp:
             js = fp.read()
-        for needle in ('id="cmVatTarget"', 'id="cmVatSep"', 'vat_separate: Boolean($m("cmVatSep").checked)',
-                       'vat_target: Boolean($m("cmVatTarget").checked || reqInv)'):
+        for needle in ('name="cmVatMode" value="none"', 'name="cmVatMode" value="separate"', 'name="cmVatMode" value="included"',
+                       'vat_target: vatModeVal() !== "none" || reqInv',
+                       'vat_separate: vatModeVal() === "none" ? ct.vat_separate !== false : vatModeVal() === "separate"'):
             self.assertIn(needle, js, needle)
+        self.assertNotIn('id="cmVatTarget"', js)
         self.assertNotIn("vat_target: reqInv,", js)   # 세금계산서 요청만으로 과세 여부가 덮어써지지 않는다
 
     def test_03_pool_backup_excludes_internal_backups_folder(self):

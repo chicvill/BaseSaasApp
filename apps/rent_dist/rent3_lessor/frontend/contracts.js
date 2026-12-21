@@ -63,6 +63,7 @@
     const bizEmail = ct.tenant_email || (r.tenant && r.tenant.email) || "";
     const bizAddr = ct.tenant_business_address || (r.tenant && r.tenant.business_address) || "";
     const taxReq = Boolean(ct.tax_invoice_requested || bizNo || compName);
+    const vatMode = !ct.vat_target ? "none" : (ct.vat_separate !== false ? "separate" : "included");
     const f = (id, label, val, type, ph) => `<label class="r3-fld">${label}<input id="${id}" class="bass-input" type="${type || "text"}" value="${Bass.escapeHtml(String(val ?? ""))}" ${ph ? `placeholder="${Bass.escapeHtml(ph)}"` : ""}></label>`;
     openModal(`📄 ${Bass.escapeHtml(no)}호 ${Bass.escapeHtml(ct.tenant_name || "")} · 계약내용`, `
       <div class="r3-grid">
@@ -80,13 +81,15 @@
       </div>
       <div class="bass-muted" style="font-size:12.5px;margin-top:4px;">입금 문자의 이름이 임차인 이름 <strong>또는 송금자명</strong>과 같으면 이 호실로 수납됩니다. 보증금 반환은 계약자(임차인) 명의로 합니다.</div>
       <div class="bass-card" style="margin-top:10px;padding:10px;background:var(--surface-2, #f8fafc);">
-        <label style="display:flex;align-items:center;gap:6px;font-weight:700;font-size:13.5px;cursor:pointer;">
-          <input id="cmVatTarget" type="checkbox" ${ct.vat_target ? "checked" : ""}>
-          💰 부가세 과세 대상 호실
+        <div style="font-weight:700;font-size:13.5px;margin-bottom:4px;">💰 부가세</div>
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;margin:3px 0;cursor:pointer;">
+          <input type="radio" name="cmVatMode" value="none" ${vatMode === "none" ? "checked" : ""}> 부가세 없음
         </label>
-        <label id="cmVatSepWrap" style="display:flex;align-items:center;gap:6px;font-size:13px;margin:6px 0 0 22px;cursor:pointer;">
-          <input id="cmVatSep" type="checkbox" ${ct.vat_separate !== false ? "checked" : ""}>
-          부가세 별도 (월세·관리비 외에 10%를 더해 청구) — 해제하면 입력한 금액에 부가세가 포함된 것으로 봅니다
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;margin:3px 0;cursor:pointer;">
+          <input type="radio" name="cmVatMode" value="separate" ${vatMode === "separate" ? "checked" : ""}> 부가세 별도 (월세·관리비 외에 10%를 더해 청구)
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;margin:3px 0;cursor:pointer;">
+          <input type="radio" name="cmVatMode" value="included" ${vatMode === "included" ? "checked" : ""}> 부가세 포함 (입력한 금액에 부가세가 들어 있음)
         </label>
       </div>
       <div class="bass-card" style="margin-top:10px;padding:10px;background:var(--surface-2, #f8fafc);">
@@ -121,17 +124,22 @@
         <div style="font-size:13px;margin-bottom:6px;">🔑 잔금 입금 확인 전입니다. 내 은행 앱에서 직접 확인한 뒤 도어락 정보를 열어 주세요.</div>
         <button id="cmKeys" class="bass-btn bass-btn--sm bass-btn--primary" type="button">🔑 잔금 확인 & 도어락 교부</button></div>` : ""}`);
 
-    const syncVatBoxes = () => {
-      if ($m("cmTaxInvReq").checked) $m("cmVatTarget").checked = true;   // 세금계산서 발행 요청 호실은 과세 대상
-      $m("cmVatSep").disabled = !$m("cmVatTarget").checked;
-      $m("cmVatSepWrap").style.opacity = $m("cmVatTarget").checked ? "1" : "0.5";
+    const vatModeVal = () => { const el = document.querySelector('input[name="cmVatMode"]:checked'); return el ? el.value : vatMode; };
+    const syncVatRadios = () => {
+      const noneEl = document.querySelector('input[name="cmVatMode"][value="none"]');
+      if (!noneEl) return;
+      if ($m("cmTaxInvReq").checked) {            // 세금계산서 발행 요청 호실은 과세 대상이어야 한다
+        if (vatModeVal() === "none") document.querySelector('input[name="cmVatMode"][value="separate"]').checked = true;
+        noneEl.disabled = true;
+      } else {
+        noneEl.disabled = false;
+      }
     };
-    $m("cmVatTarget").addEventListener("change", syncVatBoxes);
     $m("cmTaxInvReq").addEventListener("change", (ev) => {
       $m("cmTaxBizWrap").style.display = ev.target.checked ? "grid" : "none";
-      syncVatBoxes();
+      syncVatRadios();
     });
-    syncVatBoxes();
+    syncVatRadios();
     const dlPdf = $m("cmDownloadPdf");
     if (dlPdf) {
       dlPdf.addEventListener("click", () => {
@@ -161,8 +169,8 @@
           deposit: Number($m("cmDep").value || 0), monthly_rent: Number($m("cmRent").value || 0), maintenance_fee: Number($m("cmFee").value || 0), cleaning_fee: Number($m("cmClean").value || 0),
           move_in_date: $m("cmIn").value, expiry_date: $m("cmEx").value, tenant_name: tenantName, tenant_phone: $m("cmTel").value, payer_names: $m("cmPayers").value.split(/[,，、]/).map((x) => x.trim()).filter(Boolean), memo: $m("cmMemo").value,
           tax_invoice_requested: reqInv,
-          vat_target: Boolean($m("cmVatTarget").checked || reqInv),
-          vat_separate: Boolean($m("cmVatSep").checked),
+          vat_target: vatModeVal() !== "none" || reqInv,
+          vat_separate: vatModeVal() === "none" ? ct.vat_separate !== false : vatModeVal() === "separate",
           tenant_business_number: reqInv ? $m("cmBizNo").value.trim() : "",
           tenant_company_name: reqInv ? $m("cmComp").value.trim() : "",
           tenant_ceo_name: reqInv ? $m("cmCeo").value.trim() : "",
