@@ -53,6 +53,7 @@ class ContractEditReq(BaseModel):
     tenant_email: Optional[str] = None
     tenant_business_address: Optional[str] = None
     vat_target: Optional[bool] = None
+    vat_separate: Optional[bool] = None        # True=월세·관리비 외 10% 별도 청구, False=금액에 부가세 포함
     tax_invoice_requested: Optional[bool] = None
 
 
@@ -263,6 +264,8 @@ def edit_contract(req: ContractEditReq):
         ct.vat_target = req.vat_target
     elif req.tax_invoice_requested is not None:
         ct.vat_target = req.tax_invoice_requested
+    if req.vat_separate is not None:
+        ct.vat_separate = req.vat_separate
     ct.vat = ct.compute_vat()
     if terms_changed:
         from apps.rent_dist._rent3_core import registered_rental as _rr_mod
