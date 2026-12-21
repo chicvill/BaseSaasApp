@@ -494,15 +494,19 @@ def create() -> Dict[str, Any]:
     root, dest = pool().pool_dir, backup_dir()
     name = f"rent3_pool_{datetime.now(KST).strftime('%Y%m%d_%H%M%S')}.tar.gz"
     final, tmp = os.path.join(dest, name), os.path.join(dest, name + ".tmp")
+    # 풀 안의 `_backups`(이전 백업 보관함)는 어디에 백업을 저장하든 새 백업에 넣지 않는다.
+    # 넣으면 백업이 이전 백업을 품고 계속 불어난다. (복원은 이미 `_backups` 를 무시한다.)
+    internal = os.path.abspath(os.path.join(root, "_backups"))
+    skip_dirs = {os.path.abspath(dest), internal}
     n_files = 0
     with tarfile.open(tmp, "w:gz") as tf:
         for cur, dirs, files in os.walk(root):
-            if os.path.abspath(cur) == dest or os.path.abspath(cur).startswith(dest + os.sep):
+            if any(os.path.abspath(cur) == d or os.path.abspath(cur).startswith(d + os.sep) for d in skip_dirs):
                 dirs[:] = []
                 continue
             dirs[:] = [
                 x for x in dirs
-                if os.path.abspath(os.path.join(cur, x)) != dest
+                if os.path.abspath(os.path.join(cur, x)) not in skip_dirs
                 and not x.startswith(RESTORE_TEMP_PREFIXES)
             ]
             for f in files:
