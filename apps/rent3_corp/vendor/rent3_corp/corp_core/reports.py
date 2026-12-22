@@ -80,14 +80,8 @@ def _norm(s: str) -> str:
 def match_deposits(deposits: List[Dict[str, Any]], store, entity_id: str, as_of: date, rules) -> List[Dict[str, Any]]:
     """입금 → 계약·월 매칭 제안. 상태: MATCHED(이름+금액 일치, 후보 1개) / CANDIDATE / UNMATCHED / DUPLICATE_IN_FILE / ALREADY_RECORDED."""
     up_to = as_of.strftime("%Y-%m")
-    ledgers = []
-    for row in store.rows("contracts", entity_id):
-        c = billing.contract_from_row(row)
-        if c.get("status") in ("TERMINATED", "CANCELLED") and not c.get("moved_out_date"):
-            continue
-        pays = [dict(p) for p in store.rows("payments", entity_id) if p["contract_source_id"] == c["contract_id"]]
-        led = billing.ledger(c, pays, up_to, as_of, rules)
-        ledgers.append((c, led, pays))
+    ledgers = billing.iter_ledgers(store, entity_id, up_to, as_of, rules)
+    recorded_keys = {(p["paid_date"], p["total_amount"]) for _, _, ps in ledgers for p in ps}
     seen, out = set(), []
     for d in deposits:
         key = (d["date"], d["amount"], _norm(d["depositor"]))
@@ -95,7 +89,7 @@ def match_deposits(deposits: List[Dict[str, Any]], store, entity_id: str, as_of:
         if key in seen:
             res["status"] = "DUPLICATE_IN_FILE"; out.append(res); continue
         seen.add(key)
-        if any(p["paid_date"] == d["date"] and p["total_amount"] == d["amount"] for _, _, ps in ledgers for p in ps):
+        if (d["date"], d["amount"]) in recorded_keys:
             res["status"] = "ALREADY_RECORDED"; out.append(res); continue
         cands = []
         for c, led, _ in ledgers:
@@ -122,12 +116,7 @@ def aging(store, entity_id: str, as_of: date, rules) -> Dict[str, Any]:
     buckets = {"0 (납기 전)": 0, "1-30": 0, "31-60": 0, "61-90": 0, "90+": 0}
     rows, no_rec = [], []
     up_to = as_of.strftime("%Y-%m")
-    for row in store.rows("contracts", entity_id):
-        c = billing.contract_from_row(row)
-        if c.get("status") in ("TERMINATED", "CANCELLED") and not c.get("moved_out_date"):
-            continue
-        pays = [dict(p) for p in store.rows("payments", entity_id) if p["contract_source_id"] == c["contract_id"]]
-        led = billing.ledger(c, pays, up_to, as_of, rules)
+    for c, led, _ in billing.iter_ledgers(store, entity_id, up_to, as_of, rules):
         if led["no_payment_records"]:
             no_rec.append({"contract_id": c["contract_id"], "unit_no": c.get("unit_no"), "would_be_unpaid": led["total_unpaid"]})
             continue
@@ -172,7 +161,7 @@ def vacancy(store, entity_id: str, as_of: date) -> Dict[str, Any]:
     iso = as_of.isoformat()
     units: Dict[tuple, List[Any]] = {}
     for r in store.rows("contracts", entity_id):
-        if r["status"] in ("TERMINATED", "CANCELLED") and not r["moved_out_date"]:
+        if not billing.is_billable_contract(dict(r)):
             continue
         units.setdefault((r["building_source_id"], r["unit_no"]), []).append(r)
     occupied, vacant = [], []
@@ -219,8 +208,14 @@ def accountant_package(store, entity_id: str, start_ym: str, end_ym: str, as_of:
     pays = [dict(p) for p in store.rows("payments", entity_id) if start_ym <= (p["billing_month"] or "")[:7] <= end_ym]
     exps = [dict(x) for x in store.rows("expenses", entity_id) if start_ym <= x["expense_date"][:7] <= end_ym]
     deps = [dict(d) for d in store.rows("depreciation", entity_id) if start_ym <= d["fy_end"] <= end_ym]
-    vs = vat.period_summary(_split_included_vat(store, entity_id, charges, rules), [{**x, "date": x["expense_date"], "vat_deductible": None if x["vat_deductible"] is None else bool(x["vat_deductible"]),
-                                        "reference_only": bool(x["reference_only"])} for x in exps], start_ym, end_ym, rules)
+    split_charges = _split_included_vat(store, entity_id, charges, rules)
+    ratio = vat.taxable_ratio_from_charges(split_charges, start_ym, end_ym)
+    vs = vat.period_summary(
+        split_charges,
+        [{**x, "date": x["expense_date"], "vat_deductible": None if x["vat_deductible"] is None else bool(x["vat_deductible"]),
+          "reference_only": bool(x["reference_only"])} for x in exps],
+        start_ym, end_ym, rules, taxable_ratio=ratio,
+    )
     files: Dict[str, bytes] = {}
     def put(name, text): files[name] = ("\ufeff" + text).encode("utf-8")
     put("01_청구.csv", _csv(charges, ["contract_source_id", "ym", "rent", "maintenance", "vat", "due", "rule_state", "due_date"]))

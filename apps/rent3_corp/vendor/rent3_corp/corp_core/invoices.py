@@ -176,11 +176,18 @@ def supplier_of(store, entity_id: str) -> Dict[str, Any]:
 def export_rows(store, entity_id: str, ym: Optional[str] = None) -> List[Dict[str, Any]]:
     """홈택스 출력 대상(READY). 영수/청구 구분을 붙인다: 해당 귀속월 수납이 합계 이상이면 영수(01), 아니면 청구(02)."""
     q = "SELECT * FROM invoices WHERE entity_id=? AND status='READY'" + (" AND ym=?" if ym else "") + " ORDER BY ym, contract_source_id"
+    rows = store.db.execute(q, (entity_id, ym) if ym else (entity_id,)).fetchall()
+    if not rows:
+        return []
+    pq = ("SELECT contract_source_id, billing_month, COALESCE(SUM(total_amount),0) s FROM payments "
+          "WHERE entity_id=? AND kind='MONTHLY_RENT'" + (" AND billing_month=?" if ym else "") +
+          " GROUP BY contract_source_id, billing_month")
+    paid_map = {(r["contract_source_id"], r["billing_month"]): r["s"]
+                for r in store.db.execute(pq, (entity_id, ym) if ym else (entity_id,)).fetchall()}
     out = []
-    for r in store.db.execute(q, (entity_id, ym) if ym else (entity_id,)).fetchall():
+    for r in rows:
         d = dict(r)
-        paid = store.db.execute("SELECT COALESCE(SUM(total_amount),0) s FROM payments WHERE entity_id=? AND contract_source_id=? "
-                                "AND billing_month=? AND kind='MONTHLY_RENT'", (entity_id, d["contract_source_id"], d["ym"])).fetchone()["s"]
+        paid = paid_map.get((d["contract_source_id"], d["ym"]), 0)
         d["receipt_kind"] = "01" if paid >= d["total_amount"] else "02"
         out.append(d)
     return out

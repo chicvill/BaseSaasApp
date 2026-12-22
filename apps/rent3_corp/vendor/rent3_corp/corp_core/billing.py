@@ -58,6 +58,32 @@ def vat_for(c: Dict[str, Any], rules: List[Dict[str, Any]], on: str) -> int:
     return calc(base, rate, taxrules.value(rules, "vat_rounding", on))
 
 
+def is_billable_contract(c: Dict[str, Any]) -> bool:
+    """종료일(퇴실일·만기일)을 알 수 없는 종료/취소 계약은 청구·원장 집계에서 제외한다."""
+    if c.get("status") in ("TERMINATED", "CANCELLED") and not c.get("moved_out_date"):
+        return False
+    return True
+
+
+def _effective_end_ym(c: Dict[str, Any]) -> Tuple[Optional[Tuple[int, int]], bool]:
+    """(마지막 청구 가능 월 (y, m), 경계월 제외 여부).
+    - moved_out_date 가 있으면 그 달까지 청구(기존 불변식).
+    - moved_out_date 없이 연장(RENEWED)·만기종료(ENDED)된 계약은 end_date 까지만 청구해 새 연장 계약과의 영구 중복 청구를 막는다.
+      단, 선불 계약이 1일자로 갱신(RENEWED, 예: 2027-02-01)되면 그 달은 새 계약 선불 청구월이므로 제외한다."""
+    out = parse_ym(c.get("moved_out_date", ""))
+    if out:
+        return out, False
+    if c.get("status") in ("RENEWED", "ENDED"):
+        end_str = str(c.get("end_date") or "")
+        end_ym = parse_ym(end_str)
+        if end_ym:
+            m = re.search(r"\d{4}\s*[-./]\s*\d{1,2}\s*[-./]\s*(\d{1,2})", end_str)
+            day = int(m.group(1)) if m else 0
+            exclude_boundary = (c.get("status") == "RENEWED" and c.get("pay_timing") == "선불" and day == 1)
+            return end_ym, exclude_boundary
+    return None, False
+
+
 def due_for_month(c: Dict[str, Any], ym: str, rules: List[Dict[str, Any]]) -> Dict[str, Any]:
     zero = {"ym": ym, "due": 0, "rent": 0, "maintenance": 0, "vat": 0}
     target, move_in = parse_ym(ym), parse_ym(c.get("start_date", ""))
@@ -66,8 +92,8 @@ def due_for_month(c: Dict[str, Any], ym: str, rules: List[Dict[str, Any]]) -> Di
     t, i = ym_index(*target), ym_index(*move_in)
     if t < i:
         return {**zero, "rule_state": "BEFORE_MOVE_IN"}
-    out = parse_ym(c.get("moved_out_date", ""))
-    if out and t > ym_index(*out):
+    end_ym, exclude_boundary = _effective_end_ym(c)
+    if end_ym and (t >= ym_index(*end_ym) if exclude_boundary else t > ym_index(*end_ym)):
         return {**zero, "rule_state": "AFTER_MOVE_OUT"}
     if c.get("pay_timing") == "후불" and t == i:
         return {**zero, "rule_state": "POSTPAID_MOVE_IN_EXEMPT"}
@@ -134,7 +160,7 @@ def generate_charges(store, entity_id: str, up_to_ym: str, rules: List[Dict[str,
     counts = {"inserted": 0, "updated": 0, "unchanged": 0}
     for row in store.rows("contracts", entity_id):
         c = contract_from_row(row)
-        if c.get("status") in ("TERMINATED", "CANCELLED") and not c.get("moved_out_date"):
+        if not is_billable_contract(c):
             continue                       # 종료일을 알 수 없는 종료 계약은 청구 범위를 추측하지 않는다
         for s in schedule(c, up_to_ym, rules):
             dd = due_date(c, s["ym"])
@@ -146,7 +172,31 @@ def generate_charges(store, entity_id: str, up_to_ym: str, rules: List[Dict[str,
     return counts
 
 
+def payments_by_contract(store, entity_id: str) -> Dict[str, List[Dict[str, Any]]]:
+    """법인 전체 수납을 1회 조회해 contract_source_id 별로 묶는다(N+1 풀스캔 제거)."""
+    grouped: Dict[str, List[Dict[str, Any]]] = {}
+    for r in store.rows("payments", entity_id):
+        d = dict(r)
+        grouped.setdefault(d.get("contract_source_id", ""), []).append(d)
+    return grouped
+
+
+def iter_ledgers(store, entity_id: str, up_to_ym: str, today: date, rules: List[Dict[str, Any]]) -> List[Tuple[Dict[str, Any], Dict[str, Any], List[Dict[str, Any]]]]:
+    """유효 계약 전체의 원장을 O(N+M)으로 한 번에 산출한다."""
+    by_ct = payments_by_contract(store, entity_id)
+    out: List[Tuple[Dict[str, Any], Dict[str, Any], List[Dict[str, Any]]]] = []
+    for row in store.rows("contracts", entity_id):
+        c = contract_from_row(row)
+        if not is_billable_contract(c):
+            continue
+        pays = by_ct.get(c["contract_id"], [])
+        out.append((c, ledger(c, pays, up_to_ym, today, rules), pays))
+    return out
+
+
 def ledger_for_contract(store, entity_id: str, contract_source_id: str, up_to_ym: str, today: date, rules: List[Dict[str, Any]]) -> Dict[str, Any]:
-    crow = next(r for r in store.rows("contracts", entity_id) if r["source_id"] == contract_source_id)
-    pays = [dict(r) for r in store.rows("payments", entity_id) if r["contract_source_id"] == contract_source_id]
+    crow = store.db.execute("SELECT * FROM contracts WHERE entity_id=? AND source_id=?", (entity_id, contract_source_id)).fetchone()
+    if crow is None:
+        raise StopIteration(contract_source_id)
+    pays = [dict(r) for r in store.db.execute("SELECT * FROM payments WHERE entity_id=? AND contract_source_id=?", (entity_id, contract_source_id))]
     return ledger(contract_from_row(crow), pays, up_to_ym, today, rules)

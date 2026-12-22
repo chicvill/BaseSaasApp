@@ -63,6 +63,16 @@ def input_vat(e: Dict[str, Any], taxable_ratio: Fraction, non_deductible: Sequen
     return round_money(base, mode)
 
 
+def taxable_ratio_from_charges(charges: Iterable[Dict[str, Any]], start: str, end: str) -> Fraction:
+    """기간(start~end) 청구 공급가액 기준 과세·면세 겸영 안분 비율 = 과세 공급가액 / 전체 공급가액.
+    전체 공급가액이 0이면 0을 돌려준다(면세 전용·매출 0일 때 공용 매입세액 과다 공제 방지)."""
+    out = [c for c in charges if start <= c["ym"] <= end and c["rule_state"] == "BILLABLE"]
+    taxable = sum(c["rent"] + c["maintenance"] for c in out if c["vat"] > 0)
+    exempt = sum(c["rent"] + c["maintenance"] for c in out if c["vat"] == 0)
+    total = taxable + exempt
+    return Fraction(taxable, total) if total > 0 else Fraction(0)
+
+
 def period_summary(charges: Iterable[Dict[str, Any]], expenses: Iterable[Dict[str, Any]], start: str, end: str,
                    rules: List[Dict[str, Any]], taxable_ratio: Fraction = Fraction(1)) -> Dict[str, Any]:
     """기간(귀속월 start~end, 'YYYY-MM')의 매출세액·매입세액 집계. 신고 자료가 아니라 검토용 초안이다."""
@@ -78,7 +88,8 @@ def period_summary(charges: Iterable[Dict[str, Any]], expenses: Iterable[Dict[st
     purchase_vat = sum(input_vat(e, taxable_ratio, non_ded, mode, rate) for e in ex)
     return {
         "period": [start, end], "sales_supply": sales_supply, "sales_vat": sales_vat,
-        "exempt_supply": exempt_supply, "purchase_vat_deductible": purchase_vat, "net_vat": sales_vat - purchase_vat,
+        "exempt_supply": exempt_supply, "taxable_ratio": round(float(taxable_ratio), 4),
+        "purchase_vat_deductible": purchase_vat, "net_vat": sales_vat - purchase_vat,
         "assumptions_unreviewed": taxrules.unreviewed(rules, ["vat_rate", "vat_rounding", "vat_non_deductible_categories"], on),
-        "not_implemented": ["간주임대료", "과세·면세 안분 비율 산정", "신고서 서식 값"],
+        "not_implemented": ["간주임대료", "신고서 서식 값"],
     }

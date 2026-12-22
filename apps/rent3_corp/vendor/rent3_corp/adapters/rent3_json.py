@@ -44,12 +44,16 @@ class Rent3JsonSource:
         self.branch = branch
         self._issues: List[Dict[str, Any]] = []
         self._meta: Dict[str, Dict[str, Any]] = {}
+        self._cache: Dict[str, List[Dict[str, Any]]] = {}
 
-    # ---- 파일 읽기 ----
+    # ---- 파일 읽기 (컬렉션당 1회 캐시: 중복 디스크 I/O 및 중복 이슈 방지) ----
     def _items(self, collection: str) -> List[Dict[str, Any]]:
+        if collection in self._cache:
+            return self._cache[collection]
         path = self.pool_dir / f"{collection}.json"
         if not path.exists():
             self._issues.append({"kind": "missing_file", "collection": collection})
+            self._cache[collection] = []
             return []
         doc = json.loads(path.read_text(encoding="utf-8"))
         self._meta[collection] = {k: v for k, v in doc.items() if k != "items"}
@@ -57,7 +61,15 @@ class Rent3JsonSource:
         if doc.get("count") is not None and doc["count"] != len(rows):
             self._issues.append({"kind": "count_mismatch", "collection": collection,
                                  "declared": doc["count"], "actual": len(rows)})
-        return [r for r in rows if r.get("branch", "main") == self.branch]
+        filtered = [r for r in rows if r.get("branch", "main") == self.branch]
+        self._cache[collection] = filtered
+        return filtered
+
+    def _room_no_map(self) -> Dict[str, str]:
+        """rooms.json 이 있으면 id_room -> room_no 매핑(없으면 빈 dict, missing_file 이슈는 내지 않음)."""
+        if not (self.pool_dir / "rooms.json").exists():
+            return {}
+        return {str(r["id"]): str(r.get("room_no") or r["id"]) for r in self._items("rooms") if r.get("id")}
 
     def snapshot_date(self) -> str:
         """백업/내보내기 시점(payments.json 의 updated_at 날짜). 이보다 뒤 날짜의 수납은 미래 날짜다."""
@@ -133,12 +145,15 @@ class Rent3JsonSource:
             }
 
     def expenses(self, entity_id: str, start: str, end: str) -> Iterable[Dict[str, Any]]:
+        room_map = self._room_no_map()
         for r in self._items("outlays"):
             d = _iso(r.get("expense_date"))
             if not d or not (start <= d <= end):
                 continue
+            raw_room = str(r.get("id_room") or "")
             yield {
-                "expense_id": r["id"], "building_id": r.get("id_building", ""), "unit_no": r.get("id_room", ""),
+                "expense_id": r["id"], "building_id": r.get("id_building", ""),
+                "unit_no": room_map.get(raw_room, raw_room),
                 "date": d, "category": r.get("category", "other"), "title": r.get("title", ""),
                 "amount": _int(r.get("amount")), "vendor": r.get("vendor", ""),
                 "vendor_tax_type": r.get("vendor_tax_type", "GENERAL"),

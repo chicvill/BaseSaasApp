@@ -103,6 +103,13 @@ CREATE TABLE IF NOT EXISTS import_runs (
 CREATE TABLE IF NOT EXISTS import_issues (
   id INTEGER PRIMARY KEY AUTOINCREMENT, run_id INTEGER NOT NULL REFERENCES import_runs(id) ON DELETE CASCADE,
   kind TEXT NOT NULL, detail_json TEXT NOT NULL, acknowledged INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS idx_payments_entity_contract ON payments(entity_id, contract_source_id);
+CREATE INDEX IF NOT EXISTS idx_payments_entity_paid ON payments(entity_id, paid_date);
+CREATE INDEX IF NOT EXISTS idx_charges_entity_ym ON charges(entity_id, ym);
+CREATE INDEX IF NOT EXISTS idx_expenses_entity_date ON expenses(entity_id, expense_date);
+CREATE INDEX IF NOT EXISTS idx_invoices_entity_status ON invoices(entity_id, status, issue_deadline);
+CREATE INDEX IF NOT EXISTS idx_audit_entity_seq ON audit_log(entity_id, seq);
+CREATE INDEX IF NOT EXISTS idx_sessions_username ON sessions(username);
 """
 
 # 가져오기 대상 테이블: (이름, ports 필드 → 컬럼 순서)
@@ -130,6 +137,9 @@ class SqliteStore:
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA foreign_keys = ON")
+        self.db.execute("PRAGMA busy_timeout = 5000")
+        if path != ":memory:":
+            self.db.execute("PRAGMA journal_mode = WAL")
         self.db.executescript(SCHEMA)
         # 이전 버전 DB 호환: 세션이 어떤 외부 로그인(SSO)에서 왔는지 기록하는 열
         if "via" not in {r["name"] for r in self.db.execute("PRAGMA table_info(sessions)")}:
