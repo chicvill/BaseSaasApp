@@ -1814,6 +1814,8 @@
     const rent0 = ecPrev && ec.proposed_monthly_rent != null ? Number(ec.proposed_monthly_rent) : (nt.monthly_rent != null ? Number(nt.monthly_rent) : curRent);
     const fee0 = ecPrev && ec.proposed_maintenance_fee != null ? Number(ec.proposed_maintenance_fee) : (nt.maintenance_fee != null ? Number(nt.maintenance_fee) : curFee);
     const term0 = Number((ecPrev && ec.proposed_term_months) || nt.lease_term_months || 12);
+    const curClean = Number(ct.cleaning_fee || 0);
+    const clean0 = nt.cleaning_fee != null ? Number(nt.cleaning_fee) : curClean;
     const phone = ct.tenant_phone || (r.tenant && r.tenant.phone) || "";
     const isActivated = Boolean(r.tenant_activated);
     const optList = (Array.isArray(r.option_list) ? r.option_list : [])
@@ -1861,6 +1863,7 @@
           <label class="r3-fld">연장 월세(원) <small class="bass-muted">상한 ${fmtWon(maxRent)}</small><input id="rnRent" class="bass-input" type="number" min="0" value="${rent0}"></label>
           <label class="r3-fld">관리비(원)<input id="rnFee" class="bass-input" type="number" min="0" value="${fee0}"></label>
           <label class="r3-fld">연장 기간(개월)<input id="rnTerm" class="bass-input" type="number" min="1" max="60" value="${term0}"></label>
+          <label class="r3-fld">퇴실 청소비(원) <small class="bass-muted">0 = 약정 없음</small><input id="rnClean" class="bass-input" type="number" min="0" value="${clean0}"></label>
         </div>
         <label class="r3-fld" style="margin-top:8px;">연장 안내 메모 (선택)<input id="rnNote" class="bass-input" value="${E((ec && ec.renewal_note) || "")}" placeholder="예: 기존 조건 유지 또는 5% 이내 조정 연장 안내"></label>
         <div style="display:grid;gap:8px;margin-top:12px;">
@@ -1875,7 +1878,7 @@
           <span>임차인: <strong>${E(ct.tenant_name || "-")}</strong> (${E(phone || "-")})</span>
           ${isActivated ? '<span class="bass-badge bass-badge--ok">✅ 앱 가입 완료</span>' : '<span class="bass-badge bass-badge--warn">⚠️ 앱 미가입 임차인</span>'}
         </div>
-        <div>만기일: <strong>${E(dotDate(ct.expiry_date) || "-")}</strong> · 현재: 보 <strong>${fmtWon(curDep)}</strong> · 월 <strong>${fmtWon(curRent)}</strong> · 관 <strong>${fmtWon(curFee)}</strong></div>
+        <div>만기일: <strong>${E(dotDate(ct.expiry_date) || "-")}</strong> · 현재: 보 <strong>${fmtWon(curDep)}</strong> · 월 <strong>${fmtWon(curRent)}</strong> · 관 <strong>${fmtWon(curFee)}</strong> · 청소비 <strong>${fmtWon(curClean)}</strong></div>
         <div class="bass-muted">법정 5% 상한: 보증금 ${fmtWon(maxDep)} / 월세 ${fmtWon(maxRent)} (임차인이 당일 등기부를 직접 열람·AI 확인 후 서명합니다)</div>
         ${optList.length ? `<div style="margin-top:3px;color:#475569;">🛋️ 호실 옵션: ${E(optList.join(", "))}</div>` : ""}
       </div>
@@ -1906,6 +1909,11 @@
       const fe = Number($m("rnFee").value || 0);
       const tm = Math.max(1, Number($m("rnTerm").value || 12));
       const note = ($m("rnNote").value || "").trim();
+      const cl = Math.max(0, Number($m("rnClean").value || 0));
+      if (cl > d) {
+        Bass.updateAppAlert("warning", "퇴실 청소비는 보증금 이내로 입력해 주세요.");
+        return null;
+      }
       if (curDep > 0 && d > maxDep) {
         Bass.updateAppAlert("warning", `보증금은 법정 5% 상한(${fmtWon(maxDep)}) 이내로 입력해 주세요.`);
         return null;
@@ -1914,7 +1922,7 @@
         Bass.updateAppAlert("warning", `월세는 법정 5% 상한(${fmtWon(maxRent)}) 이내로 입력해 주세요.`);
         return null;
       }
-      return { d, rt, fe, tm, note };
+      return { d, rt, fe, tm, note, cl };
     };
     const startOrSyncRenewal = async (v) => {
       return await Bass.api(APP_ID, "/expiry/preview-renewal", {
@@ -1926,6 +1934,7 @@
           proposed_monthly_rent: v.rt,
           proposed_maintenance_fee: v.fe,
           proposed_term_months: v.tm,
+          proposed_cleaning_fee: v.cl,
           renewal_note: v.note || "기존 임차인 연장 재계약 조건을 안내드립니다.",
           open_cosign_session: true,
         },
@@ -1941,7 +1950,7 @@
           const sid = chk.cosign_session_id || (liveRen && liveRen.id) || "";
           const targetPath = (res && (res.guest_renewal_url || res.invite_url)) || `/rent3_contract/?session=${encodeURIComponent(sid)}&role=tenant`;
           const fullUrl = `${shareOrigin()}${targetPath}`;
-          const msg = `[${bname}] ${no}호 ${ct.tenant_name}님, 계약 만기(${dotDate(ct.expiry_date)})를 앞두고 비대면 연장 재계약 창을 열었습니다.\n보증금 ${fmtWon(v.d)} / 월세 ${fmtWon(v.rt)} / 관리비 ${fmtWon(v.fe)} (${v.tm}개월 연장)\n연말정산 자료 및 계약서 보관을 위해 아래 링크에서 입주 회원가입(또는 로그인) 후 최신 등기부등본 확인과 자필 전자서명으로 재계약이 완료됩니다.\n${fullUrl}`;
+          const msg = `[${bname}] ${no}호 ${ct.tenant_name}님, 계약 만기(${dotDate(ct.expiry_date)})를 앞두고 비대면 연장 재계약 창을 열었습니다.\n보증금 ${fmtWon(v.d)} / 월세 ${fmtWon(v.rt)} / 관리비 ${fmtWon(v.fe)}${v.cl > 0 ? ` / 퇴실 청소비 ${fmtWon(v.cl)}` : ""} (${v.tm}개월 연장)\n연말정산 자료 및 계약서 보관을 위해 아래 링크에서 입주 회원가입(또는 로그인) 후 최신 등기부등본 확인과 자필 전자서명으로 재계약이 완료됩니다.\n${fullUrl}`;
           await L.refresh();
           await copyAndSms(msg, phone);
           Bass.updateAppAlert("success", `${no}호 연장 재계약 안내 문자를 준비했습니다.`);
@@ -1976,7 +1985,7 @@
           const sid = chk.cosign_session_id || (liveRen && liveRen.id) || "";
           const targetPath = (res && res.guest_renewal_url) || `/rent3_contract/?session=${encodeURIComponent(sid)}&role=tenant`;
           const url = `${shareOrigin()}${targetPath}`;
-          const msg = `[${bldgName()}] ${no}호 ${ct.tenant_name}님, 계약 만기(${dotDate(ct.expiry_date)})를 앞두고 비대면 연장 재계약 창을 열었습니다.\n보증금 ${fmtWon(v.d)} / 월세 ${fmtWon(v.rt)} / 관리비 ${fmtWon(v.fe)} (${v.tm}개월 연장)\n아래 링크에서 입주 회원가입(또는 로그인) 후 당일 등기부 확인 및 자필 전자서명으로 비대면 재계약이 완료됩니다.\n${url}`;
+          const msg = `[${bldgName()}] ${no}호 ${ct.tenant_name}님, 계약 만기(${dotDate(ct.expiry_date)})를 앞두고 비대면 연장 재계약 창을 열었습니다.\n보증금 ${fmtWon(v.d)} / 월세 ${fmtWon(v.rt)} / 관리비 ${fmtWon(v.fe)}${v.cl > 0 ? ` / 퇴실 청소비 ${fmtWon(v.cl)}` : ""} (${v.tm}개월 연장)\n아래 링크에서 입주 회원가입(또는 로그인) 후 당일 등기부 확인 및 자필 전자서명으로 비대면 재계약이 완료됩니다.\n${url}`;
           await L.refresh();
           await copyAndSms(msg, phone);
           Bass.updateAppAlert("success", `${no}호 연장 계약 조건을 저장하고 임차인 호출 문자를 준비했습니다.`);
