@@ -8,7 +8,7 @@
 import json
 import re
 from pathlib import Path
-from typing import Any, Dict, Iterable, List
+from typing import Any, Dict, Iterable, List, Optional
 
 _SKIP_CONTRACT = {"LISTING_DRAFT", "CANCELLED"}
 _DATE_RE = re.compile(r"(\d{4})\s*[-./]\s*(\d{1,2})\s*[-./]\s*(\d{1,2})")
@@ -82,18 +82,34 @@ class Rent3JsonSource:
             out = _iso(r.get("move_out_date"))
             if start > as_of or (out and out < as_of):
                 continue
-            yield {
-                "contract_id": r["id"], "building_id": r.get("id_building", ""), "unit_no": r.get("room_no", ""),
-                "tenant_name": r.get("tenant_name", ""), "tenant_biz_no": r.get("tenant_business_number", ""),
-                "tenant_company": r.get("tenant_company_name", ""), "tenant_ceo": r.get("tenant_ceo_name", ""),
-                "tenant_email": r.get("tenant_email", ""),
-                "lease_type": r.get("lease_type", "월세"), "pay_timing": r.get("pay_timing", "후불"),
-                "start_date": start, "end_date": _iso(r.get("expiry_date")), "moved_out_date": out,
-                "deposit": _int(r.get("deposit")), "monthly_rent": _int(r.get("monthly_rent")),
-                "maintenance_fee": _int(r.get("maintenance_fee")),
-                "vat_target": bool(r.get("vat_target", False)), "vat_separate": bool(r.get("vat_separate", True)),
-                "status": status,
-            }
+            yield self._contract_row(r, start, out, status)
+
+    def closed_contracts(self, entity_id: str, as_of: str) -> Iterable[Dict[str, Any]]:
+        """contracts() 가 내보내지 않는 끝난·취소된 계약. 이미 가져온 계약의 퇴실·취소를 반영하는 데만 쓴다."""
+        for r in self._items("contracts"):
+            status = r.get("status", "ACTIVE")
+            start, out = _iso(r.get("move_in_date")), _iso(r.get("move_out_date"))
+            if status in _SKIP_CONTRACT or (start and out and out < as_of):
+                yield self._contract_row(r, start, out, status)
+
+    @staticmethod
+    def _contract_row(r: Dict[str, Any], start: str, out: str, status: str) -> Dict[str, Any]:
+        return {
+            "contract_id": r["id"], "building_id": r.get("id_building", ""), "unit_no": r.get("room_no", ""),
+            "tenant_name": r.get("tenant_name", ""), "tenant_biz_no": r.get("tenant_business_number", ""),
+            "tenant_company": r.get("tenant_company_name", ""), "tenant_ceo": r.get("tenant_ceo_name", ""),
+            "tenant_email": r.get("tenant_email", ""),
+            "lease_type": r.get("lease_type", "월세"), "pay_timing": r.get("pay_timing", "후불"),
+            "start_date": start, "end_date": _iso(r.get("expiry_date")), "moved_out_date": out,
+            "deposit": _int(r.get("deposit")), "monthly_rent": _int(r.get("monthly_rent")),
+            "maintenance_fee": _int(r.get("maintenance_fee")),
+            "vat_target": bool(r.get("vat_target", False)), "vat_separate": bool(r.get("vat_separate", True)),
+            "status": status,
+        }
+
+    def voided_payment_ids(self, entity_id: str) -> List[str]:
+        """Rent3 에서 취소(VOIDED)한 수납 ID. 취소는 기간과 상관없이 전부 돌려준다."""
+        return [r["id"] for r in self._items("payments") if r.get("status") == "VOIDED" and r.get("id")]
 
     def payments(self, entity_id: str, start: str, end: str) -> Iterable[Dict[str, Any]]:
         for r in self._items("payments"):
@@ -130,6 +146,18 @@ class Rent3JsonSource:
                 "usage_scope": r.get("usage_scope", "COMMON"),
                 "vat_deductible": r.get("vat_deductible"), "reference_only": bool(r.get("reference_only", False)),
             }
+
+    def expense_ids(self, entity_id: str) -> Optional[List[str]]:
+        """원본에 지금 있는 지출 ID 전부(기간과 상관없이). 파일이 없으면 None(사라진 것으로 판단하지 않는다)."""
+        if not (self.pool_dir / "outlays.json").exists():
+            return None
+        return [r["id"] for r in self._items("outlays") if r.get("id")]
+
+    def contract_ids(self, entity_id: str) -> Optional[List[str]]:
+        """원본에 지금 있는 계약 ID 전부. 파일이 없으면 None."""
+        if not (self.pool_dir / "contracts.json").exists():
+            return None
+        return [r["id"] for r in self._items("contracts") if r.get("id")]
 
     # ---- 데이터 품질 ----
     def data_quality(self, as_of: str = "9999-12-31") -> List[Dict[str, Any]]:

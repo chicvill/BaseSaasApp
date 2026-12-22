@@ -77,11 +77,14 @@ def _value(inv: Dict[str, Any], supplier: Dict[str, Any], field: str) -> Any:
         return supplier.get(sup[field], "")
     label = f"{inv['ym'][:4]}년 {int(inv['ym'][5:7])}월"
     day = inv["write_date"][8:10]
+    lines = [("임대료", inv["rent_supply"], inv["rent_tax"]), ("관리비", inv["maint_supply"], inv["maint_tax"])]
+    lines = [x for x in lines if x[1]] or lines[:1]              # 금액 없는 품목(전세의 임대료)은 적지 않는다
+    one, two = lines[0], lines[1] if len(lines) > 1 else None
     table = {
         "doc_type": "01",                                           # 일반 전자세금계산서(영세율 02 는 쓰지 않는다)
-        "item1_day": day, "item1_name": f"{label} 임대료", "item1_supply": inv["rent_supply"], "item1_tax": inv["rent_tax"],
-        "item2_day": day if inv["maint_supply"] else "", "item2_name": f"{label} 관리비" if inv["maint_supply"] else "",
-        "item2_supply": inv["maint_supply"] if inv["maint_supply"] else "", "item2_tax": inv["maint_tax"] if inv["maint_supply"] else "",
+        "item1_day": day, "item1_name": f"{label} {one[0]}", "item1_supply": one[1], "item1_tax": one[2],
+        "item2_day": day if two else "", "item2_name": f"{label} {two[0]}" if two else "",
+        "item2_supply": two[1] if two else "", "item2_tax": two[2] if two else "",
         "receipt_kind": inv.get("receipt_kind", "02"),              # 모르면 청구(02): 대가를 받았다고 단정하지 않는다
         "remark": "", "blank": "",
     }

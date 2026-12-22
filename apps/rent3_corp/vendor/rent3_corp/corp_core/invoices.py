@@ -1,6 +1,6 @@
 """전자세금계산서 발행 대상 산출·검증·상태 관리. 홈택스 양식과 무관한 순수 로직(저장소는 덕 타이핑).
 
-- 대상: 과세 계약(vat_target)의 BILLABLE 월 청구. 전세 계약은 Rent3 와 같이 부가세 0 으로 보고 대상에서 뺀다.
+- 대상: 과세 계약(vat_target)의 BILLABLE 월 청구. 전세 계약은 관리비만 대상(보증금 간주임대료는 미구현).
 - 작성일자(공급시기)는 Rent3 처럼 약정 납입일을 쓴다. 이 기준과 발급 기한(익월 10일)은 일반 지식이라 세무사 확인 필요(규칙 파일에 needs_review).
 - 발행 상태: BLOCKED(필수값 부족·검증 실패) → READY → ISSUED. 이미 ISSUED 인 건은 금액을 덮어쓰지 않고 changed_after_issue 로 표시한다.
 - 앱은 홈택스에 발행하지 않는다. 사용자가 홈택스에서 발행한 뒤 승인번호를 기록(mark_issued)한다.
@@ -26,7 +26,7 @@ def _deadline(write_date: str, day: int) -> str:
 
 def build_invoice(contract: Dict[str, Any], charge: Dict[str, Any], rules: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     """월 청구 1건 → 세금계산서 초안(dict). 대상이 아니면 None."""
-    if not contract.get("vat_target") or contract.get("lease_type") == "전세" or charge["rule_state"] != "BILLABLE":
+    if not contract.get("vat_target") or charge["rule_state"] != "BILLABLE" or not (charge["rent"] + charge["maintenance"]):
         return None
     on = charge["ym"] + "-28"
     mode, rate = taxrules.value(rules, "vat_rounding", on), taxrules.value(rules, "vat_rate", on)

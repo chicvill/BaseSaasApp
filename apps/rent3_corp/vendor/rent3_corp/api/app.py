@@ -1,6 +1,7 @@
 """Rent3 Corp API. 모든 요청은 로그인 토큰(Authorization: Bearer)이 필요하고, 사용자는 자기 법인의 데이터만 본다.
 현장 관리인은 금액이 가려진다(설정으로 허용 가능). 쓰기 행위는 감사 로그에 남는다."""
 import json
+import os
 import re
 import sqlite3
 import tempfile
@@ -12,7 +13,7 @@ from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 
-from corp_core import approvals as ap, audit, auth, billing, entry, reports, sso, taxrules
+from corp_core import approvals as ap, audit, auth, billing, entry, rent3_sync, reports, sso, taxrules
 
 WEB = Path(__file__).resolve().parents[1] / "web" / "index.html"
 
@@ -113,12 +114,14 @@ class IssuedIn(BaseModel):
     issued_date: str
 
 
-def create_router(store, rules=None, manager_sees_amount: bool = False, now_fn=None, attach_dir=None, token_verifier=None) -> APIRouter:
+def create_router(store, rules=None, manager_sees_amount: bool = False, now_fn=None, attach_dir=None, token_verifier=None, rent3_pool=None) -> APIRouter:
     """API 라우터(경로는 접두어 없이 /login, /me …). 단독 실행은 /api, Rent3 게이트웨이에서는 /api/rent3_corp 접두어로 마운트한다.
-    token_verifier: Rent3 토큰 검증 함수(core.auth.verify_token). 주면 /sso/* 가 열린다. 없으면 SSO 는 꺼진 상태(404)."""
+    token_verifier: Rent3 토큰 검증 함수(core.auth.verify_token). 주면 /sso/* 가 열린다. 없으면 SSO 는 꺼진 상태(404).
+    rent3_pool: 가져올 Rent3 데이터 폴더. 없으면 환경변수 RENT3_CORP_POOL. 둘 다 없으면 가져오기는 꺼진 상태다."""
     router = APIRouter()
     rules = rules or taxrules.load_rules()
     attach_dir = Path(attach_dir or "data/attachments")
+    pool_dir = rent3_pool or os.environ.get("RENT3_CORP_POOL") or ""
     now = now_fn or (lambda: datetime.now().replace(microsecond=0).isoformat())
 
     def user(request: Request, authorization: str = Header(default="")) -> Dict[str, Any]:
@@ -167,6 +170,25 @@ def create_router(store, rules=None, manager_sees_amount: bool = False, now_fn=N
         except auth.AuthError as e:
             raise HTTPException(400, str(e))
         return {"ok": True}
+
+    # ---- Rent3 가져오기 ----
+    @router.get("/rent3")
+    async def rent3_status(u=Depends(user)):
+        need(u, "enter")
+        last = store.db.execute("SELECT id, as_of, summary_json FROM import_runs WHERE entity_id=? ORDER BY id DESC LIMIT 1", (u["entity_id"],)).fetchone()
+        issues = [json.loads(r["detail_json"]) for r in store.issues(last["id"])] if last else []
+        return {"enabled": bool(pool_dir), "branch": store.get_entity(u["entity_id"])["source_ref"] or "",
+                "last": {"as_of": last["as_of"], "summary": json.loads(last["summary_json"] or "{}"), "issues": issues[:100]} if last else None}
+
+    @router.post("/rent3/import")
+    async def rent3_import(u=Depends(user)):
+        need(u, "enter")
+        if not pool_dir:
+            raise HTTPException(404, "Rent3 데이터 폴더가 설정되지 않았습니다(RENT3_CORP_POOL).")
+        try:
+            return rent3_sync.sync(store, u["entity_id"], pool_dir, u["username"], now())
+        except ValueError as e:
+            raise HTTPException(400, str(e))
 
     # ---- 사용자 관리 (대표 전용, 자기 법인 사용자만) ----
     def _target(name: str, u):
@@ -420,10 +442,10 @@ def create_router(store, rules=None, manager_sees_amount: bool = False, now_fn=N
     return router
 
 
-def create_app(store, rules=None, manager_sees_amount: bool = False, now_fn=None, attach_dir=None, token_verifier=None) -> FastAPI:
+def create_app(store, rules=None, manager_sees_amount: bool = False, now_fn=None, attach_dir=None, token_verifier=None, rent3_pool=None) -> FastAPI:
     """단독 실행용: 라우터를 /api 에 붙이고 화면(/)을 서빙한다."""
     app = FastAPI(title="Rent3 Corp", docs_url=None, redoc_url=None)
-    app.include_router(create_router(store, rules, manager_sees_amount, now_fn, attach_dir, token_verifier), prefix="/api")
+    app.include_router(create_router(store, rules, manager_sees_amount, now_fn, attach_dir, token_verifier, rent3_pool), prefix="/api")
 
     @app.get("/", response_class=HTMLResponse)
     async def index():

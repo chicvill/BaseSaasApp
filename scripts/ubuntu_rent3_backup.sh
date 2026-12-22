@@ -17,7 +17,7 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INSTALL_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 BACKUP_DIR="${RENT3_BACKUP_DIR:-${HOME}/rent3_backup}"
-REMOTE_URL="${RENT3_REMOTE_URL:-https://saas.34.31.10.12.sslip.io}"
+REMOTE_URL="${RENT3_REMOTE_URL:-https://rent3.chicvill.store}"
 BACKUP_KEY="${RENT3_BACKUP_KEY:-}"
 BACKUP_KEEP="${RENT3_BACKUP_KEEP:-90}"
 

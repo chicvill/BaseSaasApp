@@ -37,6 +37,10 @@ const SCREENS={
   <p><input id=ds placeholder="처분할 자산 번호"><input id=dm placeholder="처분월 2026-12"><button class=act onclick="send('/api/assets/dispose?sid='+encodeURIComponent(ds.value),{disposed_on:dm.value})">처분 표시</button></p>
   <h4>세금계산서 발행 표시 (홈택스 발행 후)</h4><select id=ic>${opt}</select><input id=iy placeholder="귀속월 2026-11"><input id=in placeholder="국세청 승인번호 24자리(8-8-8)" size=34><input id=id type=date value="${today}"><button class=act onclick="send('/api/invoices/mark-issued',{contract_id:ic.value,ym:iy.value,nts_no:in.value,issued_date:id.value})">발행 완료 표시</button>
   <div id=msg></div>`},
+ 'Rent3 가져오기':async()=>{const s=await api('/api/rent3');const L=s.last;
+  return `<p class=note>Rent3 → 법인 장부 한 방향입니다. 수납·계약은 Rent3에서 고친 뒤 다시 가져오세요. 여러 번 눌러도 같은 건이 늘지 않습니다.</p>
+  <p>연결 지점: <b>${esc(s.branch||'없음')}</b></p>`+(s.enabled&&s.branch?'<button class=act onclick="rent3Import(this)">지금 가져오기</button>':'<p class=bad>'+(s.branch?'서버에 Rent3 데이터 폴더가 설정되지 않았습니다.':'이 법인에 연결된 Rent3 지점이 없습니다.')+'</p>')+'<div id=msg></div>'+
+  (L?`<h4>마지막 가져오기 (${esc(L.as_of)})</h4><p class=${L.summary.reconciled?'ok':'warn'}>원본 대조 ${L.summary.reconciled?'일치':'불일치 — 아래 점검 항목을 확인하세요'} · 수납 합계 ${won(L.summary.payments_total)}</p>`+(L.issues.length?tbl([['종류',r=>ISSUE[r.kind]||r.kind],['호실',r=>r.unit_no||''],['내용',r=>[r.contract_id&&'계약 '+r.contract_id,r.payment_id&&'수납 '+r.payment_id,r.expense_id&&'지출 '+r.expense_id,r.billing_month,r.paid_date,r.title,r.total_amount??r.amount,r.count!==undefined&&r.count+'건',r.hint].filter(x=>x!==undefined&&x!==''&&x!==false&&x!==null).join(' · ')]],L.issues):'<p>점검 항목 없음</p>'):'<p class=note>아직 가져온 적이 없습니다.</p>')},
  '청구·수납':async()=>tbl([['호실',r=>r.unit_no],['임차인',r=>r.tenant],['청구 누계',r=>r.total_due,1],['수납 누계',r=>r.total_paid,1],['미수',r=>r.total_unpaid,1],['가장 오래된 미납월',r=>r.oldest_unpaid_ym],['비고',r=>r.no_payment_records?'수납 기록 없음(누락 확인)':'']],await api('/api/ledger')),
  '세금계산서':async()=>'<p class=note>발행 처리는 홈택스에서 사람이 합니다. 이 화면은 대상과 보류 사유 확인용입니다.</p>'+tbl([['귀속월',r=>r.ym],['계약',r=>r.contract_source_id],['공급가액',r=>r.supply_amount,1],['세액',r=>r.tax_amount,1],['상태',r=>r.status],['사유',r=>JSON.parse(r.reasons_json).map(x=>x.msg||x.code).join(' / ')]],await api('/api/invoices')),
  '지출':async()=>tbl([['일자',r=>r.expense_date],['분류',r=>r.category],['내용',r=>r.title],['금액',r=>r.amount,1],['증빙',r=>r.evidence_type]],await api('/api/expenses')),
@@ -59,6 +63,8 @@ const SCREENS={
 async function show(n,forced){document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.textContent==n));
  try{document.getElementById('main').innerHTML=await SCREENS[n]()}catch(e){if(e!='login')document.getElementById('main').innerHTML='<p class=bad>'+esc(e)+'</p>'}}
 async function send(path,body){try{const r=await api(path,{method:'POST',body:JSON.stringify(body)});document.getElementById('msg').innerHTML='<p class=ok>저장됨: '+esc(JSON.stringify(r))+'</p>'}catch(e){document.getElementById('msg').innerHTML='<p class=bad>'+esc(e)+'</p>'}}
+const ISSUE={voided_payment_removed:'취소된 수납 제외',expense_missing_in_source:'Rent3에서 없어진 지출',contract_missing_in_source:'Rent3에서 없어진 계약',reconcile_mismatch:'합계 불일치',orphan_payments:'계약 없는 수납',contract_without_payments:'수납 없는 계약',total_mismatch:'수납 금액 구성 불일치',future_dated_payment:'미래 날짜 수납',outlay_fields_defaulted:'지출 증빙 기본값 적용',missing_file:'원본 파일 없음',count_mismatch:'원본 건수 불일치',bad_date:'날짜 오류'};
+async function rent3Import(b){b.disabled=true;try{await api('/api/rent3/import',{method:'POST'});await show('Rent3 가져오기');document.getElementById('msg').innerHTML='<p class=ok>가져왔습니다.</p>'}catch(e){b.disabled=false;document.getElementById('msg').innerHTML='<p class=bad>'+esc(e)+'</p>'}}
 async function upload(){const f=ff.files[0];if(!f){alert('파일을 고르세요');return}const u8=new Uint8Array(await f.arrayBuffer());let bin='';for(let i=0;i<u8.length;i+=8192)bin+=String.fromCharCode.apply(null,u8.subarray(i,i+8192));const b=btoa(bin);await send('/api/expenses/attachment?sid='+encodeURIComponent(fs.value),{filename:f.name,content_b64:b})}
 async function changePw(){if(pw1.value!==pw2.value){msg.innerHTML='<p class=bad>새 비밀번호 확인이 다릅니다.</p>';return}
  try{await api('/api/password',{method:'POST',body:JSON.stringify({current:pw0.value,new:pw1.value})});alert('비밀번호를 바꿨습니다.');start()}catch(e){msg.innerHTML='<p class=bad>'+esc(e)+'</p>'}}
@@ -77,7 +83,7 @@ async function start(){try{ME=await api('/api/me')}catch(e){logout(true);return}
  document.getElementById('login').style.display='none';document.getElementById('app').style.display='block';title.textContent='Rent3 Corp · '+ME.entity_name;who.textContent=ME.username+' ('+ME.role+')';
  if(ME.must_change){nav.innerHTML='';show('내 비밀번호',true);return}
  const base=['대시보드','청구·수납','결재','내 비밀번호'];
- const allowed=Object.keys(SCREENS).filter(n=>ME.can.view_amount||base.includes(n)).filter(n=>n!='입력'||ME.can.enter).filter(n=>n!='감사 로그'||ME.can.view_audit).filter(n=>n!='사용자 관리'||ME.can.manage_users);
+ const allowed=Object.keys(SCREENS).filter(n=>ME.can.view_amount||base.includes(n)).filter(n=>n!='입력'&&n!='Rent3 가져오기'||ME.can.enter).filter(n=>n!='감사 로그'||ME.can.view_audit).filter(n=>n!='사용자 관리'||ME.can.manage_users);
  nav.innerHTML=allowed.map(n=>`<button onclick="show('${n}')">${n}</button>`).join('');show(allowed[0])}
 async function ssoPanel(us){const ls=await api('/api/sso/links');
  return `<h4>Rent3 로그인 연결</h4><p class=note>Rent3 에 로그인한 사람이 이 법인 앱에 자동으로 들어오려면, 대표가 Rent3 아이디를 법인 앱 사용자에 연결해야 합니다. 권한은 Rent3 역할이 아니라 연결된 법인 앱 사용자의 역할을 따릅니다. 연결이 없으면 들어올 수 없습니다.</p>

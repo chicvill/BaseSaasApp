@@ -146,9 +146,9 @@ def pnl(store, entity_id: str, start_ym: str, end_ym: str, rules) -> Dict[str, A
     """기간 손익(발생주의 근사): 임대수익(공급가·VAT 제외) − 비용(계정과목별) − 감가상각. 이자비용·법인세 등은 미포함."""
     amap = load_account_map()
     rev_rent = rev_maint = 0
-    for c in store.rows("charges", entity_id):
-        if start_ym <= c["ym"] <= end_ym and c["rule_state"] == "BILLABLE":
-            rev_rent += c["rent"]; rev_maint += c["maintenance"]
+    billed = [dict(c) for c in store.rows("charges", entity_id) if start_ym <= c["ym"] <= end_ym and c["rule_state"] == "BILLABLE"]
+    for c in _split_included_vat(store, entity_id, billed, rules):
+        rev_rent += c["rent"]; rev_maint += c["maintenance"]
     exp: Dict[str, int] = {}
     review = set()
     for x in store.rows("expenses", entity_id):
@@ -195,6 +195,23 @@ def _csv(rows: List[Dict[str, Any]], cols: List[str]) -> str:
 
 
 
+def _split_included_vat(store, entity_id: str, charges, rules):
+    """'부가세 포함' 계약의 청구는 부가세가 0 으로 저장돼 있다. 집계용으로만 금액에서 부가세를 떼어 낸다."""
+    included = {c["source_id"] for c in store.rows("contracts", entity_id) if c["vat_target"] and not c["vat_separate"]}
+    out = []
+    for c in charges:
+        if c["contract_source_id"] in included and not c["vat"]:
+            on = c["ym"] + "-28"
+            rate = taxrules.value(rules, "vat_rate", on)
+            total = c["rent"] + c["maintenance"]
+            down, up = vat.vat_inclusive(total, rate, "floor"), vat.vat_inclusive(total, rate, "ceil")
+            tax = down if down == up else vat.vat_inclusive(total, rate, taxrules.value(rules, "vat_rounding", on))
+            rent = max(0, c["rent"] - tax)
+            c = {**c, "vat": tax, "rent": rent, "maintenance": total - tax - rent}
+        out.append(c)
+    return out
+
+
 def accountant_package(store, entity_id: str, start_ym: str, end_ym: str, as_of: date, rules, path: str, actor: str = "system", at: str = "") -> Dict[str, Any]:
     """세무사 전달용 zip: 청구·수납·지출·감가상각 CSV, 부가세 초안, 손익, 연령, 설명서, 파일별 SHA-256 목록. 생성 사실은 감사 로그에 남긴다."""
     ent = store.get_entity(entity_id)
@@ -202,7 +219,7 @@ def accountant_package(store, entity_id: str, start_ym: str, end_ym: str, as_of:
     pays = [dict(p) for p in store.rows("payments", entity_id) if start_ym <= (p["billing_month"] or "")[:7] <= end_ym]
     exps = [dict(x) for x in store.rows("expenses", entity_id) if start_ym <= x["expense_date"][:7] <= end_ym]
     deps = [dict(d) for d in store.rows("depreciation", entity_id) if start_ym <= d["fy_end"] <= end_ym]
-    vs = vat.period_summary(charges, [{**x, "date": x["expense_date"], "vat_deductible": None if x["vat_deductible"] is None else bool(x["vat_deductible"]),
+    vs = vat.period_summary(_split_included_vat(store, entity_id, charges, rules), [{**x, "date": x["expense_date"], "vat_deductible": None if x["vat_deductible"] is None else bool(x["vat_deductible"]),
                                         "reference_only": bool(x["reference_only"])} for x in exps], start_ym, end_ym, rules)
     files: Dict[str, bytes] = {}
     def put(name, text): files[name] = ("\ufeff" + text).encode("utf-8")

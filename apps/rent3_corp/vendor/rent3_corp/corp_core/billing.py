@@ -46,11 +46,16 @@ def due_date(c: Dict[str, Any], ym: str) -> Optional[date]:
 
 def vat_for(c: Dict[str, Any], rules: List[Dict[str, Any]], on: str) -> int:
     """월 부가세(별도 청구 여부와 무관하게 '이 계약이 내야 하는 부가세')."""
-    if not c.get("vat_target") or c.get("lease_type") == "전세":
+    if not c.get("vat_target"):
         return 0
-    base = c["monthly_rent"] + c["maintenance_fee"]
-    mode, rate = taxrules.value(rules, "vat_rounding", on), taxrules.value(rules, "vat_rate", on)
-    return vat.vat_exclusive(base, rate, mode) if c.get("vat_separate", True) else vat.vat_inclusive(base, rate, mode)
+    rent = 0 if c.get("lease_type") == "전세" else c["monthly_rent"]   # 전세는 임대료가 없어도 관리비는 과세
+    base = rent + c["maintenance_fee"]                                  # 보증금 간주임대료는 아직 계산하지 않는다
+    rate = taxrules.value(rules, "vat_rate", on)
+    calc = vat.vat_exclusive if c.get("vat_separate", True) else vat.vat_inclusive
+    down, up = calc(base, rate, "floor"), calc(base, rate, "ceil")
+    if down == up:                                  # 원 단위로 떨어지면 반올림 규칙이 필요 없다(규칙 시행 전 과거 월도 계산된다)
+        return down
+    return calc(base, rate, taxrules.value(rules, "vat_rounding", on))
 
 
 def due_for_month(c: Dict[str, Any], ym: str, rules: List[Dict[str, Any]]) -> Dict[str, Any]:
