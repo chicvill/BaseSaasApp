@@ -3,6 +3,7 @@ apps/rent_dist/_rent3_core/domains/billing_tax.py — 지점 재무결산(NOI·�
 """
 from __future__ import annotations
 
+import copy
 import csv
 import io
 from typing import Any, Dict, List, Optional
@@ -88,6 +89,19 @@ class TaxSummaryMixin:
             "total_tax_inc_local": income_tax + local_tax,
         }
 
+    @staticmethod
+    def with_included_vat(p: Pay, contract: Any) -> Pay:
+        """'부가세 포함' 계약의 수납은 부가세가 0 으로 저장돼 있으므로 집계용 사본에서 떼어 낸다(원본은 바꾸지 않는다)."""
+        if p.vat_amount or not contract or not contract.vat_target or contract.vat_separate:
+            return p
+        vat = round(p.total_amount / 11)
+        maint_vat = min(vat, round(p.maintenance_amount / 11))
+        rent = p.rent_amount or max(0, p.total_amount - p.maintenance_amount)
+        seen = copy.copy(p)
+        seen.vat_amount, seen.maintenance_amount = vat, p.maintenance_amount - maint_vat
+        seen.rent_amount = max(0, rent - (vat - maint_vat))
+        return seen
+
     @classmethod
     def branch_financial_summary(cls, branch: str, year: Optional[int] = None) -> Dict[str, Any]:
         b_id = normalize_branch_id(branch)
@@ -97,8 +111,9 @@ class TaxSummaryMixin:
         bldg = Building.first(branch=b_id)
         lessor = Lessor.get(bldg.id_lessor) if (bldg and bldg.id_lessor) else Lessor.first(branch=b_id)
         rooms = sorted(Room.find(branch=b_id), key=lambda r: r.room_no)
+        ct_by_id = {c.id: c for c in Contract.find(branch=b_id)}
         all_branch_pays = [
-            p for p in Pay.find(branch=b_id)
+            cls.with_included_vat(p, ct_by_id.get(p.id_contract)) for p in Pay.find(branch=b_id)
             if p.payment_kind == "MONTHLY_RENT"
         ]
         # 이월 누적 정산분(:carry) 분리 및 약정 청구월(billing_month) 기준 당해 귀속 수납 필터링
@@ -177,6 +192,19 @@ class TaxSummaryMixin:
         housing_separate_tax_general = round(housing_taxable_general * 0.154) if housing_separate_eligible else 0
         housing_taxable_registered = max(0, round(housing_revenue * 0.40) - 4_000_000) if housing_separate_eligible else 0
         housing_separate_tax_registered = round(housing_taxable_registered * 0.154) if housing_separate_eligible else 0
+
+        # 이 건물의 실제 구분 적용: 등록 민간임대주택 호실 수입은 필요경비율 60%·기본공제 400만 원, 나머지(미등록)는 50%·200만 원
+        # (위 두 값은 '전부 미등록 / 전부 등록'으로 가정한 비교용). 혼재 시 기본공제는 각 구분 소득금액 한도에서 적용하는 참고용 추정이며 신고 전 세무사 확인이 필요하다.
+        has_registered_rental = bool(bldg and bldg.is_registered_rental)
+        housing_registered_revenue = sum(
+            max(0, p.total_amount - p.vat_amount) for p in housing_pays
+            if has_registered_rental and bldg.is_registered_rental_room(p.room_no)
+        )
+        housing_unregistered_revenue = max(0, housing_revenue - housing_registered_revenue)
+        housing_registered_taxable = max(0, round(housing_registered_revenue * 0.40) - 4_000_000) if housing_separate_eligible else 0
+        housing_unregistered_taxable = max(0, round(housing_unregistered_revenue * 0.50) - 2_000_000) if housing_separate_eligible else 0
+        housing_taxable_mixed = housing_registered_taxable + housing_unregistered_taxable
+        housing_separate_tax_mixed = round(housing_taxable_mixed * 0.154) if housing_separate_eligible else 0
 
         # 상가·사무실 임대는 분리과세 불가 -> 실제 경비 차감 후 종합과세(6.6% ~ 49.5% 누진세율)
         commercial_expense_allocated = round(total_expense * taxable_supply_ratio) if len(rooms) > len(vat_rooms) else total_expense
@@ -280,7 +308,7 @@ class TaxSummaryMixin:
 
         income_tax_noi = income_tax_revenue - total_expense
         # 주택임대 연 2,000만 원 이하이면 분리과세(일반 50% 경비율) + 상가 종합과세 추정, 2,000만 원 초과(시크빌 등)이면 전체 합산 종합과세 누진세율 추정
-        estimated_separate_tax = housing_separate_tax_general
+        estimated_separate_tax = housing_separate_tax_mixed   # 등록/미등록 호실 구분 반영(등록 호실이 없으면 일반 50%·200만과 같다)
         estimated_comprehensive_tax = (
             comprehensive_commercial_est["total_tax_inc_local"]
             if housing_separate_eligible
@@ -319,6 +347,13 @@ class TaxSummaryMixin:
             "housing_separate_tax_general": housing_separate_tax_general,
             "housing_taxable_registered": housing_taxable_registered,
             "housing_separate_tax_registered": housing_separate_tax_registered,
+            "has_registered_rental": has_registered_rental,
+            "housing_registered_revenue": housing_registered_revenue,
+            "housing_unregistered_revenue": housing_unregistered_revenue,
+            "housing_registered_taxable": housing_registered_taxable,
+            "housing_unregistered_taxable": housing_unregistered_taxable,
+            "housing_taxable_mixed": housing_taxable_mixed,
+            "housing_separate_tax_mixed": housing_separate_tax_mixed,
             "housing_comprehensive_estimate": comprehensive_housing_only_est,
             "commercial_revenue": commercial_revenue,
             "commercial_expense_allocated": commercial_expense_allocated,
@@ -484,7 +519,12 @@ class TaxSummaryMixin:
         writer.writerow(["순임대소득금액 (NOI, 부가세 제외)", summary["noi"], f"수익률 {summary['cap_rate_pct']}%"])
         comp_est = summary.get("comprehensive_combined_estimate") or {}
         if summary.get("housing_separate_eligible"):
-            writer.writerow(["주택임대 분리과세 예상세액 (미등록 50% 경비율·15.4%)", summary["estimated_separate_tax"], "연 2,000만원 이하 분리과세 선택 시 참고용 추정치"])
+            if summary.get("has_registered_rental"):
+                writer.writerow(["  - 등록 민간임대주택 호실 수입 (필요경비율 60%·기본공제 400만)", summary["housing_registered_revenue"], f"과세표준 추정 {summary['housing_registered_taxable']}원"])
+                writer.writerow(["  - 미등록 호실 수입 (필요경비율 50%·기본공제 200만)", summary["housing_unregistered_revenue"], f"과세표준 추정 {summary['housing_unregistered_taxable']}원"])
+                writer.writerow(["주택임대 분리과세 예상세액 (등록 60%·400만 / 미등록 50%·200만 구분·15.4%)", summary["estimated_separate_tax"], "연 2,000만원 이하 분리과세 선택 시 참고용 추정치 (등록 혜택 요건·혼재 공제는 세무사 확인)"])
+            else:
+                writer.writerow(["주택임대 분리과세 예상세액 (미등록 50% 경비율·15.4%)", summary["estimated_separate_tax"], "연 2,000만원 이하 분리과세 선택 시 참고용 추정치"])
             comm_est = summary.get("commercial_comprehensive_estimate") or {}
             writer.writerow(["상가임대 종합과세 예상세액 (누진세율·지방세 포함)", comm_est.get("total_tax_inc_local", 0), comm_est.get("bracket_label", "")])
         else:

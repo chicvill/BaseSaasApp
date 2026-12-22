@@ -34,3 +34,6 @@ apps/videobooth/data/*.webm
 tests/
 .agents/data/private/
 2026년_*수납부.csv
+
+# 법인 임대 관리(rent3_corp) 운영 DB·첨부
+data/rent3_corp/

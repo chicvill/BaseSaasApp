@@ -2,7 +2,8 @@
  *
  * 설계 원칙:
  *   - 안내 문구는 /shared/ui/voice_guides/{lang}.json 에 분리 저장해 문구 수정·다국어 확장이 쉽다.
- *   - 기본 OFF(공공장소 배려 · 브라우저 자동재생 정책 준수), 한 번 켜면 localStorage로 페이지 이동 후에도 유지된다.
+ *   - 기본 ON. 사용자가 끄면(🔊 버튼) localStorage에 OFF가 저장되어 페이지 이동 후에도 유지되고, 다시 켜면 ON으로 바뀐다.
+ *   - 브라우저 자동재생 정책상 첫 클릭·터치 이후부터 소리가 난다.
  *   - 버튼 클릭으로 화면·단계·모달이 바뀔 때 이전 음성을 즉시 중단하고 새 안내를 1문장으로 읽어 준다.
  */
 (function () {
@@ -14,14 +15,15 @@
 
   const catalogs = {};
   let catalogPromise = null;
-  let enabled = false;
+  let enabled = true;
   let activeLang = DEFAULT_LANG;
   let lastKey = "";
   let lastText = "";
   let capTimer = null;
 
   try {
-    enabled = localStorage.getItem(ON_KEY) === "1";
+    // 저장값이 없으면(처음 방문) ON, 사용자가 직접 끈 경우("0")에만 OFF 유지
+    enabled = localStorage.getItem(ON_KEY) !== "0";
     activeLang = localStorage.getItem(LANG_KEY) || DEFAULT_LANG;
   } catch (_) {}
 
@@ -221,6 +223,11 @@
         align-items: center;
         justify-content: center;
       }
+      @media (max-width: 640px) {
+        .r3-voice-row { touch-action: none; }
+        .r3-voice-row button { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+        .r3-voice-fab { width: 44px; height: 44px; padding: 0; justify-content: center; font-size: 19px; }
+      }
       @media print { .r3-voice-dock { display: none !important; } }
     `;
     document.head.appendChild(st);
@@ -230,13 +237,80 @@
     const fab = document.getElementById("r3VoiceFab");
     const re = document.getElementById("r3VoiceRe");
     if (fab) {
-      fab.textContent = enabled ? "🔊 음성안내 ON" : "🔇 음성안내";
+      const small = isPhone();                               // 휴대폰에서는 작은 둥근 아이콘만 보여 내용을 덜 가린다
+      fab.textContent = small ? (enabled ? "🔊" : "🔇") : (enabled ? "🔊 음성안내 ON" : "🔇 음성안내");
+      fab.setAttribute("aria-label", enabled ? "음성안내 끄기" : "음성안내 켜기");
       fab.classList.toggle("is-on", enabled);
       fab.setAttribute("aria-pressed", enabled ? "true" : "false");
     }
     if (re) {
       re.style.display = enabled ? "inline-flex" : "none";
     }
+    placeDock();
+  }
+
+  // ── 휴대폰: 버튼을 손가락으로 끌어 옮긴다. 위치는 그 기기에 기억한다 ──
+  const POS_KEY = "r3_voice_guide_pos_v1";
+  function isPhone() {
+    return Boolean(window.matchMedia && window.matchMedia("(max-width: 640px)").matches);
+  }
+  function savedPos() {
+    try {
+      const p = JSON.parse(window.localStorage.getItem(POS_KEY) || "null");
+      return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? p : null;
+    } catch (_) { return null; }
+  }
+  // x, y 는 버튼 줄의 '오른쪽·아래 여백'이다(안내 말풍선이나 다시 듣기 버튼이 생겨도 버튼이 제자리에 있다)
+  function applyPos(dock, x, y) {
+    const row = dock.querySelector(".r3-voice-row");
+    const maxX = Math.max(4, window.innerWidth - row.offsetWidth - 4);
+    const maxY = Math.max(4, window.innerHeight - row.offsetHeight - 4);
+    const cx = Math.min(Math.max(x, 4), maxX), cy = Math.min(Math.max(y, 4), maxY);
+    const onLeft = cx > (window.innerWidth - row.offsetWidth) / 2;
+    const onTop = cy > (window.innerHeight - row.offsetHeight) / 2;
+    dock.style.left = onLeft ? `${window.innerWidth - cx - row.offsetWidth}px` : "auto";
+    dock.style.right = onLeft ? "auto" : `${cx}px`;
+    dock.style.top = onTop ? `${window.innerHeight - cy - row.offsetHeight}px` : "auto";
+    dock.style.bottom = onTop ? "auto" : `${cy}px`;
+    dock.style.alignItems = onLeft ? "flex-start" : "flex-end";
+    dock.style.flexDirection = onTop ? "column-reverse" : "column";   // 위쪽에 두면 말풍선은 아래에
+    return { x: cx, y: cy };
+  }
+  function placeDock() {
+    const dock = document.getElementById("r3VoiceDock");
+    if (!dock) return;
+    const p = isPhone() ? savedPos() : null;
+    if (p) applyPos(dock, p.x, p.y);
+    else dock.removeAttribute("style");
+  }
+  function makeDraggable(dock) {
+    const row = dock.querySelector(".r3-voice-row");
+    let start = null, pos = null, dragged = false;
+    row.addEventListener("pointerdown", (e) => {
+      dragged = false;
+      if (!isPhone()) return;
+      const r = row.getBoundingClientRect();
+      start = { px: e.clientX, py: e.clientY, x: window.innerWidth - r.right, y: window.innerHeight - r.bottom };
+      pos = null;
+    });
+    window.addEventListener("pointermove", (e) => {
+      if (!start) return;
+      const dx = e.clientX - start.px, dy = e.clientY - start.py;
+      if (!dragged && Math.hypot(dx, dy) < 8) return;        // 살짝 흔들린 터치는 누르기로 본다
+      dragged = true;
+      e.preventDefault();
+      pos = applyPos(dock, start.x - dx, start.y - dy);
+    }, { passive: false });
+    const end = () => {
+      if (start && pos) { try { window.localStorage.setItem(POS_KEY, JSON.stringify(pos)); } catch (_) {} }
+      start = null;
+    };
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+    row.addEventListener("click", (e) => {                   // 끌어 옮긴 직후의 click 은 버튼 동작으로 치지 않는다
+      if (dragged) { e.stopPropagation(); e.preventDefault(); dragged = false; }
+    }, true);
+    window.addEventListener("resize", renderFab);
   }
 
   function mountDock() {
@@ -254,6 +328,7 @@
     document.body.appendChild(dock);
     dock.querySelector("#r3VoiceFab").addEventListener("click", () => setEnabled(!enabled));
     dock.querySelector("#r3VoiceRe").addEventListener("click", replay);
+    makeDraggable(dock);
     renderFab();
   }
 

@@ -433,7 +433,7 @@ class ExpiryRenewalCheck(PoolObj):
 
         dep_inc = round(((dep - ct.deposit) / ct.deposit) * 100, 2) if ct.deposit > 0 else 0.0
         rent_inc = round(((rent - ct.monthly_rent) / ct.monthly_rent) * 100, 2) if ct.monthly_rent > 0 else 0.0
-        is_same = (dep == ct.deposit and rent == ct.monthly_rent and maint == ct.maintenance_fee)
+        is_same = (dep == ct.deposit and rent == ct.monthly_rent and maint == ct.maintenance_fee and clean == (ct.cleaning_fee or 0))
 
         self.tenant_plan = "STAY"
         self.current_deposit = ct.deposit

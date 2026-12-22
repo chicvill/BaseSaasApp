@@ -196,7 +196,7 @@
             ${fin.carryover_excluded_amount ? `• <span style="color:var(--warn, #f59e0b);font-size:12.5px;">장부이관 과거 누적 이월 수납분(<strong>${fmtWon(fin.carryover_excluded_amount)}</strong>, ${fin.carryover_excluded_count || 0}건)은 연간 수입 왜곡 방지를 위해 당해 수입에서 자동 제외되었습니다.</span><br>` : ""}
             • <strong>① 주택임대 수입 (주거용 면세 호실)</strong>: <strong>${fmtWon(fin.housing_revenue || 0)}</strong>
               ${fin.housing_separate_eligible
-                ? `→ 연 2,000만 원 이하 분리과세(15.4%) 선택 가능: 일반(필요경비율 50%·공제 200만) 예상 <strong>${fmtWon(fin.housing_separate_tax_general || 0)}</strong> / 등록임대(60%·400만) 예상 <strong>${fmtWon(fin.housing_separate_tax_registered || 0)}</strong>`
+                ? `→ 연 2,000만 원 이하 분리과세(15.4%) 선택 가능: 일반(필요경비율 50%·공제 200만) 예상 <strong>${fmtWon(fin.housing_separate_tax_general || 0)}</strong> / 등록임대(60%·400만) 예상 <strong>${fmtWon(fin.housing_separate_tax_registered || 0)}</strong>${fin.has_registered_rental ? `<br><span id="housingRegSplit" style="display:inline-block;margin:4px 0 0 14px;padding:6px 10px;border-radius:8px;background:#eff6ff;border:1px solid #93c5fd;font-size:12.5px;line-height:1.6;">🏛️ <strong>이 건물 적용(호실 구분)</strong>: 등록 민간임대 호실 수입 <strong>${fmtWon(fin.housing_registered_revenue || 0)}</strong>(필요경비율 60%·공제 400만) + 미등록 호실 수입 <strong>${fmtWon(fin.housing_unregistered_revenue || 0)}</strong>(50%·200만) → 분리과세 예상 <strong>${fmtWon(fin.housing_separate_tax_mixed || 0)}</strong><br><span class="bass-muted">등록 혜택은 세무서 사업자등록 등 요건 충족이 전제이며, 혼재 시 공제 적용은 참고용 추정입니다. 신고 전 세무사 확인.</span></span>` : ""}`
                 : `→ 연 2,000만 원 초과로 분리과세 대상 아님 (아래 <strong>종합과세 누진세율 구간</strong>으로 합산 산출)`}<br>
             • <strong>② 상가·사무실 임대 수입 (과세 호실)</strong>: <strong>${fmtWon(fin.commercial_revenue || 0)}</strong>
               → 분리과세 불가 · 실제 필요경비(안분 ${fmtWon(fin.commercial_expense_allocated || 0)}) 차감 후 순소득 <strong>${fmtWon(fin.commercial_noi || 0)}</strong>
@@ -273,7 +273,7 @@
         <div class="bass-muted" style="font-size:12px;margin-top:4px;margin-bottom:8px;">
           • 과세(상가·사무실)와 면세(주거)가 함께 있는 건물의 <strong>공통경비(엘리베이터·공용전기·청소 등) 매입세액은 과세공급비율(${ratioPct}%)로 안분</strong>하여 공제합니다 (원본 매입세액 ${fmtWon(rawInputVatTotal)} → 공제 가능 ${fmtWon(inputVatTotal)}).<br>
           • <strong>적격증빙(세금계산서·사업용카드·현금영수증) + 일반과세자 거래처</strong> 지출만 매입세액 공제되며, 간이과세자 영수증·면세(화재보험)·경조사비·주거전용 수리비는 매입세액에서 제외(종소세 경비로만 반영)됩니다.<br>
-          • 기존 수납 중 부가세가 0원인 건은 임의로 10%를 추정하지 않고 <strong>실제 수납된 부가세만</strong> 집계하여 요약과 표가 100% 일치합니다.
+          • <strong>'부가세 포함' 계약</strong>의 수납은 받은 금액에서 부가세(1/11)를 떼어 집계합니다. 그 밖의 수납은 기록된 부가세만 집계합니다.
         </div>
         <div style="font-weight:700;font-size:13px;margin:8px 0 4px;">📊 부가세 호실별 산출내역 (과세 호실별 1기·2기·연간 집계 · 5줄 스크롤)</div>
         ${vatRoomBreakdown.length ? `<div ${scrollBox5}>

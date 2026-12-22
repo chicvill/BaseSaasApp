@@ -63,6 +63,7 @@
     const bizEmail = ct.tenant_email || (r.tenant && r.tenant.email) || "";
     const bizAddr = ct.tenant_business_address || (r.tenant && r.tenant.business_address) || "";
     const taxReq = Boolean(ct.tax_invoice_requested || bizNo || compName);
+    const vatMode = !ct.vat_target ? "none" : (ct.vat_separate !== false ? "separate" : "included");
     const f = (id, label, val, type, ph) => `<label class="r3-fld">${label}<input id="${id}" class="bass-input" type="${type || "text"}" value="${Bass.escapeHtml(String(val ?? ""))}" ${ph ? `placeholder="${Bass.escapeHtml(ph)}"` : ""}></label>`;
     openModal(`📄 ${Bass.escapeHtml(no)}호 ${Bass.escapeHtml(ct.tenant_name || "")} · 계약내용`, `
       <div class="r3-grid">
@@ -79,6 +80,18 @@
         ${f("cmPayers", "송금자명 (임차인 이름과 다르게 입금될 때 · 쉼표로 구분, 최대 3개)", (ct.payer_names || []).join(", "), "text", "예: 홍길순, (주)시크디자인")}
       </div>
       <div class="bass-muted" style="font-size:12.5px;margin-top:4px;">입금 문자의 이름이 임차인 이름 <strong>또는 송금자명</strong>과 같으면 이 호실로 수납됩니다. 보증금 반환은 계약자(임차인) 명의로 합니다.</div>
+      <div class="bass-card" style="margin-top:10px;padding:10px;background:var(--surface-2, #f8fafc);">
+        <div style="font-weight:700;font-size:13.5px;margin-bottom:4px;">💰 부가세</div>
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;margin:3px 0;cursor:pointer;">
+          <input type="radio" name="cmVatMode" value="none" ${vatMode === "none" ? "checked" : ""}> 부가세 없음
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;margin:3px 0;cursor:pointer;">
+          <input type="radio" name="cmVatMode" value="separate" ${vatMode === "separate" ? "checked" : ""}> 부가세 별도 (월세·관리비 외에 10%를 더해 청구)
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;margin:3px 0;cursor:pointer;">
+          <input type="radio" name="cmVatMode" value="included" ${vatMode === "included" ? "checked" : ""}> 부가세 포함 (입력한 금액에 부가세가 들어 있음)
+        </label>
+      </div>
       <div class="bass-card" style="margin-top:10px;padding:10px;background:var(--surface-2, #f8fafc);">
         <label style="display:flex;align-items:center;gap:6px;font-weight:700;font-size:13.5px;cursor:pointer;">
           <input id="cmTaxInvReq" type="checkbox" ${taxReq ? "checked" : ""}>
@@ -111,9 +124,22 @@
         <div style="font-size:13px;margin-bottom:6px;">🔑 잔금 입금 확인 전입니다. 내 은행 앱에서 직접 확인한 뒤 도어락 정보를 열어 주세요.</div>
         <button id="cmKeys" class="bass-btn bass-btn--sm bass-btn--primary" type="button">🔑 잔금 확인 & 도어락 교부</button></div>` : ""}`);
 
+    const vatModeVal = () => { const el = document.querySelector('input[name="cmVatMode"]:checked'); return el ? el.value : vatMode; };
+    const syncVatRadios = () => {
+      const noneEl = document.querySelector('input[name="cmVatMode"][value="none"]');
+      if (!noneEl) return;
+      if ($m("cmTaxInvReq").checked) {            // 세금계산서 발행 요청 호실은 과세 대상이어야 한다
+        if (vatModeVal() === "none") document.querySelector('input[name="cmVatMode"][value="separate"]').checked = true;
+        noneEl.disabled = true;
+      } else {
+        noneEl.disabled = false;
+      }
+    };
     $m("cmTaxInvReq").addEventListener("change", (ev) => {
       $m("cmTaxBizWrap").style.display = ev.target.checked ? "grid" : "none";
+      syncVatRadios();
     });
+    syncVatRadios();
     const dlPdf = $m("cmDownloadPdf");
     if (dlPdf) {
       dlPdf.addEventListener("click", () => {
@@ -143,7 +169,8 @@
           deposit: Number($m("cmDep").value || 0), monthly_rent: Number($m("cmRent").value || 0), maintenance_fee: Number($m("cmFee").value || 0), cleaning_fee: Number($m("cmClean").value || 0),
           move_in_date: $m("cmIn").value, expiry_date: $m("cmEx").value, tenant_name: tenantName, tenant_phone: $m("cmTel").value, payer_names: $m("cmPayers").value.split(/[,，、]/).map((x) => x.trim()).filter(Boolean), memo: $m("cmMemo").value,
           tax_invoice_requested: reqInv,
-          vat_target: reqInv,
+          vat_target: vatModeVal() !== "none" || reqInv,
+          vat_separate: vatModeVal() === "none" ? ct.vat_separate !== false : vatModeVal() === "separate",
           tenant_business_number: reqInv ? $m("cmBizNo").value.trim() : "",
           tenant_company_name: reqInv ? $m("cmComp").value.trim() : "",
           tenant_ceo_name: reqInv ? $m("cmCeo").value.trim() : "",
@@ -781,7 +808,8 @@
       if (!co) { box.innerHTML = ""; return; }
       const label = { DRAFT: "💾 임시 저장됨 — 임차인에게 보이지 않습니다. 정산을 마치면 '임차인에게 게시'에 체크하고 보내세요.", REQUESTED: "🚪 임차인이 퇴실을 신청했습니다(희망일 " + (co.desired_date || "미정") + "). 금액을 입력해 정산서를 보내세요.", CALCULATED: (co.tenant_checked_at ? `✅ 임차인이 정산 내역을 확인했습니다(${String(co.tenant_checked_at).slice(5, 16).replace("T", " ")}) — 계좌 입력·동의 대기` : "📤 정산서를 보냈습니다 — 임차인 확인·동의 대기"), AGREED: "✍️ 임차인이 동의하고 계좌를 입력했습니다 — 송금 후 아래 단추를 누르세요", PAID: "💸 송금 표시 완료 — 임차인 수취 확인 대기(7일 안에 이의 없으면 자동 확정)", DISPUTED: "⚠️ 임차인 이의: " + (co.dispute_note || "") + " — 채팅·통화로 협의한 뒤 금액을 고쳐 다시 보내세요" }[co.status] || co.status;
       box.innerHTML = `<div class="bass-card" style="padding:10px;font-size:13px;line-height:1.7;"><strong>${Bass.escapeHtml(label)}</strong>
-        ${co.status === "AGREED" ? `<br>예금주 <strong>${Bass.escapeHtml(co.account_holder || "")}</strong> · 계좌 <strong>${Bass.escapeHtml(co.refund_bank_account || "")}</strong> · 반환액 <strong>${fmtWon(co.refund_amount)}</strong><br><button id="moPaid" class="bass-btn bass-btn--sm bass-btn--primary" type="button" style="min-height:44px;margin-top:6px;">💸 송금 완료 표시</button>` : ""}</div>`;
+        ${co.status === "AGREED" ? `<br>예금주 <strong>${Bass.escapeHtml(co.account_holder || "")}</strong> · 계좌 <strong>${Bass.escapeHtml(co.refund_bank_account || "")}</strong> · 반환액 <strong>${fmtWon(co.refund_amount)}</strong><br><button id="moPaid" class="bass-btn bass-btn--sm bass-btn--primary" type="button" style="min-height:44px;margin-top:6px;">💸 송금 완료 표시</button>` : ""}</div>${["CALCULATED", "AGREED", "PAID"].includes(co.status) ? lessorConfirmHtml(co) : ""}`;
+      bindLessorConfirm(co);
       const paid = $m("moPaid");
       if (paid) paid.addEventListener("click", function () {
         if (!window.confirm(`${co.account_holder || ""} 님 계좌로 ${fmtWon(co.refund_amount)}을 실제로 송금한 뒤 눌러 주세요. 표시하면 임차인에게 수취 확인 요청이 갑니다.`)) return;
@@ -793,6 +821,36 @@
         });
       });
     };
+    function lessorConfirmHtml(co) {
+      const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      return `<details class="bass-card" style="margin-top:8px;padding:10px;font-size:13px;">
+        <summary style="cursor:pointer;font-weight:800;min-height:32px;">📞 임차인이 앱을 쓰지 않나요? 통화 확인 후 퇴실 확정</summary>
+        <div class="bass-muted" style="margin:6px 0;line-height:1.6;">보증금을 <strong>실제로 환불한 뒤</strong>에만 사용하세요. 임차인 동의가 아닌 <strong>임대인 직접 확정</strong>으로 기록되며, 계약이 종료되고 호실이 공실이 됩니다. 되돌릴 수 없습니다.</div>
+        <label class="r3-fld">환불일<input id="moLcDate" class="bass-input" type="date" max="${today}" value="${today}"></label>
+        <label class="r3-fld">실제 환불 금액(원)<input id="moLcAmount" class="bass-input" type="number" min="0" value="${Number(co.refund_amount || 0)}"></label>
+        <label class="r3-fld">확인 방법<select id="moLcMethod" class="bass-input"><option value="">선택하세요</option><option>전화 통화</option><option>문자</option><option>대면</option><option>기타</option></select></label>
+        <label class="r3-fld">메모(금액이 다르면 이유 필수 · 계좌번호는 적지 마세요)<input id="moLcNote" class="bass-input" maxlength="200"></label>
+        <button id="moLcDone" class="bass-btn bass-btn--sm bass-btn--primary" type="button" style="min-height:44px;margin-top:6px;">📞 퇴실 확정</button>
+      </details>`;
+    }
+    function bindLessorConfirm(co) {
+      const btn = $m("moLcDone");
+      if (!btn) return;
+      btn.addEventListener("click", function () {
+        const method = $m("moLcMethod").value, amount = num("moLcAmount");
+        if (!method) { Bass.updateAppAlert("warning", "확인 방법을 선택해 주세요."); return; }
+        if (!window.confirm(`${no}호 ${ct.tenant_name}님 — ${$m("moLcDate").value}에 ${fmtWon(amount)}을 환불했고 ${method}로 확인했습니까?\n확정하면 계약이 종료되고 공실이 됩니다. 되돌릴 수 없습니다.`)) return;
+        Bass.withLock(this, async () => {
+          const res = await Bass.api(APP_ID, `/checkout/${co.id}/lessor-confirm`, {
+            method: "POST",
+            body: { branch: S.currentBranch, refunded_on: $m("moLcDate").value, refunded_amount: amount, method, note: $m("moLcNote").value.trim() },
+          });
+          closeModal();
+          Bass.updateAppAlert("success", res.message);
+          await L.refresh();
+        });
+      });
+    }
     drawState();
     $m("moDone").addEventListener("click", function () {
       Bass.withLock(this, async () => {
@@ -1756,6 +1814,8 @@
     const rent0 = ecPrev && ec.proposed_monthly_rent != null ? Number(ec.proposed_monthly_rent) : (nt.monthly_rent != null ? Number(nt.monthly_rent) : curRent);
     const fee0 = ecPrev && ec.proposed_maintenance_fee != null ? Number(ec.proposed_maintenance_fee) : (nt.maintenance_fee != null ? Number(nt.maintenance_fee) : curFee);
     const term0 = Number((ecPrev && ec.proposed_term_months) || nt.lease_term_months || 12);
+    const curClean = Number(ct.cleaning_fee || 0);
+    const clean0 = nt.cleaning_fee != null ? Number(nt.cleaning_fee) : curClean;
     const phone = ct.tenant_phone || (r.tenant && r.tenant.phone) || "";
     const isActivated = Boolean(r.tenant_activated);
     const optList = (Array.isArray(r.option_list) ? r.option_list : [])
@@ -1803,6 +1863,7 @@
           <label class="r3-fld">연장 월세(원) <small class="bass-muted">상한 ${fmtWon(maxRent)}</small><input id="rnRent" class="bass-input" type="number" min="0" value="${rent0}"></label>
           <label class="r3-fld">관리비(원)<input id="rnFee" class="bass-input" type="number" min="0" value="${fee0}"></label>
           <label class="r3-fld">연장 기간(개월)<input id="rnTerm" class="bass-input" type="number" min="1" max="60" value="${term0}"></label>
+          <label class="r3-fld">퇴실 청소비(원) <small class="bass-muted">0 = 약정 없음</small><input id="rnClean" class="bass-input" type="number" min="0" value="${clean0}"></label>
         </div>
         <label class="r3-fld" style="margin-top:8px;">연장 안내 메모 (선택)<input id="rnNote" class="bass-input" value="${E((ec && ec.renewal_note) || "")}" placeholder="예: 기존 조건 유지 또는 5% 이내 조정 연장 안내"></label>
         <div style="display:grid;gap:8px;margin-top:12px;">
@@ -1817,7 +1878,7 @@
           <span>임차인: <strong>${E(ct.tenant_name || "-")}</strong> (${E(phone || "-")})</span>
           ${isActivated ? '<span class="bass-badge bass-badge--ok">✅ 앱 가입 완료</span>' : '<span class="bass-badge bass-badge--warn">⚠️ 앱 미가입 임차인</span>'}
         </div>
-        <div>만기일: <strong>${E(dotDate(ct.expiry_date) || "-")}</strong> · 현재: 보 <strong>${fmtWon(curDep)}</strong> · 월 <strong>${fmtWon(curRent)}</strong> · 관 <strong>${fmtWon(curFee)}</strong></div>
+        <div>만기일: <strong>${E(dotDate(ct.expiry_date) || "-")}</strong> · 현재: 보 <strong>${fmtWon(curDep)}</strong> · 월 <strong>${fmtWon(curRent)}</strong> · 관 <strong>${fmtWon(curFee)}</strong> · 청소비 <strong>${fmtWon(curClean)}</strong></div>
         <div class="bass-muted">법정 5% 상한: 보증금 ${fmtWon(maxDep)} / 월세 ${fmtWon(maxRent)} (임차인이 당일 등기부를 직접 열람·AI 확인 후 서명합니다)</div>
         ${optList.length ? `<div style="margin-top:3px;color:#475569;">🛋️ 호실 옵션: ${E(optList.join(", "))}</div>` : ""}
       </div>
@@ -1848,6 +1909,11 @@
       const fe = Number($m("rnFee").value || 0);
       const tm = Math.max(1, Number($m("rnTerm").value || 12));
       const note = ($m("rnNote").value || "").trim();
+      const cl = Math.max(0, Number($m("rnClean").value || 0));
+      if (cl > d) {
+        Bass.updateAppAlert("warning", "퇴실 청소비는 보증금 이내로 입력해 주세요.");
+        return null;
+      }
       if (curDep > 0 && d > maxDep) {
         Bass.updateAppAlert("warning", `보증금은 법정 5% 상한(${fmtWon(maxDep)}) 이내로 입력해 주세요.`);
         return null;
@@ -1856,7 +1922,7 @@
         Bass.updateAppAlert("warning", `월세는 법정 5% 상한(${fmtWon(maxRent)}) 이내로 입력해 주세요.`);
         return null;
       }
-      return { d, rt, fe, tm, note };
+      return { d, rt, fe, tm, note, cl };
     };
     const startOrSyncRenewal = async (v) => {
       return await Bass.api(APP_ID, "/expiry/preview-renewal", {
@@ -1868,6 +1934,7 @@
           proposed_monthly_rent: v.rt,
           proposed_maintenance_fee: v.fe,
           proposed_term_months: v.tm,
+          proposed_cleaning_fee: v.cl,
           renewal_note: v.note || "기존 임차인 연장 재계약 조건을 안내드립니다.",
           open_cosign_session: true,
         },
@@ -1883,7 +1950,7 @@
           const sid = chk.cosign_session_id || (liveRen && liveRen.id) || "";
           const targetPath = (res && (res.guest_renewal_url || res.invite_url)) || `/rent3_contract/?session=${encodeURIComponent(sid)}&role=tenant`;
           const fullUrl = `${shareOrigin()}${targetPath}`;
-          const msg = `[${bname}] ${no}호 ${ct.tenant_name}님, 계약 만기(${dotDate(ct.expiry_date)})를 앞두고 비대면 연장 재계약 창을 열었습니다.\n보증금 ${fmtWon(v.d)} / 월세 ${fmtWon(v.rt)} / 관리비 ${fmtWon(v.fe)} (${v.tm}개월 연장)\n연말정산 자료 및 계약서 보관을 위해 아래 링크에서 입주 회원가입(또는 로그인) 후 최신 등기부등본 확인과 자필 전자서명으로 재계약이 완료됩니다.\n${fullUrl}`;
+          const msg = `[${bname}] ${no}호 ${ct.tenant_name}님, 계약 만기(${dotDate(ct.expiry_date)})를 앞두고 비대면 연장 재계약 창을 열었습니다.\n보증금 ${fmtWon(v.d)} / 월세 ${fmtWon(v.rt)} / 관리비 ${fmtWon(v.fe)}${v.cl > 0 ? ` / 퇴실 청소비 ${fmtWon(v.cl)}` : ""} (${v.tm}개월 연장)\n연말정산 자료 및 계약서 보관을 위해 아래 링크에서 입주 회원가입(또는 로그인) 후 최신 등기부등본 확인과 자필 전자서명으로 재계약이 완료됩니다.\n${fullUrl}`;
           await L.refresh();
           await copyAndSms(msg, phone);
           Bass.updateAppAlert("success", `${no}호 연장 재계약 안내 문자를 준비했습니다.`);
@@ -1918,7 +1985,7 @@
           const sid = chk.cosign_session_id || (liveRen && liveRen.id) || "";
           const targetPath = (res && res.guest_renewal_url) || `/rent3_contract/?session=${encodeURIComponent(sid)}&role=tenant`;
           const url = `${shareOrigin()}${targetPath}`;
-          const msg = `[${bldgName()}] ${no}호 ${ct.tenant_name}님, 계약 만기(${dotDate(ct.expiry_date)})를 앞두고 비대면 연장 재계약 창을 열었습니다.\n보증금 ${fmtWon(v.d)} / 월세 ${fmtWon(v.rt)} / 관리비 ${fmtWon(v.fe)} (${v.tm}개월 연장)\n아래 링크에서 입주 회원가입(또는 로그인) 후 당일 등기부 확인 및 자필 전자서명으로 비대면 재계약이 완료됩니다.\n${url}`;
+          const msg = `[${bldgName()}] ${no}호 ${ct.tenant_name}님, 계약 만기(${dotDate(ct.expiry_date)})를 앞두고 비대면 연장 재계약 창을 열었습니다.\n보증금 ${fmtWon(v.d)} / 월세 ${fmtWon(v.rt)} / 관리비 ${fmtWon(v.fe)}${v.cl > 0 ? ` / 퇴실 청소비 ${fmtWon(v.cl)}` : ""} (${v.tm}개월 연장)\n아래 링크에서 입주 회원가입(또는 로그인) 후 당일 등기부 확인 및 자필 전자서명으로 비대면 재계약이 완료됩니다.\n${url}`;
           await L.refresh();
           await copyAndSms(msg, phone);
           Bass.updateAppAlert("success", `${no}호 연장 계약 조건을 저장하고 임차인 호출 문자를 준비했습니다.`);

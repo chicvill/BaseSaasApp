@@ -77,7 +77,7 @@ def check_identity() -> None:
     if hops.isdigit() and int(hops) >= 1:
         add("OK", "RENT3_TRUSTED_PROXY_HOPS", f"로그인 제한이 프록시 {hops}단 뒤의 실제 접속 주소를 씁니다")
     else:
-        add("WARN", "RENT3_TRUSTED_PROXY_HOPS", "프록시(Traefik) 뒤라면 1 로 설정하세요. 없으면 모든 사용자가 프록시 주소 하나로 보여 30회 실패 시 전원이 잠깁니다")
+        add("WARN", "RENT3_TRUSTED_PROXY_HOPS", "리버스 프록시(Cloudflare Tunnel/Nginx 등) 뒤라면 1 로 설정하세요. 없으면 모든 사용자가 프록시 주소 하나로 보여 30회 실패 시 전원이 잠깁니다")
 
 
 def check_data() -> None:
@@ -88,7 +88,7 @@ def check_data() -> None:
     if not env("RENT3_POOL_DIR"):
         add("FAIL", "RENT3_POOL_DIR", "미지정 — 데이터가 컨테이너 안에 쌓여 재배포하면 사라집니다. 영구 볼륨 경로로 지정하세요")
     elif pool_dir.startswith(ROOT + os.sep) and not env("RENT3_ALLOW_POOL_IN_APP"):
-        add("WARN", "RENT3_POOL_DIR", f"{pool_dir} 는 앱 폴더 안입니다. 이 경로가 영구 볼륨으로 마운트돼 있는지 Coolify 에서 확인하세요")
+        add("WARN", "RENT3_POOL_DIR", f"{pool_dir} 는 앱 폴더 안입니다. Ubuntu 직접 배포 시 git 정리로 덮이지 않도록 /etc/basesaasapp.env 및 일일 백업 대상을 확인하세요")
     else:
         add("OK", "RENT3_POOL_DIR", f"{pool_dir}")
     if not os.path.isdir(pool_dir):

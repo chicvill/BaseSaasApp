@@ -53,6 +53,7 @@ class ContractEditReq(BaseModel):
     tenant_email: Optional[str] = None
     tenant_business_address: Optional[str] = None
     vat_target: Optional[bool] = None
+    vat_separate: Optional[bool] = None        # True=월세·관리비 외 10% 별도 청구, False=금액에 부가세 포함
     tax_invoice_requested: Optional[bool] = None
 
 
@@ -159,9 +160,48 @@ class CheckoutPaidReq(BaseModel):
     memo: str = ""
 
 
+class CheckoutLessorConfirmReq(BaseModel):
+    branch: str = "main"
+    refunded_on: str
+    refunded_amount: int
+    method: str
+    note: str = ""
+
+
 class RentHomeReportCompleteReq(BaseModel):
     branch: str = "main"
     memo: str = ""
+
+
+class GuaranteeConsentReq(BaseModel):
+    branch: str = "main"
+    consenter_name: str = ""
+    signature_image: str = ""
+    method: str = "E_SIGN"        # E_SIGN(화면 자필서명) | PAPER(종이 서명본 보관)
+    memo: str = ""
+
+
+class GuaranteeEnrollReq(BaseModel):
+    branch: str = "main"
+    insurer: str = ""
+    policy_no: str = ""
+    coverage_amount: int = 0
+    start: str = ""
+    end: str = ""
+
+
+class GuaranteeOtherWaiverReq(BaseModel):
+    branch: str = "main"
+    reason: str = ""
+
+
+class RentalDisclosureReq(BaseModel):
+    branch: str = "main"
+    senior_lien: str = ""         # NONE | EXISTS
+    lien_type: str = ""
+    lien_amount: int = 0
+    lien_date: str = ""
+    tax_arrears: str = ""         # NONE | EXISTS
 
 
 @router.post("/contracts/edit")
@@ -232,6 +272,8 @@ def edit_contract(req: ContractEditReq):
         ct.vat_target = req.vat_target
     elif req.tax_invoice_requested is not None:
         ct.vat_target = req.tax_invoice_requested
+    if req.vat_separate is not None:
+        ct.vat_separate = req.vat_separate
     ct.vat = ct.compute_vat()
     if terms_changed:
         from apps.rent_dist._rent3_core import registered_rental as _rr_mod
@@ -656,6 +698,20 @@ def mark_checkout_paid(settlement_id: str, req: Optional[CheckoutPaidReq] = None
     }
 
 
+@router.post("/checkout/{settlement_id}/lessor-confirm")
+def lessor_confirm_checkout(settlement_id: str, req: CheckoutLessorConfirmReq):
+    """임차인이 앱을 쓰지 않을 때: 환불 사실을 적어 임대인이 직접 퇴실을 확정한다(계약 종료·임차인 퇴실·공실 전환)."""
+    s = CheckOutSettlement.require(settlement_id)
+    if normalize_branch_id(s.branch) != normalize_branch_id(req.branch):
+        raise Forbidden("다른 지점의 정산서는 처리할 수 없습니다.")
+    s.lessor_confirm(req.refunded_on, req.refunded_amount, req.method, req.note, app_source=APP_SRC)
+    return {
+        "success": True,
+        "message": f"{s.room_no}호 퇴실을 확정했습니다. 계약을 종료하고 공실로 바꿨습니다.",
+        "settlement": s.model_dump(),
+    }
+
+
 @router.post("/checkout/{settlement_id}/complete")
 def complete_checkout(settlement_id: str, req: Optional[CheckoutPaidReq] = None):
     """(예전 이름) 송금 완료 표시 — mark-paid 와 같다. 퇴실 확정은 임차인 수취 확인 뒤에 이루어진다."""
@@ -675,3 +731,85 @@ def complete_renthome_report(contract_id: str, req: Optional[RentHomeReportCompl
         "message": f"{ct.room_no}호({ct.tenant_name}님) 렌트홈 임대차계약 신고 완료를 기록했습니다.",
         "contract": ct.model_dump(),
     }
+
+
+def _own_registered_contract(contract_id: str, branch: str) -> Contract:
+    """지점 소유 확인 + 등록 민간임대주택 계약인지 확인."""
+    from apps.rent_dist._rent3_core import registered_rental as _rr_mod
+    ct = Contract.require(contract_id)
+    if branch and normalize_branch_id(ct.branch) != normalize_branch_id(branch):
+        raise Forbidden("다른 지점의 계약은 처리할 수 없습니다.")
+    if not _rr_mod.is_tracked_contract(ct):
+        raise DomainError("등록 민간임대주택 호실의 진행 중 계약이 아닙니다.", hint="건물 정보에서 등록 임대주택과 대상 호실을 먼저 설정해 주세요.")
+    return ct
+
+
+@router.get("/contracts/{contract_id}/registered-rental")
+def get_registered_rental_info(contract_id: str, branch: str = ""):
+    """등록 민간임대주택 계약의 보증 상태·표준계약서 확인란·등록 정보."""
+    from apps.rent_dist._rent3_core import registered_rental as _rr_mod
+    ct = _own_registered_contract(contract_id, branch)
+    b = Building.get(ct.id_building) if ct.id_building else Building.first(branch=ct.branch)
+    return {
+        "success": True,
+        "contract_id": ct.id,
+        "room_no": ct.room_no,
+        "tenant_name": ct.tenant_name,
+        "guarantee": _rr_mod.guarantee_assessment(ct, b),
+        "disclosure": _rr_mod.derive_disclosure(ct, b),
+        "registration": ct.rental_reg_snapshot or _rr_mod.reg_snapshot(b),
+        "pdf_url": f"/api/rent3_lessor/contracts/{ct.id}/contract.pdf",
+    }
+
+
+@router.post("/contracts/{contract_id}/deposit-guarantee/consent")
+def record_deposit_guarantee_consent(contract_id: str, req: GuaranteeConsentReq):
+    """최우선변제금 이하 보증금: 임차인의 '임대보증금 보증 미가입 동의'(자필 전자서명)를 계약서 별첨으로 기록한다."""
+    from apps.rent_dist._rent3_core import registered_rental as _rr_mod
+    ct = _own_registered_contract(contract_id, req.branch)
+    _rr_mod.record_guarantee_consent(
+        ct, consenter_name=req.consenter_name, signature_image=req.signature_image,
+        method=req.method, memo=req.memo, app_source=APP_SRC,
+    )
+    return {
+        "success": True,
+        "message": f"{ct.room_no}호({ct.tenant_name}님) 임대보증금 보증 미가입 동의를 기록하고 계약서 PDF 별첨에 반영했습니다.",
+        "guarantee": _rr_mod.guarantee_assessment(ct),
+    }
+
+
+@router.post("/contracts/{contract_id}/deposit-guarantee/enroll")
+def record_deposit_guarantee_enroll(contract_id: str, req: GuaranteeEnrollReq):
+    """임대보증금 보증 가입(보증서 번호·보증기간)을 등록하고 만료 알림을 켠다."""
+    from apps.rent_dist._rent3_core import registered_rental as _rr_mod
+    ct = _own_registered_contract(contract_id, req.branch)
+    _rr_mod.record_guarantee_enrollment(
+        ct, insurer=req.insurer, policy_no=req.policy_no, coverage_amount=req.coverage_amount,
+        start=req.start, end=req.end, app_source=APP_SRC,
+    )
+    return {
+        "success": True,
+        "message": f"{ct.room_no}호 임대보증금 보증 가입을 등록했습니다. 보증기간 만료 60일 전에 알려 드립니다.",
+        "guarantee": _rr_mod.guarantee_assessment(ct),
+    }
+
+
+@router.post("/contracts/{contract_id}/deposit-guarantee/waive-other")
+def record_deposit_guarantee_other_waiver(contract_id: str, req: GuaranteeOtherWaiverReq):
+    """최우선변제금 동의 외 사유로 가입이 면제되는 경우를 사유와 함께 기록한다."""
+    from apps.rent_dist._rent3_core import registered_rental as _rr_mod
+    ct = _own_registered_contract(contract_id, req.branch)
+    _rr_mod.record_guarantee_other_waiver(ct, req.reason, app_source=APP_SRC)
+    return {"success": True, "message": f"{ct.room_no}호 보증 면제(기타 사유)를 기록했습니다.", "guarantee": _rr_mod.guarantee_assessment(ct)}
+
+
+@router.post("/contracts/{contract_id}/rental-disclosure")
+def record_rental_disclosure(contract_id: str, req: RentalDisclosureReq):
+    """표준임대차계약서 확인란(선순위 담보권·국세/지방세 체납)을 기록한다."""
+    from apps.rent_dist._rent3_core import registered_rental as _rr_mod
+    ct = _own_registered_contract(contract_id, req.branch)
+    _rr_mod.record_disclosure(
+        ct, senior_lien=req.senior_lien, lien_type=req.lien_type, lien_amount=req.lien_amount,
+        lien_date=req.lien_date, tax_arrears=req.tax_arrears, app_source=APP_SRC,
+    )
+    return {"success": True, "message": f"{ct.room_no}호 계약서 권리관계 확인란을 저장하고 계약서 PDF에 반영했습니다.", "disclosure": _rr_mod.derive_disclosure(ct)}

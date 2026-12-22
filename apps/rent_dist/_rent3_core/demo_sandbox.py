@@ -8,16 +8,19 @@ apps/rent_dist/_rent3_core/demo_sandbox.py — 회원가입 없는 포털 무료
 """
 from __future__ import annotations
 
+import os
 import re
 import uuid
 from datetime import datetime, timedelta
-from typing import Tuple
+from typing import Optional, Set, Tuple
 
 from .models import Building, Contract, Lessor, Pay, Room, Tenant, date_today
+from .pool import pool
 from . import contract_pdf, franchise as fr, listing_pdf, passwords as pwd
 
 DEMO_BRANCH = "demo"
 DEMO_TTL_HOURS = 2.0
+_DEMO_PDF_RE = re.compile(r"^(?:ct|room)_(demo(?:_[a-z0-9]+)?)(?:_|\.)")
 
 
 def is_demo_branch(branch: str) -> bool:
@@ -56,13 +59,100 @@ def _demo_identity(name: str, phone: str, birth6: str) -> dict:
     })
 
 
+def _safe_remove_upload_file(uploads_root: str, target_path: str) -> bool:
+    """uploads 폴더 내부 파일만 안전하게 삭제한다(경로 탈출 방지)."""
+    try:
+        real_root = os.path.realpath(uploads_root)
+        real_target = os.path.realpath(target_path)
+        if not (real_target.startswith(real_root + os.sep) and os.path.isfile(real_target)):
+            return False
+        os.remove(real_target)
+        return True
+    except OSError:
+        return False
+
+
+def _remove_demo_upload_files(
+    branch: str,
+    contract_ids: Set[str],
+    room_ids: Set[str],
+    rel_paths: Set[str],
+) -> int:
+    """특정 demo_* 지점에 속한 계약서·매물안내서 PDF 및 업로드 첨부 파일을 삭제한다."""
+    if not is_demo_branch(branch):
+        return 0
+    pool_dir = pool().pool_dir
+    uploads_root = os.path.join(pool_dir, "uploads")
+    if not os.path.isdir(uploads_root):
+        return 0
+    removed = 0
+    candidates: Set[str] = set()
+    for cid in contract_ids:
+        candidates.add(os.path.join(uploads_root, "contracts", f"{cid}.pdf"))
+    for rid in room_ids:
+        candidates.add(os.path.join(uploads_root, "listing_pdfs", f"{rid}.pdf"))
+    for rel in rel_paths:
+        clean = str(rel or "").strip().replace("\\", "/").lstrip("/")
+        if clean.startswith("uploads/"):
+            candidates.add(os.path.join(pool_dir, clean))
+    prefix_re = re.compile(rf"^(?:ct|room)_{re.escape(branch)}(?:_|\.)")
+    for sub in ("contracts", "listing_pdfs"):
+        sub_dir = os.path.join(uploads_root, sub)
+        if not os.path.isdir(sub_dir):
+            continue
+        try:
+            for fname in os.listdir(sub_dir):
+                if prefix_re.match(fname):
+                    candidates.add(os.path.join(sub_dir, fname))
+        except OSError:
+            continue
+    for path in candidates:
+        if _safe_remove_upload_file(uploads_root, path):
+            removed += 1
+    return removed
+
+
+def purge_orphan_demo_uploads(live_branches: Optional[Set[str]] = None) -> int:
+    """JSON 레코드가 이미 사라진 만료 체험(demo_*)의 잔여 PDF 파일까지 정리한다(실제 운영 파일 절대 미접촉)."""
+    pool_dir = pool().pool_dir
+    uploads_root = os.path.join(pool_dir, "uploads")
+    if not os.path.isdir(uploads_root):
+        return 0
+    active = live_branches if live_branches is not None else {b.branch for b in Building.all() if is_demo_branch(b.branch)}
+    removed = 0
+    for sub in ("contracts", "listing_pdfs"):
+        sub_dir = os.path.join(uploads_root, sub)
+        if not os.path.isdir(sub_dir):
+            continue
+        try:
+            for fname in os.listdir(sub_dir):
+                m = _DEMO_PDF_RE.match(fname)
+                if not m:
+                    continue
+                if any(
+                    fname.startswith((f"ct_{act}_", f"ct_{act}.", f"room_{act}_", f"room_{act}."))
+                    for act in active
+                ):
+                    continue
+                br = m.group(1)
+                if is_demo_branch(br):
+                    if _safe_remove_upload_file(uploads_root, os.path.join(sub_dir, fname)):
+                        removed += 1
+        except OSError:
+            continue
+    return removed
+
+
 def cleanup_demo_sandbox(branch: str) -> int:
-    """특정 체험 지점(demo 또는 demo_<id>)의 모든 데이터를 안전하게 삭제한다. 실제 운영 지점은 절대 건드리지 않는다."""
+    """특정 체험 지점(demo 또는 demo_<id>)의 모든 데이터와 PDF 파일을 안전하게 삭제한다. 실제 운영 지점은 절대 건드리지 않는다."""
     if not is_demo_branch(branch):
         return 0
     from .cosign import CoSignSession
     from .ops import DirectChat, ExpiryRenewalCheck, MaintenanceTicket, RentBillingNotice
 
+    contract_ids: Set[str] = set()
+    room_ids: Set[str] = set()
+    rel_paths: Set[str] = set()
     removed = 0
     for model_cls in (
         Pay,
@@ -82,11 +172,29 @@ def cleanup_demo_sandbox(branch: str) -> int:
         except Exception:
             items = [x for x in model_cls.all() if getattr(x, "branch", "") == branch]
         for obj in items:
+            if model_cls is Contract and getattr(obj, "id", ""):
+                contract_ids.add(obj.id)
+                if getattr(obj, "contract_photo_file", ""):
+                    rel_paths.add(obj.contract_photo_file)
+            elif model_cls is Room and getattr(obj, "id", ""):
+                room_ids.add(obj.id)
+                for attr in ("registry_info", "building_ledger_info"):
+                    info = getattr(obj, attr, None)
+                    if isinstance(info, dict) and info.get("file"):
+                        rel_paths.add(str(info["file"]))
+            elif model_cls is CoSignSession:
+                for ph in (getattr(obj, "facility_photos", None) or []):
+                    if isinstance(ph, dict) and ph.get("file"):
+                        rel_paths.add(str(ph["file"]))
+                rr = getattr(obj, "renewal_registry_read", None)
+                if isinstance(rr, dict) and rr.get("file"):
+                    rel_paths.add(str(rr["file"]))
             try:
                 obj.delete(action="demo_cleanup", app_source="rent3_portal")
                 removed += 1
             except Exception:
                 pass
+    removed += _remove_demo_upload_files(branch, contract_ids, room_ids, rel_paths)
     return removed
 
 
@@ -117,6 +225,10 @@ def purge_expired_demo_sandboxes(ttl_hours: float = DEMO_TTL_HOURS, exclude_bran
     total = 0
     for br in demo_branches:
         total += cleanup_demo_sandbox(br)
+    live_after = {b.branch for b in Building.all() if is_demo_branch(b.branch)}
+    if exclude_branch and is_demo_branch(exclude_branch):
+        live_after.add(exclude_branch)
+    total += purge_orphan_demo_uploads(live_branches=live_after)
     return total
 
 

@@ -1,0 +1,476 @@
+{
+ "_note": "국세청 '세금계산서등록양식(일반).xls'(파일 저장일 2024-08-23, NTS)에서 읽은 구성. 헤더가 템플릿과 한 글자라도 다르면 출력을 거부한다. 양식이 바뀌면 템플릿을 새로 받아 이 파일을 다시 만든다.",
+ "form_version": "세금계산서등록양식(일반) · NTS 저장 2024-08-23",
+ "template": "hometax_template.xlsx",
+ "sheet": "엑셀업로드양식",
+ "header_row": 6,
+ "first_data_row": 7,
+ "batch_size": 50,
+ "batch_note": "양식 안내: 한 파일 최대 100건 입력, 발급은 최대 50건씩 처리. 보수적으로 50건씩 나눈다.",
+ "columns": [
+  {
+   "letter": "A",
+   "header": "전자(세금)계산서 종류\n(01:일반, 02:영세율)",
+   "field": "doc_type",
+   "format": "text",
+   "required": true,
+   "max_bytes": 2
+  },
+  {
+   "letter": "B",
+   "header": "작성일자",
+   "field": "write_date",
+   "format": "date_yyyymmdd",
+   "required": true,
+   "max_bytes": 8
+  },
+  {
+   "letter": "C",
+   "header": "공급자 등록번호\n(\"-\" 없이 입력)",
+   "field": "supplier_biz_no",
+   "format": "digits",
+   "required": true,
+   "max_bytes": 10
+  },
+  {
+   "letter": "D",
+   "header": "공급자\n 종사업장번호",
+   "field": "blank",
+   "format": "text",
+   "required": false,
+   "max_bytes": 4
+  },
+  {
+   "letter": "E",
+   "header": "공급자 상호",
+   "field": "supplier_name",
+   "format": "text",
+   "required": true,
+   "max_bytes": 70
+  },
+  {
+   "letter": "F",
+   "header": "공급자 성명",
+   "field": "supplier_ceo",
+   "format": "text",
+   "required": true,
+   "max_bytes": 30
+  },
+  {
+   "letter": "G",
+   "header": "공급자 사업장주소",
+   "field": "supplier_address",
+   "format": "text",
+   "required": false,
+   "max_bytes": 150
+  },
+  {
+   "letter": "H",
+   "header": "공급자 업태",
+   "field": "supplier_biz_type",
+   "format": "text",
+   "required": false,
+   "max_bytes": 40
+  },
+  {
+   "letter": "I",
+   "header": "공급자 종목",
+   "field": "supplier_biz_item",
+   "format": "text",
+   "required": false,
+   "max_bytes": 60
+  },
+  {
+   "letter": "J",
+   "header": "공급자 이메일",
+   "field": "supplier_email",
+   "format": "text",
+   "required": false,
+   "max_bytes": 40
+  },
+  {
+   "letter": "K",
+   "header": "공급받는자 등록번호\n(\"-\" 없이 입력)",
+   "field": "buyer_biz_no",
+   "format": "digits",
+   "required": true,
+   "max_bytes": 13
+  },
+  {
+   "letter": "L",
+   "header": "공급받는자 \n종사업장번호",
+   "field": "blank",
+   "format": "text",
+   "required": false,
+   "max_bytes": 4
+  },
+  {
+   "letter": "M",
+   "header": "공급받는자 상호",
+   "field": "buyer_name",
+   "format": "text",
+   "required": true,
+   "max_bytes": 70
+  },
+  {
+   "letter": "N",
+   "header": "공급받는자 성명",
+   "field": "buyer_ceo",
+   "format": "text",
+   "required": true,
+   "max_bytes": 30
+  },
+  {
+   "letter": "O",
+   "header": "공급받는자 사업장주소",
+   "field": "blank",
+   "format": "text",
+   "required": false,
+   "max_bytes": 150
+  },
+  {
+   "letter": "P",
+   "header": "공급받는자 업태",
+   "field": "blank",
+   "format": "text",
+   "required": false,
+   "max_bytes": 40
+  },
+  {
+   "letter": "Q",
+   "header": "공급받는자 종목",
+   "field": "blank",
+   "format": "text",
+   "required": false,
+   "max_bytes": 60
+  },
+  {
+   "letter": "R",
+   "header": "공급받는자 이메일1",
+   "field": "buyer_email",
+   "format": "text",
+   "required": false,
+   "max_bytes": 40
+  },
+  {
+   "letter": "S",
+   "header": "공급받는자 이메일2",
+   "field": "blank",
+   "format": "text",
+   "required": false,
+   "max_bytes": 40
+  },
+  {
+   "letter": "T",
+   "header": "공급가액\n합계",
+   "field": "supply_amount",
+   "format": "int",
+   "required": true,
+   "max_bytes": 15
+  },
+  {
+   "letter": "U",
+   "header": "세액\n합계",
+   "field": "tax_amount",
+   "format": "int",
+   "required": true,
+   "max_bytes": 15
+  },
+  {
+   "letter": "V",
+   "header": "비고",
+   "field": "blank",
+   "format": "text",
+   "required": false,
+   "max_bytes": 150
+  },
+  {
+   "letter": "W",
+   "header": "일자1\n(2자리, 작성년월 제외)",
+   "field": "item1_day",
+   "format": "text",
+   "required": true,
+   "max_bytes": 2
+  },
+  {
+   "letter": "X",
+   "header": "품목1",
+   "field": "item1_name",
+   "format": "text",
+   "required": false,
+   "max_bytes": 100
+  },
+  {
+   "letter": "Y",
+   "header": "규격1",
+   "field": "blank",
+   "format": "text",
+   "required": false,
+   "max_bytes": 60
+  },
+  {
+   "letter": "Z",
+   "header": "수량1",
+   "field": "blank",
+   "format": "text",
+   "required": false
+  },
+  {
+   "letter": "AA",
+   "header": "단가1",
+   "field": "blank",
+   "format": "text",
+   "required": false
+  },
+  {
+   "letter": "AB",
+   "header": "공급가액1",
+   "field": "item1_supply",
+   "format": "int",
+   "required": true,
+   "max_bytes": 15
+  },
+  {
+   "letter": "AC",
+   "header": "세액1",
+   "field": "item1_tax",
+   "format": "int",
+   "required": true,
+   "max_bytes": 15
+  },
+  {
+   "letter": "AD",
+   "header": "품목비고1",
+   "field": "blank",
+   "format": "text",
+   "required": false,
+   "max_bytes": 100
+  },
+  {
+   "letter": "AE",
+   "header": "일자2\n(2자리, 작성년월 제외)",
+   "field": "item2_day",
+   "format": "text",
+   "required": false,
+   "max_bytes": 2
+  },
+  {
+   "letter": "AF",
+   "header": "품목2",
+   "field": "item2_name",
+   "format": "text",
+   "required": false,
+   "max_bytes": 100
+  },
+  {
+   "letter": "AG",
+   "header": "규격2",
+   "field": "blank",
+   "format": "text",
+   "required": false,
+   "max_bytes": 60
+  },
+  {
+   "letter": "AH",
+   "header": "수량2",
+   "field": "blank",
+   "format": "text",
+   "required": false
+  },
+  {
+   "letter": "AI",
+   "header": "단가2",
+   "field": "blank",
+   "format": "text",
+   "required": false
+  },
+  {
+   "letter": "AJ",
+   "header": "공급가액2",
+   "field": "item2_supply",
+   "format": "int",
+   "required": false,
+   "max_bytes": 15
+  },
+  {
+   "letter": "AK",
+   "header": "세액2",
+   "field": "item2_tax",
+   "format": "int",
+   "required": false,
+   "max_bytes": 15
+  },
+  {
+   "letter": "AL",
+   "header": "품목비고2",
+   "field": "blank",
+   "format": "text",
+   "required": false,
+   "max_bytes": 100
+  },
+  {
+   "letter": "AM",
+   "header": "일자3\n(2자리, 작성년월 제외)",
+   "field": "blank",
+   "format": "text",
+   "required": false,
+   "max_bytes": 2
+  },
+  {
+   "letter": "AN",
+   "header": "품목3",
+   "field": "blank",
+   "format": "text",
+   "required": false,
+   "max_bytes": 100
+  },
+  {
+   "letter": "AO",
+   "header": "규격3",
+   "field": "blank",
+   "format": "text",
+   "required": false,
+   "max_bytes": 60
+  },
+  {
+   "letter": "AP",
+   "header": "수량3",
+   "field": "blank",
+   "format": "text",
+   "required": false
+  },
+  {
+   "letter": "AQ",
+   "header": "단가3",
+   "field": "blank",
+   "format": "text",
+   "required": false
+  },
+  {
+   "letter": "AR",
+   "header": "공급가액3",
+   "field": "blank",
+   "format": "text",
+   "required": false,
+   "max_bytes": 15
+  },
+  {
+   "letter": "AS",
+   "header": "세액3",
+   "field": "blank",
+   "format": "text",
+   "required": false,
+   "max_bytes": 15
+  },
+  {
+   "letter": "AT",
+   "header": "품목비고3",
+   "field": "blank",
+   "format": "text",
+   "required": false,
+   "max_bytes": 100
+  },
+  {
+   "letter": "AU",
+   "header": "일자4\n(2자리, 작성년월 제외)",
+   "field": "blank",
+   "format": "text",
+   "required": false,
+   "max_bytes": 2
+  },
+  {
+   "letter": "AV",
+   "header": "품목4",
+   "field": "blank",
+   "format": "text",
+   "required": false,
+   "max_bytes": 100
+  },
+  {
+   "letter": "AW",
+   "header": "규격4",
+   "field": "blank",
+   "format": "text",
+   "required": false,
+   "max_bytes": 60
+  },
+  {
+   "letter": "AX",
+   "header": "수량4",
+   "field": "blank",
+   "format": "text",
+   "required": false
+  },
+  {
+   "letter": "AY",
+   "header": "단가4",
+   "field": "blank",
+   "format": "text",
+   "required": false
+  },
+  {
+   "letter": "AZ",
+   "header": "공급가액4",
+   "field": "blank",
+   "format": "text",
+   "required": false,
+   "max_bytes": 15
+  },
+  {
+   "letter": "BA",
+   "header": "세액4",
+   "field": "blank",
+   "format": "text",
+   "required": false,
+   "max_bytes": 15
+  },
+  {
+   "letter": "BB",
+   "header": "품목비고4",
+   "field": "blank",
+   "format": "text",
+   "required": false,
+   "max_bytes": 100
+  },
+  {
+   "letter": "BC",
+   "header": "현금",
+   "field": "blank",
+   "format": "text",
+   "required": false,
+   "max_bytes": 15
+  },
+  {
+   "letter": "BD",
+   "header": "수표",
+   "field": "blank",
+   "format": "text",
+   "required": false,
+   "max_bytes": 15
+  },
+  {
+   "letter": "BE",
+   "header": "어음",
+   "field": "blank",
+   "format": "text",
+   "required": false,
+   "max_bytes": 15
+  },
+  {
+   "letter": "BF",
+   "header": "외상미수금",
+   "field": "blank",
+   "format": "text",
+   "required": false,
+   "max_bytes": 15
+  },
+  {
+   "letter": "BG",
+   "header": "영수(01),\n청구(02)",
+   "field": "receipt_kind",
+   "format": "text",
+   "required": true,
+   "max_bytes": 2
+  }
+ ]
+}

@@ -7,7 +7,16 @@
  * - 게이트웨이 /files/ 또는 /filebrowser/ 경로: /api/files or /api/filebrowser
  * - 독립 도메인 또는 로컬: /api
  */
-import { MQnetAuth } from './auth_compat.js?v=2.0';
+import { MQnetAuth } from './auth_compat.js?v=2.1';
+
+function handleUnauthorized(res) {
+  if (res && res.status === 401) {
+    MQnetAuth.promptLogin('문서 보관함을 보려면 관리자 또는 임대인 계정으로 로그인해 주세요.');
+    const err = new Error('로그인이 필요합니다.');
+    err.authRequired = true;
+    throw err;
+  }
+}
 
 export function getApiBase() {
   const p = window.location.pathname;
@@ -23,6 +32,7 @@ async function request(path, opts = {}) {
   const authHeaders = MQnetAuth.getAuthHeader();
   const headers = { ...authHeaders, ...(opts.headers || {}) };
   const res = await fetch(url, { cache: 'no-store', ...opts, headers });
+  handleUnauthorized(res);
   if (!res.ok) {
     const errText = await res.text().catch(() => `HTTP ${res.status}`);
     let parsed = null;
@@ -100,6 +110,9 @@ export async function uploadFiles(folder, fileList, onProgress, scope = '', user
     xhr.onload = () => {
       let respData = {};
       try { respData = JSON.parse(xhr.responseText); } catch {}
+      if (xhr.status === 401) {
+        MQnetAuth.promptLogin('파일을 업로드하려면 관리자 또는 임대인 계정으로 로그인해 주세요.');
+      }
       if (xhr.status >= 200 && xhr.status < 300) {
         resolve(respData);
       } else {

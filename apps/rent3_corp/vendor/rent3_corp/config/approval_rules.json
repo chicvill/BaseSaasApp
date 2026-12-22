@@ -1,0 +1,49 @@
+{
+  "_note": "계획서 '결재 금액 기준과 단계 수의 초기값'. 임의 시작값이며 법인별로 조정한다.",
+  "needs_review": true,
+  "expense_tiers": [
+    {
+      "min": 0,
+      "max": 1000000,
+      "steps": 0,
+      "approvers": []
+    },
+    {
+      "min": 1000000,
+      "max": 10000000,
+      "steps": 1,
+      "approvers": [
+        [
+          "임원",
+          "대표"
+        ]
+      ]
+    },
+    {
+      "min": 10000000,
+      "max": null,
+      "steps": 2,
+      "approvers": [
+        [
+          "임원"
+        ],
+        [
+          "대표"
+        ]
+      ]
+    }
+  ],
+  "always_one_step": [
+    "DEPOSIT_REFUND",
+    "CONTRACT_SIGN",
+    "CONTRACT_TERMINATE",
+    "CHARGE_CANCEL",
+    "CHARGE_CORRECT"
+  ],
+  "one_step_approvers": [
+    [
+      "임원",
+      "대표"
+    ]
+  ]
+}

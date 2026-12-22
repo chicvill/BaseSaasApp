@@ -166,6 +166,12 @@ async def forward_or_guard(request: Request, sub_path: str) -> Optional[Response
         hv = request.headers.get(hk)
         if hv:
             fwd_headers[hk] = hv
+    # <img>·<video>·다운로드 요청은 Authorization 헤더 없이 로그인 쿠키(bass_media_token)만 싣고 온다.
+    # 쿠키는 중계되지 않으므로 같은 토큰을 Authorization 으로 바꿔 브릿지에 전달한다.
+    if "authorization" not in fwd_headers:
+        _ck = (request.cookies.get("bass_media_token") or "").strip()
+        if _ck:
+            fwd_headers["authorization"] = f"Bearer {_ck}"
 
     body = await request.body() if request.method.upper() in ("POST", "PUT", "PATCH", "DELETE") else None
     timeout = 30.0 if request.method.upper() == "POST" else 8.0

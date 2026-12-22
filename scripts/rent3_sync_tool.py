@@ -32,7 +32,7 @@ if ROOT not in sys.path:
 
 from apps.rent_dist._rent3_core import backup as bk  # noqa: E402
 
-DEFAULT_COOLIFY_URL = "https://saas.34.31.10.12.sslip.io"
+DEFAULT_COOLIFY_URL = "https://rent3.chicvill.store"
 LOCAL_LIVE_DIR = os.path.join(ROOT, "data", "private", "coolify_live")
 DEFAULT_POOL_DIR = os.path.join(ROOT, "data", "rent3_pool")
 COOLIFY_ENV_PATH = os.path.join(ROOT, "data", "private", "coolify.env")
@@ -346,7 +346,7 @@ def upload_restore_file(
 def prompt_coolify_auth(env_cfg: Dict[str, str]) -> Tuple[str, str, str]:
     """Coolify 접속 인증: RENT3_BACKUP_KEY 가 있으면 비밀번호 없이 즉시 통과, 없으면 관리인 로그인(+2단계 인증).
     반환값: (base_url, bearer_token, backup_key)"""
-    default_url = (env_cfg.get("COOLIFY_URL") or DEFAULT_COOLIFY_URL).strip().rstrip("/")
+    default_url = (env_cfg.get("RENT3_SERVER_URL") or env_cfg.get("COOLIFY_URL") or DEFAULT_COOLIFY_URL).strip().rstrip("/")
     bkey = (env_cfg.get("RENT3_BACKUP_KEY") or os.getenv("RENT3_BACKUP_KEY") or "").strip()
     if len(bkey) >= 16:
         print(f"\n  [OK] 전용 백업 키(RENT3_BACKUP_KEY) 사용 ({default_url})")

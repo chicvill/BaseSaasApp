@@ -54,20 +54,20 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
 
         rl = self.client.get("/rent3_lessor/")
         self.assertEqual(rl.status_code, 200)
-        self.assertIn("ledger.js?v=20261217b", rl.text)
-        self.assertIn("rooms.js?v=20261217d", rl.text)
+        self.assertIn("ledger.js?v=20261219a", rl.text)
+        self.assertIn("rooms.js?v=20261218a", rl.text)
         self.assertIn("r3_sigpad.js?v=20261217a", rl.text)
-        self.assertIn("r3_voice_guide.js?v=20261217a", rl.text)
-        self.assertIn("contracts.js?v=20261217f", rl.text)
+        self.assertIn("r3_voice_guide.js?v=20261222a", rl.text)
+        self.assertIn("contracts.js?v=20261222b", rl.text)
         self.assertIn("r3_notify.js?v=20261216a", rl.text)
         self.assertIn("r3_chat_hub.js?v=20261216e", rl.text)
-        self.assertIn("app.js?v=20261217a", rl.text)
+        self.assertIn("app.js?v=20261219a", rl.text)
 
         rt = self.client.get("/rent3_tenant/")
         self.assertEqual(rt.status_code, 200)
         self.assertIn("core.js?v=20261216a", rt.text)
         self.assertIn("r3_renewal_diff.js?v=20261217a", rt.text)
-        self.assertIn("r3_voice_guide.js?v=20261217a", rt.text)
+        self.assertIn("r3_voice_guide.js?v=20261222a", rt.text)
         self.assertIn("myhome.js?v=20261217c", rt.text)
         self.assertIn("r3_notify.js?v=20261216a", rt.text)
         self.assertIn("r3_chat_hub.js?v=20261216e", rt.text)
@@ -85,27 +85,27 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertIn("r3_notify.js?v=20261215c", rc.text)
         self.assertIn("r3_sigpad.js?v=20261217a", rc.text)
         self.assertIn("r3_renewal_diff.js?v=20261217a", rc.text)
-        self.assertIn("r3_voice_guide.js?v=20261217a", rc.text)
+        self.assertIn("r3_voice_guide.js?v=20261222a", rc.text)
         self.assertIn("wizard.js?v=20261217b", rc.text)
         self.assertIn("steps.js?v=20261217b", rc.text)
         reasy = self.client.get("/rent3_contract/easy.html")
         self.assertEqual(reasy.status_code, 200)
         self.assertIn("r3_sigpad.js?v=20261217a", reasy.text)
         self.assertIn("r3_renewal_diff.js?v=20261217a", reasy.text)
-        self.assertIn("r3_voice_guide.js?v=20261217a", reasy.text)
+        self.assertIn("r3_voice_guide.js?v=20261222a", reasy.text)
         self.assertIn("easy.js?v=1.27", reasy.text)
         self.assertIn("position: fixed;", reasy.text)
         self.assertIn("bottom: calc(18px", reasy.text)
         rren = self.client.get("/rent3_contract/renewal.html")
         self.assertEqual(rren.status_code, 200)
-        for needle in ("r3_sigpad.js?v=20261217a", "r3_renewal_diff.js?v=20261217a", "r3_voice_guide.js?v=20261217a", "easy.js?v=1.27", "bottom: calc(18px"):
+        for needle in ("r3_sigpad.js?v=20261217a", "r3_renewal_diff.js?v=20261217a", "r3_voice_guide.js?v=20261222a", "easy.js?v=1.27", "bottom: calc(18px"):
             self.assertIn(needle, rren.text, needle)
         base_css = self.client.get("/shared/ui/base.css").text
         self.assertIn("bottom: calc(74px", base_css)
         self.assertIn("window.R3SigPad", self.client.get("/shared/ui/r3_sigpad.js").text)
         self.assertIn("window.R3RenewalDiff", self.client.get("/shared/ui/r3_renewal_diff.js").text)
         self.assertIn("window.R3VoiceGuide", self.client.get("/shared/ui/r3_voice_guide.js").text)
-        self.assertIn("r3_voice_guide.js?v=20261217a", r.text)
+        self.assertIn("r3_voice_guide.js?v=20261222a", r.text)
 
     def test_paused_contract_visible_on_lessor_and_tenant_apis(self):
         lsr = Lessor.first(branch="main")
@@ -1255,6 +1255,76 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
             lm_js = lmf.read()
         self.assertIn("listing.is_registered_rental", lm_js)
 
+    def test_demo_sandbox_cleanup_and_backup_purge_demo_pdfs(self):
+        """체험(demo_*) 종료·만료 정리 및 백업 시 체험용 PDF가 삭제되고 실제 운영 PDF는 보존되는지 검증."""
+        import tarfile
+        from apps.rent_dist._rent3_core import backup as backup_mod
+        from apps.rent_dist._rent3_core import demo_sandbox
+        from apps.rent_dist._rent3_core.pool import pool
+
+        pool_dir = pool().pool_dir
+        contracts_dir = os.path.join(pool_dir, "uploads", "contracts")
+        listings_dir = os.path.join(pool_dir, "uploads", "listing_pdfs")
+        os.makedirs(contracts_dir, exist_ok=True)
+        os.makedirs(listings_dir, exist_ok=True)
+
+        real_pdf = os.path.join(contracts_dir, "ct_main_keep_test.pdf")
+        orphan_ct_pdf = os.path.join(contracts_dir, "ct_demo_old999_201.pdf")
+        orphan_room_pdf = os.path.join(listings_dir, "room_demo_old999_301.pdf")
+        demo_br = "demo_pdf99"
+        demo_ct_pdf = os.path.join(contracts_dir, f"ct_{demo_br}_201.pdf")
+        demo_room_pdf = os.path.join(listings_dir, f"room_{demo_br}_301.pdf")
+        created_backup_path = None
+
+        try:
+            with open(real_pdf, "wb") as f:
+                f.write(b"%PDF-1.4\nreal-keep\n")
+            with open(orphan_ct_pdf, "wb") as f:
+                f.write(b"%PDF-1.4\norphan-ct\n")
+            with open(orphan_room_pdf, "wb") as f:
+                f.write(b"%PDF-1.4\norphan-room\n")
+
+            # 1) 체험 샌드박스 생성 시 계약서/매물안내서 PDF 생성 및 고아 체험 PDF 정리 확인
+            demo_sandbox.ensure_demo_sandbox(reset=True, demo_branch=demo_br)
+            self.assertTrue(os.path.isfile(demo_ct_pdf))
+            self.assertTrue(os.path.isfile(demo_room_pdf))
+            self.assertFalse(os.path.exists(orphan_ct_pdf))
+            self.assertFalse(os.path.exists(orphan_room_pdf))
+            self.assertTrue(os.path.isfile(real_pdf))
+
+            # 2) 체험 종료(cleanup_demo_sandbox) 시 해당 체험 PDF 즉시 삭제, 실제 운영 PDF는 보존
+            demo_sandbox.cleanup_demo_sandbox(demo_br)
+            self.assertFalse(os.path.exists(demo_ct_pdf))
+            self.assertFalse(os.path.exists(demo_room_pdf))
+            self.assertTrue(os.path.isfile(real_pdf))
+
+            # 3) 백업 생성(backup.create) 전 고아 체험 PDF 자동 정리 및 아카이브 제외 확인
+            with open(orphan_ct_pdf, "wb") as f:
+                f.write(b"%PDF-1.4\norphan-before-backup\n")
+            info = backup_mod.create()
+            created_backup_path = backup_mod.path_for(info["name"])
+            self.assertFalse(os.path.exists(orphan_ct_pdf))
+            self.assertTrue(os.path.isfile(real_pdf))
+            with tarfile.open(created_backup_path, "r:gz") as tf:
+                names = tf.getnames()
+            self.assertTrue(any(n.endswith("uploads/contracts/ct_main_keep_test.pdf") for n in names), names)
+            self.assertFalse(any("demo_old999" in n or demo_br in n for n in names), names)
+        finally:
+            demo_sandbox.cleanup_demo_sandbox(demo_br)
+            for p in (real_pdf, orphan_ct_pdf, orphan_room_pdf, created_backup_path):
+                if p and os.path.isfile(p):
+                    try:
+                        os.remove(p)
+                    except OSError:
+                        pass
+
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_voice_guide_defaults_on_and_respects_saved_off():
+    from pathlib import Path
+    js = (Path(__file__).resolve().parents[1] / "shared_ui" / "r3_voice_guide.js").read_text(encoding="utf-8")
+    assert 'localStorage.getItem(ON_KEY) !== "0"' in js
+    assert "let enabled = true;" in js

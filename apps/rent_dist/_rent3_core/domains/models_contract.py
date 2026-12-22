@@ -96,6 +96,24 @@ class Contract(PoolObj):
     renthome_report_due_date: str = ""       # 렌트홈 신고 마감일 (YYYY-MM-DD, 계약일 + 3개월)
     renthome_reported_at: str = ""           # 임대인이 렌트홈 신고 완료 체크한 시각 (ISO)
     renthome_report_memo: str = ""           # 렌트홈 신고 접수번호 또는 메모
+    is_registered_rental: bool = False       # 계약 체결 시점에 등록 민간임대주택 호실이었는지(건물 설정이 나중에 바뀌어도 계약서·보증 기준은 유지)
+    rental_reg_snapshot: Dict[str, Any] = Field(default_factory=dict)  # 체결 시점 등록 정보(유형·등록번호·임대의무기간·부기등기)
+    rental_disclosure: Dict[str, Any] = Field(default_factory=dict)    # 표준임대차계약서 확인란: senior_lien(NONE/EXISTS)·lien_type·lien_amount·lien_date·tax_arrears(NONE/EXISTS)
+    deposit_guarantee_status: str = ""       # ""(해당 없음) | PENDING | WAIVED_CONSENT(최우선변제금 이하+임차인 동의) | WAIVED_OTHER | ENROLLED(가입)
+    deposit_guarantee_region: str = ""       # 판정에 쓴 지역 코드(SEOUL/OVERCROWDED/METRO/OTHER)
+    deposit_guarantee_limit: int = 0         # 판정에 쓴 최우선변제금(원) — 감사용 스냅샷
+    deposit_guarantee_consent_at: str = ""   # 미가입 동의 일시(ISO)
+    deposit_guarantee_consent_by: str = ""   # 동의한 임차인 이름
+    deposit_guarantee_consent_method: str = ""  # E_SIGN(전자 자필서명) | PAPER(종이 서명본 보관)
+    deposit_guarantee_consent_signature: str = ""  # 임차인 자필 서명 data:image
+    deposit_guarantee_consent_sha256: str = ""     # 동의 내용·서명 무결성 해시
+    deposit_guarantee_consent_memo: str = ""       # 종이 동의서 보관 위치 등 메모
+    deposit_guarantee_insurer: str = ""      # 보증기관(HUG·HF·SGI 등)
+    deposit_guarantee_policy_no: str = ""    # 보증서(증권) 번호
+    deposit_guarantee_amount: int = 0        # 보증대상 금액(원)
+    deposit_guarantee_start: str = ""        # 보증기간 시작일
+    deposit_guarantee_end: str = ""          # 보증기간 만료일 — 만료 전 재가입 알림 기준
+    deposit_guarantee_other_reason: str = "" # 그 밖의 면제 사유(해당 서식은 별도 보관)
     status: str = "ACTIVE"                   # ACTIVE / TERMINATED / RENEWED / SCHEDULED(미리 체결한 예약 계약: 새 입주자 또는 연장) / CANCELLED(예약 취소)
 
     def summary(self) -> str:
@@ -103,9 +121,10 @@ class Contract(PoolObj):
         return f"계약[{ch}] {self.room_no}호 {self.tenant_name} ({self.lease_type}/{self.pay_timing})"
 
     def compute_vat(self) -> int:
-        if not self.vat_target or self.lease_type == "전세":
+        if not self.vat_target:
             return 0
-        base = self.monthly_rent + self.maintenance_fee
+        rent = 0 if self.lease_type == "전세" else self.monthly_rent    # 전세는 임대료가 없어도 관리비는 과세
+        base = rent + self.maintenance_fee                              # 보증금 간주임대료는 계산하지 않는다
         if self.vat_separate:
             return round(base * 0.1)
         return round(base - (base / 1.1))
