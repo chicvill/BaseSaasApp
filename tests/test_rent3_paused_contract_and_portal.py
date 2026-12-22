@@ -1255,6 +1255,69 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
             lm_js = lmf.read()
         self.assertIn("listing.is_registered_rental", lm_js)
 
+    def test_demo_sandbox_cleanup_and_backup_purge_demo_pdfs(self):
+        """체험(demo_*) 종료·만료 정리 및 백업 시 체험용 PDF가 삭제되고 실제 운영 PDF는 보존되는지 검증."""
+        import tarfile
+        from apps.rent_dist._rent3_core import backup as backup_mod
+        from apps.rent_dist._rent3_core import demo_sandbox
+        from apps.rent_dist._rent3_core.pool import pool
+
+        pool_dir = pool().pool_dir
+        contracts_dir = os.path.join(pool_dir, "uploads", "contracts")
+        listings_dir = os.path.join(pool_dir, "uploads", "listing_pdfs")
+        os.makedirs(contracts_dir, exist_ok=True)
+        os.makedirs(listings_dir, exist_ok=True)
+
+        real_pdf = os.path.join(contracts_dir, "ct_main_keep_test.pdf")
+        orphan_ct_pdf = os.path.join(contracts_dir, "ct_demo_old999_201.pdf")
+        orphan_room_pdf = os.path.join(listings_dir, "room_demo_old999_301.pdf")
+        demo_br = "demo_pdf99"
+        demo_ct_pdf = os.path.join(contracts_dir, f"ct_{demo_br}_201.pdf")
+        demo_room_pdf = os.path.join(listings_dir, f"room_{demo_br}_301.pdf")
+        created_backup_path = None
+
+        try:
+            with open(real_pdf, "wb") as f:
+                f.write(b"%PDF-1.4\nreal-keep\n")
+            with open(orphan_ct_pdf, "wb") as f:
+                f.write(b"%PDF-1.4\norphan-ct\n")
+            with open(orphan_room_pdf, "wb") as f:
+                f.write(b"%PDF-1.4\norphan-room\n")
+
+            # 1) 체험 샌드박스 생성 시 계약서/매물안내서 PDF 생성 및 고아 체험 PDF 정리 확인
+            demo_sandbox.ensure_demo_sandbox(reset=True, demo_branch=demo_br)
+            self.assertTrue(os.path.isfile(demo_ct_pdf))
+            self.assertTrue(os.path.isfile(demo_room_pdf))
+            self.assertFalse(os.path.exists(orphan_ct_pdf))
+            self.assertFalse(os.path.exists(orphan_room_pdf))
+            self.assertTrue(os.path.isfile(real_pdf))
+
+            # 2) 체험 종료(cleanup_demo_sandbox) 시 해당 체험 PDF 즉시 삭제, 실제 운영 PDF는 보존
+            demo_sandbox.cleanup_demo_sandbox(demo_br)
+            self.assertFalse(os.path.exists(demo_ct_pdf))
+            self.assertFalse(os.path.exists(demo_room_pdf))
+            self.assertTrue(os.path.isfile(real_pdf))
+
+            # 3) 백업 생성(backup.create) 전 고아 체험 PDF 자동 정리 및 아카이브 제외 확인
+            with open(orphan_ct_pdf, "wb") as f:
+                f.write(b"%PDF-1.4\norphan-before-backup\n")
+            info = backup_mod.create()
+            created_backup_path = backup_mod.path_for(info["name"])
+            self.assertFalse(os.path.exists(orphan_ct_pdf))
+            self.assertTrue(os.path.isfile(real_pdf))
+            with tarfile.open(created_backup_path, "r:gz") as tf:
+                names = tf.getnames()
+            self.assertTrue(any(n.endswith("uploads/contracts/ct_main_keep_test.pdf") for n in names), names)
+            self.assertFalse(any("demo_old999" in n or demo_br in n for n in names), names)
+        finally:
+            demo_sandbox.cleanup_demo_sandbox(demo_br)
+            for p in (real_pdf, orphan_ct_pdf, orphan_room_pdf, created_backup_path):
+                if p and os.path.isfile(p):
+                    try:
+                        os.remove(p)
+                    except OSError:
+                        pass
+
 
 if __name__ == "__main__":
     unittest.main()

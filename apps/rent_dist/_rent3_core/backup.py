@@ -98,7 +98,7 @@ def delete_backup(name: str) -> Dict[str, Any]:
     return {"deleted": name, "remaining": len(list_backups())}
 
 
-DEFAULT_COOLIFY_URL = "https://saas.34.31.10.12.sslip.io"
+DEFAULT_COOLIFY_URL = "https://rent3.chicvill.store"
 
 
 def read_local_coolify_env() -> Dict[str, str]:
@@ -491,6 +491,12 @@ def push_restore_to_remote(
 
 
 def create() -> Dict[str, Any]:
+    # 백업 직전 만료된 체험(demo_*) 데이터 및 잔여 PDF 파일 정리 (백업 크기 누적 방지)
+    try:
+        from . import demo_sandbox
+        demo_sandbox.purge_expired_demo_sandboxes()
+    except Exception:
+        pass
     root, dest = pool().pool_dir, backup_dir()
     name = f"rent3_pool_{datetime.now(KST).strftime('%Y%m%d_%H%M%S')}.tar.gz"
     final, tmp = os.path.join(dest, name), os.path.join(dest, name + ".tmp")
