@@ -661,7 +661,7 @@
           },
         });
         Bass.updateAppAlert(r.level === "success" ? "success" : "warning", r.message);
-        await showBizRegModal();
+        closeModal();
         await L.refresh();
       });
     });
@@ -700,13 +700,10 @@
           branch: S.currentBranch, room_no, attachment_data_url: dataUrl || "", consent: $m("tbizConsent").checked && !!dataUrl,
           business_number: $m("tbizNo").value.trim(), company_name: $m("tbizComp").value.trim(), ceo_name: $m("tbizCeo").value.trim(),
           business_address: $m("tbizAddr").value.trim(), email: $m("tbizEmail").value.trim() } });
-        Bass.updateAppAlert("success", r.message);
         const b = r.business || {};
-        $m("tbizNo").value = b.business_number || ""; $m("tbizComp").value = b.company_name || ""; $m("tbizCeo").value = b.ceo_name || "";
-        $m("tbizAddr").value = b.business_address || ""; $m("tbizEmail").value = b.email || "";
-        $m("tbizDone").innerHTML = `<div style="margin-top:10px;padding:8px 10px;border-radius:10px;background:#dcfce7;color:#14532d;font-size:13px;">✅ ${E(r.room_no)}호 사업자 정보 저장 완료 — ${E(b.company_name || "")} ${E(b.business_number || "")}</div>
-          <button id="tbizGoInv" class="bass-btn bass-btn--sm" type="button" style="margin-top:8px;width:100%;min-height:44px;">🧾 세금계산서 발행 화면으로</button>`;
-        $m("tbizGoInv").addEventListener("click", () => { closeModal(); L.goTaxView("invoice"); });
+        const summary = [b.company_name, b.business_number].filter(Boolean).join(" ");
+        Bass.updateAppAlert("success", summary ? `${r.room_no}호 사업자 정보 저장 완료 (${summary})` : r.message);
+        closeModal();
         await L.refresh();
       });
     });

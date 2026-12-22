@@ -225,12 +225,7 @@
           },
         });
         Bass.updateAppAlert("success", res.message);
-        const bb = res.business || {};
-        body.querySelector("#tbNo").value = bb.business_number || "";
-        body.querySelector("#tbComp").value = bb.company_name || "";
-        body.querySelector("#tbCeo").value = bb.ceo_name || "";
-        body.querySelector("#tbAddr").value = bb.business_address || "";
-        body.querySelector("#tbEmail").value = bb.email || "";
+        R3.closeModal();
       });
     });
   }

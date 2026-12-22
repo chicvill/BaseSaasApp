@@ -55,7 +55,9 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         rl = self.client.get("/rent3_lessor/")
         self.assertEqual(rl.status_code, 200)
         self.assertIn("ledger.js?v=20261219a", rl.text)
-        self.assertIn("rooms.js?v=20261218a", rl.text)
+        self.assertIn("hamburger.js?v=20261222a", rl.text)
+        self.assertIn("core.js?v=20261222a", rl.text)
+        self.assertIn("rooms.js?v=20261222a", rl.text)
         self.assertIn("r3_sigpad.js?v=20261217a", rl.text)
         self.assertIn("r3_voice_guide.js?v=20261222a", rl.text)
         self.assertIn("contracts.js?v=20261222b", rl.text)
@@ -66,6 +68,7 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         rt = self.client.get("/rent3_tenant/")
         self.assertEqual(rt.status_code, 200)
         self.assertIn("core.js?v=20261216a", rt.text)
+        self.assertIn("chat.js?v=20261222a", rt.text)
         self.assertIn("r3_renewal_diff.js?v=20261217a", rt.text)
         self.assertIn("r3_voice_guide.js?v=20261222a", rt.text)
         self.assertIn("myhome.js?v=20261217c", rt.text)
@@ -1339,6 +1342,18 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         with open(os.path.join(ROOT, "apps", "rent3_corp", "app.py"), encoding="utf-8") as apf:
             corp_app_py = apf.read()
         self.assertIn('os.getenv("RENT3_CORP_POOL") or os.getenv("RENT3_POOL_DIR")', corp_app_py)
+
+        # 사업자등록증 업로드·확인 후 저장 시 모달이 다시 열리지 않고 자동으로 닫히는지 검증
+        with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_lessor", "frontend", "rooms.js"), encoding="utf-8") as rf:
+            rooms_js = rf.read()
+        mbiz_block = rooms_js[rooms_js.index('$m("mbizSubmit")'):rooms_js.index("async function showTenantBizRegModal")]
+        self.assertIn("closeModal();", mbiz_block)
+        self.assertNotIn("await showBizRegModal();", mbiz_block)
+        tbiz_block = rooms_js[rooms_js.index('$m("tbizSubmit")'):rooms_js.index("async function openLessorTermsPdf")]
+        self.assertIn("closeModal();", tbiz_block)
+        with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_tenant", "frontend", "chat.js"), encoding="utf-8") as tcf:
+            tchat_js = tcf.read()
+        self.assertIn("R3.closeModal();", tchat_js[tchat_js.index('body.querySelector("#tbSubmit")'):])
 
 
 if __name__ == "__main__":
