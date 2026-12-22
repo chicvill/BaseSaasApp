@@ -160,6 +160,14 @@ class CheckoutPaidReq(BaseModel):
     memo: str = ""
 
 
+class CheckoutLessorConfirmReq(BaseModel):
+    branch: str = "main"
+    refunded_on: str
+    refunded_amount: int
+    method: str
+    note: str = ""
+
+
 class RentHomeReportCompleteReq(BaseModel):
     branch: str = "main"
     memo: str = ""
@@ -686,6 +694,20 @@ def mark_checkout_paid(settlement_id: str, req: Optional[CheckoutPaidReq] = None
     return {
         "success": True,
         "message": f"{s.room_no}호 송금을 표시했습니다. 임차인이 받았다고 확인하면(또는 7일 안에 이의가 없으면) 퇴실이 확정되고 공실 매물로 복귀합니다.",
+        "settlement": s.model_dump(),
+    }
+
+
+@router.post("/checkout/{settlement_id}/lessor-confirm")
+def lessor_confirm_checkout(settlement_id: str, req: CheckoutLessorConfirmReq):
+    """임차인이 앱을 쓰지 않을 때: 환불 사실을 적어 임대인이 직접 퇴실을 확정한다(계약 종료·임차인 퇴실·공실 전환)."""
+    s = CheckOutSettlement.require(settlement_id)
+    if normalize_branch_id(s.branch) != normalize_branch_id(req.branch):
+        raise Forbidden("다른 지점의 정산서는 처리할 수 없습니다.")
+    s.lessor_confirm(req.refunded_on, req.refunded_amount, req.method, req.note, app_source=APP_SRC)
+    return {
+        "success": True,
+        "message": f"{s.room_no}호 퇴실을 확정했습니다. 계약을 종료하고 공실로 바꿨습니다.",
         "settlement": s.model_dump(),
     }
 

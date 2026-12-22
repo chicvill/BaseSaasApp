@@ -808,7 +808,8 @@
       if (!co) { box.innerHTML = ""; return; }
       const label = { DRAFT: "💾 임시 저장됨 — 임차인에게 보이지 않습니다. 정산을 마치면 '임차인에게 게시'에 체크하고 보내세요.", REQUESTED: "🚪 임차인이 퇴실을 신청했습니다(희망일 " + (co.desired_date || "미정") + "). 금액을 입력해 정산서를 보내세요.", CALCULATED: (co.tenant_checked_at ? `✅ 임차인이 정산 내역을 확인했습니다(${String(co.tenant_checked_at).slice(5, 16).replace("T", " ")}) — 계좌 입력·동의 대기` : "📤 정산서를 보냈습니다 — 임차인 확인·동의 대기"), AGREED: "✍️ 임차인이 동의하고 계좌를 입력했습니다 — 송금 후 아래 단추를 누르세요", PAID: "💸 송금 표시 완료 — 임차인 수취 확인 대기(7일 안에 이의 없으면 자동 확정)", DISPUTED: "⚠️ 임차인 이의: " + (co.dispute_note || "") + " — 채팅·통화로 협의한 뒤 금액을 고쳐 다시 보내세요" }[co.status] || co.status;
       box.innerHTML = `<div class="bass-card" style="padding:10px;font-size:13px;line-height:1.7;"><strong>${Bass.escapeHtml(label)}</strong>
-        ${co.status === "AGREED" ? `<br>예금주 <strong>${Bass.escapeHtml(co.account_holder || "")}</strong> · 계좌 <strong>${Bass.escapeHtml(co.refund_bank_account || "")}</strong> · 반환액 <strong>${fmtWon(co.refund_amount)}</strong><br><button id="moPaid" class="bass-btn bass-btn--sm bass-btn--primary" type="button" style="min-height:44px;margin-top:6px;">💸 송금 완료 표시</button>` : ""}</div>`;
+        ${co.status === "AGREED" ? `<br>예금주 <strong>${Bass.escapeHtml(co.account_holder || "")}</strong> · 계좌 <strong>${Bass.escapeHtml(co.refund_bank_account || "")}</strong> · 반환액 <strong>${fmtWon(co.refund_amount)}</strong><br><button id="moPaid" class="bass-btn bass-btn--sm bass-btn--primary" type="button" style="min-height:44px;margin-top:6px;">💸 송금 완료 표시</button>` : ""}</div>${["CALCULATED", "AGREED", "PAID"].includes(co.status) ? lessorConfirmHtml(co) : ""}`;
+      bindLessorConfirm(co);
       const paid = $m("moPaid");
       if (paid) paid.addEventListener("click", function () {
         if (!window.confirm(`${co.account_holder || ""} 님 계좌로 ${fmtWon(co.refund_amount)}을 실제로 송금한 뒤 눌러 주세요. 표시하면 임차인에게 수취 확인 요청이 갑니다.`)) return;
@@ -820,6 +821,36 @@
         });
       });
     };
+    function lessorConfirmHtml(co) {
+      const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      return `<details class="bass-card" style="margin-top:8px;padding:10px;font-size:13px;">
+        <summary style="cursor:pointer;font-weight:800;min-height:32px;">📞 임차인이 앱을 쓰지 않나요? 통화 확인 후 퇴실 확정</summary>
+        <div class="bass-muted" style="margin:6px 0;line-height:1.6;">보증금을 <strong>실제로 환불한 뒤</strong>에만 사용하세요. 임차인 동의가 아닌 <strong>임대인 직접 확정</strong>으로 기록되며, 계약이 종료되고 호실이 공실이 됩니다. 되돌릴 수 없습니다.</div>
+        <label class="r3-fld">환불일<input id="moLcDate" class="bass-input" type="date" max="${today}" value="${today}"></label>
+        <label class="r3-fld">실제 환불 금액(원)<input id="moLcAmount" class="bass-input" type="number" min="0" value="${Number(co.refund_amount || 0)}"></label>
+        <label class="r3-fld">확인 방법<select id="moLcMethod" class="bass-input"><option value="">선택하세요</option><option>전화 통화</option><option>문자</option><option>대면</option><option>기타</option></select></label>
+        <label class="r3-fld">메모(금액이 다르면 이유 필수 · 계좌번호는 적지 마세요)<input id="moLcNote" class="bass-input" maxlength="200"></label>
+        <button id="moLcDone" class="bass-btn bass-btn--sm bass-btn--primary" type="button" style="min-height:44px;margin-top:6px;">📞 퇴실 확정</button>
+      </details>`;
+    }
+    function bindLessorConfirm(co) {
+      const btn = $m("moLcDone");
+      if (!btn) return;
+      btn.addEventListener("click", function () {
+        const method = $m("moLcMethod").value, amount = num("moLcAmount");
+        if (!method) { Bass.updateAppAlert("warning", "확인 방법을 선택해 주세요."); return; }
+        if (!window.confirm(`${no}호 ${ct.tenant_name}님 — ${$m("moLcDate").value}에 ${fmtWon(amount)}을 환불했고 ${method}로 확인했습니까?\n확정하면 계약이 종료되고 공실이 됩니다. 되돌릴 수 없습니다.`)) return;
+        Bass.withLock(this, async () => {
+          const res = await Bass.api(APP_ID, `/checkout/${co.id}/lessor-confirm`, {
+            method: "POST",
+            body: { branch: S.currentBranch, refunded_on: $m("moLcDate").value, refunded_amount: amount, method, note: $m("moLcNote").value.trim() },
+          });
+          closeModal();
+          Bass.updateAppAlert("success", res.message);
+          await L.refresh();
+        });
+      });
+    }
     drawState();
     $m("moDone").addEventListener("click", function () {
       Bass.withLock(this, async () => {

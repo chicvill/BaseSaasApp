@@ -41,6 +41,11 @@ class CheckOutSettlement(PoolObj):
     confirm_due: str = ""                    # 송금 표시 뒤 임차인이 확인하지 않으면 자동 확정하는 시각(7일)
     received_at: str = ""
     auto_confirmed: bool = False
+    lessor_confirmed: bool = False           # 임차인 동의 없이 임대인이 통화 등으로 확인하고 직접 확정(임차인 동의와 구분해 남긴다)
+    confirm_method: str = ""                 # 직접 확정의 확인 방법(통화·문자 등)
+    confirm_note: str = ""                   # 직접 확정 메모(분쟁 대비 — 민감 정보 삭제 대상이 아니므로 계좌번호는 적지 않는다)
+    refunded_on: str = ""                    # 직접 확정 때 임대인이 적은 환불일
+    refunded_amount: int = 0                 # 직접 확정 때 임대인이 적은 실제 환불액
     dispute_note: str = ""
     disputed_at: str = ""
     deposit_original: int = 0
@@ -340,6 +345,30 @@ class CheckOutSettlement(PoolObj):
                    "받았습니다 / 못 받았습니다", f"/rent3_tenant/?tenant={self.id_tenant}&svc=checkout", app_source=app_source)
         return self
 
+    def lessor_confirm(self, refunded_on: str, refunded_amount: int, method: str, note: str = "",
+                       app_source: str = "rent3_lessor") -> "CheckOutSettlement":
+        """임차인이 앱을 쓰지 않을 때: 임대인이 환불하고 통화 등으로 확인한 사실을 적어 퇴실을 확정한다.
+        게시한 정산서(임차인이 본 것)만 가능하고, 이의가 제기된 정산서는 다시 게시한 뒤에 한다."""
+        if self.status not in ("CALCULATED", "AGREED", "PAID"):
+            raise DomainError("게시한 정산서만 직접 확정할 수 있습니다.", hint="임시 저장·이의 상태라면 정산서를 다시 게시한 뒤 확정해 주세요.")
+        method, note = (method or "").strip(), (note or "").strip()
+        if not method:
+            raise DomainError("확인 방법(통화, 문자 등)을 적어 주세요.")
+        try:
+            day = datetime.strptime((refunded_on or "").strip(), "%Y-%m-%d").date()
+        except ValueError:
+            raise DomainError("환불일을 YYYY-MM-DD 형식으로 적어 주세요.")
+        if day > date_today():
+            raise DomainError("환불일은 오늘 이후일 수 없습니다.", hint="실제로 환불한 뒤에 확정해 주세요.")
+        if refunded_amount < 0:
+            raise DomainError("환불 금액은 0원 이상이어야 합니다.")
+        if refunded_amount != self.refund_amount and not note:
+            raise DomainError(f"정산서의 반환액({self.refund_amount:,}원)과 다릅니다. 메모에 이유를 적어 주세요.")
+        self.lessor_confirmed, self.confirm_method, self.confirm_note = True, method, note
+        self.refunded_on, self.refunded_amount, self.confirm_due = day.isoformat(), refunded_amount, ""
+        self.paid_at = self.paid_at or day.isoformat()
+        return self.complete_refund_and_vacate(app_source=app_source)
+
     def tenant_confirm_received(self, app_source: str = "rent3_tenant") -> "CheckOutSettlement":
         if self.status != "PAID":
             raise DomainError("송금이 표시된 정산서만 수취 확인을 할 수 있습니다.")
@@ -382,9 +411,10 @@ class CheckOutSettlement(PoolObj):
         임차인은 로그인 수단(바로가기·기기·링크)만 정리되고, 다음 해 2월 말까지 조회 전용으로 로그인할 수 있다."""
         self.status = "COMPLETED"
         self.completed_at = now_iso()
-        self.received_at = self.completed_at
+        self.received_at = "" if self.lessor_confirmed else self.completed_at     # 직접 확정은 임차인의 수취 확인이 아니다
         self.auto_confirmed = auto
-        self.save(action="checkout_completed_auto" if auto else "checkout_completed", app_source=app_source)
+        action = "checkout_completed_by_lessor" if self.lessor_confirmed else ("checkout_completed_auto" if auto else "checkout_completed")
+        self.save(action=action, app_source=app_source)
 
         ct = Contract.get(self.id_contract)
         if ct:
@@ -406,6 +436,7 @@ class CheckOutSettlement(PoolObj):
         self.purge_sensitive(app_source=app_source)             # 보증금 반환이 확정됐으니 계좌·서명·메모를 지운다(금액·공제 내역은 남김)
 
         self._chat("system", "퇴실정산 안내", "[✅ 정산 완료] 보증금 반환이 확정되어 퇴실 처리되었습니다. "
+                   + (f"(임대인 직접 확정 · {self.refunded_on} {self.refunded_amount:,}원 환불 · {self.confirm_method}) " if self.lessor_confirmed else "")
                    + ("(7일 동안 이의가 없어 자동 확정) " if auto else "") + f"{tenant.readonly_until if tenant else ''}까지 로그인해서 연말정산 납부확인서·정산서를 조회할 수 있습니다.",
                    app_source=app_source)
         return self
