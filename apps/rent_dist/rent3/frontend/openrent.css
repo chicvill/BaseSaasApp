@@ -943,18 +943,16 @@ body.or-body {
   text-decoration: underline;
 }
 
-/* ── 12. Alert Stack Overlay ── */
+/* ── 12. 안내 알림: 하단에 작게 띄운다 (위치는 base.css, 여기서는 크기만 줄인다) ── */
 #app-alert.bass-alert-stack {
-  position: fixed !important;
-  top: 24px !important;
-  left: 50% !important;
-  transform: translateX(-50%) !important;
-  width: min(860px, 92vw) !important;
-  z-index: 99999 !important;
-  pointer-events: none;
+  width: min(92vw, 420px);
+  z-index: 99999;
 }
 #app-alert.bass-alert-stack .bass-alert {
-  pointer-events: auto;
+  padding: 10px 14px;
+  gap: 8px;
+  font-size: 13.5px;
+  align-items: center;
 }
 
 /* ── Mobile Bottom Nav (shown <= 640px) ── */
