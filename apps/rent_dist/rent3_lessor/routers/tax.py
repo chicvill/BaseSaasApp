@@ -331,9 +331,10 @@ def tax_summary(branch: str = "main", year: Optional[int] = None, month: Optiona
     fin = TaxAndCertificateService.branch_financial_summary(b_id, yr)
     ratio = float(fin.get("taxable_supply_ratio", 1.0))
     bldg = Building.first(branch=b_id)
+    contracts = {c.id: c for c in Contract.find(branch=b_id)}
     pays = [
         p
-        for p in Pay.find(branch=b_id)
+        for p in (TaxAndCertificateService.with_included_vat(x, contracts.get(x.id_contract)) for x in Pay.find(branch=b_id))
         if p.payment_kind == "MONTHLY_RENT"
         and not TaxAndCertificateService.is_carryover_payment(p)
         and TaxAndCertificateService.payment_tax_ym(p).startswith(f"{yr:04d}")
