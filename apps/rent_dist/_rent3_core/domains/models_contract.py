@@ -121,9 +121,10 @@ class Contract(PoolObj):
         return f"계약[{ch}] {self.room_no}호 {self.tenant_name} ({self.lease_type}/{self.pay_timing})"
 
     def compute_vat(self) -> int:
-        if not self.vat_target or self.lease_type == "전세":
+        if not self.vat_target:
             return 0
-        base = self.monthly_rent + self.maintenance_fee
+        rent = 0 if self.lease_type == "전세" else self.monthly_rent    # 전세는 임대료가 없어도 관리비는 과세
+        base = rent + self.maintenance_fee                              # 보증금 간주임대료는 계산하지 않는다
         if self.vat_separate:
             return round(base * 0.1)
         return round(base - (base / 1.1))

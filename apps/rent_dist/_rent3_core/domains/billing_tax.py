@@ -3,6 +3,7 @@ apps/rent_dist/_rent3_core/domains/billing_tax.py — 지점 재무결산(NOI·�
 """
 from __future__ import annotations
 
+import copy
 import csv
 import io
 from typing import Any, Dict, List, Optional
@@ -88,6 +89,19 @@ class TaxSummaryMixin:
             "total_tax_inc_local": income_tax + local_tax,
         }
 
+    @staticmethod
+    def with_included_vat(p: Pay, contract: Any) -> Pay:
+        """'부가세 포함' 계약의 수납은 부가세가 0 으로 저장돼 있으므로 집계용 사본에서 떼어 낸다(원본은 바꾸지 않는다)."""
+        if p.vat_amount or not contract or not contract.vat_target or contract.vat_separate:
+            return p
+        vat = round(p.total_amount / 11)
+        maint_vat = min(vat, round(p.maintenance_amount / 11))
+        rent = p.rent_amount or max(0, p.total_amount - p.maintenance_amount)
+        seen = copy.copy(p)
+        seen.vat_amount, seen.maintenance_amount = vat, p.maintenance_amount - maint_vat
+        seen.rent_amount = max(0, rent - (vat - maint_vat))
+        return seen
+
     @classmethod
     def branch_financial_summary(cls, branch: str, year: Optional[int] = None) -> Dict[str, Any]:
         b_id = normalize_branch_id(branch)
@@ -97,8 +111,9 @@ class TaxSummaryMixin:
         bldg = Building.first(branch=b_id)
         lessor = Lessor.get(bldg.id_lessor) if (bldg and bldg.id_lessor) else Lessor.first(branch=b_id)
         rooms = sorted(Room.find(branch=b_id), key=lambda r: r.room_no)
+        ct_by_id = {c.id: c for c in Contract.find(branch=b_id)}
         all_branch_pays = [
-            p for p in Pay.find(branch=b_id)
+            cls.with_included_vat(p, ct_by_id.get(p.id_contract)) for p in Pay.find(branch=b_id)
             if p.payment_kind == "MONTHLY_RENT"
         ]
         # 이월 누적 정산분(:carry) 분리 및 약정 청구월(billing_month) 기준 당해 귀속 수납 필터링
