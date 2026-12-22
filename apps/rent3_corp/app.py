@@ -69,6 +69,9 @@ class Rent3CorpApp(BaseSaaSApp):
         if self.store is not None:
             self.store.close()
 
+    def _rent3_pool_dir(self) -> str:
+        return (os.getenv("RENT3_CORP_POOL") or os.getenv("RENT3_POOL_DIR") or "").strip()
+
     def get_router(self) -> APIRouter:
         if self.store is None:                 # 로더는 라우터를 on_startup 보다 먼저 요청한다
             self.on_startup()
@@ -76,7 +79,7 @@ class Rent3CorpApp(BaseSaaSApp):
             self.store,
             attach_dir=os.path.join(self.data_dir, "attachments"),
             token_verifier=verify_token,
-            rent3_pool=os.getenv("RENT3_CORP_POOL") or "",
+            rent3_pool=self._rent3_pool_dir(),
         )
 
     def get_static_dir(self):
@@ -88,7 +91,7 @@ class Rent3CorpApp(BaseSaaSApp):
             "engine": "Rent3 Corp (SQLite, 별도 DB)",
             "entities": n,
             "corp_home": str(CORP_HOME),
-            "rent3_sync_enabled": bool(os.getenv("RENT3_CORP_POOL")),
+            "rent3_sync_enabled": bool(self._rent3_pool_dir()),
         }
 
 

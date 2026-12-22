@@ -83,16 +83,21 @@
     ".r3-menu-search{width:100%;box-sizing:border-box;min-height:32px;padding:5px 9px;margin-bottom:6px;",
     "border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;color:#0f172a;font:inherit;font-size:13px!important;outline:none}",
     ".r3-menu-search:focus{border-color:var(--primary,#2563eb);background:#ffffff;box-shadow:0 0 0 2px rgba(37,99,235,.12)}",
-    ".r3-drawer:not(.r3-more-open) .r3-more-sec{display:none}",
-    ".r3-more-toggle{display:flex;align-items:center;justify-content:center;gap:4px;width:100%;box-sizing:border-box;min-height:32px;margin:4px 0 6px;padding:5px 8px;border-radius:8px;",
-    "border:1px dashed #cbd5e1;background:#f8fafc;color:#475569;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}",
-    ".r3-more-toggle .on{display:none}.r3-more-open .r3-more-toggle .on{display:inline}.r3-more-open .r3-more-toggle .off{display:none}",
     ".r3-menu-empty{text-align:center;padding:16px 8px;color:#64748b;font-size:13px;display:none}",
 
-    ".r3-drawer__section{margin-bottom:5px;padding-bottom:5px;border-bottom:1px solid #f1f5f9}",
-    ".r3-drawer__section:last-of-type{margin-bottom:0;padding-bottom:0;border-bottom:0}",
-    ".r3-drawer__group{font-size:12px!important;color:#64748b;margin:1px 6px 2px;font-weight:800;display:flex;align-items:center}",
-    ".r3-drawer__grid{display:flex;flex-direction:column;gap:1px}",
+    /* 대분류 아코디언: 대분류를 선택하면 아래로 펼쳐져 소분류가 나타난다 */
+    ".r3-drawer__section{margin-bottom:4px}",
+    ".r3-drawer__section:last-of-type{margin-bottom:0}",
+    ".r3-drawer__group{font-size:13.5px!important;color:#0f172a;margin:0;padding:8px 10px;border-radius:8px;font-weight:800;",
+    "display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;box-sizing:border-box;",
+    "background:#f8fafc;border:1px solid #e2e8f0;cursor:pointer;user-select:none;transition:background .12s ease,color .12s ease,border-color .12s ease}",
+    ".r3-drawer__group:hover{background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe}",
+    ".r3-drawer__section.is-open>.r3-drawer__group{background:#eff6ff;color:#1d4ed8;border-color:#93c5fd}",
+    ".r3-grp-caret{display:inline-block;font-size:12px;line-height:1;color:#64748b;transition:transform .16s ease}",
+    ".r3-drawer__section.is-open>.r3-drawer__group .r3-grp-caret{transform:rotate(180deg);color:#1d4ed8}",
+    ".r3-drawer__grid{display:flex;flex-direction:column;gap:1px;padding:4px 0 2px 8px;margin:3px 0 2px 6px;border-left:2px solid #dbeafe}",
+    ".r3-drawer__section:not(.is-open)>.r3-drawer__grid{display:none}",
+    ".r3-drawer__section:not(.is-open)>.r3-note{display:none}",
 
     /* 아이콘·카드 테두리 제거 — 초컴팩트 텍스트 전용 항목 */
     ".r3-drawer a:not([data-r3-plain]),.r3-drawer button.r3-item,.r3-drawer .tab-btn{",
@@ -148,28 +153,48 @@
     el.appendChild(txt);
   }
 
-  // '더 많은 기능' 접기 단추: 접힌 그룹(.r3-more-sec)이 있을 때 첫 접힌 그룹 앞에 한 번만 둔다. DOM 은 그대로 두고 CSS 로만 감춘다(검색하면 펼쳐진다).
-  function ensureMoreToggle(drawer) {
-    var secs = drawer.querySelectorAll(".r3-more-sec");
-    var old = drawer.querySelector(".r3-more-toggle");
-    if (!secs.length) { if (old) old.remove(); return; }
-    if (old && old.parentNode === drawer) {          // 이미 서랍 바로 아래에 있으면 첫 접힌 그룹 앞으로 위치만 바로잡는다
-      if (old.nextElementSibling !== secs[0]) drawer.insertBefore(old, secs[0]);
-      return;
+  function bindCategoryToggle(drawer, sec) {
+    if (!sec) return;
+    var grp = sec.querySelector(":scope > .r3-drawer__group");
+    if (!grp) return;
+    if (!grp.querySelector(".r3-grp-caret")) {
+      var titleText = grp.textContent.trim();
+      grp.textContent = "";
+      var lbl = document.createElement("span");
+      lbl.className = "r3-grp-title";
+      lbl.textContent = titleText;
+      var caret = document.createElement("span");
+      caret.className = "r3-grp-caret";
+      caret.setAttribute("aria-hidden", "true");
+      caret.textContent = "▾";
+      grp.appendChild(lbl);
+      grp.appendChild(caret);
     }
-    if (old) old.remove();                             // 다른 그룹 안에 끼어 들어간 단추는 지우고 새로 만든다
-    var n = 0;
-    Array.prototype.forEach.call(secs, function (sec) { n += sec.querySelectorAll("a, button.r3-item, .tab-btn").length; });
-    var btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "r3-more-toggle";
-    btn.innerHTML = '<span class="off">▾ 더 많은 기능 보기 (' + n + '개)</span><span class="on">▴ 접기</span>';
-    btn.addEventListener("click", function () {
-      var open = !drawer.classList.contains("r3-more-open");
-      drawer.classList.toggle("r3-more-open", open);
-      drawer.dataset.moreUser = open ? "1" : "";
+    if (grp.dataset.r3AccBound === "1") return;
+    grp.dataset.r3AccBound = "1";
+    grp.setAttribute("role", "button");
+    grp.setAttribute("tabindex", "0");
+    grp.setAttribute("aria-expanded", sec.classList.contains("is-open") ? "true" : "false");
+    function toggle() {
+      var nextOpen = !sec.classList.contains("is-open");
+      Array.prototype.forEach.call(drawer.querySelectorAll(".r3-drawer__section"), function (other) {
+        var openThis = (other === sec) ? nextOpen : false;
+        other.classList.toggle("is-open", openThis);
+        var og = other.querySelector(":scope > .r3-drawer__group");
+        if (og) og.setAttribute("aria-expanded", openThis ? "true" : "false");
+      });
+    }
+    grp.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); toggle(); });
+    grp.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); }
     });
-    drawer.insertBefore(btn, secs[0]);
+  }
+
+  function syncAccordionSections(drawer) {
+    if (!drawer) return;
+    Array.prototype.forEach.call(drawer.querySelectorAll(".r3-drawer__section"), function (sec) {
+      bindCategoryToggle(drawer, sec);
+    });
   }
 
   function hideMovedLogout(drawer) {
@@ -222,7 +247,8 @@
     var acctSec = null;
     Array.prototype.forEach.call(drawer.querySelectorAll(".r3-drawer__section"), function (s) {
       var g = s.querySelector(".r3-drawer__group");
-      if (g && g.textContent.trim() === "계정") acctSec = s;
+      var gtxt = g ? ((g.querySelector(".r3-grp-title") || g).textContent || "").trim() : "";
+      if (gtxt === "계정") acctSec = s;
     });
     if (acctSec && acctSec.parentNode === drawer) drawer.insertBefore(sec, acctSec);
     else if (emptyMsg && emptyMsg.parentNode === drawer) drawer.insertBefore(sec, emptyMsg);
@@ -231,13 +257,13 @@
 
   function layoutGrid(drawer, head, searchWrap, emptyMsg) {
     if (!drawer) return;
-    try { return layoutGridInner(drawer, head, searchWrap, emptyMsg); } finally { ensureFeedbackMenuItem(drawer, emptyMsg); hideMovedLogout(drawer); ensureMoreToggle(drawer); }
+    try { return layoutGridInner(drawer, head, searchWrap, emptyMsg); } finally { ensureFeedbackMenuItem(drawer, emptyMsg); hideMovedLogout(drawer); syncAccordionSections(drawer); }
   }
 
   function layoutGridInner(drawer, head, searchWrap, emptyMsg) {
     // 이미 section으로 묶여 있고 바깥에 새로 추가된 아이템이 없으면 각 아이템 아이콘만 확인한다
     var loose = Array.prototype.slice.call(drawer.children).filter(function (c) {
-      return c !== head && c !== searchWrap && c !== emptyMsg && !c.classList.contains("r3-drawer__section") && !c.classList.contains("r3-more-toggle");
+      return c !== head && c !== searchWrap && c !== emptyMsg && !c.classList.contains("r3-drawer__section");
     });
 
     if (loose.length) {
@@ -247,7 +273,7 @@
 
       function ensureSection(titleEl) {
         curSection = document.createElement("div");
-        curSection.className = "r3-drawer__section" + (titleEl && titleEl.getAttribute("data-more") ? " r3-more-sec" : "");
+        curSection.className = "r3-drawer__section";
         if (titleEl) {
           curSection.appendChild(titleEl);
         } else {
@@ -334,9 +360,12 @@
           if (hit) { secVisible++; visibleTotal++; }
         });
         sec.style.display = secVisible > 0 ? "" : "none";
+        var openBySearch = !!q && secVisible > 0;
+        sec.classList.toggle("is-open", openBySearch);
+        var grp = sec.querySelector(":scope > .r3-drawer__group");
+        if (grp) grp.setAttribute("aria-expanded", openBySearch ? "true" : "false");
       });
       emptyMsg.style.display = visibleTotal === 0 && q ? "block" : "none";
-      drawer.classList.toggle("r3-more-open", !!q || drawer.dataset.moreUser === "1");     // 검색 중에는 접힌 기능도 펼쳐서 보여 준다
     }
     searchInp.addEventListener("input", applyFilter);
 
@@ -367,7 +396,6 @@
         if (triggerBtn) activeTrigger = triggerBtn;
         layoutGrid(drawer, head, searchInp, emptyMsg);
         searchInp.value = "";
-        drawer.dataset.moreUser = "";
         applyFilter();
         positionPanel(triggerBtn);
         drawer.scrollTop = 0;

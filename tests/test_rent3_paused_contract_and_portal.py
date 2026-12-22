@@ -1321,6 +1321,25 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
                     except OSError:
                         pass
 
+    def test_quick_menu_category_accordion_and_rent3_corp_entry(self):
+        """임대인 퀵 메뉴에 법인 임대 관리(/rent3_corp/)가 추가되고, 접기 버튼 제거 + 대분류 아코디언으로 동작하는지 검증."""
+        with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_lessor", "frontend", "core.js"), encoding="utf-8") as cf:
+            core_js = cf.read()
+        self.assertIn('href: "/rent3_corp/"', core_js)
+        self.assertIn("법인 임대 관리", core_js)
+        self.assertNotIn("more: true", core_js)
+
+        with open(os.path.join(ROOT, "apps", "rent_dist", "rent3", "frontend", "hamburger.js"), encoding="utf-8") as hf:
+            hb_js = hf.read()
+        for needle in ("bindCategoryToggle", "r3-grp-caret", "r3-drawer__section:not(.is-open)>.r3-drawer__grid{display:none}"):
+            self.assertIn(needle, hb_js, needle)
+        for obsolete in ("r3-more-toggle", "r3-more-sec", "더 많은 기능 보기"):
+            self.assertNotIn(obsolete, hb_js, obsolete)
+
+        with open(os.path.join(ROOT, "apps", "rent3_corp", "app.py"), encoding="utf-8") as apf:
+            corp_app_py = apf.read()
+        self.assertIn('os.getenv("RENT3_CORP_POOL") or os.getenv("RENT3_POOL_DIR")', corp_app_py)
+
 
 if __name__ == "__main__":
     unittest.main()
