@@ -170,7 +170,11 @@ def cleanup_demo_sandbox(branch: str) -> int:
         try:
             items = list(model_cls.find(branch=branch))
         except Exception:
-            items = [x for x in model_cls.all() if getattr(x, "branch", "") == branch]
+            try:
+                items = [x for x in model_cls.all() if getattr(x, "branch", "") == branch]
+            except Exception:
+                # 암호화 키가 없는 백업 프로세스 등에서는 복호화 불가 모델만 건너뛰고 PDF 정리는 계속 진행
+                items = []
         for obj in items:
             if model_cls is Contract and getattr(obj, "id", ""):
                 contract_ids.add(obj.id)
@@ -208,24 +212,41 @@ def _parse_iso(ts: str):
 
 
 def purge_expired_demo_sandboxes(ttl_hours: float = DEMO_TTL_HOURS, exclude_branch: str = "") -> int:
-    """미사용 상태로 ttl_hours 이상 경과한 체험 지점(demo_*)을 자동 정리한다."""
+    """미사용 상태로 ttl_hours 이상 경과한 체험 지점(demo_*)을 자동 정리한다.
+    암호화 키가 없는 백업 프로세스에서도 동작하도록 평문 메타데이터(branch/created_at/updated_at)만 안전하게 조회한다.
+    """
     cutoff = datetime.now() - timedelta(hours=ttl_hours)
-    demo_branches = set()
-    for b in Building.all():
-        if is_demo_branch(b.branch) and b.branch != exclude_branch:
-            ts = _parse_iso(getattr(b, "updated_at", "") or getattr(b, "created_at", ""))
-            if ts is None or ts < cutoff:
-                demo_branches.add(b.branch)
-    # 건물 없이 고아로 남은 demo_* 임대인도 정리
-    live_bldg_branches = {b.branch for b in Building.all() if is_demo_branch(b.branch)}
-    for lsr in Lessor.all():
-        if is_demo_branch(lsr.branch) and lsr.branch != exclude_branch and lsr.branch not in live_bldg_branches:
-            demo_branches.add(lsr.branch)
+    demo_branches: Set[str] = set()
+    p = pool()
+
+    raw_buildings = p.find(Building.collection, Building.kind_name())
+    live_bldg_branches: Set[str] = set()
+    for b in raw_buildings:
+        br = str(b.get("branch") or "").strip()
+        if not is_demo_branch(br):
+            continue
+        live_bldg_branches.add(br)
+        if br == exclude_branch:
+            continue
+        ts = _parse_iso(b.get("updated_at") or b.get("created_at") or "")
+        if ts is None or ts < cutoff:
+            demo_branches.add(br)
+
+    # 건물 없이 고아로 남은 demo_* 임대인도 정리 (복호화 불필요: raw JSON의 평문 branch 사용)
+    for u in p.find(Lessor.collection, Lessor.kind_name()):
+        br = str(u.get("branch") or "").strip()
+        if is_demo_branch(br) and br != exclude_branch and br not in live_bldg_branches:
+            demo_branches.add(br)
 
     total = 0
     for br in demo_branches:
         total += cleanup_demo_sandbox(br)
-    live_after = {b.branch for b in Building.all() if is_demo_branch(b.branch)}
+
+    live_after = {
+        str(b.get("branch") or "").strip()
+        for b in p.find(Building.collection, Building.kind_name())
+        if is_demo_branch(str(b.get("branch") or "").strip())
+    }
     if exclude_branch and is_demo_branch(exclude_branch):
         live_after.add(exclude_branch)
     total += purge_orphan_demo_uploads(live_branches=live_after)

@@ -1299,9 +1299,12 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
             self.assertTrue(os.path.isfile(real_pdf))
 
             # 3) 백업 생성(backup.create) 전 고아 체험 PDF 자동 정리 및 아카이브 제외 확인
+            #    (암호화 키가 없어 Lessor.all()이 실패하는 백업 서비스 환경에서도 정상 정리되어야 함)
+            from unittest.mock import patch
             with open(orphan_ct_pdf, "wb") as f:
                 f.write(b"%PDF-1.4\norphan-before-backup\n")
-            info = backup_mod.create()
+            with patch.object(Lessor, "all", side_effect=RuntimeError("no crypto key")):
+                info = backup_mod.create()
             created_backup_path = backup_mod.path_for(info["name"])
             self.assertFalse(os.path.exists(orphan_ct_pdf))
             self.assertTrue(os.path.isfile(real_pdf))
