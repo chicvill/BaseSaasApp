@@ -28,7 +28,7 @@ from . import consent as cs
 from . import franchise as fr
 from . import passwords as pwd
 from . import quicklogin as ql
-from .models import Building, Contract, Lessor, Room, Tenant, date_today, normalize_branch_id, resolve_auto_vat, room_is_vat_target
+from .models import Building, Contract, Lessor, Room, Tenant, add_months_str, date_today, normalize_branch_id, resolve_auto_vat, room_is_vat_target
 from .pool import PoolObj, now_iso
 
 
@@ -518,7 +518,7 @@ def lessor_complete_precontract(
     except ValueError:
         mi_d = date.today()
         move_in = mi_d.isoformat()
-    exp_d = (mi_d + timedelta(days=30 * max(1, int(pc.lease_term_months or 12)))).isoformat()
+    exp_d = add_months_str(move_in, max(1, int(pc.lease_term_months or 12)))
 
     ct_payload = json.dumps({
         "branch": pc.branch,

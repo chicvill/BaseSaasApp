@@ -223,12 +223,9 @@ def _guest_renewal_view(s: CoSignSession, rtok: str, verified: bool = False) -> 
     masked_phone = f"{dig[:3]}-****-{dig[-4:]}" if len(dig) >= 8 else raw_phone
     mi = str(t_info.get("move_in_date") or (prev_ct.expiry_date if prev_ct else "") or "")
     months = max(1, int(t_info.get("lease_term_months") or 12))
-    exp_est = ""
-    if mi:
-        try:
-            exp_est = (date.fromisoformat(mi[:10]) + timedelta(days=30 * months)).isoformat()
-        except ValueError:
-            exp_est = ""
+    from apps.rent_dist._rent3_core import balancecheck as _bc
+    from apps.rent_dist._rent3_core.models import add_months_str
+    exp_est = add_months_str(mi[:10], months) if mi else ""
 
     lsnap = dict(s.lessor_registry_snapshot or {})
     if not lsnap and room and room.registry_checked and room.registry_info:
@@ -236,7 +233,7 @@ def _guest_renewal_view(s: CoSignSession, rtok: str, verified: bool = False) -> 
     has_lessor_doc = bool(room and rr.doc_path(room) is not None)
     lessor_reg_view = {
         "attested_at": s.lessor_registry_attested_at or "",
-        "owner_name": str(lsnap.get("owner_name") or s.lessor_name or ""),
+        "owner_name": _bc.resolve_owner_name(lsnap.get("owner_name"), s.lessor_name),
         "mortgage_amount": int(lsnap.get("mortgage_amount") or 0),
         "mortgage_count": int(lsnap.get("mortgage_count") or 0),
         "seizure_or_trust": str(lsnap.get("seizure_or_trust") or "없음"),

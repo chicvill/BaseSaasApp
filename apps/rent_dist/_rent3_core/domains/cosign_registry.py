@@ -549,7 +549,7 @@ def read_renewal_registry_ai(
             hint="올린 당일 등기부등본은 AI 분석과 임대인 제시본 대조에 쓰이며 계약 증빙으로 안전하게 보관됩니다.",
         )
     from .. import balancecheck as _bc, registry_ai
-    from ..models import Building, Room
+    from ..models import Building, Lessor, Room
 
     prev_rd = dict(self.renewal_registry_read or {})
     calls = int(prev_rd.get("calls") or 0)
@@ -559,23 +559,26 @@ def read_renewal_registry_ai(
     binary, mime = registry_ai.decode_data_url(data_url)
     room = Room.get(self.id_room) if self.id_room else None
     bldg = Building.get(self.id_building) if self.id_building else None
+    lsr_obj = (Lessor.get(self.id_lessor) if self.id_lessor else None) or Lessor.first(branch=self.branch)
+    real_lessor_name = (lsr_obj.name if lsr_obj and lsr_obj.name else "") or self.lessor_name or ""
     snap = dict(self.lessor_registry_snapshot or {})
     if not snap and room and room.registry_checked and room.registry_info:
         ri = room.registry_info
         snap = {
-            "owner_name": str(ri.get("owner_name") or self.lessor_name or ""),
+            "owner_name": _bc.resolve_owner_name(ri.get("owner_name"), real_lessor_name),
             "mortgage_amount": int(ri.get("mortgage_amount") or 0),
             "seizure_or_trust": str(ri.get("seizure_or_trust") or "없음"),
         }
+    raw_owner = snap.get("owner_name") or (self.registry_data or {}).get("owner_name") or ""
     l_base = {
-        "owner_name": str(snap.get("owner_name") or (self.registry_data or {}).get("owner_name") or self.lessor_name or ""),
+        "owner_name": _bc.resolve_owner_name(raw_owner, real_lessor_name),
         "mortgage_amount": int(snap.get("mortgage_amount") or (self.registry_data or {}).get("mortgage_amount") or 0),
         "seizure_or_trust": str(snap.get("seizure_or_trust") or (self.registry_data or {}).get("seizure_or_trust") or "없음"),
     }
     res = registry_ai.analyze(
         binary,
         mime,
-        lessor_names=[n for n in (self.lessor_name, l_base["owner_name"]) if n],
+        lessor_names=[n for n in (real_lessor_name, l_base["owner_name"]) if n],
         deposit=int((self.terms or {}).get("deposit") or 0),
         property_value=int(getattr(bldg, "property_value", 0) or 0) if bldg else 0,
     )

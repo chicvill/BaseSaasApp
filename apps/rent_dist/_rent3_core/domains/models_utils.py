@@ -3,6 +3,7 @@ apps/_rent3_core/domains/models_utils.py — Rent3 공통 상수·지점 정규�
 """
 from __future__ import annotations
 
+import calendar
 import os
 import re
 from datetime import date
@@ -92,11 +93,12 @@ def add_months_str(start_date: str, months: int) -> str:
     day = 1
     m_day = re.search(r"\d{4}[-./]\d{1,2}[-./](\d{1,2})", start_date)
     if m_day:
-        day = min(int(m_day.group(1)), 28)
+        day = int(m_day.group(1))
     end_idx = ym_index(ym[0], ym[1]) + months
     ey = (end_idx - 1) // 12
     em = (end_idx - 1) % 12 + 1
-    return f"{ey:04d}-{em:02d}-{day:02d}"
+    last_day = calendar.monthrange(ey, em)[1]
+    return f"{ey:04d}-{em:02d}-{min(day, last_day):02d}"
 
 
 def validate_kr_business_number(raw: str, *, strict_checksum: bool = False) -> Dict[str, Any]:

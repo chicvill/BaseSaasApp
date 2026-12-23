@@ -77,6 +77,18 @@ def doc_path(ct: Contract) -> Optional[Tuple[str, str, str]]:
     return target, mime, fname
 
 
+_PLACEHOLDER_OWNERS = {"김임대", "임대인"}
+
+
+def resolve_owner_name(candidate: Any, fallback: Any = "") -> str:
+    """구 샘플 기본값('김임대' 등)이 등기부 기준값에 남아 있을 때 실제 임대인 성명으로 자동 보정한다."""
+    c = str(candidate or "").strip()
+    fb = str(fallback or "").strip()
+    if c and _norm(c) in _PLACEHOLDER_OWNERS and fb and _norm(fb) not in _PLACEHOLDER_OWNERS:
+        return fb
+    return c or fb
+
+
 def lessor_baseline(ct: Contract) -> Dict[str, Any]:
     """계약 시점 임대인 확인본 기준값(계약 스냅샷 우선, 비어 있을 때만 호실 확정본 보조)."""
     snap = ct.registry_snapshot or {}
@@ -85,18 +97,18 @@ def lessor_baseline(ct: Contract) -> Dict[str, Any]:
     seize = str(snap.get("seizure_or_trust") or "없음")
     issue_no = str(snap.get("issue_number") or "")
     checked_date = str(snap.get("checked_date") or "")
-    if not owner and ct.id_room:
+    if (not owner or _norm(owner) in _PLACEHOLDER_OWNERS) and ct.id_room:
         room = Room.get(ct.id_room)
         if room and room.registry_checked and room.registry_info:
             ri = room.registry_info
-            owner = str(ri.get("owner_name") or "")
+            owner = resolve_owner_name(ri.get("owner_name"), ct.lessor_name)
             if mort is None:
                 mort = ri.get("mortgage_amount")
             seize = str(ri.get("seizure_or_trust") or seize)
             issue_no = issue_no or str(ri.get("issue_number") or "")
             checked_date = checked_date or str(ri.get("verified_at") or "")
     return {
-        "owner_name": owner or ct.lessor_name or "",
+        "owner_name": resolve_owner_name(owner, ct.lessor_name),
         "mortgage_amount": int(mort or 0),
         "seizure_or_trust": seize or "없음",
         "issue_number": issue_no,

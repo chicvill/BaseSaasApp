@@ -1741,6 +1741,23 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
             bjs = bf.read()
         self.assertIn("bassPcTestBanner", bjs)
         self.assertIn("/api/rent3/pool/runtime-mode", bjs)
+        for rel in ("easy.html", "renewal.html"):
+            with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_contract", "frontend", rel), encoding="utf-8") as hf:
+                self.assertIn("/shared/ui/bass.js", hf.read(), rel)
+
+    def test_placeholder_owner_name_resolved_and_calendar_12m_expiry(self):
+        """구 샘플 기본값 '김임대'가 호실 등기부에 남아 있어도 실제 임대인 성명으로 보정되고, 12개월 만기일이 달력 기준으로 계산되는지 검증."""
+        from apps.rent_dist._rent3_core import balancecheck as bc
+        from apps.rent_dist._rent3_core.models import add_months_str
+
+        self.assertEqual(bc.resolve_owner_name("김임대", "김종심"), "김종심")
+        self.assertEqual(bc.resolve_owner_name("임대인", "김종심"), "김종심")
+        self.assertEqual(bc.resolve_owner_name("김종심", "김종심"), "김종심")
+        self.assertEqual(bc.resolve_owner_name("박타인", "김종심"), "박타인")
+        self.assertEqual(bc.resolve_owner_name("김임대", "김임대"), "김임대")
+        self.assertEqual(add_months_str("2027-04-09", 12), "2028-04-09")
+        self.assertEqual(add_months_str("2026-12-31", 12), "2027-12-31")
+        self.assertEqual(add_months_str("2027-01-31", 1), "2027-02-28")
 
 
 if __name__ == "__main__":
