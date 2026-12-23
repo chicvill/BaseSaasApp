@@ -42,6 +42,33 @@ class TestVatJeonseAndIncluded(unittest.TestCase):
         ct.vat_separate = True
         self.assertIs(_M.with_included_vat(p, ct), p)
 
+    def test_expected_amounts_respects_included_vat_and_jeonse(self):
+        from apps.rent_dist._rent3_core.models import Contract
+        from apps.rent_dist._rent3_core.domains.billing_fifo import FifoPaymentEngine
+
+        # 부가세 포함(vat_separate=False): 290,000 + 150,000 = 440,000원 (480,000원으로 중복 가산되면 안 됨)
+        ct_inc = Contract(
+            branch="main", room_no="203", move_in_date="2024-08-01", pay_timing="후불",
+            monthly_rent=290_000, maintenance_fee=150_000, vat_target=True, vat_separate=False,
+        )
+        exp_inc = FifoPaymentEngine._expected_amounts(ct_inc, "2026-12")
+        self.assertEqual(exp_inc["monthly"], 440_000)
+
+        # 부가세 별도(vat_separate=True): 290,000 + 150,000 + 44,000 = 484,000원
+        ct_sep = Contract(
+            branch="main", room_no="203", move_in_date="2024-08-01", pay_timing="후불",
+            monthly_rent=290_000, maintenance_fee=150_000, vat_target=True, vat_separate=True,
+        )
+        exp_sep = FifoPaymentEngine._expected_amounts(ct_sep, "2026-12")
+        self.assertEqual(exp_sep["monthly"], 484_000)
+
+        # 전세 + 부가세 포함 관리비: monthly_rent 무시, 150,000원만
+        ct_js = Contract(
+            branch="main", room_no="204", move_in_date="2024-08-01", pay_timing="후불",
+            lease_type="전세", monthly_rent=290_000, maintenance_fee=150_000, vat_target=True, vat_separate=False,
+        )
+        self.assertEqual(FifoPaymentEngine._expected_amounts(ct_js, "2026-12")["monthly"], 150_000)
+
 
 if __name__ == "__main__":
     unittest.main()

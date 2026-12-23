@@ -342,8 +342,10 @@ class FifoPaymentEngine:
 
     @staticmethod
     def _expected_amounts(contract: Any, up_to_ym: Optional[str]) -> Dict[str, Any]:
-        """이 계약에서 '맞는 입금액'으로 볼 금액들: 월 청구액(월세+관리비+부가세)의 1~12배, 밀린 달을 앞에서부터 채운 누계, 전체 미납액."""
-        monthly = (contract.monthly_rent or 0) + (contract.maintenance_fee or 0) + (contract.compute_vat() or 0)
+        """이 계약에서 '맞는 입금액'으로 볼 금액들: 월 청구액(월세+관리비+별도부가세)의 1~12배, 밀린 달을 앞에서부터 채운 누계, 전체 미납액."""
+        rent_amt = 0 if getattr(contract, "lease_type", "") == "전세" else (contract.monthly_rent or 0)
+        vat_amt = (contract.compute_vat() or 0) if (getattr(contract, "vat_target", False) and getattr(contract, "vat_separate", True)) else 0
+        monthly = rent_amt + (contract.maintenance_fee or 0) + vat_amt
         led = contract.ledger(up_to_ym=up_to_ym or current_ym())
         ok = set()
         if monthly > 0:
