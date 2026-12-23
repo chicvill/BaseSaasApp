@@ -34,6 +34,11 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+try {
+    [Console]::InputEncoding  = [System.Text.UTF8Encoding]::new($false)
+    [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+    $OutputEncoding           = [System.Text.UTF8Encoding]::new($false)
+} catch {}
 
 $RootDir = Split-Path -Parent $PSScriptRoot
 Set-Location $RootDir
@@ -103,7 +108,7 @@ if ($SyncServer -and -not $BackupFile) {
     try {
         $sshCmd = "tar -C `"$RemotePoolDir`" --exclude='./_backups' --exclude='_backups' --exclude='*.tmp' -czf - ."
         $proc = Start-Process -FilePath "ssh" `
-            -ArgumentList @("-o", "ConnectTimeout=8", "-o", "BatchMode=yes", $RemoteHost, $sshCmd) `
+            -ArgumentList @("-n", "-o", "ConnectTimeout=8", "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=2", "-o", "BatchMode=yes", $RemoteHost, $sshCmd) `
             -RedirectStandardOutput $tempSyncArchive `
             -RedirectStandardError $tempSyncErr `
             -NoNewWindow -Wait -PassThru
