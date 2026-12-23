@@ -860,6 +860,17 @@
 
     // State B: CANCELLED (including auction priority risk)
     if (r.status === "CANCELLED") {
+      if (r.superseded_url) {
+        host.innerHTML = `
+          <span class="ez-step-tag" style="background:#eff6ff;color:#1d4ed8;">🔄 새 연장 계약 연결 중</span>
+          <h2 class="ez-title">새로 열린 연장 계약으로 이동합니다</h2>
+          <p class="ez-sub">이전 연장 요청은 취소되었고, 임대인이 다시 보낸 최신 연장 계약이 열려 있습니다. 잠시 후 자동으로 이동합니다.</p>
+          <div class="ez-actions">
+            <a href="${esc(r.superseded_url)}" class="ez-btn ez-btn--pri" style="display:flex;align-items:center;justify-content:center;text-decoration:none;">🔄 새 연장 계약 바로 열기 →</a>
+          </div>`;
+        setTimeout(() => { window.location.replace(r.superseded_url); }, 150);
+        return;
+      }
       host.innerHTML = `
         <span class="ez-step-tag" style="background:#fef2f2;color:#991b1b;">⛔ 연장 계약 중단됨</span>
         <h2 class="ez-title">연장 계약이 중단되었습니다</h2>

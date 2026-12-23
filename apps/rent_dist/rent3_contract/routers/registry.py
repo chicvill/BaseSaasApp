@@ -29,6 +29,7 @@ from apps.rent_dist._rent3_core import (
 )
 from apps.rent_dist._rent3_core.authz import LESSOR_ROLES, claims_from, is_admin, need_claims, tenant_token
 from apps.rent_dist._rent3_core.domains.cosign_registry import (
+    issue_renewal_guest_token,
     verify_renewal_guest_token,
 )
 from apps.rent_dist._rent3_core.pool import now_iso
@@ -181,6 +182,35 @@ def _resolve_renewal_tenant(s: CoSignSession, prev_ct: Optional[Contract] = None
     return t_obj
 
 
+def _find_superseded_renewal(s: CoSignSession) -> tuple[str, str]:
+    """취소된 연장 계약 링크로 재접속했을 때 같은 호실·같은 임차인의 새로 열린 연장 세션이 있으면 이동 링크를 반환한다."""
+    if s.status != "CANCELLED" or s.mode != "RENEWAL":
+        return "", ""
+    s_tid = str(s.id_tenant or "").strip()
+    s_phone = re.sub(r"\D+", "", str((s.terms or {}).get("tenant_phone") or ""))
+    candidates = []
+    for cand in CoSignSession.find(branch=s.branch, room_no=s.room_no):
+        if cand.id == s.id or cand.mode != "RENEWAL" or cand.status not in ("IN_PROGRESS", "PAUSED"):
+            continue
+        c_tid = str(cand.id_tenant or "").strip()
+        c_phone = re.sub(r"\D+", "", str((cand.terms or {}).get("tenant_phone") or ""))
+        same_tenant = (bool(s_tid and c_tid) and s_tid == c_tid) or (bool(s_phone and c_phone) and s_phone == c_phone)
+        if not same_tenant:
+            continue
+        candidates.append(cand)
+    if not candidates:
+        return "", ""
+    candidates.sort(key=lambda x: (x.created_at or "", x.updated_at or ""), reverse=True)
+    newer = candidates[0]
+    new_phone = str((newer.terms or {}).get("tenant_phone") or "")
+    if not new_phone and newer.id_tenant:
+        t_obj = Tenant.get(newer.id_tenant)
+        if t_obj:
+            new_phone = t_obj.phone or ""
+    new_rtok = issue_renewal_guest_token(newer.id, new_phone)
+    return newer.id, f"/rent3_contract/renewal.html?t={newer.id}.{new_rtok}"
+
+
 def _guest_renewal_view(s: CoSignSession, rtok: str, verified: bool = False) -> Dict[str, Any]:
     t_info = dict(s.terms or {})
     prev_ct = Contract.get(s.prev_contract_id) if s.prev_contract_id else None
@@ -252,6 +282,7 @@ def _guest_renewal_view(s: CoSignSession, rtok: str, verified: bool = False) -> 
         "special_terms": str(t_info.get("special_terms") or "") if verified else "",
     })
 
+    sup_id, sup_url = _find_superseded_renewal(s)
     return {
         "id": s.id,
         "session_code": s.session_code,
@@ -300,6 +331,8 @@ def _guest_renewal_view(s: CoSignSession, rtok: str, verified: bool = False) -> 
         "lessor_opinion_memo": s.lessor_opinion_memo or "",
         "lessor_return_reason": s.lessor_return_reason or "",
         "cancel_reason": s.cancel_reason or "",
+        "superseded_session_id": sup_id,
+        "superseded_url": sup_url,
         "created_contract_id": s.created_contract_id or "",
         "pdf_url": (
             f"/api/rent3_contract/guest-renewal/{s.id}/contract.pdf?rtok={rtok}"

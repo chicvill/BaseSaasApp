@@ -96,12 +96,12 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertIn("r3_sigpad.js?v=20261217a", reasy.text)
         self.assertIn("r3_renewal_diff.js?v=20261217a", reasy.text)
         self.assertIn("r3_voice_guide.js?v=20261222a", reasy.text)
-        self.assertIn("easy.js?v=1.27", reasy.text)
+        self.assertIn("easy.js?v=1.28", reasy.text)
         self.assertIn("position: fixed;", reasy.text)
         self.assertIn("bottom: calc(18px", reasy.text)
         rren = self.client.get("/rent3_contract/renewal.html")
         self.assertEqual(rren.status_code, 200)
-        for needle in ("r3_sigpad.js?v=20261217a", "r3_renewal_diff.js?v=20261217a", "r3_voice_guide.js?v=20261222a", "easy.js?v=1.27", "bottom: calc(18px"):
+        for needle in ("r3_sigpad.js?v=20261217a", "r3_renewal_diff.js?v=20261217a", "r3_voice_guide.js?v=20261222a", "easy.js?v=1.28", "bottom: calc(18px"):
             self.assertIn(needle, rren.text, needle)
         base_css = self.client.get("/shared/ui/base.css").text
         self.assertIn("bottom: calc(74px", base_css)
@@ -1455,6 +1455,62 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
             cjs = cf.read()
         for needle in ("btnAnalyzeBrokerPhoto", "/contracts/analyze-broker-photo", "showContractPhotoModal", "showReplaceContractPhotoModal", "isDemoBranch"):
             self.assertIn(needle, cjs, needle)
+
+    def test_cancelled_renewal_link_redirects_to_newer_active_renewal(self):
+        """취소된 이전 연장 링크로 임차인이 재접속해도 같은 호실·같은 임차인의 새 연장 계약(superseded_url)으로 자동 연결되는지 검증."""
+        from apps.rent_dist._rent3_core.domains.cosign_registry import issue_renewal_guest_token
+
+        t = Tenant.first(branch="main", status="ACTIVE")
+        r = Room.get(t.current_room_id) if (t and t.current_room_id) else Room.first(branch="main")
+        self.assertIsNotNone(t)
+        self.assertIsNotNone(r)
+
+        old_s = CoSignSession(
+            branch="main",
+            id_building=r.id_building,
+            building_name="시크빌",
+            id_room=r.id,
+            room_no=r.room_no,
+            id_tenant=t.id,
+            mode="RENEWAL",
+            status="CANCELLED",
+            current_step=3,
+            terms={"tenant_name": t.name, "tenant_phone": t.phone},
+        ).save(action="test_old_cancelled_renewal", app_source="test")
+        new_s = CoSignSession(
+            branch="main",
+            id_building=r.id_building,
+            building_name="시크빌",
+            id_room=r.id,
+            room_no=r.room_no,
+            id_tenant=t.id,
+            mode="RENEWAL",
+            status="IN_PROGRESS",
+            current_step=3,
+            terms={"tenant_name": t.name, "tenant_phone": t.phone},
+        ).save(action="test_new_active_renewal", app_source="test")
+        try:
+            old_tok = issue_renewal_guest_token(old_s.id, t.phone or "")
+            res = self.client.get(f"/api/rent3_contract/guest-renewal/{old_s.id}?rtok={old_tok}")
+            self.assertEqual(res.status_code, 200, res.text)
+            ren = res.json()["renewal"]
+            self.assertEqual(ren["status"], "CANCELLED")
+            self.assertEqual(ren["superseded_session_id"], new_s.id)
+            self.assertIn(f"/rent3_contract/renewal.html?t={new_s.id}.", ren["superseded_url"])
+
+            # 리다이렉트된 새 링크도 실제 정상 조회 가능해야 함
+            new_tok = ren["superseded_url"].rsplit(".", 1)[1]
+            res2 = self.client.get(f"/api/rent3_contract/guest-renewal/{new_s.id}?rtok={new_tok}")
+            self.assertEqual(res2.status_code, 200, res2.text)
+            self.assertEqual(res2.json()["renewal"]["status"], "IN_PROGRESS")
+
+            with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_contract", "frontend", "easy.js"), encoding="utf-8") as ef:
+                easy_js = ef.read()
+            self.assertIn("r.superseded_url", easy_js)
+            self.assertIn("window.location.replace(r.superseded_url)", easy_js)
+        finally:
+            old_s.delete(action="test_cleanup", app_source="test")
+            new_s.delete(action="test_cleanup", app_source="test")
 
 
 if __name__ == "__main__":
