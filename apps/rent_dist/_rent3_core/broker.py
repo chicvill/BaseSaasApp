@@ -238,6 +238,43 @@ class BrokerContractOnboarding:
         return candidate, mime, dl_name
 
     @classmethod
+    def replace_photo(
+        cls,
+        *,
+        contract_id: str,
+        branch: str,
+        photo_data_url: str,
+        photo_filename: str = "",
+        app_source: str = "rent3_lessor",
+    ) -> Dict[str, Any]:
+        """기존 계약의 조건·임차인·수납 기록은 건드리지 않고 첨부된 계약서 사진/PDF 파일만 안전하게 교체한다."""
+        ct = Contract.require(contract_id)
+        if normalize_branch_id(ct.branch) != normalize_branch_id(branch):
+            raise DomainError("다른 지점의 계약서 사진은 교체할 수 없습니다.", status_code=403)
+
+        old_rel = str(ct.contract_photo_file or "").strip()
+        rel_posix, sha256_hex = cls._save_photo_file(ct.id, photo_data_url, photo_filename)
+
+        # 확장자가 바뀐 경우 이전 파일만 uploads/contracts 폴더 안에서 안전하게 제거
+        if old_rel and old_rel != rel_posix:
+            contracts_root = os.path.realpath(os.path.join(pool().pool_dir, "uploads", "contracts"))
+            old_abs = os.path.realpath(os.path.join(pool().pool_dir, old_rel))
+            if old_abs.startswith(contracts_root + os.sep) and os.path.isfile(old_abs):
+                try:
+                    os.remove(old_abs)
+                except OSError:
+                    pass
+
+        ct.contract_photo_file = rel_posix
+        ct.contract_photo_name = (photo_filename or os.path.basename(rel_posix)).strip()[:120]
+        ct.integrity_hash = sha256_hex
+        binfo = dict(ct.broker_info or {})
+        binfo["photo_sha256"] = sha256_hex
+        ct.broker_info = binfo
+        ct.save(action="contract_photo_replaced", app_source=app_source)
+        return {"contract": ct.model_dump(), "photo_file": rel_posix, "photo_sha256": sha256_hex}
+
+    @classmethod
     def register(
         cls,
         *,

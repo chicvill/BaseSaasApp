@@ -73,6 +73,18 @@ class BrokerTextParseReq(BaseModel):
     text: str
 
 
+class BrokerPhotoAnalyzeReq(BaseModel):
+    branch: str = "main"
+    photo_data_url: str
+    photo_filename: str = ""
+
+
+class ContractPhotoReplaceReq(BaseModel):
+    branch: str = "main"
+    photo_data_url: str
+    photo_filename: str = ""
+
+
 class BrokerContractPhotoReq(BaseModel):
     branch: str = "main"
     room_no: str
@@ -409,6 +421,36 @@ def parse_broker_contract_text(req: BrokerTextParseReq):
     }
 
 
+@router.post("/contracts/analyze-broker-photo")
+def analyze_broker_contract_photo(req: BrokerPhotoAnalyzeReq):
+    """첨부한 공인중개사 종이 계약서 사진/PDF를 Gemini AI로 직접 읽어 계약 조건을 자동 추출한다."""
+    ensure_pool_seeded()
+    binary, mime = registry_ai.decode_data_url(req.photo_data_url)
+    res = registry_ai.analyze_broker_contract(binary, mime)
+    if res["status"] != "ok":
+        return {
+            "success": False,
+            "status": res["status"],
+            "message": res.get("message") or "AI 사진 읽기에 실패했습니다. 아래 항목을 직접 입력해 주세요.",
+            "parsed": {},
+        }
+    ex = res.get("extracted") or {}
+    if ex.get("document_type") == "other":
+        return {
+            "success": True,
+            "status": "other",
+            "message": "임대차계약서로 인식되지 않았습니다. 계약서 전체가 보이도록 다시 촬영하거나 아래 항목을 직접 확인해 주세요.",
+            "parsed": ex,
+        }
+    warn = " (글자가 흐린 부분이 있어 원본과 대조해 주세요)" if not ex.get("readable", True) else ""
+    return {
+        "success": True,
+        "status": "ok",
+        "message": f"✨ AI가 계약서 사진에서 주요 조건을 자동 추출했습니다.{warn} 원본과 대조한 뒤 적용해 주세요.",
+        "parsed": ex,
+    }
+
+
 @router.post("/contracts/broker-photo")
 def register_broker_contract_photo(req: BrokerContractPhotoReq):
     ensure_pool_seeded()
@@ -464,6 +506,29 @@ def get_contract_photo(contract_id: str):
     ensure_pool_seeded()
     abs_path, mime, filename = BrokerContractOnboarding.resolve_photo_file(contract_id)
     return FileResponse(path=abs_path, media_type=mime, filename=filename)
+
+
+@router.post("/contracts/{contract_id}/photo")
+def replace_contract_photo(contract_id: str, req: ContractPhotoReplaceReq, request: Request):
+    """기존 계약의 조건·임차인·수납 기록은 유지한 채 첨부된 계약서 사진/PDF만 교체한다."""
+    ensure_pool_seeded()
+    from apps.rent_dist._rent3_core.authz import is_admin, need_claims
+    c = need_claims(request)
+    if not is_admin(c) and c.get("b") and normalize_branch_id(c.get("b")) != normalize_branch_id(req.branch):
+        raise Forbidden("다른 지점의 계약서 사진은 교체할 수 없습니다.")
+    res = BrokerContractOnboarding.replace_photo(
+        contract_id=contract_id,
+        branch=req.branch,
+        photo_data_url=req.photo_data_url,
+        photo_filename=req.photo_filename,
+        app_source=APP_SRC,
+    )
+    rn = (res.get("contract") or {}).get("room_no") or ""
+    return {
+        "success": True,
+        "message": f"📸 {rn}호 계약서 사진을 새 파일로 교체했습니다. (기존 계약·수납 기록 유지)",
+        **res,
+    }
 
 
 @router.get("/contracts/{contract_id}/contract.pdf")

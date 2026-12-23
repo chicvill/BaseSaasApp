@@ -561,3 +561,134 @@ def analyze_building_ledger(
     }
 
 
+BROKER_CONTRACT_PROMPT = """당신은 한국 공인중개사가 작성한 주택·상가 임대차계약서(표준임대차계약서) 사진 또는 PDF를 읽어 핵심 계약 조건을 추출하는 도구입니다.
+첨부된 문서를 꼼꼼히 읽고 아래 JSON 스키마로만 답하세요. 설명이나 마크다운 없이 순수 JSON만 출력합니다.
+
+규칙:
+- 문서에 적힌 내용만 옮기세요. 읽을 수 없거나 없는 항목은 null 로 두세요.
+- 주민등록번호 뒷자리 등 민감 식별번호는 절대 출력하지 마세요.
+- 금액(보증금·월세·관리비·계약금·청소비)은 모두 원(KRW) 단위 정수로 환산하세요 (예: 500만원 -> 5000000, 30만원 -> 300000, 없으면 null).
+- 날짜(계약일·입주일·만기일)는 YYYY-MM-DD 형식.
+- 호실 번호는 숫자/호수만 (예: "403호" -> "403").
+- 이 문서가 임대차계약서가 아니면 "document_type"을 "other"로 하세요.
+
+스키마:
+{
+  "document_type": "lease_contract" 또는 "other",
+  "readable": true 또는 false,
+  "room_no": "호실 번호 숫자만 예: 403 (없으면 null)",
+  "lease_type": "월세 또는 전세 (없으면 null)",
+  "pay_timing": "후불 또는 선불 (없으면 null)",
+  "deposit": 정수 보증금 원화 (없으면 null),
+  "monthly_rent": 정수 월세/차임 원화 (없으면 null),
+  "maintenance_fee": 정수 관리비 원화 (없으면 null),
+  "contract_deposit": 정수 계약금 원화 (없으면 null),
+  "cleaning_fee": 정수 퇴실/입주 청소비 원화 (없으면 null),
+  "contract_date": "계약 체결일 YYYY-MM-DD (없으면 null)",
+  "move_in_date": "입주/인도/임대차 시작일 YYYY-MM-DD (없으면 null)",
+  "expiry_date": "임대차 만료일 YYYY-MM-DD (없으면 null)",
+  "lease_term_months": 정수 계약기간 개월수 예: 12 또는 24 (없으면 null),
+  "tenant_name": "임차인 성명 (없으면 null)",
+  "tenant_phone": "임차인 전화번호 예: 010-1234-5678 (없으면 null)",
+  "broker_agency_name": "개업공인중개사 사무소 상호 (없으면 null)",
+  "broker_agent_name": "대표 공인중개사 성명 (없으면 null)",
+  "broker_phone": "중개사무소 연락처 (없으면 null)",
+  "special_terms": "주요 특약사항 요약 한두 문장 (없으면 null)"
+}"""
+
+
+def read_broker_contract(binary: bytes, mime: str) -> Dict[str, Any]:
+    """Gemini Vision으로 공인중개사 작성 종이 임대차계약서 사진/PDF를 읽어 계약 항목을 추출한다."""
+    client = _client()
+    if not client.is_available:
+        return {
+            "status": "unavailable",
+            "raw": None,
+            "message": "서버에 GEMINI_API_KEY가 설정되어 있지 않아 AI 사진 읽기를 쓸 수 없습니다. 아래 항목을 직접 입력해 주세요.",
+        }
+    b64 = base64.b64encode(binary).decode("ascii")
+    try:
+        text = asyncio.run(client.generate_with_image(BROKER_CONTRACT_PROMPT, b64, mime_type=mime))
+    except Exception as exc:
+        return {"status": "failed", "raw": None, "message": f"AI 호출에 실패했습니다: {type(exc).__name__}"}
+    try:
+        raw = json.loads(clean_json_markdown(text))
+    except Exception:
+        return {"status": "failed", "raw": None, "message": "AI 응답을 해석하지 못했습니다. 선명한 사진으로 다시 시도하거나 직접 입력해 주세요."}
+    if not isinstance(raw, dict) or raw.get("mock"):
+        return {
+            "status": "unavailable",
+            "raw": None,
+            "message": "AI 서비스를 쓸 수 없는 상태입니다(키 또는 쿼터). 아래 항목을 직접 입력해 주세요.",
+        }
+    return {"status": "ok", "raw": raw, "message": ""}
+
+
+def normalize_broker_contract(raw: Dict[str, Any]) -> Dict[str, Any]:
+    def _opt_int(val: Any) -> Optional[int]:
+        if val is None or val == "":
+            return None
+        n = _to_int(val)
+        return n if n >= 0 else None
+
+    def _opt_date(val: Any) -> str:
+        d = _parse_date(val)
+        return d.isoformat() if d else ""
+
+    room_raw = str(raw.get("room_no") or "").strip()
+    m_rm = re.search(r"([A-Za-z]?\d{2,4})", room_raw)
+    room_no = m_rm.group(1) if m_rm else room_raw.replace("호", "").strip()
+
+    lease_raw = str(raw.get("lease_type") or "").strip()
+    lease_type = "전세" if "전세" in lease_raw else ("월세" if "월세" in lease_raw else "")
+    timing_raw = str(raw.get("pay_timing") or "").strip()
+    pay_timing = "선불" if "선불" in timing_raw else ("후불" if "후불" in timing_raw else "")
+
+    move_in = _opt_date(raw.get("move_in_date"))
+    expiry = _opt_date(raw.get("expiry_date"))
+    c_date = _opt_date(raw.get("contract_date"))
+    months = _opt_int(raw.get("lease_term_months"))
+    if (not months or months <= 0) and move_in and expiry:
+        d1, d2 = _parse_date(move_in), _parse_date(expiry)
+        if d1 and d2 and d2 > d1:
+            est = round((d2 - d1).days / 30.4375)
+            if 1 <= est <= 120:
+                months = int(est)
+
+    out: Dict[str, Any] = {
+        "document_type": "lease_contract" if raw.get("document_type") == "lease_contract" else "other",
+        "readable": bool(raw.get("readable", True)),
+        "room_no": room_no,
+        "lease_type": lease_type,
+        "pay_timing": pay_timing,
+        "deposit": _opt_int(raw.get("deposit")),
+        "monthly_rent": _opt_int(raw.get("monthly_rent")),
+        "maintenance_fee": _opt_int(raw.get("maintenance_fee")),
+        "contract_deposit": _opt_int(raw.get("contract_deposit")),
+        "cleaning_fee": _opt_int(raw.get("cleaning_fee")),
+        "contract_date": c_date,
+        "move_in_date": move_in,
+        "expiry_date": expiry,
+        "lease_term_months": months,
+        "tenant_name": str(raw.get("tenant_name") or "").strip(),
+        "tenant_phone": str(raw.get("tenant_phone") or "").strip(),
+        "broker_agency_name": str(raw.get("broker_agency_name") or "").strip(),
+        "broker_agent_name": str(raw.get("broker_agent_name") or "").strip(),
+        "broker_phone": str(raw.get("broker_phone") or "").strip(),
+        "special_terms": str(raw.get("special_terms") or "").strip(),
+    }
+    return out
+
+
+def analyze_broker_contract(binary: bytes, mime: str) -> Dict[str, Any]:
+    res = read_broker_contract(binary, mime)
+    if res["status"] != "ok":
+        return {"status": res["status"], "message": res["message"], "extracted": None}
+    return {
+        "status": "ok",
+        "message": "",
+        "extracted": normalize_broker_contract(res["raw"] or {}),
+        "analyzed_at": datetime.now().isoformat(timespec="seconds"),
+    }
+
+

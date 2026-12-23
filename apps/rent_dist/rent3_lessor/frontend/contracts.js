@@ -118,7 +118,7 @@
         <button id="cmSave" class="bass-btn bass-btn--sm bass-btn--primary" type="button">💾 저장</button>
         <button id="cmDownloadPdf" class="bass-btn bass-btn--sm" type="button">📥 계약서 PDF 저장</button>
         ${hasPhoto ? `<button id="cmViewPhoto" class="bass-btn bass-btn--sm" type="button">📸 계약서 사진 보기</button>` : ""}
-        <button id="cmPhoto" class="bass-btn bass-btn--sm" type="button">📸 계약서 사진 ${hasPhoto ? "다시 " : ""}등록</button>
+        <button id="cmPhoto" class="bass-btn bass-btn--sm" type="button">📸 계약서 사진 ${hasPhoto ? "교체" : "등록"}</button>
       </div>
       ${ct.keys_released === false ? `<div class="bass-card" style="margin-top:12px;padding:10px;">
         <div style="font-size:13px;margin-bottom:6px;">🔑 잔금 입금 확인 전입니다. 내 은행 앱에서 직접 확인한 뒤 도어락 정보를 열어 주세요.</div>
@@ -152,7 +152,7 @@
     const vp = $m("cmViewPhoto");
     if (vp) {
       vp.addEventListener("click", () => {
-        downloadWithAuth(`/contracts/${encodeURIComponent(ct.id)}/photo`, `contract_${ct.room_no}.png`, true);
+        showContractPhotoModal(ct).catch(Bass.showError);
       });
     }
     const saveContractEdits = async () => {
@@ -188,7 +188,7 @@
         showContractModal(no);
       });
     });
-    $m("cmPhoto").addEventListener("click", () => { closeModal(); S.brokerTargetRoomNo = no; L.switchTab("broker"); });
+    $m("cmPhoto").addEventListener("click", () => { showReplaceContractPhotoModal(ct); });
 
     const kb = $m("cmKeys");
     if (kb) {
@@ -1087,6 +1087,112 @@
     return c.toDataURL("image/png");
   }
 
+  async function readContractFileAsDataUrl(file) {
+    const raw = () => new Promise((res, rej) => {
+      const rd = new FileReader();
+      rd.onload = () => res(String(rd.result || ""));
+      rd.onerror = rej;
+      rd.readAsDataURL(file);
+    });
+    if (!file || !/^image\/(jpeg|png|webp)$/.test(file.type) || !window.createImageBitmap) return raw();
+    try {
+      const bmp = await createImageBitmap(file);
+      const maxDim = 2200;
+      if (Math.max(bmp.width, bmp.height) <= maxDim && file.size <= 3 * 1024 * 1024) return raw();
+      const k = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
+      const cv = document.createElement("canvas");
+      cv.width = Math.max(1, Math.round(bmp.width * k));
+      cv.height = Math.max(1, Math.round(bmp.height * k));
+      cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height);
+      return cv.toDataURL("image/jpeg", 0.88);
+    } catch (_) {
+      return raw();
+    }
+  }
+
+  async function showContractPhotoModal(ct) {
+    const headers = {};
+    const tk = Bass.token();
+    if (tk) headers["Authorization"] = "Bearer " + tk;
+    const resp = await fetch(`${Bass.apiBase(APP_ID)}/contracts/${encodeURIComponent(ct.id)}/photo`, { headers });
+    if (!resp.ok) {
+      let msg = `계약서 사진을 불러오지 못했습니다 (${resp.status})`;
+      try { const j = await resp.json(); if (j && j.message) msg = j.message; } catch (_) {}
+      throw new Error(msg);
+    }
+    const blob = await resp.blob();
+    const isPdf = (blob.type || "").includes("pdf");
+    const blobUrl = URL.createObjectURL(blob);
+    const fname = ct.contract_photo_name || `contract_${ct.room_no}.${isPdf ? "pdf" : "png"}`;
+    openModal(`📸 ${ct.room_no}호 계약서 사진`, `
+      <div style="font-size:13px;">
+        ${isPdf
+          ? `<iframe src="${blobUrl}" style="width:100%;height:62vh;border:1px solid var(--border);border-radius:10px;background:#fff;"></iframe>`
+          : `<img src="${blobUrl}" alt="${Bass.escapeHtml(ct.room_no)}호 계약서 사진" style="max-width:100%;max-height:66vh;display:block;margin:0 auto;border-radius:10px;border:1px solid var(--border);background:#fff;">`}
+        <div class="bass-row" style="gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:12px;">
+          <button id="cpReplaceBtn" class="bass-btn bass-btn--sm" type="button">🔄 다른 사진으로 교체</button>
+          <a href="${blobUrl}" download="${Bass.escapeHtml(fname)}" class="bass-btn bass-btn--sm bass-btn--primary" style="text-decoration:none;">📥 파일 저장</a>
+        </div>
+      </div>`);
+    $m("cpReplaceBtn").addEventListener("click", () => {
+      URL.revokeObjectURL(blobUrl);
+      showReplaceContractPhotoModal(ct);
+    });
+  }
+
+  function showReplaceContractPhotoModal(ct) {
+    let pickedDataUrl = "";
+    let pickedName = "";
+    openModal(`📸 ${ct.room_no}호 계약서 사진 교체`, `
+      <div style="font-size:13px;line-height:1.6;">
+        <div class="bass-muted" style="margin-bottom:10px;">
+          기존 계약 조건·임차인·수납 내역은 그대로 유지하고 <strong>계약서 사진(또는 스캔 PDF)만</strong> 새 파일로 교체합니다.
+        </div>
+        <div class="bass-row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+          <button id="rpCamBtn" class="bass-btn bass-btn--sm bass-btn--primary" type="button" style="min-height:44px;">📷 촬영하기</button>
+          <button id="rpPickBtn" class="bass-btn bass-btn--sm" type="button" style="min-height:44px;">🖼 사진·PDF 선택</button>
+        </div>
+        <input id="rpCamInput" type="file" accept="image/*" capture="environment" hidden>
+        <input id="rpFileInput" type="file" accept="image/*,application/pdf" hidden>
+        <div id="rpStatus" class="bass-muted" style="font-size:12.5px;margin-bottom:6px;">새 계약서 사진이나 PDF를 선택해 주세요.</div>
+        <img id="rpPreview" class="contract-photo-preview" style="display:none;max-height:280px;" alt="새 계약서 미리보기">
+        <div class="bass-row" style="justify-content:flex-end;gap:8px;margin-top:12px;">
+          <button id="rpSubmitBtn" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:46px;">📸 새 계약서 사진 저장</button>
+        </div>
+      </div>`);
+    const handleFile = async (inp) => {
+      const f = inp.files && inp.files[0];
+      if (!f) return;
+      $m("rpStatus").textContent = "⏳ 사진 준비 중...";
+      pickedDataUrl = await readContractFileAsDataUrl(f);
+      pickedName = f.name || "contract_photo.jpg";
+      $m("rpStatus").textContent = `✅ 선택됨: ${pickedName} (${Math.round(f.size / 1024)} KB)`;
+      const prev = $m("rpPreview");
+      if (pickedDataUrl.startsWith("data:image/")) {
+        prev.src = pickedDataUrl;
+        prev.style.display = "block";
+      } else {
+        prev.style.display = "none";
+      }
+    };
+    $m("rpCamBtn").addEventListener("click", () => $m("rpCamInput").click());
+    $m("rpPickBtn").addEventListener("click", () => $m("rpFileInput").click());
+    $m("rpCamInput").addEventListener("change", (e) => handleFile(e.target).catch(Bass.showError));
+    $m("rpFileInput").addEventListener("change", (e) => handleFile(e.target).catch(Bass.showError));
+    $m("rpSubmitBtn").addEventListener("click", function () {
+      Bass.withLock(this, async () => {
+        if (!pickedDataUrl) { Bass.updateAppAlert("warning", "교체할 계약서 사진이나 PDF를 먼저 선택해 주세요."); return; }
+        const res = await Bass.api(APP_ID, `/contracts/${encodeURIComponent(ct.id)}/photo`, {
+          method: "POST",
+          body: { branch: S.currentBranch, photo_data_url: pickedDataUrl, photo_filename: pickedName },
+        });
+        Bass.updateAppAlert("success", res.message);
+        closeModal();
+        await L.refresh();
+      });
+    });
+  }
+
   function renderBrokerTab() {
     const rooms = S.dash.rooms || [];
     const vacantFirst = rooms.find((r) => !r.is_occupied) || rooms[0];
@@ -1094,36 +1200,39 @@
     const selRoom = rooms.find((r) => r.room_no === selectedNo) || vacantFirst || {};
     const selTerms = { ...selRoom, ...(selRoom.next_terms || {}) };
     const todayIso = new Date().toISOString().slice(0, 10);
+    const isDemoBranch = S.currentBranch === "demo" || /^demo_/.test(String(S.currentBranch || ""));
 
     elTabContent.innerHTML = `
       <div class="bass-card" style="margin-bottom:14px;">
         <h3>📸 부동산중개사 개입 지면계약서 사진 첨부 & 계약 원장 일괄 적용</h3>
         <p class="bass-muted" style="font-size:13px;">
-          공인중개사 사무소에서 종이 계약서로 계약이 체결된 경우, 촬영한 계약서 사진을 첨부하고 계약 조건을 적용하면
-          <code>uploads/contracts/</code> 이미지 보관과 함께 <code>contracts.json</code> · <code>rooms.json</code>(공실 자동마감) · <code>users.json</code>(임차인 마이홈 개통) · <code>payments.json</code> · <code>ops.json</code>(RTMS 신고관제)이 원클릭으로 동기화됩니다.
+          공인중개사 사무소에서 종이 계약서로 계약이 체결된 경우, 촬영한 계약서 사진을 첨부하면
+          <strong>AI가 사진에서 계약 조건을 바로 읽어</strong> 아래 칸을 자동으로 채워 주며, 적용 시 계약·호실·임차인 마이홈이 원클릭으로 동기화됩니다.
         </p>
 
         <div class="room-card" style="margin-top:12px;">
-          <div class="bass-row" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
-            <div>
-              <label class="bass-label">1단계 · 종이 임대차계약서 촬영 사진 / 스캔본 첨부 (필수, JPG/PNG/WEBP/PDF)</label>
-              <input id="brkPhotoFile" type="file" accept="image/*,application/pdf" class="bass-input" style="max-width:360px;">
-            </div>
-            <button id="btnGenSamplePhoto" class="bass-btn bass-btn--sm" type="button">🧪 샘플 중개계약서 촬영본 자동 생성</button>
+          <label class="bass-label">1단계 · 종이 임대차계약서 촬영 사진 / 스캔본 첨부 (필수, JPG/PNG/WEBP/PDF)</label>
+          <div class="bass-row" style="flex-wrap:wrap;gap:8px;margin-top:6px;">
+            <button id="btnBrkCam" class="bass-btn bass-btn--sm bass-btn--primary" type="button" style="min-height:42px;">📷 촬영하기</button>
+            <button id="btnBrkPick" class="bass-btn bass-btn--sm" type="button" style="min-height:42px;">🖼 사진·PDF 선택</button>
+            <button id="btnAnalyzeBrokerPhoto" class="bass-btn bass-btn--sm bass-btn--primary" type="button" style="min-height:42px;">✨ 첨부 사진 AI 자동 읽기</button>
+            ${isDemoBranch ? `<button id="btnGenSamplePhoto" class="bass-btn bass-btn--sm" type="button" style="min-height:42px;">🧪 샘플 중개계약서 생성 (체험용)</button>` : ""}
           </div>
-          <div id="brkPhotoStatus" class="bass-muted" style="font-size:12.5px;margin-top:6px;">
-            ${S.brokerPhotoDataUrl ? `✅ 첨부 완료: ${Bass.escapeHtml(S.brokerPhotoFilename || "contract_photo.png")}` : "아직 첨부된 계약서 사진이 없습니다. 파일을 선택하거나 우측 샘플 생성 버튼을 눌러보세요."}
+          <input id="brkPhotoCam" type="file" accept="image/*" capture="environment" hidden>
+          <input id="brkPhotoFile" type="file" accept="image/*,application/pdf" hidden>
+          <div id="brkPhotoStatus" class="bass-muted" style="font-size:12.5px;margin-top:8px;">
+            ${S.brokerPhotoDataUrl ? `✅ 첨부 완료: ${Bass.escapeHtml(S.brokerPhotoFilename || "contract_photo.png")}` : "아직 첨부된 계약서 사진이 없습니다. [📷 촬영하기] 또는 [🖼 사진·PDF 선택] 후 [✨ 첨부 사진 AI 자동 읽기]를 눌러보세요."}
           </div>
           <img id="brkPhotoPreview" class="contract-photo-preview" style="display:${S.brokerPhotoDataUrl && !S.brokerPhotoDataUrl.startsWith("data:application/pdf") ? "block" : "none"};" src="${S.brokerPhotoDataUrl || ""}" alt="첨부 계약서 미리보기">
         </div>
 
-        <div class="room-card">
-          <label class="bass-label">💡 선택 기능 · 스마트폰 카메라 텍스트 복사(OCR) 붙여넣기 자동 입력</label>
-          <div class="bass-row" style="margin-top:6px;">
+        <details class="room-card" style="padding:10px 14px;">
+          <summary style="cursor:pointer;font-size:13px;font-weight:700;color:var(--muted);">💡 보조 기능 · 텍스트 복사(OCR) 붙여넣기 자동 입력</summary>
+          <div class="bass-row" style="margin-top:8px;">
             <input id="brkOcrText" class="bass-input" style="flex:1 1 180px;min-width:180px;" placeholder="예: ${Bass.escapeHtml(selRoom.room_no || "203")}호 보증금 1,000만원 월세 52만원 관리비 5만원 후불 입주일 ${todayIso} 임차인 최중개 010-7788-9900 한강공인중개사사무소 대표 박공인">
             <button id="btnParseOcr" class="bass-btn bass-btn--sm" type="button">✨ 문구에서 계약조건 자동 채우기</button>
           </div>
-        </div>
+        </details>
 
         <div class="room-card">
           <h4 style="margin:0 0 10px;">2단계 · 호실 · 임차인 · 계약 금액 및 기간 확인</h4>
@@ -1215,42 +1324,91 @@
       }
     });
 
-    document.getElementById("brkPhotoFile").addEventListener("change", (ev) => {
+    function applyParsedBrokerFields(p) {
+      if (!p || typeof p !== "object") return;
+      if (p.room_no && rooms.some((r) => r.room_no === p.room_no)) {
+        document.getElementById("brkRoomNo").value = p.room_no;
+        S.brokerTargetRoomNo = p.room_no;
+      }
+      if (p.deposit !== undefined && p.deposit !== null) document.getElementById("brkDeposit").value = p.deposit;
+      if (p.monthly_rent !== undefined && p.monthly_rent !== null) document.getElementById("brkRent").value = p.monthly_rent;
+      if (p.maintenance_fee !== undefined && p.maintenance_fee !== null) document.getElementById("brkMaint").value = p.maintenance_fee;
+      if (p.contract_deposit !== undefined && p.contract_deposit !== null) document.getElementById("brkContractDep").value = p.contract_deposit;
+      if (p.lease_type) document.getElementById("brkLeaseType").value = p.lease_type;
+      if (p.pay_timing) document.getElementById("brkPayTiming").value = p.pay_timing;
+      if (p.contract_date) document.getElementById("brkContractDate").value = p.contract_date;
+      if (p.move_in_date) document.getElementById("brkMoveInDate").value = p.move_in_date;
+      if (p.lease_term_months && Number(p.lease_term_months) > 0) document.getElementById("brkMonths").value = p.lease_term_months;
+      if (p.tenant_name) document.getElementById("brkTenantName").value = p.tenant_name;
+      if (p.tenant_phone) document.getElementById("brkTenantPhone").value = p.tenant_phone;
+      if (p.broker_agency_name) document.getElementById("brkAgency").value = p.broker_agency_name;
+      if (p.broker_agent_name) document.getElementById("brkAgent").value = p.broker_agent_name;
+      if (p.broker_phone) document.getElementById("brkBrokerPhone").value = p.broker_phone;
+      if (p.special_terms) document.getElementById("brkSpecial").value = p.special_terms;
+    }
+
+    const handleBrokerPhotoPick = async (ev) => {
       const file = ev.target.files && ev.target.files[0];
       if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        S.brokerPhotoDataUrl = String(reader.result || "");
-        S.brokerPhotoFilename = file.name;
-        document.getElementById("brkPhotoStatus").textContent = `✅ 첨부 완료: ${file.name} (${Math.round(file.size / 1024)} KB)`;
-        const prev = document.getElementById("brkPhotoPreview");
-        if (S.brokerPhotoDataUrl.startsWith("data:image/")) {
-          prev.src = S.brokerPhotoDataUrl;
-          prev.style.display = "block";
-        } else {
-          prev.style.display = "none";
+      document.getElementById("brkPhotoStatus").textContent = "⏳ 계약서 사진 준비 중...";
+      S.brokerPhotoDataUrl = await readContractFileAsDataUrl(file);
+      S.brokerPhotoFilename = file.name || "contract_photo.jpg";
+      document.getElementById("brkPhotoStatus").textContent = `✅ 첨부 완료: ${S.brokerPhotoFilename} (${Math.round(file.size / 1024)} KB) — [✨ 첨부 사진 AI 자동 읽기]를 누르면 계약 내용이 자동 채워집니다.`;
+      const prev = document.getElementById("brkPhotoPreview");
+      if (S.brokerPhotoDataUrl.startsWith("data:image/")) {
+        prev.src = S.brokerPhotoDataUrl;
+        prev.style.display = "block";
+      } else {
+        prev.style.display = "none";
+      }
+    };
+    document.getElementById("btnBrkCam").addEventListener("click", () => document.getElementById("brkPhotoCam").click());
+    document.getElementById("btnBrkPick").addEventListener("click", () => document.getElementById("brkPhotoFile").click());
+    document.getElementById("brkPhotoCam").addEventListener("change", (ev) => handleBrokerPhotoPick(ev).catch(Bass.showError));
+    document.getElementById("brkPhotoFile").addEventListener("change", (ev) => handleBrokerPhotoPick(ev).catch(Bass.showError));
+
+    document.getElementById("btnAnalyzeBrokerPhoto").addEventListener("click", function () {
+      Bass.withLock(this, async () => {
+        if (!S.brokerPhotoDataUrl) {
+          Bass.updateAppAlert("warning", "먼저 계약서 사진이나 PDF를 촬영·선택해 주세요.");
+          return;
         }
-      };
-      reader.readAsDataURL(file);
+        const stEl = document.getElementById("brkPhotoStatus");
+        stEl.textContent = "🤖 AI가 계약서 사진을 읽고 있습니다... (5~10초 소요)";
+        const res = await Bass.api(APP_ID, "/contracts/analyze-broker-photo", {
+          method: "POST",
+          body: { branch: S.currentBranch, photo_data_url: S.brokerPhotoDataUrl, photo_filename: S.brokerPhotoFilename },
+        });
+        if (res.parsed && Object.keys(res.parsed).length) {
+          applyParsedBrokerFields(res.parsed);
+        }
+        stEl.textContent = res.success && res.status === "ok"
+          ? `✅ AI 자동 읽기 완료 (${S.brokerPhotoFilename}) — 아래 항목을 원본과 대조해 주세요.`
+          : `⚠️ ${res.message || "자동 읽기에 실패했습니다. 아래 항목을 직접 입력해 주세요."}`;
+        Bass.updateAppAlert(res.success && res.status === "ok" ? "success" : "warning", res.message);
+      });
     });
 
-    document.getElementById("btnGenSamplePhoto").addEventListener("click", () => {
-      const curRoomNo = document.getElementById("brkRoomNo").value;
-      const picked = rooms.find((x) => x.room_no === curRoomNo) || selRoom;
-      S.brokerPhotoDataUrl = buildSampleBrokerPaperDataUrl(picked);
-      S.brokerPhotoFilename = `broker_contract_${curRoomNo || "sample"}.png`;
-      document.getElementById("brkPhotoStatus").textContent = `✅ 샘플 촬영 이미지 생성 완료: ${S.brokerPhotoFilename}`;
-      const prev = document.getElementById("brkPhotoPreview");
-      prev.src = S.brokerPhotoDataUrl;
-      prev.style.display = "block";
-      if (!document.getElementById("brkTenantName").value.trim()) {
-        document.getElementById("brkTenantName").value = "최중개";
-        document.getElementById("brkTenantPhone").value = "010-7788-9900";
-        document.getElementById("brkAgency").value = "한강공인중개사사무소";
-        document.getElementById("brkAgent").value = "박공인";
-      }
-      Bass.updateAppAlert("info", "샘플 공인중개사 표준계약서 촬영 이미지가 첨부되었습니다. 내용을 확인한 뒤 하단 적용 버튼을 눌러주세요.");
-    });
+    const genSampleBtn = document.getElementById("btnGenSamplePhoto");
+    if (genSampleBtn) {
+      genSampleBtn.addEventListener("click", () => {
+        const curRoomNo = document.getElementById("brkRoomNo").value;
+        const picked = rooms.find((x) => x.room_no === curRoomNo) || selRoom;
+        S.brokerPhotoDataUrl = buildSampleBrokerPaperDataUrl(picked);
+        S.brokerPhotoFilename = `broker_contract_${curRoomNo || "sample"}.png`;
+        document.getElementById("brkPhotoStatus").textContent = `✅ 샘플 촬영 이미지 생성 완료: ${S.brokerPhotoFilename}`;
+        const prev = document.getElementById("brkPhotoPreview");
+        prev.src = S.brokerPhotoDataUrl;
+        prev.style.display = "block";
+        if (!document.getElementById("brkTenantName").value.trim()) {
+          document.getElementById("brkTenantName").value = "최중개";
+          document.getElementById("brkTenantPhone").value = "010-7788-9900";
+          document.getElementById("brkAgency").value = "한강공인중개사사무소";
+          document.getElementById("brkAgent").value = "박공인";
+        }
+        Bass.updateAppAlert("info", "샘플 공인중개사 표준계약서 촬영 이미지가 첨부되었습니다. 내용을 확인한 뒤 하단 적용 버튼을 눌러주세요.");
+      });
+    }
 
     document.getElementById("btnParseOcr").addEventListener("click", function () {
       Bass.withLock(this, async () => {
@@ -1260,23 +1418,7 @@
           method: "POST",
           body: { text: raw },
         });
-        const p = res.parsed || {};
-        if (p.room_no && rooms.some((r) => r.room_no === p.room_no)) {
-          document.getElementById("brkRoomNo").value = p.room_no;
-          S.brokerTargetRoomNo = p.room_no;
-        }
-        if (p.deposit !== undefined) document.getElementById("brkDeposit").value = p.deposit;
-        if (p.monthly_rent !== undefined) document.getElementById("brkRent").value = p.monthly_rent;
-        if (p.maintenance_fee !== undefined) document.getElementById("brkMaint").value = p.maintenance_fee;
-        if (p.contract_deposit !== undefined) document.getElementById("brkContractDep").value = p.contract_deposit;
-        if (p.lease_type) document.getElementById("brkLeaseType").value = p.lease_type;
-        if (p.pay_timing) document.getElementById("brkPayTiming").value = p.pay_timing;
-        if (p.move_in_date) document.getElementById("brkMoveInDate").value = p.move_in_date;
-        if (p.tenant_name) document.getElementById("brkTenantName").value = p.tenant_name;
-        if (p.tenant_phone) document.getElementById("brkTenantPhone").value = p.tenant_phone;
-        if (p.broker_agency_name) document.getElementById("brkAgency").value = p.broker_agency_name;
-        if (p.broker_agent_name) document.getElementById("brkAgent").value = p.broker_agent_name;
-        if (p.broker_phone) document.getElementById("brkBrokerPhone").value = p.broker_phone;
+        applyParsedBrokerFields(res.parsed || {});
         Bass.updateAppAlert("info", res.message);
       });
     });

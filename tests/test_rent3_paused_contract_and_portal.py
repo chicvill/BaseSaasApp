@@ -60,7 +60,7 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertIn("rooms.js?v=20261222a", rl.text)
         self.assertIn("r3_sigpad.js?v=20261217a", rl.text)
         self.assertIn("r3_voice_guide.js?v=20261222a", rl.text)
-        self.assertIn("contracts.js?v=20261222b", rl.text)
+        self.assertIn("contracts.js?v=20261223a", rl.text)
         self.assertIn("r3_notify.js?v=20261216a", rl.text)
         self.assertIn("r3_chat_hub.js?v=20261216e", rl.text)
         self.assertIn("app.js?v=20261219a", rl.text)
@@ -1354,6 +1354,107 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_tenant", "frontend", "chat.js"), encoding="utf-8") as tcf:
             tchat_js = tcf.read()
         self.assertIn("R3.closeModal();", tchat_js[tchat_js.index('body.querySelector("#tbSubmit")'):])
+
+    def test_broker_photo_ai_ocr_and_replace_photo_only(self):
+        """중개계약서 사진 Gemini AI OCR 자동 추출, 기존 계약 사진 단독 교체(계약·수납 유지 + 타지점 차단), 샘플 버튼 체험전용 숨김 검증."""
+        import base64
+        import io
+        from PIL import Image
+        from apps.rent_dist._rent3_core.pool import pool
+
+        lsr = Lessor.first(branch="main")
+        other_lsr = Lessor.first(branch="sunho")
+        self.assertIsNotNone(lsr)
+        self.assertIsNotNone(other_lsr)
+        lsr_hdr = {"Authorization": f"Bearer {lessor_token(lsr)}"}
+        other_hdr = {"Authorization": f"Bearer {lessor_token(other_lsr)}"}
+
+        buf_png = io.BytesIO()
+        Image.new("RGB", (60, 40), (240, 244, 248)).save(buf_png, format="PNG")
+        png_url = "data:image/png;base64," + base64.b64encode(buf_png.getvalue()).decode("ascii")
+
+        buf_jpg = io.BytesIO()
+        Image.new("RGB", (60, 40), (255, 250, 240)).save(buf_jpg, format="JPEG")
+        jpg_url = "data:image/jpeg;base64," + base64.b64encode(buf_jpg.getvalue()).decode("ascii")
+
+        # 1) AI 사진 OCR 추출 API 검증 (Gemini 응답 모킹)
+        fake_raw = {
+            "document_type": "lease_contract",
+            "readable": True,
+            "room_no": "403호",
+            "lease_type": "월세",
+            "pay_timing": "후불",
+            "deposit": 5000000,
+            "monthly_rent": 300000,
+            "maintenance_fee": 150000,
+            "contract_deposit": 500000,
+            "contract_date": "2026-12-23",
+            "move_in_date": "2026-12-31",
+            "expiry_date": "2027-12-30",
+            "tenant_name": "김임차",
+            "tenant_phone": "010-1234-5678",
+            "broker_agency_name": "우리공인중개사사무소",
+            "broker_agent_name": "이재호",
+            "broker_phone": "032-582-7070",
+            "special_terms": "퇴실 청소비 10만원",
+        }
+        with patch("apps.rent_dist._rent3_core.registry_ai.read_broker_contract", return_value={"status": "ok", "raw": fake_raw, "message": ""}):
+            r_ai = self.client.post(
+                "/api/rent3_lessor/contracts/analyze-broker-photo",
+                headers=lsr_hdr,
+                json={"branch": "main", "photo_data_url": png_url, "photo_filename": "403_paper.png"},
+            )
+        self.assertEqual(r_ai.status_code, 200, r_ai.text)
+        body_ai = r_ai.json()
+        self.assertTrue(body_ai["success"])
+        self.assertEqual(body_ai["status"], "ok")
+        p = body_ai["parsed"]
+        self.assertEqual(p["room_no"], "403")
+        self.assertEqual(p["deposit"], 5000000)
+        self.assertEqual(p["monthly_rent"], 300000)
+        self.assertEqual(p["lease_term_months"], 12)
+        self.assertEqual(p["broker_agency_name"], "우리공인중개사사무소")
+
+        # 2) 기존 계약 사진 단독 교체 (계약 조건 유지, 구 확장자 삭제, 타 지점 403 차단)
+        ct = Contract.first(branch="main", status="ACTIVE")
+        self.assertIsNotNone(ct)
+        orig_deposit, orig_rent, orig_move_in = ct.deposit, ct.monthly_rent, ct.move_in_date
+        r_png = self.client.post(
+            f"/api/rent3_lessor/contracts/{ct.id}/photo",
+            headers=lsr_hdr,
+            json={"branch": "main", "photo_data_url": png_url, "photo_filename": "old_sample.png"},
+        )
+        self.assertEqual(r_png.status_code, 200, r_png.text)
+        old_abs = os.path.join(pool().pool_dir, r_png.json()["photo_file"])
+        self.assertTrue(os.path.isfile(old_abs))
+
+        r_forbid = self.client.post(
+            f"/api/rent3_lessor/contracts/{ct.id}/photo",
+            headers=other_hdr,
+            json={"branch": "sunho", "photo_data_url": jpg_url, "photo_filename": "hijack.jpg"},
+        )
+        self.assertEqual(r_forbid.status_code, 403)
+
+        r_jpg = self.client.post(
+            f"/api/rent3_lessor/contracts/{ct.id}/photo",
+            headers=lsr_hdr,
+            json={"branch": "main", "photo_data_url": jpg_url, "photo_filename": "real_403.jpg"},
+        )
+        self.assertEqual(r_jpg.status_code, 200, r_jpg.text)
+        new_abs = os.path.join(pool().pool_dir, r_jpg.json()["photo_file"])
+        self.assertTrue(os.path.isfile(new_abs))
+        self.assertFalse(os.path.exists(old_abs))
+        ct_after = Contract.get(ct.id)
+        self.assertEqual(ct_after.deposit, orig_deposit)
+        self.assertEqual(ct_after.monthly_rent, orig_rent)
+        self.assertEqual(ct_after.move_in_date, orig_move_in)
+        self.assertEqual(ct_after.contract_photo_name, "real_403.jpg")
+
+        # 3) 프론트엔드 UI 훅 및 샘플 버튼 체험전용 숨김 검증
+        with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_lessor", "frontend", "contracts.js"), encoding="utf-8") as cf:
+            cjs = cf.read()
+        for needle in ("btnAnalyzeBrokerPhoto", "/contracts/analyze-broker-photo", "showContractPhotoModal", "showReplaceContractPhotoModal", "isDemoBranch"):
+            self.assertIn(needle, cjs, needle)
 
 
 if __name__ == "__main__":
