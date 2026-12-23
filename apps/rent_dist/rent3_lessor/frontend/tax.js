@@ -425,7 +425,10 @@
         </div>
         <button id="btnAddOutlay" class="bass-btn bass-btn--sm bass-btn--primary" type="button" style="margin-top:8px;">💾 저장</button>
       </div>` + `      <div class="bass-card">
-        <h3 style="margin:0 0 6px;">📋 경비 내역 (${(d.outlays || []).length}건) <span class="bass-muted" style="font-size:12px;">터치하면 고칠 수 있습니다</span></h3>
+        <div class="bass-row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+          <h3 style="margin:0;">📋 경비 내역 (${(d.outlays || []).length}건) <span class="bass-muted" style="font-size:12px;">터치하면 고칠 수 있습니다</span></h3>
+          <button id="btnMgmtFee" class="bass-btn bass-btn--sm" type="button">🧮 관리비 산출근거</button>
+        </div>
         ${(fin.expenses_by_category || []).filter((c) => c.amount > 0).map((c) => `<span class="bass-badge bass-badge--info" style="margin:2px;">${Bass.escapeHtml(c.label)} ${fmtWon(c.amount)}</span>`).join("")}
         <div id="outlayList" style="margin-top:8px;">${(d.outlays || []).map((o) => `
           <button type="button" class="outlay-row bass-btn" data-id="${o.id}" style="display:grid;grid-template-columns:78px 1fr auto;gap:6px;width:100%;text-align:left;margin-bottom:4px;font-size:13px;">
@@ -468,6 +471,7 @@
       window.scrollTo(0, 0);
     }));
     on("btnTaxHub", "click", () => { S.taxView = "hub"; S.taxMonth = 0; renderTaxTab(true); window.scrollTo(0, 0); });
+    on("btnMgmtFee", "click", () => { showMgmtFeeModal(d.year).catch(Bass.showError); });
 
     elTabContent.querySelectorAll(".btn-inv-card").forEach((btn) => {
       btn.addEventListener("click", () => {

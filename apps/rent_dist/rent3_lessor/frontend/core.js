@@ -28,7 +28,6 @@
       { label: "🧾 세무 허브", tab: "tax" },
       { label: "🧾 세금계산서 · 현금영수증 발행", id: "btnTaxInvoice" },
       { label: "🏛️ 법인 임대 관리 (Rent3 Corp)", href: "/rent3_corp/" },
-      { label: "🧮 관리비 산출근거", id: "btnMgmtFee" },
       { label: "📥 납부현황 엑셀(CSV)", id: "btnLedgerCsv" },
       { label: "💳 가맹비 납부 · 세금계산서", id: "btnFeeEvidence" },
     ] },

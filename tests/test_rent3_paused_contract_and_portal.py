@@ -56,7 +56,7 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertEqual(rl.status_code, 200)
         self.assertIn("ledger.js?v=20261219a", rl.text)
         self.assertIn("hamburger.js?v=20261222a", rl.text)
-        self.assertIn("core.js?v=20261222a", rl.text)
+        self.assertIn("core.js?v=20261223a", rl.text)
         self.assertIn("rooms.js?v=20261222a", rl.text)
         self.assertIn("r3_sigpad.js?v=20261217a", rl.text)
         self.assertIn("r3_voice_guide.js?v=20261222a", rl.text)
@@ -1331,6 +1331,12 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertIn('href: "/rent3_corp/"', core_js)
         self.assertIn("법인 임대 관리", core_js)
         self.assertNotIn("more: true", core_js)
+        self.assertNotIn('id: "btnMgmtFee"', core_js)
+
+        with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_lessor", "frontend", "tax.js"), encoding="utf-8") as tf:
+            tax_js = tf.read()
+        self.assertIn('id="btnMgmtFee"', tax_js)
+        self.assertIn('on("btnMgmtFee", "click"', tax_js)
 
         with open(os.path.join(ROOT, "apps", "rent_dist", "rent3", "frontend", "hamburger.js"), encoding="utf-8") as hf:
             hb_js = hf.read()
