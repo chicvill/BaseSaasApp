@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   Restore a Coolify Rent3 backup (.tar.gz) into data\private\coolify_live and start the local server.
 
