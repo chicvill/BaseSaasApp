@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from .domains.models_contract import Contract
 from .domains.models_finance import Outlay, Pay, TaxInvoiceRecord
-from .domains.models_property import Building, Room
+from .domains.models_property import Building, Room, resolve_auto_vat, room_is_vat_target
 from .domains.models_users import Admin, Lessor, Tenant
 from .domains.models_utils import (
     BRANCH_ALIASES,
@@ -43,6 +43,8 @@ __all__ = [
     "Tenant",
     "Building",
     "Room",
+    "resolve_auto_vat",
+    "room_is_vat_target",
     "Contract",
     "Pay",
     "Outlay",

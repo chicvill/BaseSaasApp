@@ -182,6 +182,37 @@
     }
   }
 
+  function autoVatInfo(s, reqInv) {
+    const t = (s && s.terms) || {};
+    const isVr = s && s.is_vat_room != null ? Boolean(s.is_vat_room) : Boolean(t.is_vat_room || (t.vat_target && !t.tax_invoice_requested));
+    const inv = Boolean(reqInv);
+    if (inv) {
+      return {
+        tax_invoice_requested: true,
+        vat_target: true,
+        vat_separate: true,
+        text: "부가세 10% 별도 (세금계산서 발행 요청)",
+        style: "background:#eff6ff;border:1px solid #93c5fd;color:#1e40af;",
+      };
+    }
+    if (isVr) {
+      return {
+        tax_invoice_requested: false,
+        vat_target: true,
+        vat_separate: false,
+        text: "부가세 포함 (비주거·부가세 대상 호실 기본)",
+        style: "background:#fffbeb;border:1px solid #fcd34d;color:#92400e;",
+      };
+    }
+    return {
+      tax_invoice_requested: false,
+      vat_target: false,
+      vat_separate: true,
+      text: "부가세 없음 · 면세 (주거용 호실 기본)",
+      style: "background:#f0fdf4;border:1px solid #86efac;color:#166534;",
+    };
+  }
+
   // ───────────── 대면 전 사전 작성 (상대가 연결하기 전) ─────────────
   function renderPrefill(s) {
     const t = s.terms || {};
@@ -191,7 +222,7 @@
     const head = `<div style="font-weight:800;margin-bottom:4px;">📝 대면 전 미리 작성</div>
       <div class="bass-muted" style="font-size:12.5px;line-height:1.55;margin-bottom:8px;">미리 적어 두면 만나서는 <strong>입주일 정도만 확인</strong>하면 됩니다. 여기 적은 내용은 초안이며, 만난 뒤 ③단계에서 양쪽이 조건을 다시 보고 동의해야 계약이 진행됩니다. (상대가 연결하기 전까지만 고칠 수 있고, 작성 후 72시간 안에 만나지 않으면 자동으로 해제됩니다)</div>`;
     const taxReq = Boolean(t.tax_invoice_requested || t.tenant_business_number);
-    const pfVatMode = !t.vat_target ? "none" : (t.vat_separate !== false ? "separate" : "included");
+    const pfVatSt = autoVatInfo(s, taxReq);
     if (currentRole === "lessor") {
       box.innerHTML = head + `
         <div class="field-grid">
@@ -205,14 +236,10 @@
           <div><label class="bass-label">월세 납부</label><select id="pfPay" class="bass-select"><option value="후불" ${t.pay_timing === "후불" ? "selected" : ""}>후불</option><option value="선불" ${t.pay_timing === "선불" ? "selected" : ""}>선불</option></select></div>
         </div>
         <div class="bass-card" style="padding:10px;margin-top:8px;">
-          <div style="font-size:12.5px;font-weight:800;margin-bottom:6px;">🧾 부가세 부과 · 세금계산서 요청 여부</div>
-          <div class="bass-row" style="gap:10px;flex-wrap:wrap;margin-bottom:8px;font-size:13px;">
-            <label style="cursor:pointer;"><input type="radio" name="pfVatMode" value="none" ${pfVatMode === "none" ? "checked" : ""}> 부가세 없음 (면세)</label>
-            <label style="cursor:pointer;"><input type="radio" name="pfVatMode" value="separate" ${pfVatMode === "separate" ? "checked" : ""}> 부가세 10% 별도</label>
-            <label style="cursor:pointer;"><input type="radio" name="pfVatMode" value="included" ${pfVatMode === "included" ? "checked" : ""}> 부가세 포함</label>
-          </div>
+          <div style="font-size:12.5px;font-weight:800;margin-bottom:6px;">🧾 부가세 자동 적용 · 세금계산서 요청</div>
+          <div id="pfVatAutoBadge" style="padding:6px 10px;border-radius:8px;font-size:12.5px;font-weight:700;margin-bottom:7px;${pfVatSt.style}">자동 적용: ${pfVatSt.text}</div>
           <label class="check-row" style="margin-bottom:0;cursor:pointer;">
-            <span style="font-size:13px;font-weight:700;">🧾 세입자가 세금계산서 발행을 요청함 (사무실·법인 기숙사 등 모든 호실 가능)</span>
+            <span style="font-size:13px;font-weight:700;">🧾 세입자가 세금계산서 발행을 요청함 (체크 시 부가세 10% 별도 자동 적용)</span>
             <input type="checkbox" id="pfTaxInvReq" ${taxReq ? "checked" : ""}>
           </label>
           <div id="pfTaxBizWrap" class="field-grid" style="display:${taxReq ? "grid" : "none"};margin-top:8px;">
@@ -232,8 +259,9 @@
           <div><label class="bass-label">차량번호(선택)</label><input id="pfCar" class="bass-input" value="${esc(t.tenant_car_number || "")}"></div>
         </div>
         <div class="bass-card" style="padding:10px;margin-top:8px;">
+          <div id="pfVatAutoBadge" style="padding:6px 10px;border-radius:8px;font-size:12.5px;font-weight:700;margin-bottom:7px;${pfVatSt.style}">자동 적용: ${pfVatSt.text}</div>
           <label class="check-row" style="margin-bottom:0;cursor:pointer;">
-            <span style="font-size:13px;font-weight:700;">🧾 세금계산서 발행을 요청합니다 (사무실·법인 기숙사 등)</span>
+            <span style="font-size:13px;font-weight:700;">🧾 세금계산서 발행을 요청합니다 (체크 시 부가세 10% 별도 자동 적용)</span>
             <input type="checkbox" id="pfTaxInvReq" ${taxReq ? "checked" : ""}>
           </label>
           <div id="pfTaxBizWrap" class="field-grid" style="display:${taxReq ? "grid" : "none"};margin-top:8px;">
@@ -247,15 +275,12 @@
     }
     D.elStepPanel.appendChild(box);
     const pfChk = document.getElementById("pfTaxInvReq");
-    const pfVatVal = () => { const el = document.querySelector('input[name="pfVatMode"]:checked'); return el ? el.value : pfVatMode; };
+    const pfBadge = document.getElementById("pfVatAutoBadge");
     const syncPfVat = () => {
-      const noneEl = document.querySelector('input[name="pfVatMode"][value="none"]');
-      const sepEl = document.querySelector('input[name="pfVatMode"][value="separate"]');
-      if (pfChk && pfChk.checked) {
-        if (pfVatVal() === "none" && sepEl) sepEl.checked = true;
-        if (noneEl) noneEl.disabled = true;
-      } else if (noneEl) {
-        noneEl.disabled = false;
+      const st = autoVatInfo(s, Boolean(pfChk && pfChk.checked));
+      if (pfBadge) {
+        pfBadge.textContent = `자동 적용: ${st.text}`;
+        pfBadge.setAttribute("style", `padding:6px 10px;border-radius:8px;font-size:12.5px;font-weight:700;margin-bottom:7px;${st.style}`);
       }
       const w = document.getElementById("pfTaxBizWrap");
       if (w && pfChk) w.style.display = pfChk.checked ? "grid" : "none";
@@ -266,17 +291,17 @@
       Bass.withLock(this, async () => {
         const v = (id) => (document.getElementById(id) && document.getElementById(id).value) || "";
         const reqInv = Boolean(document.getElementById("pfTaxInvReq") && document.getElementById("pfTaxInvReq").checked);
-        const mv = pfVatVal();
+        const st = autoVatInfo(s, reqInv);
         const updates = currentRole === "lessor"
           ? { move_in_date: v("pfMoveIn"), lease_term_months: Number(v("pfTerm")), deposit: Number(v("pfDeposit")), contract_deposit: Number(v("pfConDep")),
               monthly_rent: Number(v("pfRent")), maintenance_fee: Number(v("pfFee")), cleaning_fee: Number(v("pfClean") || 0), pay_timing: v("pfPay"), special_terms: v("pfSpecial"),
-              tax_invoice_requested: reqInv, vat_target: mv !== "none" || reqInv, vat_separate: mv === "none" ? true : mv === "separate",
+              tax_invoice_requested: st.tax_invoice_requested, vat_target: st.vat_target, vat_separate: st.vat_separate,
               tenant_business_number: reqInv ? v("pfBizNo").trim() : "",
               tenant_company_name: reqInv ? v("pfCompName").trim() : "",
               tenant_ceo_name: reqInv ? v("pfCeoName").trim() : "",
               tenant_email: reqInv ? v("pfBizEmail").trim() : "" }
           : { tenant_email: v("pfEmail").trim(), tenant_car_number: v("pfCar").trim(),
-              tax_invoice_requested: reqInv, vat_target: Boolean(t.vat_target) || reqInv,
+              tax_invoice_requested: st.tax_invoice_requested, vat_target: st.vat_target,
               tenant_business_number: reqInv ? v("pfBizNo").trim() : "",
               tenant_company_name: reqInv ? v("pfCompName").trim() : "",
               tenant_ceo_name: reqInv ? v("pfCeoName").trim() : "" };
@@ -643,17 +668,12 @@
       </div>
       <div class="bass-card" style="padding:10px 12px;margin:10px 0;">
         ${(() => {
-          const vm = !t.vat_target ? "none" : (t.vat_separate !== false ? "separate" : "included");
-          const dis = isLessorEdit ? "" : "disabled";
-          return `<div style="font-size:12.5px;font-weight:800;margin-bottom:6px;">🧾 부가세 부과 여부${isLessorEdit ? "" : " (임대인 설정)"}</div>
-            <div class="bass-row" style="gap:10px;flex-wrap:wrap;margin-bottom:8px;font-size:13px;">
-              <label style="cursor:pointer;"><input type="radio" name="tVatMode" value="none" class="term-input" ${vm === "none" ? "checked" : ""} ${dis}> 부가세 없음 (면세)</label>
-              <label style="cursor:pointer;"><input type="radio" name="tVatMode" value="separate" class="term-input" ${vm === "separate" ? "checked" : ""} ${dis}> 부가세 10% 별도</label>
-              <label style="cursor:pointer;"><input type="radio" name="tVatMode" value="included" class="term-input" ${vm === "included" ? "checked" : ""} ${dis}> 부가세 포함</label>
-            </div>`;
+          const st = autoVatInfo(s, Boolean(t.tax_invoice_requested || t.tenant_business_number));
+          return `<div style="font-size:12.5px;font-weight:800;margin-bottom:6px;">🧾 부가세 자동 적용 · 세금계산서 요청</div>
+            <div id="tVatAutoBadge" style="padding:6px 10px;border-radius:8px;font-size:12.5px;font-weight:700;margin-bottom:7px;${st.style}">자동 적용: ${st.text}</div>`;
         })()}
         <label class="check-row" style="margin-bottom:0;cursor:pointer;">
-          <span style="font-size:13px;font-weight:700;">🧾 세입자가 세금계산서 발행을 요청함 (사무실·법인 기숙사 등 모든 호실 가능)</span>
+          <span style="font-size:13px;font-weight:700;">🧾 세입자가 세금계산서 발행을 요청함 (체크 시 부가세 10% 별도 자동 적용)</span>
           <input type="checkbox" id="tTaxInvReq" class="term-input" ${(t.tax_invoice_requested || t.tenant_business_number) ? "checked" : ""}>
         </label>
         <div id="tTaxBizWrap" class="field-grid" style="display:${(t.tax_invoice_requested || t.tenant_business_number) ? "grid" : "none"};margin-top:8px;">
@@ -731,18 +751,12 @@
     });
 
     const chkTaxInv = document.getElementById("tTaxInvReq");
-    const tVatVal = () => {
-      const el = document.querySelector('input[name="tVatMode"]:checked');
-      return el ? el.value : (!t.vat_target ? "none" : (t.vat_separate !== false ? "separate" : "included"));
-    };
+    const tVatBadge = document.getElementById("tVatAutoBadge");
     const syncTVat = () => {
-      const noneEl = document.querySelector('input[name="tVatMode"][value="none"]');
-      const sepEl = document.querySelector('input[name="tVatMode"][value="separate"]');
-      if (chkTaxInv && chkTaxInv.checked) {
-        if (tVatVal() === "none" && sepEl) sepEl.checked = true;
-        if (noneEl) noneEl.disabled = true;
-      } else if (noneEl && isLessorEdit) {
-        noneEl.disabled = false;
+      const st = autoVatInfo(s, Boolean(chkTaxInv && chkTaxInv.checked));
+      if (tVatBadge) {
+        tVatBadge.textContent = `자동 적용: ${st.text}`;
+        tVatBadge.setAttribute("style", `padding:6px 10px;border-radius:8px;font-size:12.5px;font-weight:700;margin-bottom:7px;${st.style}`);
       }
       const w = document.getElementById("tTaxBizWrap");
       if (w && chkTaxInv) w.style.display = chkTaxInv.checked ? "grid" : "none";
@@ -752,13 +766,13 @@
 
     const collectUpdates = () => {
       const reqInv = Boolean(document.getElementById("tTaxInvReq") && document.getElementById("tTaxInvReq").checked);
-      const mv = tVatVal();
+      const st = autoVatInfo(s, reqInv);
       const base = {
         tenant_name: document.getElementById("tName").value.trim(),
         tenant_phone: document.getElementById("tPhone").value.trim(),
         tenant_car_number: document.getElementById("tCar").value.trim(),
-        tax_invoice_requested: reqInv,
-        vat_target: isLessorEdit ? (mv !== "none" || reqInv) : (Boolean(t.vat_target) || reqInv),
+        tax_invoice_requested: st.tax_invoice_requested,
+        vat_target: st.vat_target,
         tenant_business_number: reqInv ? ((document.getElementById("tBizNo") && document.getElementById("tBizNo").value.trim()) || "") : "",
         tenant_company_name: reqInv ? ((document.getElementById("tCompName") && document.getElementById("tCompName").value.trim()) || "") : "",
         tenant_ceo_name: reqInv ? ((document.getElementById("tCeoName") && document.getElementById("tCeoName").value.trim()) || "") : "",
@@ -766,7 +780,7 @@
       };
       if (isLessorEdit) {
         Object.assign(base, {
-          vat_separate: mv === "none" ? true : mv === "separate",
+          vat_separate: st.vat_separate,
           deposit: Number(document.getElementById("tDeposit").value || 0),
           contract_deposit: Number(document.getElementById("tContractDeposit").value || 0),
           monthly_rent: Number(document.getElementById("tMonthlyRent").value || 0),

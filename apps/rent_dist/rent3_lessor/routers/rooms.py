@@ -865,6 +865,25 @@ def edit_building(req: BuildingEditReq):
             raise DomainError("부기등기 여부 값이 올바르지 않습니다.")
         b.rental_boki_registered = bk
     b.save(action="building_edited", app_source=APP_SRC)
+    if req.vat_rooms is not None:
+        from apps.rent_dist._rent3_core.models import resolve_auto_vat
+        for rm in Room.find(branch=b.branch):
+            is_vr = b.is_vat_room(rm.room_no)
+            if bool(rm.vat_applicable) != is_vr:
+                rm.vat_applicable = is_vr
+                rm.save(action="room_vat_synced_from_building", app_source=APP_SRC)
+        for ct_cur in Contract.find(branch=b.branch):
+            if ct_cur.status not in ("ACTIVE", "SCHEDULED"):
+                continue
+            is_vr = b.is_vat_room(ct_cur.room_no)
+            req_inv = bool(ct_cur.tax_invoice_requested or ct_cur.tenant_business_number)
+            vt, vs = resolve_auto_vat(is_vr, req_inv)
+            new_vat = ct_cur.compute_vat() if (ct_cur.vat_target == vt and ct_cur.vat_separate == vs) else None
+            if ct_cur.vat_target != vt or ct_cur.vat_separate != vs or (new_vat is not None and ct_cur.vat != new_vat):
+                ct_cur.vat_target = vt
+                ct_cur.vat_separate = vs
+                ct_cur.vat = ct_cur.compute_vat()
+                ct_cur.save(action="contract_vat_synced_from_building", app_source=APP_SRC)
     return {"success": True, "message": f"건물 정보를 저장했습니다 ({b.building_name}).", "building": b.model_dump()}
 
 

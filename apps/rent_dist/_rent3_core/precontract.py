@@ -28,7 +28,7 @@ from . import consent as cs
 from . import franchise as fr
 from . import passwords as pwd
 from . import quicklogin as ql
-from .models import Building, Contract, Lessor, Room, Tenant, date_today, normalize_branch_id
+from .models import Building, Contract, Lessor, Room, Tenant, date_today, normalize_branch_id, resolve_auto_vat, room_is_vat_target
 from .pool import PoolObj, now_iso
 
 
@@ -544,6 +544,8 @@ def lessor_complete_precontract(
     agreed_terms = f"[현장 합의 조건] {' / '.join(term_parts)}" if term_parts else ""
 
     lsr_sig = (lessor_signature or pc.lessor_signature or lessor.name or "임대인").strip()
+    is_vr = room_is_vat_target(room)
+    auto_vt, auto_vs = resolve_auto_vat(is_vr, False)
     ct = Contract(
         branch=pc.branch,
         id_building=pc.id_building,
@@ -563,6 +565,8 @@ def lessor_complete_precontract(
         pay_timing=pc.pay_timing,
         lease_type="전세" if pc.monthly_rent == 0 else "월세",
         lease_term_months=max(1, int(pc.lease_term_months or 12)),
+        vat_target=auto_vt,
+        vat_separate=auto_vs,
         contract_date=str(date_today()),
         move_in_date=move_in,
         expiry_date=exp_d,
@@ -582,6 +586,7 @@ def lessor_complete_precontract(
         },
         lessor_memo=f"비대면 체크리스트 계약 완료 (예약번호 {pc.code})",
     )
+    ct.vat = ct.compute_vat()
     from . import registered_rental as _rr
     _rr.apply_renthome_requirement(ct, room=room)
     ct.save(action="precontract_sealed", app_source="rent3_precontract")

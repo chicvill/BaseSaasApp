@@ -50,47 +50,70 @@ class TestRent3VatEditAndBackup(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.text)
 
     def test_01_vat_target_and_separate_are_saved_independently(self):
-        from apps.rent_dist._rent3_core import Contract, Room
+        """건물정보 부가세대상 호실(비주거용=포함, 주거용=면세) × 세금계산서 요청(=10% 별도) 완전 자동 규칙 검증."""
+        from apps.rent_dist._rent3_core import Building, Contract, Room
+        bldg = Building.first(branch="main")
+        orig_vat_rooms = list(bldg.vat_rooms or [])
         rm = Room.first(branch="main", room_no="201")
         ct = Contract.require(rm.active_contract_id)
-        orig = (ct.vat_target, ct.vat_separate, ct.tax_invoice_requested)
+        orig_inv = ct.tax_invoice_requested
         base = ct.monthly_rent + ct.maintenance_fee
         try:
-            # 과세 대상 + 별도 청구(세금계산서 요청은 하지 않음) → 10% 가산
-            self._edit(ct, vat_target=True, vat_separate=True, tax_invoice_requested=False)
-            c = Contract.require(ct.id)
-            self.assertTrue(c.vat_target)
-            self.assertTrue(c.vat_separate)
-            self.assertFalse(c.tax_invoice_requested)
-            self.assertEqual(c.vat, round(base * 0.1))
-            # 별도 해제 → 입력 금액에 부가세 포함(추가 청구 없음)
-            self._edit(ct, vat_target=True, vat_separate=False, tax_invoice_requested=False)
+            # 1) 비주거용(vat_rooms 포함) + 세금계산서 미요청 → 부가세 포함 (1/11)
+            self._edit(ct, tax_invoice_requested=False)
             c = Contract.require(ct.id)
             self.assertTrue(c.vat_target)
             self.assertFalse(c.vat_separate)
+            self.assertFalse(c.tax_invoice_requested)
             self.assertEqual(c.vat, round(base - (base / 1.1)))
-            self.assertEqual(c.total_monthly_due() if hasattr(c, "total_monthly_due") else base, base)
-            # vat_separate 를 보내지 않으면 기존 값 유지(구버전 화면 호환)
-            self._edit(ct, vat_target=True, tax_invoice_requested=False)
-            self.assertFalse(Contract.require(ct.id).vat_separate)
-            # 과세 대상 해제
-            self._edit(ct, vat_target=False, vat_separate=True, tax_invoice_requested=False)
+
+            # 2) 비주거용 + 세금계산서 요청 → 부가세 10% 별도
+            self._edit(ct, tax_invoice_requested=True)
+            c = Contract.require(ct.id)
+            self.assertTrue(c.vat_target)
+            self.assertTrue(c.vat_separate)
+            self.assertTrue(c.tax_invoice_requested)
+            self.assertEqual(c.vat, round(base * 0.1))
+
+            # 3) 건물정보에서 201호를 부가세대상에서 제거(주거용 전환) → 미요청 시 자동 면세(vat=0)
+            r_b = self.client.post(
+                "/api/rent3_lessor/building/edit",
+                headers=self._lessor_headers("chic"),
+                json={"branch": "main", "building_name": bldg.building_name, "address": bldg.address,
+                      "vat_rooms": [x for x in orig_vat_rooms if x != "201"]},
+            )
+            self.assertEqual(r_b.status_code, 200, r_b.text)
+            self.assertFalse(Room.require(rm.id).vat_applicable)
+            self._edit(ct, tax_invoice_requested=False)
             c = Contract.require(ct.id)
             self.assertFalse(c.vat_target)
             self.assertEqual(c.vat, 0)
+
+            # 4) 주거용이라도 세금계산서 요청 체크 시 → 부가세 10% 별도 자동 전환
+            self._edit(ct, tax_invoice_requested=True)
+            c = Contract.require(ct.id)
+            self.assertTrue(c.vat_target)
+            self.assertTrue(c.vat_separate)
+            self.assertEqual(c.vat, round(base * 0.1))
         finally:
-            self._edit(ct, vat_target=orig[0], vat_separate=orig[1], tax_invoice_requested=orig[2])
+            self.client.post(
+                "/api/rent3_lessor/building/edit",
+                headers=self._lessor_headers("chic"),
+                json={"branch": "main", "building_name": bldg.building_name, "address": bldg.address,
+                      "vat_rooms": orig_vat_rooms},
+            )
+            self._edit(ct, tax_invoice_requested=orig_inv)
 
     def test_02_contract_modal_has_vat_checkboxes(self):
+        """계약 화면에서 부가세 수동 라디오 버튼을 전면 삭제하고 자동 판정 배지 + 세금계산서 체크박스만 노출하는지 검증."""
         p = os.path.join(ROOT, "apps", "rent_dist", "rent3_lessor", "frontend", "contracts.js")
         with open(p, encoding="utf-8") as fp:
             js = fp.read()
-        for needle in ('name="cmVatMode" value="none"', 'name="cmVatMode" value="separate"', 'name="cmVatMode" value="included"',
-                       'vat_target: vatModeVal() !== "none" || reqInv',
-                       'vat_separate: vatModeVal() === "none" ? ct.vat_separate !== false : vatModeVal() === "separate"'):
+        for needle in ("autoVatState", "isVatRoomNo", 'id="cmVatAutoBadge"', 'id="cmTaxInvReq"',
+                       'id="brkVatAutoBadge"', 'id="brkTaxInvReq"', "bindVatTaxPair"):
             self.assertIn(needle, js, needle)
-        self.assertNotIn('id="cmVatTarget"', js)
-        self.assertNotIn("vat_target: reqInv,", js)   # 세금계산서 요청만으로 과세 여부가 덮어써지지 않는다
+        for forbidden in ('name="cmVatMode"', 'name="brkVatMode"', 'name="exVatMode"', 'name="rnVatMode"', 'id="cmVatTarget"'):
+            self.assertNotIn(forbidden, js, forbidden)
 
     def test_03_pool_backup_excludes_internal_backups_folder(self):
         from apps.rent_dist._rent3_core import backup as bk

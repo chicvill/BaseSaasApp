@@ -16,6 +16,8 @@ from ..models import (
     Tenant,
     date_today,
     normalize_branch_id,
+    resolve_auto_vat,
+    room_is_vat_target,
 )
 from ..ops import DirectChat
 from ..pool import now_iso
@@ -157,6 +159,9 @@ def open_session(
         entry_channel = "PORTAL_NEW"
     else:
         entry_channel = "LESSOR_NEW"
+    is_vr = room_is_vat_target(room, bldg=bldg)
+    init_tax_inv = bool((prev_ct.tax_invoice_requested or prev_ct.tenant_business_number) if prev_ct else False)
+    init_vt, init_vs = resolve_auto_vat(is_vr, init_tax_inv)
     now_str = now_iso()
     session = cls(
         mode=mode,
@@ -212,16 +217,15 @@ def open_session(
             "tenant_phone": t_phone,
             "tenant_email": matched_t.email if matched_t else (prev_ct.tenant_email if prev_ct else ""),
             "tenant_car_number": matched_t.car_number if matched_t else "",
-            "tax_invoice_requested": bool(
-                (prev_ct.tax_invoice_requested or prev_ct.tenant_business_number) if prev_ct else False
-            ),
+            "tax_invoice_requested": init_tax_inv,
             "tenant_business_number": matched_t.business_number if matched_t else (prev_ct.tenant_business_number if prev_ct else ""),
             "tenant_company_name": matched_t.company_name if matched_t else (prev_ct.tenant_company_name if prev_ct else ""),
             "tenant_ceo_name": matched_t.ceo_name if matched_t else (prev_ct.tenant_ceo_name if prev_ct else ""),
             "lease_type": listing.lease_type or "월세",
             "pay_timing": (nt.get("pay_timing") if (is_renewal and nt.get("pay_timing") in ("후불", "선불")) else listing.pay_timing) or "후불",
-            "vat_target": prev_ct.vat_target if prev_ct else listing.vat_applicable,
-            "vat_separate": prev_ct.vat_separate if prev_ct else True,
+            "is_vat_room": is_vr,
+            "vat_target": init_vt,
+            "vat_separate": init_vs,
             "contract_deposit": 0 if is_renewal else (base_dep // 10),
             "deposit": ren_dep if is_renewal else listing.deposit,
             "monthly_rent": ren_rent if is_renewal else listing.monthly_rent,

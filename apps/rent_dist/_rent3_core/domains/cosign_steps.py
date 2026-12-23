@@ -19,6 +19,8 @@ from ..models import (
     Tenant,
     add_months_str,
     date_today,
+    resolve_auto_vat,
+    room_is_vat_target,
 )
 from ..ops import DirectChat, RtmsReport
 from ..pool import now_iso, pool
@@ -61,6 +63,13 @@ def prefill(self: CoSignSession, role: str, updates: Dict[str, Any], app_source:
         if k == "lease_type" and v not in ("월세", "전세"):
             raise DomainError("임대 유형은 월세 또는 전세여야 합니다.")
         merged[k] = v
+    is_vr = room_is_vat_target(Room.get(self.id_room) if self.id_room else None, room_no=self.room_no, branch=self.branch)
+    req_inv = bool(merged.get("tax_invoice_requested") or merged.get("tenant_business_number"))
+    auto_vt, auto_vs = resolve_auto_vat(is_vr, req_inv)
+    merged["is_vat_room"] = is_vr
+    merged["tax_invoice_requested"] = req_inv
+    merged["vat_target"] = auto_vt
+    merged["vat_separate"] = auto_vs
     merged = self._sync_cleanup_clause(merged)
     if int(merged.get("contract_deposit", 0)) > int(merged.get("deposit", 0)):
         raise DomainError("계약금은 보증금보다 클 수 없습니다.")
@@ -213,6 +222,13 @@ def update_terms(
             merged[k] = v
             changed = True
 
+    is_vr = room_is_vat_target(Room.get(self.id_room) if self.id_room else None, room_no=self.room_no, branch=self.branch)
+    req_inv = bool(merged.get("tax_invoice_requested") or merged.get("tenant_business_number"))
+    auto_vt, auto_vs = resolve_auto_vat(is_vr, req_inv)
+    merged["is_vat_room"] = is_vr
+    merged["tax_invoice_requested"] = req_inv
+    merged["vat_target"] = auto_vt
+    merged["vat_separate"] = auto_vs
     merged = self._sync_cleanup_clause(merged)
     self._check_pre_contract_move_in(merged)
     if merged != self.terms:
@@ -716,6 +732,10 @@ def complete_step5_and_seal(
             spec_terms = f"{spec_terms}\n" + "\n".join(extra_lines) if spec_terms.strip() else "\n".join(extra_lines)
             spec_terms = spec_terms.strip()
 
+    is_vr = room_is_vat_target(room)
+    req_inv = bool(t_info.get("tax_invoice_requested") or t_info.get("tenant_business_number"))
+    auto_vt, auto_vs = resolve_auto_vat(is_vr, req_inv)
+
     ct = Contract(
         branch=self.branch,
         id_building=self.id_building,
@@ -728,7 +748,7 @@ def complete_step5_and_seal(
         tenant_name=tenant.name,
         tenant_phone=tenant.phone,
         tenant_refund_account=self.tenant_refund_account,
-        tax_invoice_requested=bool(t_info.get("tax_invoice_requested") or t_info.get("tenant_business_number")),
+        tax_invoice_requested=req_inv,
         tenant_business_number=tenant.business_number,
         tenant_company_name=tenant.company_name,
         tenant_ceo_name=tenant.ceo_name,
@@ -739,8 +759,8 @@ def complete_step5_and_seal(
         lease_term_months=months,
         lease_type=t_info.get("lease_type", "월세"),
         pay_timing=t_info.get("pay_timing", "후불"),
-        vat_target=bool(t_info.get("vat_target") or t_info.get("tax_invoice_requested") or t_info.get("tenant_business_number")),
-        vat_separate=bool(t_info.get("vat_separate", True)),
+        vat_target=auto_vt,
+        vat_separate=auto_vs,
         contract_deposit=int(t_info.get("contract_deposit", 0 if self.mode == "RENEWAL" else (int(t_info.get("deposit", room.deposit) or 0) // 10))),
         keys_released=(self.mode == "RENEWAL"),  # 재계약은 기존 입주자 도어락 유지, 신규는 잔금 입금 확인 후 교부
         insurance_proof_required=bool(self.needs_insurance_refusal_clause(t_info) and (self.tenant_registry or {}).get("guarantee_status") == "가입 예정"),

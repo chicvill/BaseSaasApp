@@ -28,6 +28,8 @@ from .models import (
     Tenant,
     add_months_str,
     date_today,
+    resolve_auto_vat,
+    room_is_vat_target,
     normalize_branch_id,
 )
 from .ops import DirectChat, RtmsReport
@@ -397,6 +399,10 @@ class BrokerContractOnboarding:
             or (f"FIX-BRK-{c_dt_obj.strftime('%Y%m%d')}-{uuid4().hex[:5].upper()}" if rtms_filed_by_broker else "")
         )
 
+        is_vr = room_is_vat_target(room, bldg=bldg)
+        req_inv = bool(tax_invoice_requested or tenant.business_number)
+        auto_vt, auto_vs = resolve_auto_vat(is_vr, req_inv)
+
         ct = Contract(
             id=ct_id,
             branch=b_id,
@@ -408,7 +414,7 @@ class BrokerContractOnboarding:
             id_tenant=tenant.id,
             tenant_name=tenant.name,
             tenant_phone=tenant.phone,
-            tax_invoice_requested=bool(tax_invoice_requested or tenant.business_number),
+            tax_invoice_requested=req_inv,
             tenant_business_number=tenant.business_number,
             tenant_company_name=tenant.company_name,
             tenant_ceo_name=tenant.ceo_name,
@@ -419,16 +425,8 @@ class BrokerContractOnboarding:
             lease_term_months=months,
             lease_type=lease_type,
             pay_timing=pay_timing,
-            vat_target=(
-                bool(vat_target or tax_invoice_requested or tenant.business_number)
-                if vat_target is not None
-                else bool(tax_invoice_requested or tenant.business_number or room.vat_applicable or (bldg and bldg.is_vat_room(room.room_no)))
-            ),
-            vat_separate=(
-                bool(vat_separate)
-                if vat_separate is not None
-                else bool(getattr(room, "vat_invoice", True))
-            ),
+            vat_target=auto_vt,
+            vat_separate=auto_vs,
             contract_deposit=contract_deposit or 0,
             deposit=deposit or 0,
             monthly_rent=0 if lease_type == "전세" else (monthly_rent or 0),

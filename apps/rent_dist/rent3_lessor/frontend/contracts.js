@@ -51,41 +51,79 @@
     }).catch(Bass.showError);
   }
 
-  function vatModeOf(obj) {
-    if (!obj || !obj.vat_target) return "none";
-    return obj.vat_separate !== false ? "separate" : "included";
+  function cleanRoomTok(v) {
+    return String(v || "").replace(/["'`\[\]\s]|호$/g, "").trim();
   }
 
-  function vatTaxBoxHtml(prefix, mode, taxReq, title = "부가세 부과 · 세금계산서 요청 여부") {
-    const chk = (v) => (mode === v ? "checked" : "");
+  function isVatRoomNo(no) {
+    const rn = cleanRoomTok(no);
+    const b = S.dash && S.dash.building;
+    if (b && Array.isArray(b.vat_rooms)) {
+      return b.vat_rooms.some((x) => cleanRoomTok(x) === rn);
+    }
+    const r = roomOf(no);
+    return Boolean(r && r.vat_applicable);
+  }
+
+  function autoVatState(isVatRoom, reqInv) {
+    const inv = Boolean(reqInv);
+    const vr = Boolean(isVatRoom);
+    if (inv) {
+      return {
+        tax_invoice_requested: true,
+        vat_target: true,
+        vat_separate: true,
+        badgeText: "부가세 10% 별도 (세금계산서 발행 요청)",
+        style: "background:#eff6ff;border:1px solid #93c5fd;color:#1e40af;",
+      };
+    }
+    if (vr) {
+      return {
+        tax_invoice_requested: false,
+        vat_target: true,
+        vat_separate: false,
+        badgeText: "부가세 포함 (비주거·부가세 대상 호실 기본)",
+        style: "background:#fffbeb;border:1px solid #fcd34d;color:#92400e;",
+      };
+    }
+    return {
+      tax_invoice_requested: false,
+      vat_target: false,
+      vat_separate: true,
+      badgeText: "부가세 없음 · 면세 (주거용 호실 기본)",
+      style: "background:#f0fdf4;border:1px solid #86efac;color:#166534;",
+    };
+  }
+
+  function vatTaxBoxHtml(prefix, isVatRoom, taxReq, title = "부가세 자동 적용 · 세금계산서 요청") {
+    const st = autoVatState(isVatRoom, taxReq);
     return `
       <div class="bass-card" style="margin-top:8px;padding:10px 12px;background:#f8fafc;">
         <div style="font-size:12.5px;font-weight:800;margin-bottom:6px;">🧾 ${title}</div>
-        <div class="bass-row" style="gap:10px;flex-wrap:wrap;margin-bottom:6px;font-size:13px;">
-          <label style="cursor:pointer;"><input type="radio" name="${prefix}VatMode" value="none" ${chk("none")}> 부가세 없음 (면세)</label>
-          <label style="cursor:pointer;"><input type="radio" name="${prefix}VatMode" value="separate" ${chk("separate")}> 부가세 10% 별도</label>
-          <label style="cursor:pointer;"><input type="radio" name="${prefix}VatMode" value="included" ${chk("included")}> 부가세 포함</label>
-        </div>
+        <div id="${prefix}VatAutoBadge" style="padding:6px 10px;border-radius:8px;font-size:12.5px;font-weight:700;margin-bottom:7px;${st.style}">자동 적용: ${st.badgeText}</div>
         <label style="font-size:13px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:6px;">
-          <input id="${prefix}TaxInvReq" type="checkbox" ${taxReq ? "checked" : ""}> 세입자가 세금계산서 발행을 요청함
+          <input id="${prefix}TaxInvReq" type="checkbox" ${taxReq ? "checked" : ""}> 세입자가 세금계산서 발행을 요청함 (체크 시 부가세 10% 별도 자동 적용)
         </label>
       </div>`;
   }
 
-  function bindVatTaxPair(prefix, bizWrapId) {
+  function bindVatTaxPair(prefix, isVatRoomOrGetter, bizWrapId) {
     const chk = document.getElementById(`${prefix}TaxInvReq`);
-    const modeVal = () => {
-      const el = document.querySelector(`input[name="${prefix}VatMode"]:checked`);
-      return el ? el.value : "none";
+    const badge = document.getElementById(`${prefix}VatAutoBadge`);
+    const getVr = typeof isVatRoomOrGetter === "function" ? isVatRoomOrGetter : () => Boolean(isVatRoomOrGetter);
+    const read = () => {
+      const st = autoVatState(getVr(), Boolean(chk && chk.checked));
+      return {
+        tax_invoice_requested: st.tax_invoice_requested,
+        vat_target: st.vat_target,
+        vat_separate: st.vat_separate,
+      };
     };
     const sync = () => {
-      const noneEl = document.querySelector(`input[name="${prefix}VatMode"][value="none"]`);
-      const sepEl = document.querySelector(`input[name="${prefix}VatMode"][value="separate"]`);
-      if (chk && chk.checked) {
-        if (modeVal() === "none" && sepEl) sepEl.checked = true;
-        if (noneEl) noneEl.disabled = true;
-      } else if (noneEl) {
-        noneEl.disabled = false;
+      const st = autoVatState(getVr(), Boolean(chk && chk.checked));
+      if (badge) {
+        badge.textContent = `자동 적용: ${st.badgeText}`;
+        badge.setAttribute("style", `padding:6px 10px;border-radius:8px;font-size:12.5px;font-weight:700;margin-bottom:7px;${st.style}`);
       }
       if (bizWrapId) {
         const w = document.getElementById(bizWrapId);
@@ -94,15 +132,8 @@
     };
     if (chk) chk.addEventListener("change", sync);
     sync();
-    return () => {
-      const reqInv = Boolean(chk && chk.checked);
-      const mv = modeVal();
-      return {
-        tax_invoice_requested: reqInv,
-        vat_target: mv !== "none" || reqInv,
-        vat_separate: mv === "none" ? true : mv === "separate",
-      };
-    };
+    read.sync = sync;
+    return read;
   }
 
   // ② 계약내용: 보기·고치기 + 계약서 사진 + 신규/연장 계약(다음 계약 조건 저장) + 도어락 교부
@@ -117,7 +148,8 @@
     const bizEmail = ct.tenant_email || (r.tenant && r.tenant.email) || "";
     const bizAddr = ct.tenant_business_address || (r.tenant && r.tenant.business_address) || "";
     const taxReq = Boolean(ct.tax_invoice_requested || bizNo || compName);
-    const vatMode = !ct.vat_target ? "none" : (ct.vat_separate !== false ? "separate" : "included");
+    const cmIsVr = isVatRoomNo(no);
+    const cmVatSt = autoVatState(cmIsVr, taxReq);
     const f = (id, label, val, type, ph) => `<label class="r3-fld">${label}<input id="${id}" class="bass-input" type="${type || "text"}" value="${Bass.escapeHtml(String(val ?? ""))}" ${ph ? `placeholder="${Bass.escapeHtml(ph)}"` : ""}></label>`;
     openModal(`📄 ${Bass.escapeHtml(no)}호 ${Bass.escapeHtml(ct.tenant_name || "")} · 계약내용`, `
       <div class="r3-grid">
@@ -135,22 +167,13 @@
       </div>
       <div class="bass-muted" style="font-size:12.5px;margin-top:4px;">입금 문자의 이름이 임차인 이름 <strong>또는 송금자명</strong>과 같으면 이 호실로 수납됩니다. 보증금 반환은 계약자(임차인) 명의로 합니다.</div>
       <div class="bass-card" style="margin-top:10px;padding:10px;background:var(--surface-2, #f8fafc);">
-        <div style="font-weight:700;font-size:13.5px;margin-bottom:4px;">💰 부가세</div>
-        <label style="display:flex;align-items:center;gap:6px;font-size:13px;margin:3px 0;cursor:pointer;">
-          <input type="radio" name="cmVatMode" value="none" ${vatMode === "none" ? "checked" : ""}> 부가세 없음
-        </label>
-        <label style="display:flex;align-items:center;gap:6px;font-size:13px;margin:3px 0;cursor:pointer;">
-          <input type="radio" name="cmVatMode" value="separate" ${vatMode === "separate" ? "checked" : ""}> 부가세 별도 (월세·관리비 외에 10%를 더해 청구)
-        </label>
-        <label style="display:flex;align-items:center;gap:6px;font-size:13px;margin:3px 0;cursor:pointer;">
-          <input type="radio" name="cmVatMode" value="included" ${vatMode === "included" ? "checked" : ""}> 부가세 포함 (입력한 금액에 부가세가 들어 있음)
-        </label>
-      </div>
-      <div class="bass-card" style="margin-top:10px;padding:10px;background:var(--surface-2, #f8fafc);">
+        <div style="font-weight:700;font-size:13.5px;margin-bottom:6px;">🧾 부가세 자동 적용 · 세금계산서 요청</div>
+        <div id="cmVatAutoBadge" style="padding:6px 10px;border-radius:8px;font-size:12.5px;font-weight:700;margin-bottom:7px;${cmVatSt.style}">자동 적용: ${cmVatSt.badgeText}</div>
         <label style="display:flex;align-items:center;gap:6px;font-weight:700;font-size:13.5px;cursor:pointer;">
           <input id="cmTaxInvReq" type="checkbox" ${taxReq ? "checked" : ""}>
-          🧾 세입자가 세금계산서 발행을 요청함 (사무실·법인 기숙사 등 모든 호실 가능)
+          🧾 세입자가 세금계산서 발행을 요청함 (체크 시 부가세 10% 별도 자동 적용)
         </label>
+        <div class="bass-muted" style="font-size:12px;margin-top:4px;">주거용·비주거용(부가세 대상 호실) 구분은 <strong>건물 정보 수정</strong>에서 자동 반영됩니다.</div>
         <div id="cmTaxBizWrap" class="r3-grid" style="display:${taxReq ? "grid" : "none"};margin-top:8px;">
           ${f("cmBizNo", "사업자등록번호", bizNo, "text", "예: 214-86-12345")}
           ${f("cmComp", "상호(법인명)", compName, "text", "예: (주)시크디자인")}
@@ -178,22 +201,7 @@
         <div style="font-size:13px;margin-bottom:6px;">🔑 잔금 입금 확인 전입니다. 내 은행 앱에서 직접 확인한 뒤 도어락 정보를 열어 주세요.</div>
         <button id="cmKeys" class="bass-btn bass-btn--sm bass-btn--primary" type="button">🔑 잔금 확인 & 도어락 교부</button></div>` : ""}`);
 
-    const vatModeVal = () => { const el = document.querySelector('input[name="cmVatMode"]:checked'); return el ? el.value : vatMode; };
-    const syncVatRadios = () => {
-      const noneEl = document.querySelector('input[name="cmVatMode"][value="none"]');
-      if (!noneEl) return;
-      if ($m("cmTaxInvReq").checked) {            // 세금계산서 발행 요청 호실은 과세 대상이어야 한다
-        if (vatModeVal() === "none") document.querySelector('input[name="cmVatMode"][value="separate"]').checked = true;
-        noneEl.disabled = true;
-      } else {
-        noneEl.disabled = false;
-      }
-    };
-    $m("cmTaxInvReq").addEventListener("change", (ev) => {
-      $m("cmTaxBizWrap").style.display = ev.target.checked ? "grid" : "none";
-      syncVatRadios();
-    });
-    syncVatRadios();
+    const readCmVatTax = bindVatTaxPair("cm", () => isVatRoomNo(no), "cmTaxBizWrap");
     const dlPdf = $m("cmDownloadPdf");
     if (dlPdf) {
       dlPdf.addEventListener("click", () => {
@@ -215,7 +223,8 @@
         Bass.updateAppAlert("warning", "임차인명을 입력해 주세요.");
         return null;
       }
-      const reqInv = Boolean($m("cmTaxInvReq").checked);
+      const vt = readCmVatTax();
+      const reqInv = vt.tax_invoice_requested;
       return await Bass.api(APP_ID, "/contracts/edit", {
         method: "POST",
         body: {
@@ -223,8 +232,8 @@
           deposit: Number($m("cmDep").value || 0), monthly_rent: Number($m("cmRent").value || 0), maintenance_fee: Number($m("cmFee").value || 0), cleaning_fee: Number($m("cmClean").value || 0),
           move_in_date: $m("cmIn").value, expiry_date: $m("cmEx").value, tenant_name: tenantName, tenant_phone: $m("cmTel").value, payer_names: $m("cmPayers").value.split(/[,，、]/).map((x) => x.trim()).filter(Boolean), memo: $m("cmMemo").value,
           tax_invoice_requested: reqInv,
-          vat_target: vatModeVal() !== "none" || reqInv,
-          vat_separate: vatModeVal() === "none" ? ct.vat_separate !== false : vatModeVal() === "separate",
+          vat_target: vt.vat_target,
+          vat_separate: vt.vat_separate,
           tenant_business_number: reqInv ? $m("cmBizNo").value.trim() : "",
           tenant_company_name: reqInv ? $m("cmComp").value.trim() : "",
           tenant_ceo_name: reqInv ? $m("cmCeo").value.trim() : "",
@@ -644,7 +653,7 @@
               <label class="r3-fld">관리비<input id="exFee" class="bass-input" type="number" value="${fee0}"></label>
               <label class="r3-fld">연장 개월<input id="exTerm" class="bass-input" type="number" value="${(ec && ec.proposed_term_months) || 12}"></label>
             </div>
-            ${vatTaxBoxHtml("ex", vatModeOf(ct), Boolean(ct.tax_invoice_requested))}
+            ${vatTaxBoxHtml("ex", isVatRoomNo(no), Boolean(ct.tax_invoice_requested))}
             <div style="display:grid;gap:8px;margin-top:10px;">
               <button id="exCopy2" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:48px;font-size:15px;">📞 재계약 조건 저장 · 임차인 호출 문자</button>
               ${ec && ec.cosign_session_id ? `<a class="bass-btn" href="/rent3_contract/?session=${Bass.escapeHtml(ec.cosign_session_id)}&role=lessor&chat=1" style="display:flex;align-items:center;justify-content:center;width:100%;min-height:44px;text-decoration:none;box-sizing:border-box;">🤝 재계약방 바로 입장 →</a>` : ""}
@@ -705,7 +714,7 @@
       });
     }
     if (stay) {
-      const readExVatTax = bindVatTaxPair("ex");
+      const readExVatTax = bindVatTaxPair("ex", () => isVatRoomNo(no));
       const readExpiryInputs = () => {
         const d = Number($m("exDep").value || 0);
         const rt = Number($m("exRent").value || 0);
@@ -1331,14 +1340,10 @@
             </label>
           </div>
           <div class="bass-card" style="margin-top:10px;padding:10px;">
-            <div style="font-size:12.5px;font-weight:800;margin-bottom:6px;">🧾 부가세 부과 · 세금계산서 요청 여부</div>
-            <div class="bass-row" style="gap:10px;flex-wrap:wrap;margin-bottom:8px;font-size:13px;">
-              <label style="cursor:pointer;"><input type="radio" name="brkVatMode" value="none" ${!selRoom.vat_applicable ? "checked" : ""}> 부가세 없음 (면세)</label>
-              <label style="cursor:pointer;"><input type="radio" name="brkVatMode" value="separate" ${selRoom.vat_applicable ? "checked" : ""}> 부가세 10% 별도</label>
-              <label style="cursor:pointer;"><input type="radio" name="brkVatMode" value="included"> 부가세 포함</label>
-            </div>
+            <div style="font-size:12.5px;font-weight:800;margin-bottom:6px;">🧾 부가세 자동 적용 · 세금계산서 요청</div>
+            <div id="brkVatAutoBadge" style="padding:6px 10px;border-radius:8px;font-size:12.5px;font-weight:700;margin-bottom:7px;${autoVatState(isVatRoomNo(selectedNo), false).style}">자동 적용: ${autoVatState(isVatRoomNo(selectedNo), false).badgeText}</div>
             <label style="font-size:13.5px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:6px;">
-              <input id="brkTaxInvReq" type="checkbox"> 🧾 세입자가 세금계산서 발행을 요청함 (사무실·법인 기숙사 등 모든 호실 가능)
+              <input id="brkTaxInvReq" type="checkbox"> 🧾 세입자가 세금계산서 발행을 요청함 (체크 시 부가세 10% 별도 자동 적용)
             </label>
             <div id="brkTaxBizWrap" class="field-grid" style="display:none;margin-top:8px;">
               <div><label class="bass-label">사업자등록번호</label><input id="brkBizNo" class="bass-input" placeholder="예: 214-86-12345"></div>
@@ -1384,8 +1389,7 @@
         document.getElementById("brkMaint").value = Number(pt.maintenance_fee || 0);
         document.getElementById("brkLeaseType").value = pt.lease_type || "월세";
         document.getElementById("brkPayTiming").value = pt.pay_timing || "후불";
-        const vatEl = document.querySelector(`input[name="brkVatMode"][value="${picked.vat_applicable ? "separate" : "none"}"]`);
-        if (vatEl && !vatEl.disabled) vatEl.checked = true;
+        if (typeof readBrkVatTax !== "undefined" && readBrkVatTax.sync) readBrkVatTax.sync();
       }
     });
 
@@ -1488,7 +1492,7 @@
       });
     });
 
-    const readBrkVatTax = bindVatTaxPair("brk", "brkTaxBizWrap");
+    const readBrkVatTax = bindVatTaxPair("brk", () => isVatRoomNo((document.getElementById("brkRoomNo") && document.getElementById("brkRoomNo").value) || selectedNo), "brkTaxBizWrap");
 
     document.getElementById("btnSubmitBrokerContract").addEventListener("click", function () {
       Bass.withLock(this, async () => {
@@ -2073,7 +2077,7 @@
           <label class="r3-fld">연장 기간(개월)<input id="rnTerm" class="bass-input" type="number" min="1" max="60" value="${term0}"></label>
           <label class="r3-fld">퇴실 청소비(원) <small class="bass-muted">0 = 약정 없음</small><input id="rnClean" class="bass-input" type="number" min="0" value="${clean0}"></label>
         </div>
-        ${vatTaxBoxHtml("rn", vatModeOf(nt.vat_target != null ? nt : ct), Boolean(nt.tax_invoice_requested != null ? nt.tax_invoice_requested : ct.tax_invoice_requested))}
+        ${vatTaxBoxHtml("rn", isVatRoomNo(no), Boolean(nt.tax_invoice_requested != null ? nt.tax_invoice_requested : ct.tax_invoice_requested))}
         <label class="r3-fld" style="margin-top:8px;">연장 안내 메모 (선택)<input id="rnNote" class="bass-input" value="${E((ec && ec.renewal_note) || "")}" placeholder="예: 기존 조건 유지 또는 5% 이내 조정 연장 안내"></label>
         <div style="display:grid;gap:8px;margin-top:12px;">
           ${actionBtns}
@@ -2112,7 +2116,7 @@
     if ($m("rnGoExpiry")) {
       $m("rnGoExpiry").addEventListener("click", () => showExpiryModal(no));
     }
-    const readRnVatTax = $m("rnTaxInvReq") ? bindVatTaxPair("rn") : () => ({});
+    const readRnVatTax = $m("rnTaxInvReq") ? bindVatTaxPair("rn", () => isVatRoomNo(no)) : () => ({});
     const readRenewalInputs = () => {
       const d = Number($m("rnDep").value || 0);
       const rt = Number($m("rnRent").value || 0);

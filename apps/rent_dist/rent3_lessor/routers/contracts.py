@@ -285,12 +285,12 @@ def edit_contract(req: ContractEditReq):
         ct.tax_invoice_requested = req.tax_invoice_requested
     elif req.tenant_business_number:
         ct.tax_invoice_requested = True
-    if req.vat_target is not None:
-        ct.vat_target = req.vat_target
-    elif req.tax_invoice_requested is not None:
-        ct.vat_target = req.tax_invoice_requested
-    if req.vat_separate is not None:
-        ct.vat_separate = req.vat_separate
+    from apps.rent_dist._rent3_core.models import resolve_auto_vat, room_is_vat_target
+    room = Room.get(ct.id_room)
+    is_vr = room_is_vat_target(room, room_no=ct.room_no, branch=ct.branch)
+    req_inv_final = bool(ct.tax_invoice_requested or ct.tenant_business_number)
+    ct.tax_invoice_requested = req_inv_final
+    ct.vat_target, ct.vat_separate = resolve_auto_vat(is_vr, req_inv_final)
     ct.vat = ct.compute_vat()
     if terms_changed:
         from apps.rent_dist._rent3_core import registered_rental as _rr_mod
@@ -298,11 +298,9 @@ def edit_contract(req: ContractEditReq):
             ct.renthome_report_due_date = _rr_mod.compute_due_date(date_today().isoformat())
             ct.renthome_reported_at = ""
     ct.save(action="contract_edited", app_source=APP_SRC)
-    room = Room.get(ct.id_room)
     if room:
         room.deposit, room.monthly_rent, room.maintenance_fee = req.deposit, req.monthly_rent, req.maintenance_fee
-        if req.vat_target is not None:
-            room.vat_applicable = req.vat_target
+        room.vat_applicable = is_vr
         room.save(action="room_terms_synced", app_source=APP_SRC)
     tenant = Tenant.get(ct.id_tenant) if ct.id_tenant else None
     if tenant:

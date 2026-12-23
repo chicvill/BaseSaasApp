@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import re
 from datetime import date, timedelta
-from typing import Any, ClassVar, Dict, List, Optional
+from typing import Any, ClassVar, Dict, List, Optional, Tuple
 from uuid import uuid4
 
 from pydantic import Field
@@ -15,7 +15,40 @@ from .. import fieldcrypto
 from ..pool import PoolObj, pool
 from .models_contract import Contract
 from .models_users import Tenant
-from .models_utils import add_months_str, date_today
+from .models_utils import add_months_str, date_today, normalize_branch_id
+
+
+def resolve_auto_vat(is_vat_room: bool, tax_invoice_requested: bool) -> Tuple[bool, bool]:
+    """건물정보 부가세대상 호실(비주거용) 여부와 세금계산서 요청 여부로 (vat_target, vat_separate)를 자동 결정한다.
+
+    - 세금계산서 요청함(True)             → (True, True)  [부가세 10% 별도]
+    - 세금계산서 미요청 + 비주거용 호실   → (True, False) [부가세 포함]
+    - 세금계산서 미요청 + 주거용 호실     → (False, True) [부가세 없음 (면세)]
+    """
+    if tax_invoice_requested:
+        return True, True
+    if is_vat_room:
+        return True, False
+    return False, True
+
+
+def room_is_vat_target(
+    room: Optional["Room"],
+    bldg: Optional["Building"] = None,
+    room_no: str = "",
+    branch: str = "",
+) -> bool:
+    """건물정보의 부가세 납부 대상 호실(vat_rooms) 설정을 기준으로 비주거용(부가세 대상) 여부를 판별한다."""
+    rn = room_no or (room.room_no if room else "")
+    br = branch or (room.branch if room else (bldg.branch if bldg else ""))
+    b = bldg
+    if b is None and room is not None and room.id_building:
+        b = Building.get(room.id_building)
+    if b is None and br:
+        b = Building.first(branch=normalize_branch_id(br))
+    if b is not None and rn:
+        return b.is_vat_room(rn)
+    return bool(room.vat_applicable) if room is not None else False
 
 
 class Building(PoolObj):

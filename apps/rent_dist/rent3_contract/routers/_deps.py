@@ -48,8 +48,15 @@ def _viewer_role(request: Optional[Request], fallback_role: str = "") -> str:
 
 
 def _session_view(s: Any, request: Optional[Request] = None, role: str = "") -> Dict[str, Any]:
-    """세션 응답 직전 역할에 맞게 1원 난수 4자리 코드를 안전하게 필터링한다."""
-    return sanitize_session_dict(s.model_dump(), _viewer_role(request, role))
+    """세션 응답 직전 역할에 맞게 1원 난수 4자리 코드를 안전하게 필터링하고 호실 부가세 대상 여부를 주입한다."""
+    data = sanitize_session_dict(s.model_dump(), _viewer_role(request, role))
+    try:
+        from apps.rent_dist._rent3_core.models import Room, room_is_vat_target
+        rm = Room.get(s.id_room) if getattr(s, "id_room", "") else None
+        data["is_vat_room"] = room_is_vat_target(rm, room_no=getattr(s, "room_no", ""), branch=getattr(s, "branch", ""))
+    except Exception:
+        data["is_vat_room"] = bool((data.get("terms") or {}).get("is_vat_room"))
+    return data
 
 
 def _chat_actor(request: Request, s) -> Dict[str, str]:

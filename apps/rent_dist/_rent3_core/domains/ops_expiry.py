@@ -10,7 +10,7 @@ from uuid import uuid4
 from pydantic import Field
 
 from core.errors import DomainError
-from ..models import Contract, Room, date_today, normalize_branch_id
+from ..models import Contract, Room, date_today, normalize_branch_id, resolve_auto_vat, room_is_vat_target
 from ..pool import PoolObj, now_iso
 from .ops_support import DirectChat
 
@@ -430,9 +430,9 @@ class ExpiryRenewalCheck(PoolObj):
         maint = int(draft.get("maintenance_fee", ct.maintenance_fee)) if proposed_maintenance_fee is None else proposed_maintenance_fee
         clean = (int(draft["cleaning_fee"]) if draft.get("cleaning_fee") is not None else (ct.cleaning_fee or 0)) if proposed_cleaning_fee is None else proposed_cleaning_fee
         months = max(1, proposed_term_months or 12)
-        v_tax_inv = bool(ct.tax_invoice_requested) if tax_invoice_requested is None else bool(tax_invoice_requested)
-        v_target = (bool(ct.vat_target) if vat_target is None else bool(vat_target)) or v_tax_inv
-        v_sep = bool(ct.vat_separate) if vat_separate is None else bool(vat_separate)
+        is_vr = room_is_vat_target(room_now, room_no=ct.room_no, branch=ct.branch)
+        v_tax_inv = bool(ct.tax_invoice_requested or ct.tenant_business_number) if tax_invoice_requested is None else bool(tax_invoice_requested)
+        v_target, v_sep = resolve_auto_vat(is_vr, v_tax_inv)
 
         # 주택임대차보호법 제7조 법정 5% 상한 검증 (초과 시 Mismatch 422 발생)
         ct.validate_renewal_cap(new_deposit=dep, new_rent=rent)

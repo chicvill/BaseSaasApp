@@ -573,8 +573,9 @@
           <small class="bass-muted" style="line-height:1.5;">임대보증금이 <strong>최우선변제금 이하</strong>이면 임차인의 <strong>보증 미가입 동의서</strong>로 가입이 면제되고, 초과하면 <strong>보증 가입·증권 등록</strong>이 필요합니다. 인천·남양주·시흥처럼 일부만 과밀억제권역인 곳은 지역을 직접 선택해 주세요.</small>
         </div>
       </div>
-      <label class="r3-fld" style="margin-top:8px;">부가가치세 납부 대상 호실 (사무실·상가, 쉼표 구분)
+      <label class="r3-fld" style="margin-top:8px;">부가가치세 납부 대상 호실 (사무실·상가 비주거용, 쉼표 구분)
         <input id="bdVatRooms" class="bass-input" value="${Bass.escapeHtml(vatStr)}" placeholder="예: 201, 202, 203, 301, 302, 303">
+        <small class="bass-muted">여기에 등록된 비주거 호실은 기본 <strong>부가세 포함</strong>, 미등록 주거용 호실은 <strong>부가세 없음(면세)</strong>으로 자동 적용됩니다. (세금계산서 요청 시 10% 별도 자동 전환)</small>
       </label>
       <label class="r3-fld" style="margin-top:8px;">종합소득세 신고 대상 호실 (쉼표 구분)
         <input id="bdIncRooms" class="bass-input" value="${Bass.escapeHtml(incStr)}" placeholder="예: 201, 202, 203, 301, 302, 303, 401, 402, 403...">
