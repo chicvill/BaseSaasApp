@@ -1725,6 +1725,23 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
             l_fix.name, l_fix.phone, l_fix.account_number, l_fix.email, l_fix.business_number = orig_l
             l_fix.save(action="test_restore_lessor", app_source="test")
 
+    def test_pc_test_mode_runtime_endpoint_and_banner(self):
+        """PC 테스트 모드(RENT3_PC_TEST_MODE=1) API 응답 및 운영 모드(미설정) 비노출 검증."""
+        with patch.dict(os.environ, {"RENT3_PC_TEST_MODE": "", "RENT3_PC_TEST_SYNCED_AT": ""}):
+            r_off = self.client.get("/api/rent3/pool/runtime-mode")
+            self.assertEqual(r_off.status_code, 200)
+            self.assertFalse(r_off.json()["pc_test_mode"])
+            self.assertEqual(r_off.json()["synced_at"], "")
+        with patch.dict(os.environ, {"RENT3_PC_TEST_MODE": "1", "RENT3_PC_TEST_SYNCED_AT": "2026-12-23 23:15"}):
+            r_on = self.client.get("/api/rent3/pool/runtime-mode")
+            self.assertEqual(r_on.status_code, 200)
+            self.assertTrue(r_on.json()["pc_test_mode"])
+            self.assertEqual(r_on.json()["synced_at"], "2026-12-23 23:15")
+        with open(os.path.join(ROOT, "shared_ui", "bass.js"), encoding="utf-8") as bf:
+            bjs = bf.read()
+        self.assertIn("bassPcTestBanner", bjs)
+        self.assertIn("/api/rent3/pool/runtime-mode", bjs)
+
 
 if __name__ == "__main__":
     unittest.main()

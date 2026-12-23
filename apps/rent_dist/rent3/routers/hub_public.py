@@ -34,6 +34,17 @@ from ._hub_deps import ADMIN_ONLY, demo_login_allowed
 
 router = APIRouter()
 
+
+@router.get("/runtime-mode")
+def get_runtime_mode():
+    """현재 서버가 PC 테스트 모드(운영 서버 복사본)인지 반환한다. 운영 서버에서는 항상 False."""
+    pc_test = os.getenv("RENT3_PC_TEST_MODE", "").strip().lower() in ("1", "true", "yes")
+    return {
+        "success": True,
+        "pc_test_mode": pc_test,
+        "synced_at": os.getenv("RENT3_PC_TEST_SYNCED_AT", "").strip() if pc_test else "",
+    }
+
 DEFAULT_ROOM_IMAGES = (
     "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=800&q=80",
     "https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=800&q=80",

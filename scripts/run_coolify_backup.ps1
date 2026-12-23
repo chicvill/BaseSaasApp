@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Restore a Coolify Rent3 backup (.tar.gz) into data\private\coolify_live and start the local server.
 
@@ -19,6 +19,12 @@ param(
     [string]$BackupFile = "",
 
     [switch]$Latest,
+
+    [switch]$SyncServer,
+
+    [string]$RemoteHost = "mqnet@192.168.219.200",
+
+    [string]$RemotePoolDir = "/home/mqnet/BaseSaasApp/data/private/coolify_live",
 
     [switch]$RestoreOnly,
 
@@ -81,6 +87,47 @@ if (Test-Path -LiteralPath $EnvFile) {
     }
     if ($loadedKeys.Count -gt 0) {
         Write-Host ("[ENV] Loaded from data\private\coolify.env: " + ($loadedKeys -join ", ")) -ForegroundColor Cyan
+    }
+}
+
+$syncedFromUbuntu = $false
+$tempSyncArchive = ""
+$syncedAtLabel = ""
+
+# Optional: Pull fresh read-only live snapshot directly from Ubuntu production server over SSH
+if ($SyncServer -and -not $BackupFile) {
+    $tsSync = Get-Date -Format "yyyyMMdd_HHmmss"
+    $tempSyncArchive = Join-Path $env:TEMP "rent3_ubuntu_sync_${tsSync}.tar.gz"
+    $tempSyncErr = Join-Path $env:TEMP "rent3_ubuntu_sync_${tsSync}.err"
+    Write-Host "[SYNC] Ubuntu 운영 서버($RemoteHost)에서 최신 데이터를 읽기 전용으로 가져오는 중..." -ForegroundColor Cyan
+    try {
+        $sshCmd = "tar -C `"$RemotePoolDir`" --exclude='./_backups' --exclude='_backups' --exclude='*.tmp' -czf - ."
+        $proc = Start-Process -FilePath "ssh" `
+            -ArgumentList @("-o", "ConnectTimeout=8", "-o", "BatchMode=yes", $RemoteHost, $sshCmd) `
+            -RedirectStandardOutput $tempSyncArchive `
+            -RedirectStandardError $tempSyncErr `
+            -NoNewWindow -Wait -PassThru
+        if ($proc.ExitCode -eq 0 -and (Test-Path -LiteralPath $tempSyncArchive) -and ((Get-Item -LiteralPath $tempSyncArchive).Length -gt 512)) {
+            $szKb = [Math]::Round(((Get-Item -LiteralPath $tempSyncArchive).Length / 1KB), 1)
+            Write-Host "[SYNC] 운영 서버 최신 스냅샷 다운로드 완료 (${szKb} KB)" -ForegroundColor Green
+            $BackupFile = $tempSyncArchive
+            $syncedFromUbuntu = $true
+            $syncedAtLabel = Get-Date -Format "yyyy-MM-dd HH:mm"
+        } else {
+            $errMsg = if (Test-Path -LiteralPath $tempSyncErr) { (Get-Content -LiteralPath $tempSyncErr -Raw -ErrorAction SilentlyContinue).Trim() } else { "" }
+            Write-Host "[WARN] Ubuntu 서버($RemoteHost) 동기화 실패 (exit=$($proc.ExitCode)) $errMsg" -ForegroundColor Yellow
+            if (Test-Path -LiteralPath (Join-Path $TargetDir "users.json") -PathType Leaf) {
+                Write-Host "       기존 PC 복사본($TargetDir)으로 계속 진행합니다." -ForegroundColor Yellow
+            }
+            if (Test-Path -LiteralPath $tempSyncArchive) { Remove-Item -LiteralPath $tempSyncArchive -Force -ErrorAction SilentlyContinue }
+            $tempSyncArchive = ""
+        }
+    } catch {
+        Write-Host "[WARN] Ubuntu 서버 동기화 중 오류: $_" -ForegroundColor Yellow
+        if (Test-Path -LiteralPath $tempSyncArchive) { Remove-Item -LiteralPath $tempSyncArchive -Force -ErrorAction SilentlyContinue }
+        $tempSyncArchive = ""
+    } finally {
+        if (Test-Path -LiteralPath $tempSyncErr) { Remove-Item -LiteralPath $tempSyncErr -Force -ErrorAction SilentlyContinue }
     }
 }
 
@@ -208,6 +255,10 @@ if ($BackupFile) {
             Remove-Item -LiteralPath $stagingDir -Recurse -Force -ErrorAction SilentlyContinue
         }
         throw
+    } finally {
+        if ($tempSyncArchive -and (Test-Path -LiteralPath $tempSyncArchive)) {
+            Remove-Item -LiteralPath $tempSyncArchive -Force -ErrorAction SilentlyContinue
+        }
     }
 }
 
@@ -221,8 +272,19 @@ if ($RestoreOnly) {
     exit 0
 }
 
+if (-not $syncedAtLabel) {
+    $metaFile = Join-Path $TargetDir "buildings.json"
+    if (Test-Path -LiteralPath $metaFile) {
+        $syncedAtLabel = (Get-Item -LiteralPath $metaFile).LastWriteTime.ToString("yyyy-MM-dd HH:mm") + " (기존 PC 복사본)"
+    } else {
+        $syncedAtLabel = Get-Date -Format "yyyy-MM-dd HH:mm"
+    }
+}
+
 $env:RENT3_POOL_DIR = $TargetDir
 $env:RENT3_DEMO_SEED = "0"
+$env:RENT3_PC_TEST_MODE = "1"
+$env:RENT3_PC_TEST_SYNCED_AT = $syncedAtLabel
 $cryptoStatus = if ($env:MASTER_CRYPTO_KEY -or $env:RENT3_CRYPTO_KEY) { "SET" } else { "NOT SET (optional: data\private\coolify.env)" }
 
 $lanIps = @()
@@ -240,24 +302,27 @@ try {
     }
 } catch {}
 
-Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host " Starting Local Test Server (Isolated Coolify Data Copy)" -ForegroundColor Cyan
-Write-Host " - Pool Dir   : $TargetDir (Coolify 원본과 완전 격리)" -ForegroundColor White
-Write-Host " - Demo Seed  : OFF (개발 샘플 미생성)" -ForegroundColor White
-Write-Host " - PC URL     : http://localhost:$Port/rent3/" -ForegroundColor White
+Write-Host "============================================================" -ForegroundColor Yellow
+Write-Host " [PC 테스트 모드] Ubuntu 운영 서버 복사본 (테스트 후 폐기)" -ForegroundColor Yellow
+Write-Host " - 운영 서버 영향 : 없음 (rent3.chicvill.store 와 완전 격리)" -ForegroundColor White
+Write-Host " - 데이터 동기화  : $syncedAtLabel" -ForegroundColor White
+Write-Host " - PC 복사본 폴더 : $TargetDir" -ForegroundColor DarkGray
+Write-Host "------------------------------------------------------------" -ForegroundColor Yellow
+Write-Host " - PC 포털 접속   : http://localhost:$Port/rent3/" -ForegroundColor Cyan
+Write-Host " - PC 임대인 앱   : http://localhost:$Port/rent3_lessor/" -ForegroundColor Cyan
 if ($lanIps.Count -gt 0) {
     foreach ($ip in $lanIps) {
-        Write-Host (" - Phone URL  : http://{0}:{1}/rent3/  ({2})" -f $ip.IPAddress, $Port, $ip.InterfaceAlias) -ForegroundColor Green
+        Write-Host (" - 폰 포털 접속   : http://{0}:{1}/rent3/  ({2})" -f $ip.IPAddress, $Port, $ip.InterfaceAlias) -ForegroundColor Green
+        Write-Host (" - 폰 임대인 앱   : http://{0}:{1}/rent3_lessor/" -f $ip.IPAddress, $Port) -ForegroundColor Green
     }
-    Write-Host (" - Promo URL  : http://{0}:{1}/rent3_promo/" -f $lanIps[0].IPAddress, $Port) -ForegroundColor Green
 } else {
-    Write-Host " - Phone URL  : (LAN IP 감지 안 됨 — ipconfig 확인)" -ForegroundColor DarkGray
+    Write-Host " - 폰 접속 주소   : (LAN IP 감지 안 됨 — ipconfig 확인)" -ForegroundColor DarkGray
 }
 foreach ($ts in $tsIps) {
-    Write-Host (" - Tailscale  : http://{0}:{1}/rent3/  (고정 IP)" -f $ts.IPAddress, $Port) -ForegroundColor Yellow
+    Write-Host (" - Tailscale      : http://{0}:{1}/rent3/  (고정 IP)" -f $ts.IPAddress, $Port) -ForegroundColor Yellow
 }
-Write-Host " - Crypto Key : $cryptoStatus" -ForegroundColor White
-Write-Host "============================================================" -ForegroundColor Cyan
+Write-Host " - Crypto Key     : $cryptoStatus" -ForegroundColor DarkGray
+Write-Host "============================================================" -ForegroundColor Yellow
 
 Invoke-Py @("run.py", "--port", "$Port")
 exit $LASTEXITCODE

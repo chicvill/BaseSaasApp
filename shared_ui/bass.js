@@ -207,6 +207,36 @@
       return v;
     } catch (e) { return ""; }
   }
+  // PC 테스트 모드(run.bat)로 실행된 서버일 때만 화면 최상단에 구분 띠를 띄운다 (운영 서버에서는 표시 안 됨)
+  function mountPcTestBanner() {
+    if (document.getElementById("bassPcTestBanner")) return;
+    fetch("/api/rent3/pool/runtime-mode", { headers: { Accept: "application/json" } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!d || !d.pc_test_mode || document.getElementById("bassPcTestBanner") || !document.body) return;
+        const bar = document.createElement("div");
+        bar.id = "bassPcTestBanner";
+        bar.className = "no-print";
+        bar.style.cssText = [
+          "position:sticky", "top:0", "z-index:100001", "width:100%", "box-sizing:border-box",
+          "padding:6px 12px", "background:linear-gradient(90deg,#ea580c,#d97706)", "color:#ffffff",
+          "font-size:12.5px", "font-weight:800", "line-height:1.4", "text-align:center",
+          "box-shadow:0 2px 8px rgba(15,23,42,.18)", "letter-spacing:-0.01em",
+        ].join(";");
+        const syncTxt = d.synced_at ? ` · 동기화 ${escapeHtml(d.synced_at)}` : "";
+        bar.innerHTML = `🧪 PC 테스트 모드 — 운영 서버 복사본 (테스트 후 폐기 · 실운영 영향 없음${syncTxt})`;
+        document.body.insertBefore(bar, document.body.firstChild);
+      })
+      .catch(() => {});
+  }
+  if (typeof document !== "undefined") {
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", mountPcTestBanner, { once: true });
+    } else {
+      mountPcTestBanner();
+    }
+  }
+
   global.Bass = { apiBase, api, request, notifyApiResult, updateAppAlert, showError, withLock, token, setToken, escapeHtml, deviceId, BassError };
   global.updateAppAlert = updateAppAlert;
 })(window);
