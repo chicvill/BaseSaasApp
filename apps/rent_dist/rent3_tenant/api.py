@@ -3,7 +3,7 @@ apps/rent3_tenant/api.py — 임차인 및 예비 세입자 전용 API 라우터
 """
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
 from apps.rent_dist._rent3_core.pool import now_iso
@@ -892,6 +892,34 @@ def get_tenant_contract_pdf(tenant_id: str, contract_id: str, inline: int = 0):
         path=abs_path,
         media_type="application/pdf",
         headers={"Content-Disposition": contract_pdf.content_disposition_attachment(filename, inline=bool(inline))},
+    )
+
+
+@router.get("/myhome/{tenant_id}/certificate.pdf", dependencies=[Depends(tenant_scope)])
+def get_tenant_tax_certificate_pdf(tenant_id: str, year: Optional[int] = None, inline: int = 0):
+    """임차인용 연말정산 월세 납부 내역 확인서 정식 A4 PDF 생성·다운로드 (입주 중 및 퇴실 보관함 모두 지원)."""
+    ensure_pool_seeded()
+    from apps.rent_dist._rent3_core import contract_pdf
+    t = Tenant.get(tenant_id)
+    if not t:
+        raise NotFound("임차인 정보를 찾을 수 없습니다.")
+    room = Room.get(t.current_room_id) if t.current_room_id else None
+    ct = Contract.get(room.active_contract_id) if (room and room.active_contract_id) else Contract.first(id_tenant=t.id, status="ACTIVE")
+    if not ct:
+        cts = sorted(Contract.find(id_tenant=t.id), key=lambda x: x.updated_at, reverse=True)
+        ct = cts[0] if cts else None
+    if not ct:
+        raise NotFound("납부확인서를 발급할 임대차 계약을 찾을 수 없습니다.")
+    cert = TaxAndCertificateService.build_tenant_tax_certificate(ct.id, year=year)
+    pdf_bytes = contract_pdf.build_tax_certificate_pdf(cert)
+    filename = contract_pdf.tax_certificate_pdf_filename(cert)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": contract_pdf.content_disposition_attachment(filename, inline=bool(inline)),
+            "Cache-Control": "no-store",
+        },
     )
 
 

@@ -58,6 +58,30 @@
     setTimeout(() => URL.revokeObjectURL(url), 120000);
   }
 
+  async function downloadTenantCertificatePdf(tenantId, fallbackFilename) {
+    const headers = {};
+    const tk = Bass.token();
+    if (tk) headers["Authorization"] = "Bearer " + tk;
+    const resp = await fetch(
+      `${Bass.apiBase(APP_ID)}/myhome/${encodeURIComponent(tenantId)}/certificate.pdf`,
+      { headers },
+    );
+    if (!resp.ok) throw new Error("연말정산 납부확인서 PDF를 생성하지 못했습니다.");
+    const cd = resp.headers.get("Content-Disposition") || "";
+    const m = cd.match(/filename\*=UTF-8''([^;]+)/i);
+    const resolvedName = (m ? decodeURIComponent(m[1]) : "") || fallbackFilename || "연말정산_납부확인서.pdf";
+    const blob = await resp.blob();
+    const pdfBlob = blob.type === "application/pdf" ? blob : new Blob([blob], { type: "application/pdf" });
+    const url = URL.createObjectURL(pdfBlob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = resolvedName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
   // 퇴실 후 조회 전용(다음 해 2월 말까지): 연말정산 납부확인서·계약서 PDF·퇴실 정산서만 본다
   async function renderMovedArchive() {
     const ar = await Bass.api(APP_ID, `/myhome/${encodeURIComponent(S.selectedTenantId)}/archive`);
@@ -75,13 +99,22 @@
           </div>`).join("") : `<p class="bass-muted">보관된 계약서가 없습니다.</p>`}
       </div>
       <div class="bass-card cert-paper"><h3>연말정산 납부확인서</h3>${rows ? `<table>${rows}</table>` : `<p class="bass-muted">표시할 납부확인서가 없습니다.</p>`}
-        <button class="bass-btn no-print" type="button" onclick="window.print()">🖨️ 인쇄 / PDF 저장</button></div>
+        <div class="bass-row no-print" style="gap:8px;flex-wrap:wrap;margin-top:8px;">
+          <button id="btnArchiveCertPdf" class="bass-btn bass-btn--primary" type="button">📥 납부확인서 PDF 저장</button>
+          <button class="bass-btn" type="button" onclick="window.print()">🖨️ A4 인쇄</button>
+        </div></div>
       <div class="bass-card"><h3>퇴실 정산서</h3>${(ar.settlements || []).map((x) => `<p style="font-size:13.5px;line-height:1.7;">${E(x.room_no)}호 · 보증금 ${fmtWon(x.deposit_original)} → 반환 ${fmtWon(x.refund_amount)} · 상태 ${E(x.status)} · 계좌 ${E(x.account_masked || "")} · 완료 ${E((x.completed_at || "").slice(0, 10))}</p>`).join("") || `<p class="bass-muted">정산서가 없습니다.</p>`}</div>`;
     elMyhome.querySelectorAll(".js-archive-pdf").forEach((btn) => {
       btn.addEventListener("click", function () {
         Bass.withLock(this, () => downloadTenantContractPdf(S.selectedTenantId, btn.dataset.cid, btn.dataset.fn));
       });
     });
+    const archCertBtn = document.getElementById("btnArchiveCertPdf");
+    if (archCertBtn) {
+      archCertBtn.addEventListener("click", function () {
+        Bass.withLock(this, () => downloadTenantCertificatePdf(S.selectedTenantId, "연말정산_납부확인서.pdf"));
+      });
+    }
   }
 
   function buildOpenCosignHtml(sessions) {
@@ -805,7 +838,10 @@
               💡 ${Bass.escapeHtml(cert.guidance_notice || "월세 세액공제는 임대차계약서 사본과 계좌이체 내역으로 신청하며, 임대인의 법정 증명서 발급 의무는 없습니다.")}
             </div>
           </div>
-          <button onclick="window.print()" class="bass-btn bass-btn--primary" type="button">🖨️ 납부확인서 A4 인쇄 / PDF</button>
+          <div class="bass-row" style="gap:6px;flex-wrap:wrap;">
+            <button id="btnDownloadCertPdf" class="bass-btn bass-btn--primary" type="button">📥 납부확인서 PDF 저장</button>
+            <button onclick="window.print()" class="bass-btn" type="button">🖨️ A4 인쇄</button>
+          </div>
         </div>
       </div>
       <article class="cert-paper">
@@ -965,6 +1001,12 @@
     if (btnMyPdf) {
       btnMyPdf.addEventListener("click", function () {
         Bass.withLock(this, () => downloadTenantContractPdf(t.id, btnMyPdf.dataset.cid || ct.id, ""));
+      });
+    }
+    const btnCertPdf = document.getElementById("btnDownloadCertPdf");
+    if (btnCertPdf) {
+      btnCertPdf.addEventListener("click", function () {
+        Bass.withLock(this, () => downloadTenantCertificatePdf(t.id, "연말정산_납부확인서.pdf"));
       });
     }
 

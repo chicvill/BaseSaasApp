@@ -71,7 +71,7 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertIn("chat.js?v=20261222a", rt.text)
         self.assertIn("r3_renewal_diff.js?v=20261217a", rt.text)
         self.assertIn("r3_voice_guide.js?v=20261222a", rt.text)
-        self.assertIn("myhome.js?v=20261217c", rt.text)
+        self.assertIn("myhome.js?v=20261223a", rt.text)
         self.assertIn("r3_notify.js?v=20261216a", rt.text)
         self.assertIn("r3_chat_hub.js?v=20261216e", rt.text)
         self.assertIn("app.js?v=20261216a", rt.text)
@@ -1511,6 +1511,30 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         finally:
             old_s.delete(action="test_cleanup", app_source="test")
             new_s.delete(action="test_cleanup", app_source="test")
+
+    def test_tenant_tax_certificate_real_pdf_download(self):
+        """임차인 연말정산 납부확인서 정식 서버 A4 PDF 다운로드 및 타 임차인 403 차단 검증."""
+        tenants = [x for x in Tenant.find(branch="main") if x.status == "ACTIVE"]
+        self.assertGreaterEqual(len(tenants), 2)
+        t1, t2 = tenants[0], tenants[1]
+        hdr1 = {"Authorization": f"Bearer {tenant_token(t1)}"}
+        hdr2 = {"Authorization": f"Bearer {tenant_token(t2)}"}
+
+        res = self.client.get(f"/api/rent3_tenant/myhome/{t1.id}/certificate.pdf", headers=hdr1)
+        self.assertEqual(res.status_code, 200, res.text)
+        self.assertIn("application/pdf", res.headers.get("content-type", ""))
+        self.assertTrue(res.content.startswith(b"%PDF-"), res.content[:32])
+        self.assertGreater(len(res.content), 2000)
+        self.assertIn("filename*=UTF-8''", res.headers.get("content-disposition", ""))
+
+        forbid = self.client.get(f"/api/rent3_tenant/myhome/{t1.id}/certificate.pdf", headers=hdr2)
+        self.assertEqual(forbid.status_code, 403)
+
+        with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_tenant", "frontend", "myhome.js"), encoding="utf-8") as mf:
+            mh_js = mf.read()
+        self.assertIn("downloadTenantCertificatePdf", mh_js)
+        self.assertIn("/certificate.pdf", mh_js)
+        self.assertIn("btnDownloadCertPdf", mh_js)
 
 
 if __name__ == "__main__":

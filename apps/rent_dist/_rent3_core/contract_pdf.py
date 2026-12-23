@@ -378,3 +378,199 @@ def ensure_contract_pdf(contract_id: str) -> Tuple[str, str]:
     b = Building.get(ct.id_building) if ct.id_building else None
     path = save_contract_pdf(ct, building=b)
     return path, contract_pdf_filename(ct, building=b)
+
+
+def tax_certificate_pdf_filename(cert: Dict[str, Any]) -> str:
+    """연말정산 월세 납부 내역 확인서 PDF 파일명."""
+    lessor = cert.get("lessor") or {}
+    tenant = cert.get("tenant") or {}
+    bname = re.sub(r'[\\/:*?"<>|\s]+', "", str(lessor.get("building_name") or "").strip())
+    room_raw = str(tenant.get("room_no") or "").strip()
+    room_no = room_raw if (not room_raw or room_raw.endswith("호")) else f"{room_raw}호"
+    yr = str(cert.get("tax_year") or "").strip()
+    parts = ["연말정산_납부확인서"]
+    if bname:
+        parts.append(bname)
+    if room_no:
+        parts.append(room_no)
+    if yr:
+        parts.append(f"{yr}년")
+    return "_".join(parts) + ".pdf"
+
+
+def build_tax_certificate_pdf(cert: Dict[str, Any]) -> bytes:
+    """연말정산 월세 세액공제 참고용 납부 내역 확인서를 정식 A4 PDF 바이너리로 생성한다."""
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    reg_font, bold_font = _ensure_korean_fonts()
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=A4,
+        leftMargin=14 * mm,
+        rightMargin=14 * mm,
+        topMargin=14 * mm,
+        bottomMargin=14 * mm,
+        title=f"월세 납부 내역 확인서 ({cert.get('tax_year') or ''}년)",
+    )
+
+    s_title = ParagraphStyle("cert_title", fontName=bold_font, fontSize=15, leading=20, textColor=colors.HexColor("#0f172a"))
+    s_sub = ParagraphStyle("cert_sub", fontName=reg_font, fontSize=8.5, leading=12, textColor=colors.HexColor("#475569"))
+    s_th = ParagraphStyle("cert_th", fontName=bold_font, fontSize=8.5, leading=12, textColor=colors.HexColor("#0f172a"))
+    s_td = ParagraphStyle("cert_td", fontName=reg_font, fontSize=8.5, leading=12.5, textColor=colors.HexColor("#1e293b"))
+    s_td_r = ParagraphStyle("cert_td_r", fontName=reg_font, fontSize=8.5, leading=12.5, alignment=2, textColor=colors.HexColor("#1e293b"))
+    s_th_r = ParagraphStyle("cert_th_r", fontName=bold_font, fontSize=8.5, leading=12, alignment=2, textColor=colors.HexColor("#0f172a"))
+    s_badge = ParagraphStyle("cert_badge", fontName=bold_font, fontSize=9, leading=12, alignment=1, textColor=colors.HexColor("#b91c1c"))
+
+    def p(text: Any, style=s_td) -> Paragraph:
+        return Paragraph(_xml_escape(str(text if text is not None else "")).replace("\n", "<br/>"), style)
+
+    def th(text: Any, style=s_th) -> Paragraph:
+        return Paragraph(_xml_escape(str(text if text is not None else "")).replace("\n", "<br/>"), style)
+
+    lessor = cert.get("lessor") or {}
+    tenant = cert.get("tenant") or {}
+    ct = cert.get("contract") or {}
+    tax_year = str(cert.get("tax_year") or "")
+    bname = str(lessor.get("building_name") or "").strip()
+    biz_no = str(lessor.get("business_number") or "").strip()
+    lessor_desc = f"{lessor.get('name') or '-'} ({f'사업자 {biz_no}' if biz_no else '개인임대/미등록'})"
+    tenant_desc = f"{tenant.get('name') or '-'} ({tenant.get('room_no') or '-'}호)"
+    rent_only = cert.get("rent_only_paid")
+    if rent_only is None:
+        rent_only = cert.get("total_paid", 0)
+    maint_paid = cert.get("maintenance_paid") or 0
+    total_paid = cert.get("total_paid") or 0
+
+    header_tbl = Table(
+        [[
+            [
+                Paragraph(f"월세 납부 내역 확인서 ({_xml_escape(tax_year)}년 귀속 · 연말정산 참고용)", s_title),
+                Spacer(1, 3),
+                Paragraph(
+                    f"문서번호: {_xml_escape(cert.get('certificate_no') or '-')} · "
+                    f"근거: {_xml_escape(cert.get('statute') or '')}",
+                    s_sub,
+                ),
+            ],
+            Paragraph(f"확인필<br/>{_xml_escape(bname or '임대인')}", s_badge),
+        ]],
+        colWidths=[150 * mm, 32 * mm],
+    )
+    header_tbl.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("BOX", (1, 0), (1, 0), 1.4, colors.HexColor("#b91c1c")),
+        ("LINEBELOW", (0, 0), (-1, 0), 1.5, colors.HexColor("#0f172a")),
+        ("LEFTPADDING", (0, 0), (0, 0), 0),
+        ("RIGHTPADDING", (0, 0), (0, 0), 6),
+        ("TOPPADDING", (0, 0), (-1, -1), 4),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+    ]))
+
+    summary_rows = [
+        [th("임대인"), p(lessor_desc), th("임차인"), p(tenant_desc)],
+        [th("임대 목적물 주소"), p(lessor.get("address") or "-"), "", ""],
+        [
+            th("계약기간"),
+            p(f"{ct.get('move_in_date') or '-'} ~ {ct.get('expiry_date') or '-'}"),
+            th("계약 접수번호"),
+            p(f"{ct.get('fixed_date_no') or '-'} (접수번호, 확정일자 아님)"),
+        ],
+        [
+            th("연간 순수 월세 납입액\n(관리비 제외)"),
+            p(f"{_won(rent_only)}\n(총 납부액 {_won(total_paid)} / 관리비 {_won(maint_paid)})", s_th),
+            th("예상 세액공제\n(참고치)"),
+            p(
+                f"17%: {_won(cert.get('estimated_tax_credit_17pct') or 0)} (총급여 5,500만 이하)\n"
+                f"15%: {_won(cert.get('estimated_tax_credit_15pct') or 0)} (5,500만~8,000만 이하)"
+            ),
+        ],
+    ]
+    summary_tbl = Table(summary_rows, colWidths=[35 * mm, 56 * mm, 32 * mm, 59 * mm])
+    summary_tbl.setStyle(TableStyle([
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#64748b")),
+        ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#f1f5f9")),
+        ("BACKGROUND", (2, 0), (2, -1), colors.HexColor("#f1f5f9")),
+        ("SPAN", (1, 1), (3, 1)),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 6),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+        ("TOPPADDING", (0, 0), (-1, -1), 5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+    ]))
+
+    pay_rows: List[List[Any]] = [[
+        th("귀속년월"),
+        th("납부일자"),
+        th("납부수단"),
+        th("현금영수증 승인번호"),
+        th("순수 월세(공제대상)", s_th_r),
+        th("관리비(제외)", s_th_r),
+        th("납부합계", s_th_r),
+    ]]
+    pays = cert.get("payments") or []
+    if pays:
+        for item in pays:
+            r_amt = item.get("rent_amount")
+            if r_amt is None:
+                r_amt = item.get("amount", 0)
+            pay_rows.append([
+                p(item.get("billing_month") or "-"),
+                p(item.get("paid_date") or "-"),
+                p(item.get("method") or "-"),
+                p(item.get("cash_receipt_no") or "계좌이체 증빙(미발급)"),
+                p(_won(r_amt), s_td_r),
+                p(_won(item.get("maintenance_amount") or 0), s_td_r),
+                p(_won(item.get("amount") or 0), s_td_r),
+            ])
+        pay_rows.append([
+            th(f"합계 ({len(pays)}건)"),
+            p(""),
+            p(""),
+            p(""),
+            th(_won(rent_only), s_th_r),
+            th(_won(maint_paid), s_th_r),
+            th(_won(total_paid), s_th_r),
+        ])
+    else:
+        pay_rows.append([p("해당 연도의 월세 납부 내역이 없습니다."), "", "", "", "", "", ""])
+
+    pay_tbl = Table(
+        pay_rows,
+        colWidths=[20 * mm, 24 * mm, 20 * mm, 42 * mm, 28 * mm, 23 * mm, 25 * mm],
+        repeatRows=1,
+    )
+    pay_style = [
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#94a3b8")),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f1f5f9")),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 4),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+        ("TOPPADDING", (0, 0), (-1, -1), 4),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+    ]
+    if pays:
+        pay_style.append(("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#eff6ff")))
+        pay_style.append(("SPAN", (0, -1), (3, -1)))
+    else:
+        pay_style.append(("SPAN", (0, 1), (-1, 1)))
+    pay_tbl.setStyle(TableStyle(pay_style))
+
+    guidance = str(cert.get("guidance_notice") or "").strip()
+    story: List[Any] = [
+        header_tbl,
+        Spacer(1, 8),
+        summary_tbl,
+        Spacer(1, 10),
+        Paragraph("【월별 월세 납부 상세 내역】", s_th),
+        Spacer(1, 4),
+        pay_tbl,
+        Spacer(1, 10),
+        Paragraph(f"※ {_xml_escape(guidance)}", s_sub),
+    ]
+    doc.build(story)
+    return buf.getvalue()
