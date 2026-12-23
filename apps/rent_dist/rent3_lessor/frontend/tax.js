@@ -507,7 +507,7 @@
       });
     });
 
-    on("btnGoBldgTax", "click", () => L.switchTab("bldgtax"));
+    on("btnGoBldgTax", "click", () => L.showBuildingModal());
     on("btnAddOutlay", "click", function () {
       Bass.withLock(this, async () => {
         const res = await Bass.api(APP_ID, "/outlays", {

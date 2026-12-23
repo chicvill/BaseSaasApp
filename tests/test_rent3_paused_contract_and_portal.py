@@ -56,14 +56,14 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertEqual(rl.status_code, 200)
         self.assertIn("ledger.js?v=20261219a", rl.text)
         self.assertIn("hamburger.js?v=20261222a", rl.text)
-        self.assertIn("core.js?v=20261223a", rl.text)
+        self.assertIn("core.js?v=20261223b", rl.text)
         self.assertIn("rooms.js?v=20261223b", rl.text)
         self.assertIn("r3_sigpad.js?v=20261217a", rl.text)
         self.assertIn("r3_voice_guide.js?v=20261222a", rl.text)
         self.assertIn("contracts.js?v=20261223c", rl.text)
         self.assertIn("r3_notify.js?v=20261216a", rl.text)
         self.assertIn("r3_chat_hub.js?v=20261216e", rl.text)
-        self.assertIn("app.js?v=20261219a", rl.text)
+        self.assertIn("app.js?v=20261223a", rl.text)
 
         rt = self.client.get("/rent3_tenant/")
         self.assertEqual(rt.status_code, 200)
@@ -1332,6 +1332,8 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertIn("법인 임대 관리", core_js)
         self.assertNotIn("more: true", core_js)
         self.assertNotIn('id: "btnMgmtFee"', core_js)
+        self.assertNotIn('tab: "bldgtax"', core_js)
+        self.assertIn("registeredOnly: true", core_js)
 
         with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_lessor", "frontend", "tax.js"), encoding="utf-8") as tf:
             tax_js = tf.read()
