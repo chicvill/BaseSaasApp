@@ -57,7 +57,7 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertIn("ledger.js?v=20261219a", rl.text)
         self.assertIn("hamburger.js?v=20261222a", rl.text)
         self.assertIn("core.js?v=20261223a", rl.text)
-        self.assertIn("rooms.js?v=20261223a", rl.text)
+        self.assertIn("rooms.js?v=20261223b", rl.text)
         self.assertIn("r3_sigpad.js?v=20261217a", rl.text)
         self.assertIn("r3_voice_guide.js?v=20261222a", rl.text)
         self.assertIn("contracts.js?v=20261223c", rl.text)
@@ -1644,6 +1644,84 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
             self.assertIn(needle, sjs, needle)
         for forbidden in ('name="pfVatMode"', 'name="tVatMode"'):
             self.assertNotIn(forbidden, sjs, forbidden)
+
+    def test_building_info_structured_fields_and_owner_sync(self):
+        """건물 정보 통합 관리: 부동산 종류→단일/구분등기 자동연동, 건물주/사업자 유형 저장, 호실 칩 UI 훅 검증."""
+        lsr = Lessor.first(branch="main")
+        bldg = Building.first(branch="main")
+        self.assertIsNotNone(lsr)
+        self.assertIsNotNone(bldg)
+        lsr_hdr = {"Authorization": f"Bearer {lessor_token(lsr)}"}
+
+        orig_b = (bldg.building_name, bldg.address, bldg.building_type, bldg.is_multifamily,
+                  bldg.taxpayer_type, bldg.biz_company_name, bldg.common_entrance_pwd, bldg.wifi_info)
+        orig_l = (lsr.name, lsr.phone, lsr.account_number, lsr.email, lsr.business_number)
+        try:
+            # 1) 다가구주택(MULTIFAMILY) 선택 시 is_multifamily 자동 True
+            r1 = self.client.post(
+                "/api/rent3_lessor/building/edit",
+                headers=lsr_hdr,
+                json={"branch": "main", "building_name": bldg.building_name or "시크빌", "address": bldg.address or "",
+                      "building_type": "MULTIFAMILY", "is_multifamily": False},
+            )
+            self.assertEqual(r1.status_code, 200, r1.text)
+            self.assertTrue(r1.json()["building"]["is_multifamily"])
+
+            # 2) 다세대·빌라(ROW_VILLA) 선택 시 is_multifamily 자동 False
+            r2 = self.client.post(
+                "/api/rent3_lessor/building/edit",
+                headers=lsr_hdr,
+                json={"branch": "main", "building_name": bldg.building_name or "시크빌", "address": bldg.address or "",
+                      "building_type": "ROW_VILLA", "is_multifamily": True},
+            )
+            self.assertEqual(r2.status_code, 200, r2.text)
+            self.assertFalse(r2.json()["building"]["is_multifamily"])
+
+            # 3) 상가주택·복합(MIXED) + 법인 임대사업자 + 건물주·공용정보 일괄 저장
+            r3 = self.client.post(
+                "/api/rent3_lessor/building/edit",
+                headers=lsr_hdr,
+                json={
+                    "branch": "main",
+                    "building_name": "시크빌",
+                    "address": "인천 서구 테스트로 1",
+                    "building_type": "MIXED",
+                    "is_multifamily": False,
+                    "taxpayer_type": "CORPORATION",
+                    "owner_name": "김건물주",
+                    "owner_phone": "010-2222-3333",
+                    "owner_account": "국민 111-22-333444",
+                    "owner_email": "owner@chic.kr",
+                    "owner_business_number": "123-45-67890",
+                    "biz_company_name": "(주)시크임대",
+                    "common_entrance_pwd": "#9999*",
+                    "wifi_info": "ChicWiFi / 5678",
+                },
+            )
+            self.assertEqual(r3.status_code, 200, r3.text)
+            b_now = Building.first(branch="main")
+            l_now = Lessor.get(lsr.id)
+            self.assertEqual(b_now.building_type, "MIXED")
+            self.assertEqual(b_now.taxpayer_type, "CORPORATION")
+            self.assertEqual(b_now.biz_company_name, "(주)시크임대")
+            self.assertEqual(b_now.common_entrance_pwd, "#9999*")
+            self.assertEqual(b_now.wifi_info, "ChicWiFi / 5678")
+            self.assertEqual(l_now.name, "김건물주")
+            self.assertEqual(l_now.account_number, "국민 111-22-333444")
+            self.assertEqual(l_now.business_number, "123-45-67890")
+
+            # 4) 프론트엔드 4개 섹션 UI 훅 확인
+            with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_lessor", "frontend", "rooms.js"), encoding="utf-8") as rf:
+                rjs = rf.read()
+            for needle in ("bdBuildingType", "bdTaxpayerType", "bdOwnerName", "bdOwnerAccount", "bdBizDetailWrap", "bdCorpNotice", "bdVatChips", "bdCommonPwd", "bdOpenBizReg"):
+                self.assertIn(needle, rjs, needle)
+        finally:
+            b_fix = Building.first(branch="main")
+            b_fix.building_name, b_fix.address, b_fix.building_type, b_fix.is_multifamily, b_fix.taxpayer_type, b_fix.biz_company_name, b_fix.common_entrance_pwd, b_fix.wifi_info = orig_b
+            b_fix.save(action="test_restore_bldg", app_source="test")
+            l_fix = Lessor.get(lsr.id)
+            l_fix.name, l_fix.phone, l_fix.account_number, l_fix.email, l_fix.business_number = orig_l
+            l_fix.save(action="test_restore_lessor", app_source="test")
 
 
 if __name__ == "__main__":

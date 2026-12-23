@@ -143,10 +143,16 @@ def update_building_tax_rooms(req: BuildingTaxRoomsReq):
             r.save(action="room_vat_synced_from_building", app_source=APP_SRC)
 
     if req.sync_contracts:
-        for ct in Contract.find(branch=b_id, status="ACTIVE"):
-            should_vat = ct.room_no in vat_set
-            if ct.vat_target != should_vat:
-                ct.vat_target = should_vat
+        from apps.rent_dist._rent3_core.models import resolve_auto_vat
+        for ct in Contract.find(branch=b_id):
+            if ct.status not in ("ACTIVE", "SCHEDULED"):
+                continue
+            is_vr = bldg.is_vat_room(ct.room_no)
+            req_inv = bool(ct.tax_invoice_requested or ct.tenant_business_number)
+            vt, vs = resolve_auto_vat(is_vr, req_inv)
+            if ct.vat_target != vt or ct.vat_separate != vs:
+                ct.vat_target = vt
+                ct.vat_separate = vs
                 ct.vat = ct.compute_vat()
                 ct.save(action="contract_vat_synced_from_building", app_source=APP_SRC)
 

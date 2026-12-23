@@ -110,6 +110,21 @@ class BuildingEditReq(BaseModel):
     branch: str = "main"
     building_name: str
     address: str = ""
+    building_type: Optional[str] = None
+    taxpayer_type: Optional[str] = None
+    owner_name: Optional[str] = None
+    owner_phone: Optional[str] = None
+    owner_account: Optional[str] = None
+    owner_email: Optional[str] = None
+    owner_business_number: Optional[str] = None
+    biz_company_name: Optional[str] = None
+    biz_type: Optional[str] = None
+    biz_item: Optional[str] = None
+    common_entrance_pwd: Optional[str] = None
+    default_doorlock_pwd: Optional[str] = None
+    wifi_info: Optional[str] = None
+    manager_phone: Optional[str] = None
+    property_value: Optional[int] = None
     vat_rooms: Optional[Any] = None
     income_tax_rooms: Optional[Any] = None
     is_multifamily: Optional[bool] = None
@@ -825,8 +840,15 @@ def update_room_vehicle(room_id: str, req: RoomVehicleReq):
 
 @router.post("/building/edit")
 def edit_building(req: BuildingEditReq):
-    """건물 이름·주소 및 과세/종소세 대상 호실 리스트 수정 (임대인 더보기 ▸ 건물 정보 수정)."""
+    """건물 기본·부동산 종류·건물주/사업자·지자체 등록 임대사업자·과세 호실·공용정보 일괄 수정."""
     ensure_pool_seeded()
+    from apps.rent_dist._rent3_core.domains.models_property import (
+        BUILDING_TYPES,
+        SINGLE_REGISTRY_BUILDING_TYPES,
+        TAXPAYER_TYPES,
+        UNIT_REGISTRY_BUILDING_TYPES,
+        resolve_auto_vat,
+    )
     name = req.building_name.strip()
     if not name:
         raise DomainError("건물 이름을 입력해 주세요.")
@@ -834,12 +856,48 @@ def edit_building(req: BuildingEditReq):
     if not b:
         raise DomainError("건물 정보를 찾을 수 없습니다.")
     b.building_name, b.address = name, req.address.strip()
+    if req.building_type is not None:
+        bt = str(req.building_type or "").strip().upper()
+        if bt and bt not in BUILDING_TYPES:
+            raise DomainError("부동산 종류 값이 올바르지 않습니다.")
+        b.building_type = bt
+        if bt in SINGLE_REGISTRY_BUILDING_TYPES:
+            b.is_multifamily = True
+        elif bt in UNIT_REGISTRY_BUILDING_TYPES:
+            b.is_multifamily = False
+    if req.is_multifamily is not None:
+        bt_now = str(b.building_type or "").upper()
+        if bt_now in SINGLE_REGISTRY_BUILDING_TYPES:
+            b.is_multifamily = True
+        elif bt_now in UNIT_REGISTRY_BUILDING_TYPES:
+            b.is_multifamily = False
+        else:
+            b.is_multifamily = bool(req.is_multifamily)
+    if req.taxpayer_type is not None:
+        tp = str(req.taxpayer_type or "").strip().upper()
+        if tp and tp not in TAXPAYER_TYPES:
+            raise DomainError("임대인 사업자 유형 값이 올바르지 않습니다.")
+        b.taxpayer_type = tp
+    if req.biz_company_name is not None:
+        b.biz_company_name = req.biz_company_name.strip()[:80]
+    if req.biz_type is not None:
+        b.biz_type = req.biz_type.strip()[:60]
+    if req.biz_item is not None:
+        b.biz_item = req.biz_item.strip()[:80]
+    if req.common_entrance_pwd is not None:
+        b.common_entrance_pwd = req.common_entrance_pwd.strip()[:40]
+    if req.default_doorlock_pwd is not None:
+        b.default_doorlock_pwd = req.default_doorlock_pwd.strip()[:40]
+    if req.wifi_info is not None:
+        b.wifi_info = req.wifi_info.strip()[:120]
+    if req.manager_phone is not None:
+        b.manager_phone = req.manager_phone.strip()[:40]
+    if req.property_value is not None and int(req.property_value) >= 0:
+        b.property_value = int(req.property_value)
     if req.vat_rooms is not None:
         b.vat_rooms = _parse_room_list(req.vat_rooms)
     if req.income_tax_rooms is not None:
         b.income_tax_rooms = _parse_room_list(req.income_tax_rooms)
-    if req.is_multifamily is not None:
-        b.is_multifamily = bool(req.is_multifamily)
     if req.is_registered_rental is not None:
         b.is_registered_rental = bool(req.is_registered_rental)
     if req.rental_reg_type is not None:
@@ -865,8 +923,31 @@ def edit_building(req: BuildingEditReq):
             raise DomainError("부기등기 여부 값이 올바르지 않습니다.")
         b.rental_boki_registered = bk
     b.save(action="building_edited", app_source=APP_SRC)
+
+    lsr = Lessor.get(b.id_lessor) if b.id_lessor else Lessor.first(branch=b.branch)
+    if lsr is not None and any(
+        x is not None for x in (req.owner_name, req.owner_phone, req.owner_account, req.owner_email, req.owner_business_number)
+    ):
+        lsr_changed = False
+        if req.owner_name is not None and req.owner_name.strip() and req.owner_name.strip() != lsr.name:
+            lsr.name = req.owner_name.strip()[:60]
+            lsr_changed = True
+        if req.owner_phone is not None and req.owner_phone.strip() != (lsr.phone or ""):
+            lsr.phone = req.owner_phone.strip()[:40]
+            lsr_changed = True
+        if req.owner_account is not None and req.owner_account.strip() != (lsr.account_number or ""):
+            lsr.account_number = req.owner_account.strip()[:80]
+            lsr_changed = True
+        if req.owner_email is not None and req.owner_email.strip() != (lsr.email or ""):
+            lsr.email = req.owner_email.strip()[:120]
+            lsr_changed = True
+        if req.owner_business_number is not None and req.owner_business_number.strip() != (lsr.business_number or ""):
+            lsr.business_number = req.owner_business_number.strip()[:40]
+            lsr_changed = True
+        if lsr_changed:
+            lsr.save(action="lessor_edited_from_building", app_source=APP_SRC)
+
     if req.vat_rooms is not None:
-        from apps.rent_dist._rent3_core.models import resolve_auto_vat
         for rm in Room.find(branch=b.branch):
             is_vr = b.is_vat_room(rm.room_no)
             if bool(rm.vat_applicable) != is_vr:
@@ -884,7 +965,12 @@ def edit_building(req: BuildingEditReq):
                 ct_cur.vat_separate = vs
                 ct_cur.vat = ct_cur.compute_vat()
                 ct_cur.save(action="contract_vat_synced_from_building", app_source=APP_SRC)
-    return {"success": True, "message": f"건물 정보를 저장했습니다 ({b.building_name}).", "building": b.model_dump()}
+    return {
+        "success": True,
+        "message": f"건물 정보를 저장했습니다 ({b.building_name}).",
+        "building": b.model_dump(),
+        "lessor": lsr.safe_dump() if lsr else None,
+    }
 
 
 @router.get("/rooms/{room_id}/history")

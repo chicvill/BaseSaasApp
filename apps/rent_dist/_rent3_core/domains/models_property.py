@@ -18,6 +18,27 @@ from .models_users import Tenant
 from .models_utils import add_months_str, date_today, normalize_branch_id
 
 
+BUILDING_TYPES: Dict[str, str] = {
+    "MULTIFAMILY": "다가구주택 (단일등기)",
+    "DETACHED": "단독주택 (단일등기)",
+    "ROW_VILLA": "다세대·연립(빌라 · 구분등기)",
+    "APARTMENT": "아파트 (구분등기)",
+    "OFFICETEL": "오피스텔 (구분등기)",
+    "COMMERCIAL": "상가·사무실 (근린생활시설)",
+    "MIXED": "상가주택·복합건물",
+}
+
+TAXPAYER_TYPES: Dict[str, str] = {
+    "UNREGISTERED": "개인 (사업자 미등록)",
+    "INDIVIDUAL_EXEMPT": "개인 면세사업자 (세무서 주택임대)",
+    "INDIVIDUAL_TAXABLE": "개인 과세·겸영사업자 (일반·간이)",
+    "CORPORATION": "법인 임대사업자",
+}
+
+SINGLE_REGISTRY_BUILDING_TYPES = {"MULTIFAMILY", "DETACHED"}
+UNIT_REGISTRY_BUILDING_TYPES = {"ROW_VILLA", "APARTMENT", "OFFICETEL"}
+
+
 def resolve_auto_vat(is_vat_room: bool, tax_invoice_requested: bool) -> Tuple[bool, bool]:
     """건물정보 부가세대상 호실(비주거용) 여부와 세금계산서 요청 여부로 (vat_target, vat_separate)를 자동 결정한다.
 
@@ -72,6 +93,8 @@ class Building(PoolObj):
     biz_company_name: str = ""               # 공급자 상호(미입력 시 building_name 사용)
     biz_type: str = "부동산업"               # 공급자 업태
     biz_item: str = "비주거용 건물 임대업"   # 공급자 종목
+    building_type: str = ""                  # 부동산 종류: MULTIFAMILY | DETACHED | ROW_VILLA | APARTMENT | OFFICETEL | COMMERCIAL | MIXED
+    taxpayer_type: str = ""                  # 세무서 사업자 유형: UNREGISTERED | INDIVIDUAL_EXEMPT | INDIVIDUAL_TAXABLE | CORPORATION
     is_multifamily: bool = False             # 다가구주택 여부 (단일 등기부 건물 — 한 호실 등기부 최신화 시 전 호실 자동 반영)
     is_registered_rental: bool = False       # 지자체 등록 주택임대사업자(민간임대주택) 여부
     rental_reg_type: str = ""                # "" | "SHORT_6Y" (6년 단기) | "LONG_10Y" (10년 장기)
@@ -137,6 +160,16 @@ class Building(PoolObj):
         if t == "LONG_10Y":
             return "10년 장기 민간임대"
         return "등록 민간임대주택"
+
+    def building_type_label(self) -> str:
+        code = str(self.building_type or "").strip().upper()
+        if code in BUILDING_TYPES:
+            return BUILDING_TYPES[code]
+        return BUILDING_TYPES["MULTIFAMILY"] if self.is_multifamily else ""
+
+    def taxpayer_type_label(self) -> str:
+        code = str(self.taxpayer_type or "").strip().upper()
+        return TAXPAYER_TYPES.get(code, "")
 
     def summary(self) -> str:
         return f"건물 {self.building_name} ({self.branch})"
