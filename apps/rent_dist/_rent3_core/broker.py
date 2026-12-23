@@ -286,6 +286,8 @@ class BrokerContractOnboarding:
         tenant_phone: str,
         tenant_car_number: str = "",
         tax_invoice_requested: bool = False,
+        vat_target: Optional[bool] = None,
+        vat_separate: Optional[bool] = None,
         tenant_business_number: str = "",
         tenant_company_name: str = "",
         tenant_ceo_name: str = "",
@@ -417,8 +419,16 @@ class BrokerContractOnboarding:
             lease_term_months=months,
             lease_type=lease_type,
             pay_timing=pay_timing,
-            vat_target=bool(tax_invoice_requested or tenant.business_number or room.vat_applicable or (bldg and bldg.is_vat_room(room.room_no))),
-            vat_separate=bool(getattr(room, "vat_invoice", True)),
+            vat_target=(
+                bool(vat_target or tax_invoice_requested or tenant.business_number)
+                if vat_target is not None
+                else bool(tax_invoice_requested or tenant.business_number or room.vat_applicable or (bldg and bldg.is_vat_room(room.room_no)))
+            ),
+            vat_separate=(
+                bool(vat_separate)
+                if vat_separate is not None
+                else bool(getattr(room, "vat_invoice", True))
+            ),
             contract_deposit=contract_deposit or 0,
             deposit=deposit or 0,
             monthly_rent=0 if lease_type == "전세" else (monthly_rent or 0),

@@ -60,7 +60,7 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertIn("rooms.js?v=20261222a", rl.text)
         self.assertIn("r3_sigpad.js?v=20261217a", rl.text)
         self.assertIn("r3_voice_guide.js?v=20261222a", rl.text)
-        self.assertIn("contracts.js?v=20261223a", rl.text)
+        self.assertIn("contracts.js?v=20261223b", rl.text)
         self.assertIn("r3_notify.js?v=20261216a", rl.text)
         self.assertIn("r3_chat_hub.js?v=20261216e", rl.text)
         self.assertIn("app.js?v=20261219a", rl.text)
@@ -90,7 +90,7 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertIn("r3_renewal_diff.js?v=20261217a", rc.text)
         self.assertIn("r3_voice_guide.js?v=20261222a", rc.text)
         self.assertIn("wizard.js?v=20261217b", rc.text)
-        self.assertIn("steps.js?v=20261217b", rc.text)
+        self.assertIn("steps.js?v=20261223a", rc.text)
         reasy = self.client.get("/rent3_contract/easy.html")
         self.assertEqual(reasy.status_code, 200)
         self.assertIn("r3_sigpad.js?v=20261217a", reasy.text)
@@ -1541,6 +1541,79 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertIn("downloadTenantCertificatePdf", mh_js)
         self.assertIn("/certificate.pdf", mh_js)
         self.assertIn("btnDownloadCertPdf", mh_js)
+
+    def test_new_and_renewal_contracts_vat_tax_invoice_controls_and_pdf(self):
+        """신규·연장 계약서 UI/API/비교표 및 A4 계약서 PDF에 부가세 부과 여부·세금계산서 요청 여부가 반영되는지 검증."""
+        lsr = Lessor.first(branch="main")
+        ct = Contract.first(branch="main", status="ACTIVE")
+        self.assertIsNotNone(lsr)
+        self.assertIsNotNone(ct)
+        lsr_hdr = {"Authorization": f"Bearer {lessor_token(lsr)}"}
+
+        # 1) 연장 재계약 조건 예고 API에 부가세 포함 + 세금계산서 요청 반영
+        r_prev = self.client.post(
+            "/api/rent3_lessor/expiry/preview-renewal",
+            headers=lsr_hdr,
+            json={
+                "branch": "main",
+                "room_no": ct.room_no,
+                "contract_id": ct.id,
+                "deposit": ct.deposit,
+                "monthly_rent": ct.monthly_rent,
+                "maintenance_fee": ct.maintenance_fee,
+                "lease_term_months": 12,
+                "vat_target": True,
+                "vat_separate": False,
+                "tax_invoice_requested": True,
+                "special_terms": "부가세 포함 테스트",
+            },
+        )
+        self.assertEqual(r_prev.status_code, 200, r_prev.text)
+        rm = Room.get(ct.id_room)
+        self.assertTrue(rm.next_terms.get("vat_target"))
+        self.assertFalse(rm.next_terms.get("vat_separate"))
+        self.assertTrue(rm.next_terms.get("tax_invoice_requested"))
+
+        # 2) 연장 재계약 비교표(build_renewal_diff)에 부가세·세금계산서 항목 포함 확인
+        diff = build_renewal_diff(ct, rm.next_terms)
+        by_field = {it["field"]: it for it in diff["items"]}
+        self.assertIn("vat_mode", by_field)
+        self.assertIn("tax_invoice_requested", by_field)
+        self.assertEqual(by_field["vat_mode"]["next"], "포함 (임대료 내)")
+        self.assertEqual(by_field["tax_invoice_requested"]["next"], "요청함")
+
+        # 3) A4 계약서 PDF 생성이 부가세 없음 / 별도 / 포함 + 세금계산서 요청 조합 모두 정상 생성되는지 검증
+        orig = (ct.vat_target, ct.vat_separate, ct.tax_invoice_requested)
+        try:
+            for vt, vs, inv in [(False, True, False), (True, True, True), (True, False, True)]:
+                ct.vat_target = vt
+                ct.vat_separate = vs
+                ct.tax_invoice_requested = inv
+                pdf_bytes = contract_pdf.build_contract_pdf(ct)
+                self.assertTrue(pdf_bytes.startswith(b"%PDF-"))
+                self.assertGreater(len(pdf_bytes), 2000)
+        finally:
+            ct.vat_target, ct.vat_separate, ct.tax_invoice_requested = orig
+
+        # 4) 프론트엔드 신규/연장 계약 화면 훅 확인
+        with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_lessor", "frontend", "contracts.js"), encoding="utf-8") as cf:
+            cjs = cf.read()
+        for needle in (
+            "vatTaxBoxHtml",
+            "bindVatTaxPair",
+            'vatTaxBoxHtml("ex"',
+            'bindVatTaxPair("ex"',
+            'name="brkVatMode"',
+            'id="brkTaxInvReq"',
+            'bindVatTaxPair("brk"',
+            'vatTaxBoxHtml("rn"',
+            'bindVatTaxPair("rn"',
+        ):
+            self.assertIn(needle, cjs, needle)
+        with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_contract", "frontend", "steps.js"), encoding="utf-8") as sf:
+            sjs = sf.read()
+        for needle in ("pfVatMode", "pfTaxInvReq", "tVatMode", "tTaxInvReq"):
+            self.assertIn(needle, sjs, needle)
 
 
 if __name__ == "__main__":

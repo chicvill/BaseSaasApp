@@ -162,6 +162,45 @@ def build_renewal_diff(prev_ct: Any, new_terms: Optional[Dict[str, Any]]) -> Dic
         "kind": "text",
     })
 
+    def _vat_label(vt: bool, vs: bool) -> str:
+        if not vt:
+            return "없음 (면세)"
+        return "별도 (10%)" if vs else "포함 (임대료 내)"
+
+    prev_vt = bool(getattr(prev_ct, "vat_target", False)) if prev_ct else False
+    prev_vs = bool(getattr(prev_ct, "vat_separate", True)) if prev_ct else True
+    prev_inv = bool(getattr(prev_ct, "tax_invoice_requested", False)) if prev_ct else False
+
+    next_vt = bool(t["vat_target"]) if "vat_target" in t and t["vat_target"] is not None else prev_vt
+    next_vs = bool(t["vat_separate"]) if "vat_separate" in t and t["vat_separate"] is not None else prev_vs
+    next_inv = bool(t["tax_invoice_requested"]) if "tax_invoice_requested" in t and t["tax_invoice_requested"] is not None else prev_inv
+
+    prev_vat_txt = _vat_label(prev_vt, prev_vs)
+    next_vat_txt = _vat_label(next_vt, next_vs)
+    vat_changed = prev_vat_txt != next_vat_txt
+    items.append({
+        "field": "vat_mode",
+        "label": "부가세 부과",
+        "prev": prev_vat_txt,
+        "next": next_vat_txt,
+        "diff_text": "변경" if vat_changed else "동일",
+        "changed": vat_changed,
+        "kind": "text",
+    })
+
+    prev_inv_txt = "요청함" if prev_inv else "요청 안 함"
+    next_inv_txt = "요청함" if next_inv else "요청 안 함"
+    inv_changed = prev_inv != next_inv
+    items.append({
+        "field": "tax_invoice_requested",
+        "label": "세금계산서 요청",
+        "prev": prev_inv_txt,
+        "next": next_inv_txt,
+        "diff_text": "변경" if inv_changed else "동일",
+        "changed": inv_changed,
+        "kind": "text",
+    })
+
     prev_period = f"{prev_start} ~ {prev_end}" if (prev_start or prev_end) else "-"
     next_period = f"{new_start} ~ {new_end} ({months}개월)" if new_start else f"{months}개월 연장"
     items.append({

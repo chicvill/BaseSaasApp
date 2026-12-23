@@ -51,6 +51,60 @@
     }).catch(Bass.showError);
   }
 
+  function vatModeOf(obj) {
+    if (!obj || !obj.vat_target) return "none";
+    return obj.vat_separate !== false ? "separate" : "included";
+  }
+
+  function vatTaxBoxHtml(prefix, mode, taxReq, title = "부가세 부과 · 세금계산서 요청 여부") {
+    const chk = (v) => (mode === v ? "checked" : "");
+    return `
+      <div class="bass-card" style="margin-top:8px;padding:10px 12px;background:#f8fafc;">
+        <div style="font-size:12.5px;font-weight:800;margin-bottom:6px;">🧾 ${title}</div>
+        <div class="bass-row" style="gap:10px;flex-wrap:wrap;margin-bottom:6px;font-size:13px;">
+          <label style="cursor:pointer;"><input type="radio" name="${prefix}VatMode" value="none" ${chk("none")}> 부가세 없음 (면세)</label>
+          <label style="cursor:pointer;"><input type="radio" name="${prefix}VatMode" value="separate" ${chk("separate")}> 부가세 10% 별도</label>
+          <label style="cursor:pointer;"><input type="radio" name="${prefix}VatMode" value="included" ${chk("included")}> 부가세 포함</label>
+        </div>
+        <label style="font-size:13px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:6px;">
+          <input id="${prefix}TaxInvReq" type="checkbox" ${taxReq ? "checked" : ""}> 세입자가 세금계산서 발행을 요청함
+        </label>
+      </div>`;
+  }
+
+  function bindVatTaxPair(prefix, bizWrapId) {
+    const chk = document.getElementById(`${prefix}TaxInvReq`);
+    const modeVal = () => {
+      const el = document.querySelector(`input[name="${prefix}VatMode"]:checked`);
+      return el ? el.value : "none";
+    };
+    const sync = () => {
+      const noneEl = document.querySelector(`input[name="${prefix}VatMode"][value="none"]`);
+      const sepEl = document.querySelector(`input[name="${prefix}VatMode"][value="separate"]`);
+      if (chk && chk.checked) {
+        if (modeVal() === "none" && sepEl) sepEl.checked = true;
+        if (noneEl) noneEl.disabled = true;
+      } else if (noneEl) {
+        noneEl.disabled = false;
+      }
+      if (bizWrapId) {
+        const w = document.getElementById(bizWrapId);
+        if (w) w.style.display = chk && chk.checked ? "grid" : "none";
+      }
+    };
+    if (chk) chk.addEventListener("change", sync);
+    sync();
+    return () => {
+      const reqInv = Boolean(chk && chk.checked);
+      const mv = modeVal();
+      return {
+        tax_invoice_requested: reqInv,
+        vat_target: mv !== "none" || reqInv,
+        vat_separate: mv === "none" ? true : mv === "separate",
+      };
+    };
+  }
+
   // ② 계약내용: 보기·고치기 + 계약서 사진 + 신규/연장 계약(다음 계약 조건 저장) + 도어락 교부
   function showContractModal(no) {
     const r = roomOf(no);
@@ -590,6 +644,7 @@
               <label class="r3-fld">관리비<input id="exFee" class="bass-input" type="number" value="${fee0}"></label>
               <label class="r3-fld">연장 개월<input id="exTerm" class="bass-input" type="number" value="${(ec && ec.proposed_term_months) || 12}"></label>
             </div>
+            ${vatTaxBoxHtml("ex", vatModeOf(ct), Boolean(ct.tax_invoice_requested))}
             <div style="display:grid;gap:8px;margin-top:10px;">
               <button id="exCopy2" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:48px;font-size:15px;">📞 재계약 조건 저장 · 임차인 호출 문자</button>
               ${ec && ec.cosign_session_id ? `<a class="bass-btn" href="/rent3_contract/?session=${Bass.escapeHtml(ec.cosign_session_id)}&role=lessor&chat=1" style="display:flex;align-items:center;justify-content:center;width:100%;min-height:44px;text-decoration:none;box-sizing:border-box;">🤝 재계약방 바로 입장 →</a>` : ""}
@@ -650,6 +705,7 @@
       });
     }
     if (stay) {
+      const readExVatTax = bindVatTaxPair("ex");
       const readExpiryInputs = () => {
         const d = Number($m("exDep").value || 0);
         const rt = Number($m("exRent").value || 0);
@@ -663,7 +719,7 @@
           Bass.updateAppAlert("warning", `월세는 법정 5% 상한(${fmtWon(maxRent)}) 이내로 입력해 주세요.`);
           return null;
         }
-        return { d, rt, fe, tm };
+        return { d, rt, fe, tm, ...readExVatTax() };
       };
       const openOrSyncRenewal = async (v) => {
         return await Bass.api(APP_ID, "/expiry/preview-renewal", {
@@ -672,6 +728,7 @@
             branch: S.currentBranch, room_no: no,
             proposed_deposit: v.d, proposed_monthly_rent: v.rt,
             proposed_maintenance_fee: v.fe, proposed_term_months: v.tm,
+            vat_target: v.vat_target, vat_separate: v.vat_separate, tax_invoice_requested: v.tax_invoice_requested,
             renewal_note: "전출의사가 없으셔서 연장 재계약 조건을 사전 예고드립니다.", open_cosign_session: true,
           },
         });
@@ -1274,6 +1331,12 @@
             </label>
           </div>
           <div class="bass-card" style="margin-top:10px;padding:10px;">
+            <div style="font-size:12.5px;font-weight:800;margin-bottom:6px;">🧾 부가세 부과 · 세금계산서 요청 여부</div>
+            <div class="bass-row" style="gap:10px;flex-wrap:wrap;margin-bottom:8px;font-size:13px;">
+              <label style="cursor:pointer;"><input type="radio" name="brkVatMode" value="none" ${!selRoom.vat_applicable ? "checked" : ""}> 부가세 없음 (면세)</label>
+              <label style="cursor:pointer;"><input type="radio" name="brkVatMode" value="separate" ${selRoom.vat_applicable ? "checked" : ""}> 부가세 10% 별도</label>
+              <label style="cursor:pointer;"><input type="radio" name="brkVatMode" value="included"> 부가세 포함</label>
+            </div>
             <label style="font-size:13.5px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:6px;">
               <input id="brkTaxInvReq" type="checkbox"> 🧾 세입자가 세금계산서 발행을 요청함 (사무실·법인 기숙사 등 모든 호실 가능)
             </label>
@@ -1321,6 +1384,8 @@
         document.getElementById("brkMaint").value = Number(pt.maintenance_fee || 0);
         document.getElementById("brkLeaseType").value = pt.lease_type || "월세";
         document.getElementById("brkPayTiming").value = pt.pay_timing || "후불";
+        const vatEl = document.querySelector(`input[name="brkVatMode"][value="${picked.vat_applicable ? "separate" : "none"}"]`);
+        if (vatEl && !vatEl.disabled) vatEl.checked = true;
       }
     });
 
@@ -1423,14 +1488,13 @@
       });
     });
 
-    document.getElementById("brkTaxInvReq").addEventListener("change", (ev) => {
-      document.getElementById("brkTaxBizWrap").style.display = ev.target.checked ? "grid" : "none";
-    });
+    const readBrkVatTax = bindVatTaxPair("brk", "brkTaxBizWrap");
 
     document.getElementById("btnSubmitBrokerContract").addEventListener("click", function () {
       Bass.withLock(this, async () => {
         const roomNo = document.getElementById("brkRoomNo").value;
-        const reqInv = Boolean(document.getElementById("brkTaxInvReq").checked);
+        const vt = readBrkVatTax();
+        const reqInv = vt.tax_invoice_requested;
         const res = await Bass.api(APP_ID, "/contracts/broker-photo", {
           method: "POST",
           body: {
@@ -1458,6 +1522,8 @@
             rtms_filed_by_broker: document.getElementById("brkRtmsFiled").checked,
             fixed_date_no: document.getElementById("brkFixedNo").value.trim(),
             tax_invoice_requested: reqInv,
+            vat_target: vt.vat_target,
+            vat_separate: vt.vat_separate,
             tenant_business_number: reqInv ? document.getElementById("brkBizNo").value.trim() : "",
             tenant_company_name: reqInv ? document.getElementById("brkCompName").value.trim() : "",
             tenant_ceo_name: reqInv ? document.getElementById("brkCeoName").value.trim() : "",
@@ -2007,6 +2073,7 @@
           <label class="r3-fld">연장 기간(개월)<input id="rnTerm" class="bass-input" type="number" min="1" max="60" value="${term0}"></label>
           <label class="r3-fld">퇴실 청소비(원) <small class="bass-muted">0 = 약정 없음</small><input id="rnClean" class="bass-input" type="number" min="0" value="${clean0}"></label>
         </div>
+        ${vatTaxBoxHtml("rn", vatModeOf(nt.vat_target != null ? nt : ct), Boolean(nt.tax_invoice_requested != null ? nt.tax_invoice_requested : ct.tax_invoice_requested))}
         <label class="r3-fld" style="margin-top:8px;">연장 안내 메모 (선택)<input id="rnNote" class="bass-input" value="${E((ec && ec.renewal_note) || "")}" placeholder="예: 기존 조건 유지 또는 5% 이내 조정 연장 안내"></label>
         <div style="display:grid;gap:8px;margin-top:12px;">
           ${actionBtns}
@@ -2045,6 +2112,7 @@
     if ($m("rnGoExpiry")) {
       $m("rnGoExpiry").addEventListener("click", () => showExpiryModal(no));
     }
+    const readRnVatTax = $m("rnTaxInvReq") ? bindVatTaxPair("rn") : () => ({});
     const readRenewalInputs = () => {
       const d = Number($m("rnDep").value || 0);
       const rt = Number($m("rnRent").value || 0);
@@ -2064,7 +2132,7 @@
         Bass.updateAppAlert("warning", `월세는 법정 5% 상한(${fmtWon(maxRent)}) 이내로 입력해 주세요.`);
         return null;
       }
-      return { d, rt, fe, tm, note, cl };
+      return { d, rt, fe, tm, note, cl, ...readRnVatTax() };
     };
     const startOrSyncRenewal = async (v) => {
       return await Bass.api(APP_ID, "/expiry/preview-renewal", {
@@ -2077,6 +2145,9 @@
           proposed_maintenance_fee: v.fe,
           proposed_term_months: v.tm,
           proposed_cleaning_fee: v.cl,
+          vat_target: v.vat_target,
+          vat_separate: v.vat_separate,
+          tax_invoice_requested: v.tax_invoice_requested,
           renewal_note: v.note || "기존 임차인 연장 재계약 조건을 안내드립니다.",
           open_cosign_session: true,
         },

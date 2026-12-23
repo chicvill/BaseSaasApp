@@ -112,6 +112,8 @@ class BrokerContractPhotoReq(BaseModel):
     rtms_filed_by_broker: bool = True
     fixed_date_no: str = ""
     tax_invoice_requested: bool = False
+    vat_target: Optional[bool] = None
+    vat_separate: Optional[bool] = None
     tenant_business_number: str = ""
     tenant_company_name: str = ""
     tenant_ceo_name: str = ""
@@ -144,6 +146,9 @@ class RenewalPreviewReq(BaseModel):
     renewal_note: str = ""
     open_cosign_session: bool = True
     lessor_registry_responsibility_checked: Optional[bool] = None
+    vat_target: Optional[bool] = None
+    vat_separate: Optional[bool] = None
+    tax_invoice_requested: Optional[bool] = None
 
 
 class ExpiryRemindReq(BaseModel):
@@ -481,6 +486,8 @@ def register_broker_contract_photo(req: BrokerContractPhotoReq):
         rtms_filed_by_broker=req.rtms_filed_by_broker,
         fixed_date_no=req.fixed_date_no,
         tax_invoice_requested=req.tax_invoice_requested,
+        vat_target=req.vat_target,
+        vat_separate=req.vat_separate,
         tenant_business_number=req.tenant_business_number,
         tenant_company_name=req.tenant_company_name,
         tenant_ceo_name=req.tenant_ceo_name,
@@ -623,6 +630,9 @@ def send_expiry_renewal_preview(req: RenewalPreviewReq, request: Request):
         open_cosign_session=req.open_cosign_session,
         app_source=APP_SRC,
         lessor_registry_responsibility_checked=req.lessor_registry_responsibility_checked,
+        vat_target=req.vat_target,
+        vat_separate=req.vat_separate,
+        tax_invoice_requested=req.tax_invoice_requested,
     )
     t = Tenant.get(room.id_tenant) if room.id_tenant else None
     is_activated = bool(t and cn.activated(t))

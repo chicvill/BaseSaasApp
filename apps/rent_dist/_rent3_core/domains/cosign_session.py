@@ -221,7 +221,7 @@ def open_session(
             "lease_type": listing.lease_type or "월세",
             "pay_timing": (nt.get("pay_timing") if (is_renewal and nt.get("pay_timing") in ("후불", "선불")) else listing.pay_timing) or "후불",
             "vat_target": prev_ct.vat_target if prev_ct else listing.vat_applicable,
-            "vat_separate": True,
+            "vat_separate": prev_ct.vat_separate if prev_ct else True,
             "contract_deposit": 0 if is_renewal else (base_dep // 10),
             "deposit": ren_dep if is_renewal else listing.deposit,
             "monthly_rent": ren_rent if is_renewal else listing.monthly_rent,

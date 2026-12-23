@@ -409,6 +409,9 @@ class ExpiryRenewalCheck(PoolObj):
         app_source: str = "rent3_lessor",
         proposed_cleaning_fee: Optional[int] = None,
         lessor_registry_responsibility_checked: Optional[bool] = None,
+        vat_target: Optional[bool] = None,
+        vat_separate: Optional[bool] = None,
+        tax_invoice_requested: Optional[bool] = None,
     ) -> "ExpiryRenewalCheck":
         if self.tenant_plan == "MOVE_OUT":
             raise DomainError(
@@ -427,6 +430,9 @@ class ExpiryRenewalCheck(PoolObj):
         maint = int(draft.get("maintenance_fee", ct.maintenance_fee)) if proposed_maintenance_fee is None else proposed_maintenance_fee
         clean = (int(draft["cleaning_fee"]) if draft.get("cleaning_fee") is not None else (ct.cleaning_fee or 0)) if proposed_cleaning_fee is None else proposed_cleaning_fee
         months = max(1, proposed_term_months or 12)
+        v_tax_inv = bool(ct.tax_invoice_requested) if tax_invoice_requested is None else bool(tax_invoice_requested)
+        v_target = (bool(ct.vat_target) if vat_target is None else bool(vat_target)) or v_tax_inv
+        v_sep = bool(ct.vat_separate) if vat_separate is None else bool(vat_separate)
 
         # 주택임대차보호법 제7조 법정 5% 상한 검증 (초과 시 Mismatch 422 발생)
         ct.validate_renewal_cap(new_deposit=dep, new_rent=rent)
@@ -459,6 +465,9 @@ class ExpiryRenewalCheck(PoolObj):
                 "maintenance_fee": maint,
                 "cleaning_fee": clean,
                 "lease_term_months": months,
+                "vat_target": v_target,
+                "vat_separate": v_sep,
+                "tax_invoice_requested": v_tax_inv,
             })
             room_now.next_terms = nt_next
             room_now.save(action="room_next_terms_synced_from_renewal", app_source=app_source)
@@ -502,6 +511,9 @@ class ExpiryRenewalCheck(PoolObj):
                     "maintenance_fee": maint,
                     "cleaning_fee": clean,
                     "lease_term_months": months,
+                    "vat_target": v_target,
+                    "vat_separate": v_sep,
+                    "tax_invoice_requested": v_tax_inv,
                     "move_in_date": ct.expiry_date or date_today().isoformat(),
                     "special_terms": (
                         f"[만기 연장 재계약 예고 반영] {self.renewal_note}\n"
