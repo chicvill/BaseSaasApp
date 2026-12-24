@@ -416,6 +416,7 @@ def submit_renewal_tenant_sign(
     option_checked: bool = False,
     option_opinion: str = "",
     signature_image: str = "",
+    tenant_refund_account: Optional[str] = None,
     app_source: str = "rent3_contract",
 ) -> CoSignSession:
     """연장 계약 임차인 옵션·의견 확인 및 전자서명 제출 — 임대인 최종 확인·승인 대기(2-A안)."""
@@ -453,6 +454,8 @@ def submit_renewal_tenant_sign(
 
     ts = now_iso()
     opinion_clean = (option_opinion or "").strip()[:300] or "현 상태 이상 없음 (기존 옵션·시설 그대로 연장)"
+    if tenant_refund_account is not None:
+        self.tenant_refund_account = str(tenant_refund_account).strip()[:80]
     self.tenant_option_checked_at = ts
     self.tenant_option_opinion = opinion_clean
     self.step3_tenant_agreed = True
@@ -506,6 +509,8 @@ def approve_renewal_by_lessor(
     lessor_memo: str = "",
     signature_name: str = "",
     signature_image: str = "",
+    lessor_account: Optional[str] = None,
+    tenant_refund_account: Optional[str] = None,
     app_source: str = "rent3_lessor",
 ) -> Dict[str, Any]:
     """임대인이 임차인의 등기부 확인 내역 및 옵션·시설 의견을 확인·합의하고 연장 계약을 최종 체결(봉인)한다."""
@@ -525,6 +530,17 @@ def approve_renewal_by_lessor(
     self.ensure_renewal_ready()
     ts = now_iso()
     memo_clean = (lessor_memo or "").strip()[:300]
+    if lessor_account is not None:
+        l_acct_clean = str(lessor_account).strip()[:80]
+        if l_acct_clean:
+            self.lessor_account = l_acct_clean
+            from .models_users import Lessor as _Lessor
+            _lsr = (_Lessor.get(self.id_lessor) if self.id_lessor else None) or _Lessor.first(branch=self.branch)
+            if _lsr is not None and (_lsr.account_number or "").strip() != l_acct_clean:
+                _lsr.account_number = l_acct_clean
+                _lsr.save(action="lessor_account_synced_from_renewal_approve", app_source=app_source)
+    if tenant_refund_account is not None:
+        self.tenant_refund_account = str(tenant_refund_account).strip()[:80]
     self.lessor_opinion_approved_at = ts
     self.lessor_opinion_memo = memo_clean
     self.lessor_return_reason = ""

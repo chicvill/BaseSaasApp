@@ -412,6 +412,8 @@ class ExpiryRenewalCheck(PoolObj):
         vat_target: Optional[bool] = None,
         vat_separate: Optional[bool] = None,
         tax_invoice_requested: Optional[bool] = None,
+        lessor_account: Optional[str] = None,
+        tenant_refund_account: Optional[str] = None,
     ) -> "ExpiryRenewalCheck":
         if self.tenant_plan == "MOVE_OUT":
             raise DomainError(
@@ -433,6 +435,8 @@ class ExpiryRenewalCheck(PoolObj):
         is_vr = room_is_vat_target(room_now, room_no=ct.room_no, branch=ct.branch)
         v_tax_inv = bool(ct.tax_invoice_requested or ct.tenant_business_number) if tax_invoice_requested is None else bool(tax_invoice_requested)
         v_target, v_sep = resolve_auto_vat(is_vr, v_tax_inv)
+        l_acct_in = str(lessor_account).strip()[:80] if lessor_account is not None else None
+        t_acct_in = str(tenant_refund_account).strip()[:80] if tenant_refund_account is not None else None
 
         # 주택임대차보호법 제7조 법정 5% 상한 검증 (초과 시 Mismatch 422 발생)
         ct.validate_renewal_cap(new_deposit=dep, new_rent=rent)
@@ -468,9 +472,18 @@ class ExpiryRenewalCheck(PoolObj):
                 "vat_target": v_target,
                 "vat_separate": v_sep,
                 "tax_invoice_requested": v_tax_inv,
+                **({"lessor_account": l_acct_in} if l_acct_in is not None else {}),
+                **({"tenant_refund_account": t_acct_in} if t_acct_in is not None else {}),
             })
             room_now.next_terms = nt_next
             room_now.save(action="room_next_terms_synced_from_renewal", app_source=app_source)
+
+        if l_acct_in:
+            from .models_users import Lessor as _Lessor
+            _lsr = (_Lessor.get(ct.id_lessor) if ct.id_lessor else None) or _Lessor.first(branch=self.branch)
+            if _lsr is not None and (_lsr.account_number or "").strip() != l_acct_in:
+                _lsr.account_number = l_acct_in
+                _lsr.save(action="lessor_account_synced_from_renewal", app_source=app_source)
 
         if open_cosign_session:
             from .. import contract_chat
@@ -522,6 +535,15 @@ class ExpiryRenewalCheck(PoolObj):
                 },
                 app_source=app_source,
             )
+            acct_changed = False
+            if l_acct_in is not None and (sess.lessor_account or "") != l_acct_in:
+                sess.lessor_account = l_acct_in
+                acct_changed = True
+            if t_acct_in is not None and (sess.tenant_refund_account or "") != t_acct_in:
+                sess.tenant_refund_account = t_acct_in
+                acct_changed = True
+            if acct_changed:
+                sess.save(action="renewal_accounts_synced", app_source=app_source)
             if reused and sess.revision != before_rev:
                 contract_chat.system_note(
                     sess,

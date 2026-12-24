@@ -899,6 +899,8 @@
           <div class="ez-info-row"><span>연장 보증금 / 월세</span><strong>${fmtWon(t.deposit)} / ${fmtWon(t.monthly_rent)} (${esc(t.pay_timing || "후불")})</strong></div>
           <div class="ez-info-row"><span>관리비 / 연장 기간</span><strong>${fmtWon(t.maintenance_fee)} / ${Number(t.lease_term_months || 12)}개월</strong></div>
           <div class="ez-info-row"><span>적용 시작일 ~ 만기</span><strong>${esc(t.move_in_date || "-")} ~ ${esc(t.expiry_est || "-")}</strong></div>
+          <div class="ez-info-row"><span>임차료 수납 계좌</span><strong>${esc(r.lessor_account || "미등록")}</strong></div>
+          <div class="ez-info-row"><span>보증금 환불 계좌</span><strong>${esc(r.tenant_refund_account || "미등록")}</strong></div>
           <div class="ez-info-row"><span>임차인 당일 등기부 AI 확인</span><strong>✅ 완료</strong></div>
           <div class="ez-info-row"><span>옵션·시설 합의 내역</span><strong>${esc(r.tenant_option_opinion || "현 상태 이상 없음")}</strong></div>
           ${r.lessor_opinion_memo ? `<div class="ez-info-row"><span>임대인 합의 메모</span><strong>${esc(r.lessor_opinion_memo)}</strong></div>` : ""}
@@ -1028,6 +1030,8 @@
         ${renderRenewalComparisonCard(r)}
         <div class="ez-info-list">
           <div class="ez-info-row"><span>등기부 확인</span><strong>✅ AI 검토 및 이상 없음 완료</strong></div>
+          <div class="ez-info-row"><span>임차료 수납 계좌</span><strong>${esc(r.lessor_account || "미등록")}</strong></div>
+          <div class="ez-info-row"><span>보증금 환불 계좌</span><strong>${esc(r.tenant_refund_account || "미등록")}</strong></div>
           <div class="ez-info-row"><span>제출한 옵션·시설 의견</span><strong>${esc(r.tenant_option_opinion || "현 상태 이상 없음")}</strong></div>
           <div class="ez-info-row"><span>전자서명 제출</span><strong>${esc(String(r.tenant_signed_at || "").slice(0, 16).replace("T", " "))}</strong></div>
         </div>
@@ -1093,7 +1097,18 @@
                <input id="fRnOpinion" class="ez-input" value="${esc(r.tenant_option_opinion || "")}" placeholder="비워 두면 '현 상태 이상 없음'으로 전달됩니다 (예: 에어컨 점검·실리콘 보수 요청)">
              </div>
            </div>
-           <label class="ez-check-box" id="lblRnAgree"><input type="checkbox" id="chkRnAgree"><span>위 연장 계약 조건·특약·등기부 확인 및 옵션·시설 의견 제출에 모두 동의합니다.</span></label>
+           <div style="margin:10px 0;padding:12px 14px;border-radius:12px;background:#f8fafc;border:1.5px solid #cbd5e1;font-size:13px;line-height:1.6;">
+             <div style="font-weight:800;color:#0f172a;margin-bottom:6px;">💳 ③ 임차료 수납 · 보증금 환불 계좌 확인 및 수정</div>
+             <div class="ez-info-list" style="margin-bottom:8px;padding:8px 10px;background:#fff;">
+               <div class="ez-info-row"><span>임차료 수납 계좌 (임대인)</span><strong>${esc(r.lessor_account || "미등록 (임대인 문의)")}</strong></div>
+             </div>
+             <div class="ez-field" style="margin-bottom:2px;">
+               <label>보증금 환불 계좌 (임차인 본인 명의 · 확인/수정 가능)</label>
+               <input id="fRnRefundAcct" class="ez-input" value="${esc(r.tenant_refund_account || "")}" placeholder="예: 국민 123456-01-789012 (은행명 + 계좌번호)">
+             </div>
+             <div style="font-size:11.5px;color:#64748b;">수정하시면 연장 계약서 PDF와 입주자 정보에 자동 반영됩니다.</div>
+           </div>
+           <label class="ez-check-box" id="lblRnAgree"><input type="checkbox" id="chkRnAgree"><span>위 연장 계약 조건·특약·계좌·등기부 확인 및 옵션·시설 의견 제출에 모두 동의합니다.</span></label>
            ${window.R3SigPad.fieldHtml({
              canvasId: "rnSigCanvas",
              clearBtnId: "btnRnClearSig",
@@ -1212,9 +1227,10 @@
       document.getElementById("btnRnSign").addEventListener("click", async function () {
         const sig = document.getElementById("fRnSig").value.trim();
         const opinion = document.getElementById("fRnOpinion").value.trim();
+        const refundAcct = (document.getElementById("fRnRefundAcct")?.value || "").trim();
         showAlert("", "");
         if (!optChk.checked) { showAlert("err", "호실 옵션·시설 상태 및 연장 계약 조건 확인 체크박스를 선택해 주세요."); return; }
-        if (!agChk.checked) { showAlert("err", "연장 계약 조건 및 특약·등기부 확인·옵션 의견 내용에 동의해 주세요."); return; }
+        if (!agChk.checked) { showAlert("err", "연장 계약 조건 및 특약·계좌·등기부 확인·옵션 의견 내용에 동의해 주세요."); return; }
         if (!rnSigPad.hasStroke()) { showAlert("err", "자필 서명 패드에 손가락 또는 마우스로 직접 서명해 주세요."); return; }
         if (sig.length < 2) { showAlert("err", "정자 서명 성명 확인란에 본인 성명을 입력해 주세요."); return; }
         const sigImage = rnSigPad.toDataURL();
@@ -1227,6 +1243,7 @@
             signature_image: sigImage,
             option_checked: true,
             option_opinion: opinion,
+            tenant_refund_account: refundAcct,
           });
           S.renewal = res.renewal;
           showAlert("ok", res.message);

@@ -60,7 +60,7 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertIn("rooms.js?v=20261223b", rl.text)
         self.assertIn("r3_sigpad.js?v=20261217a", rl.text)
         self.assertIn("r3_voice_guide.js?v=20261222a", rl.text)
-        self.assertIn("contracts.js?v=20261223c", rl.text)
+        self.assertIn("contracts.js?v=20261224a", rl.text)
         self.assertIn("r3_notify.js?v=20261216a", rl.text)
         self.assertIn("r3_chat_hub.js?v=20261216e", rl.text)
         self.assertIn("app.js?v=20261223a", rl.text)
@@ -96,12 +96,12 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertIn("r3_sigpad.js?v=20261217a", reasy.text)
         self.assertIn("r3_renewal_diff.js?v=20261217a", reasy.text)
         self.assertIn("r3_voice_guide.js?v=20261222a", reasy.text)
-        self.assertIn("easy.js?v=1.28", reasy.text)
+        self.assertIn("easy.js?v=1.29", reasy.text)
         self.assertIn("position: fixed;", reasy.text)
         self.assertIn("bottom: calc(18px", reasy.text)
         rren = self.client.get("/rent3_contract/renewal.html")
         self.assertEqual(rren.status_code, 200)
-        for needle in ("r3_sigpad.js?v=20261217a", "r3_renewal_diff.js?v=20261217a", "r3_voice_guide.js?v=20261222a", "easy.js?v=1.28", "bottom: calc(18px"):
+        for needle in ("r3_sigpad.js?v=20261217a", "r3_renewal_diff.js?v=20261217a", "r3_voice_guide.js?v=20261222a", "easy.js?v=1.29", "bottom: calc(18px"):
             self.assertIn(needle, rren.text, needle)
         base_css = self.client.get("/shared/ui/base.css").text
         self.assertIn("bottom: calc(74px", base_css)
@@ -1758,6 +1758,163 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertEqual(add_months_str("2027-04-09", 12), "2028-04-09")
         self.assertEqual(add_months_str("2026-12-31", 12), "2027-12-31")
         self.assertEqual(add_months_str("2027-01-31", 1), "2027-02-28")
+
+    def test_renewal_lessor_and_tenant_refund_accounts_flow(self):
+        """연장계약 전 과정(임대인 예고/시작 → 임차인 확인·수정 서명 → 임대인 최종 승인·PDF)에서 임차료 수납 계좌와 보증금 환불 계좌 확인·수정 검증."""
+        lsr = Lessor.first(branch="main")
+        self.assertIsNotNone(lsr)
+        # 기존 입주 호실 중 활성 계약이 있는 호실 선택
+        r = next(
+            (x for x in Room.find(branch="main") if x.is_occupied and x.active_contract_id and x.id_tenant),
+            None,
+        )
+        self.assertIsNotNone(r)
+        t = Tenant.get(r.id_tenant)
+        self.assertIsNotNone(t)
+        prev_ct = Contract.get(r.active_contract_id)
+        self.assertIsNotNone(prev_ct)
+
+        orig_lessor_acct = lsr.account_number
+        orig_tenant_acct = t.account_number
+        orig_next_terms = dict(r.next_terms or {})
+        orig_active_ct_id = r.active_contract_id
+        orig_reserved_ct_id = r.reserved_contract_id
+        tiny_png = (
+            "data:image/png;base64,"
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+        )
+        lsr_hdr = {"Authorization": f"Bearer {lessor_token(lsr)}"}
+        tn_hdr = {"Authorization": f"Bearer {tenant_token(t)}"}
+
+        created_ct_id = ""
+        created_sid = ""
+        try:
+            # 1) 임대인이 연장 계약 예고/세션 생성 시 수납 계좌 + 환불 계좌 지정
+            r_prev = self.client.post(
+                "/api/rent3_lessor/expiry/preview-renewal",
+                headers=lsr_hdr,
+                json={
+                    "branch": "main",
+                    "room_no": r.room_no,
+                    "proposed_deposit": prev_ct.deposit,
+                    "proposed_monthly_rent": prev_ct.monthly_rent,
+                    "proposed_maintenance_fee": prev_ct.maintenance_fee,
+                    "proposed_term_months": 12,
+                    "lessor_account": "국민 111-222-333444 김종심",
+                    "tenant_refund_account": "우리 1002-111-222333",
+                    "open_cosign_session": True,
+                },
+            )
+            self.assertEqual(r_prev.status_code, 200, r_prev.text)
+            created_sid = (r_prev.json().get("check") or {}).get("cosign_session_id", "")
+            self.assertTrue(created_sid, r_prev.json())
+
+            sess = CoSignSession.get(created_sid)
+            self.assertEqual(sess.lessor_account, "국민 111-222-333444 김종심")
+            self.assertEqual(sess.tenant_refund_account, "우리 1002-111-222333")
+            self.assertEqual(Lessor.get(lsr.id).account_number, "국민 111-222-333444 김종심")
+            r_now = Room.get(r.id)
+            self.assertEqual((r_now.next_terms or {}).get("lessor_account"), "국민 111-222-333444 김종심")
+            self.assertEqual((r_now.next_terms or {}).get("tenant_refund_account"), "우리 1002-111-222333")
+
+            # 2) 임차인 연장 화면 조회(guest-renewal)에서 수납/환불 계좌 및 변경 비교표 확인
+            rtok = issue_renewal_guest_token(sess.id, t.phone)
+            r_view = self.client.get(
+                f"/api/rent3_contract/guest-renewal/{created_sid}?rtok={rtok}",
+                headers=tn_hdr,
+            )
+            self.assertEqual(r_view.status_code, 200, r_view.text)
+            ren_view = r_view.json()["renewal"]
+            self.assertEqual(ren_view.get("lessor_account"), "국민 111-222-333444 김종심")
+            self.assertEqual(ren_view.get("tenant_refund_account"), "우리 1002-111-222333")
+            diff_rows = (ren_view.get("renewal_diff") or {}).get("items") or []
+            diff_labels = [row.get("label") for row in diff_rows]
+            self.assertIn("임차료 수납 계좌", diff_labels)
+            self.assertIn("보증금 환불 계좌", diff_labels)
+
+            # 3) 당일 등기부 확인 완료 처리 후 임차인이 보증금 환불 계좌를 수정하여 서명 제출
+            sess.renewal_registry_checked_at = "2026-12-24T12:00:00"
+            sess.renewal_registry_read = {"status": "ok", "has_file": True, "recent": True}
+            sess.save(action="test_reg_ok", app_source="test")
+
+            r_sign = self.client.post(
+                f"/api/rent3_contract/guest-renewal/{created_sid}/sign",
+                headers=tn_hdr,
+                json={
+                    "rtok": rtok,
+                    "phone": t.phone,
+                    "signature_name": t.name,
+                    "signature_image": tiny_png,
+                    "option_checked": True,
+                    "option_opinion": "이상 없음",
+                    "tenant_refund_account": "카카오뱅크 3333-01-9876543",
+                },
+            )
+            self.assertEqual(r_sign.status_code, 200, r_sign.text)
+            self.assertEqual(r_sign.json()["renewal"].get("tenant_refund_account"), "카카오뱅크 3333-01-9876543")
+
+            # 4) 임대인 승인 대기 목록에서 임차인이 수정한 환불 계좌 확인
+            r_pend = self.client.get("/api/rent3_contract/renewal-approvals/pending?branch=main", headers=lsr_hdr)
+            self.assertEqual(r_pend.status_code, 200, r_pend.text)
+            pend_row = next(x for x in r_pend.json()["items"] if x["id"] == created_sid)
+            self.assertEqual(pend_row.get("lessor_account"), "국민 111-222-333444 김종심")
+            self.assertEqual(pend_row.get("tenant_refund_account"), "카카오뱅크 3333-01-9876543")
+
+            # 5) 임대인 최종 승인 시 수납 계좌 최종 수정 후 계약서 봉인 및 PDF 생성 확인
+            r_app = self.client.post(
+                f"/api/rent3_contract/sessions/{created_sid}/lessor-renewal-approve",
+                headers=lsr_hdr,
+                json={
+                    "registry_checked": True,
+                    "opinion_checked": True,
+                    "lessor_memo": "계좌 확인 완료",
+                    "lessor_account": "신한 110-999-888777 김종심",
+                    "tenant_refund_account": "카카오뱅크 3333-01-9876543",
+                    "signature_name": lsr.name,
+                    "signature_image": tiny_png,
+                },
+            )
+            self.assertEqual(r_app.status_code, 200, r_app.text)
+            created_ct_id = r_app.json()["contract"]["id"]
+            sealed_ct = Contract.get(created_ct_id)
+            self.assertEqual(sealed_ct.lessor_account, "신한 110-999-888777 김종심")
+            self.assertEqual(sealed_ct.tenant_refund_account, "카카오뱅크 3333-01-9876543")
+            self.assertEqual(Lessor.get(lsr.id).account_number, "신한 110-999-888777 김종심")
+            self.assertEqual(Tenant.get(t.id).account_number, "카카오뱅크 3333-01-9876543")
+
+            pdf_bytes = contract_pdf.build_contract_pdf(sealed_ct)
+            self.assertTrue(pdf_bytes.startswith(b"%PDF-"))
+            self.assertGreater(len(pdf_bytes), 2000)
+
+            # 6) 프론트엔드 계좌 확인/수정 UI 훅 존재 확인
+            with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_lessor", "frontend", "contracts.js"), encoding="utf-8") as cf:
+                cjs = cf.read()
+            for needle in ("rnLessorAcct", "rnRefundAcct", "exLessorAcct", "exRefundAcct", "raLessorAcct", "raRefundAcct"):
+                self.assertIn(needle, cjs, needle)
+            with open(os.path.join(ROOT, "apps", "rent_dist", "rent3_contract", "frontend", "easy.js"), encoding="utf-8") as ef:
+                ejs = ef.read()
+            for needle in ("fRnRefundAcct", "r.lessor_account", "r.tenant_refund_account", "tenant_refund_account: refundAcct"):
+                self.assertIn(needle, ejs, needle)
+        finally:
+            l_fix = Lessor.get(lsr.id)
+            l_fix.account_number = orig_lessor_acct
+            l_fix.save(action="test_restore_lessor_acct", app_source="test")
+            t_fix = Tenant.get(t.id)
+            t_fix.account_number = orig_tenant_acct
+            t_fix.save(action="test_restore_tenant_acct", app_source="test")
+            r_fix = Room.get(r.id)
+            r_fix.next_terms = orig_next_terms
+            r_fix.active_contract_id = orig_active_ct_id
+            r_fix.reserved_contract_id = orig_reserved_ct_id
+            r_fix.save(action="test_restore_room", app_source="test")
+            if created_ct_id:
+                c_del = Contract.get(created_ct_id)
+                if c_del:
+                    c_del.delete()
+            if created_sid:
+                s_del = CoSignSession.get(created_sid)
+                if s_del:
+                    s_del.delete()
 
 
 if __name__ == "__main__":

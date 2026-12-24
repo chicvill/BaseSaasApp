@@ -149,6 +149,8 @@ class RenewalPreviewReq(BaseModel):
     vat_target: Optional[bool] = None
     vat_separate: Optional[bool] = None
     tax_invoice_requested: Optional[bool] = None
+    lessor_account: Optional[str] = None
+    tenant_refund_account: Optional[str] = None
 
 
 class ExpiryRemindReq(BaseModel):
@@ -631,6 +633,8 @@ def send_expiry_renewal_preview(req: RenewalPreviewReq, request: Request):
         vat_target=req.vat_target,
         vat_separate=req.vat_separate,
         tax_invoice_requested=req.tax_invoice_requested,
+        lessor_account=req.lessor_account,
+        tenant_refund_account=req.tenant_refund_account,
     )
     t = Tenant.get(room.id_tenant) if room.id_tenant else None
     is_activated = bool(t and cn.activated(t))

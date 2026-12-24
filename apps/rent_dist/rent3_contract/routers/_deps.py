@@ -208,6 +208,34 @@ def build_renewal_diff(prev_ct: Any, new_terms: Optional[Dict[str, Any]]) -> Dic
         "kind": "text",
     })
 
+    prev_l_acct = str(getattr(prev_ct, "lessor_account", "") or "").strip() if prev_ct else ""
+    next_l_acct = str(t["lessor_account"]).strip() if ("lessor_account" in t and t["lessor_account"] is not None) else prev_l_acct
+    if prev_l_acct or next_l_acct:
+        l_acct_changed = bool(prev_l_acct and next_l_acct and prev_l_acct != next_l_acct) or (not prev_l_acct and bool(next_l_acct))
+        items.append({
+            "field": "lessor_account",
+            "label": "임차료 수납 계좌",
+            "prev": prev_l_acct or "미등록",
+            "next": next_l_acct or "미등록",
+            "diff_text": "변경" if l_acct_changed else "동일",
+            "changed": l_acct_changed,
+            "kind": "text",
+        })
+
+    prev_t_acct = str(getattr(prev_ct, "tenant_refund_account", "") or "").strip() if prev_ct else ""
+    next_t_acct = str(t["tenant_refund_account"]).strip() if ("tenant_refund_account" in t and t["tenant_refund_account"] is not None) else prev_t_acct
+    if prev_t_acct or next_t_acct:
+        t_acct_changed = bool(prev_t_acct and next_t_acct and prev_t_acct != next_t_acct) or (not prev_t_acct and bool(next_t_acct))
+        items.append({
+            "field": "tenant_refund_account",
+            "label": "보증금 환불 계좌",
+            "prev": prev_t_acct or "미등록",
+            "next": next_t_acct or "미등록",
+            "diff_text": "변경" if t_acct_changed else "동일",
+            "changed": t_acct_changed,
+            "kind": "text",
+        })
+
     prev_period = f"{prev_start} ~ {prev_end}" if (prev_start or prev_end) else "-"
     next_period = f"{new_start} ~ {new_end} ({months}개월)" if new_start else f"{months}개월 연장"
     items.append({

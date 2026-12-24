@@ -599,6 +599,11 @@
     const stay = Boolean(ec && (ec.tenant_plan === "STAY" || /RENEWAL/.test(ec.status || "")));
     const moveOut = Boolean(ec && ec.tenant_plan === "MOVE_OUT");
     const nt0 = r.next_terms || {};
+    const liveExRen = (S.cosignSessions || []).find(
+      (s) => String(s.room_no || "") === String(r.room_no || "") && s.mode === "RENEWAL" && (s.status === "IN_PROGRESS" || s.status === "PAUSED")
+    );
+    const exLessorAcct0 = (liveExRen && liveExRen.lessor_account) || nt0.lessor_account || ct.lessor_account || (S.dash && S.dash.lessor && S.dash.lessor.account_number) || "";
+    const exRefundAcct0 = (liveExRen && liveExRen.tenant_refund_account) || nt0.tenant_refund_account || ct.tenant_refund_account || (r.tenant && r.tenant.account_number) || "";
     const previewed = Boolean(ec && /RENEWAL_/.test(ec.status || ""));
     const dep0 = previewed ? ((ec && ec.proposed_deposit) || r.deposit) : (nt0.deposit != null ? nt0.deposit : ((ec && ec.proposed_deposit) || r.deposit));
     const rent0 = (previewed && ec.proposed_monthly_rent) ? ec.proposed_monthly_rent : (nt0.monthly_rent != null ? nt0.monthly_rent : Number(r.monthly_rent || 0));
@@ -654,6 +659,13 @@
               <label class="r3-fld">연장 개월<input id="exTerm" class="bass-input" type="number" value="${(ec && ec.proposed_term_months) || 12}"></label>
             </div>
             ${vatTaxBoxHtml("ex", isVatRoomNo(no), Boolean(ct.tax_invoice_requested))}
+            <div style="margin-top:8px;padding:9px 10px;border-radius:10px;background:#f8fafc;border:1px solid #cbd5e1;">
+              <div style="font-size:12.5px;font-weight:800;color:#0f172a;margin-bottom:6px;">💳 계좌 확인 · 수정 (계약서 기재)</div>
+              <div style="display:grid;gap:6px;">
+                <label class="r3-fld">임차료 수납 계좌 (임대인)<input id="exLessorAcct" class="bass-input" value="${Bass.escapeHtml(exLessorAcct0)}" placeholder="예: 국민 123456-01-789012 홍길동"></label>
+                <label class="r3-fld">보증금 환불 계좌 (임차인)<input id="exRefundAcct" class="bass-input" value="${Bass.escapeHtml(exRefundAcct0)}" placeholder="예: 신한 110-123-456789 (임차인도 서명 시 수정 가능)"></label>
+              </div>
+            </div>
             <div style="display:grid;gap:8px;margin-top:10px;">
               <button id="exCopy2" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:48px;font-size:15px;">📞 재계약 조건 저장 · 임차인 호출 문자</button>
               ${ec && ec.cosign_session_id ? `<a class="bass-btn" href="/rent3_contract/?session=${Bass.escapeHtml(ec.cosign_session_id)}&role=lessor&chat=1" style="display:flex;align-items:center;justify-content:center;width:100%;min-height:44px;text-decoration:none;box-sizing:border-box;">🤝 재계약방 바로 입장 →</a>` : ""}
@@ -728,7 +740,9 @@
           Bass.updateAppAlert("warning", `월세는 법정 5% 상한(${fmtWon(maxRent)}) 이내로 입력해 주세요.`);
           return null;
         }
-        return { d, rt, fe, tm, ...readExVatTax() };
+        const lessor_account = ($m("exLessorAcct") && $m("exLessorAcct").value || "").trim();
+        const tenant_refund_account = ($m("exRefundAcct") && $m("exRefundAcct").value || "").trim();
+        return { d, rt, fe, tm, lessor_account, tenant_refund_account, ...readExVatTax() };
       };
       const openOrSyncRenewal = async (v) => {
         return await Bass.api(APP_ID, "/expiry/preview-renewal", {
@@ -738,6 +752,8 @@
             proposed_deposit: v.d, proposed_monthly_rent: v.rt,
             proposed_maintenance_fee: v.fe, proposed_term_months: v.tm,
             vat_target: v.vat_target, vat_separate: v.vat_separate, tax_invoice_requested: v.tax_invoice_requested,
+            lessor_account: v.lessor_account,
+            tenant_refund_account: v.tenant_refund_account,
             renewal_note: "전출의사가 없으셔서 연장 재계약 조건을 사전 예고드립니다.", open_cosign_session: true,
           },
         });
@@ -1663,10 +1679,16 @@
           ${ai ? `<div>AI 추출: 열람일 ${E(ai.viewed_at || "-")} · 소유자 ${E(ai.owner_name || "-")} · 근저당 ${fmtWon(ai.mortgage_total)} · 압류/신탁 ${E(ai.seizure_or_trust || "없음")}</div>` : ""}
           ${ai && ai.has_file ? `<div style="margin-top:6px;"><button type="button" id="raViewTenantRegDoc" class="bass-btn bass-btn--sm" style="background:#fff;">📄 임차인이 올린 등기부등본 보기 ↗</button></div>` : ""}
         </div>
-        <div style="padding:10px 12px;border-radius:10px;background:#eff6ff;border:1.5px solid #93c5fd;color:#1e3a8a;font-size:13px;line-height:1.6;margin-bottom:12px;">
+        <div style="padding:10px 12px;border-radius:10px;background:#eff6ff;border:1.5px solid #93c5fd;color:#1e3a8a;font-size:13px;line-height:1.6;margin-bottom:10px;">
           <div style="font-weight:800;margin-bottom:2px;">🛋️ 임차인 옵션 · 시설 상태 의견</div>
           <div>${E(rn.tenant_option_opinion || "현 상태 이상 없음 (기존 옵션·시설 그대로 연장)")}</div>
           ${opts.length ? `<div style="margin-top:4px;font-size:11.5px;color:#475569;">호실 옵션: ${E(opts.join(", "))}</div>` : ""}
+        </div>
+        <div style="padding:10px 12px;border-radius:10px;background:#f8fafc;border:1.5px solid #cbd5e1;font-size:12.5px;line-height:1.55;margin-bottom:12px;">
+          <div style="font-weight:800;color:#0f172a;margin-bottom:6px;">💳 수납 · 환불 계좌 최종 확인 및 수정</div>
+          <label class="r3-fld" style="margin-bottom:6px;">임차료 수납 계좌 (임대인)<input id="raLessorAcct" class="bass-input" value="${E(rn.lessor_account || (S.dash && S.dash.lessor && S.dash.lessor.account_number) || "")}" placeholder="예: 국민 123456-01-789012 홍길동"></label>
+          <label class="r3-fld">보증금 환불 계좌 (임차인 확인·제출분)<input id="raRefundAcct" class="bass-input" value="${E(rn.tenant_refund_account || "")}" placeholder="예: 신한 110-123-456789 홍길동"></label>
+          <div style="font-size:11.5px;color:#64748b;margin-top:4px;">위 계좌가 연장 계약서 PDF에 그대로 기재되며 임차인 정보에도 반영됩니다.</div>
         </div>
         <label style="display:flex;gap:8px;align-items:flex-start;padding:9px 10px;border-radius:10px;border:1px solid #cbd5e1;margin-bottom:8px;cursor:pointer;font-size:13px;">
           <input type="checkbox" id="raChkReg" style="margin-top:3px;width:17px;height:17px;flex:none;">
@@ -1736,6 +1758,8 @@
         return;
       }
       const memo = (wrap.querySelector("#raMemo").value || "").trim();
+      const lessorAcct = (wrap.querySelector("#raLessorAcct")?.value || "").trim();
+      const refundAcct = (wrap.querySelector("#raRefundAcct")?.value || "").trim();
       const sigImage = raPad.toDataURL();
       Bass.withLock(this, async () => {
         const done = await Bass.request(`/api/rent3_contract/sessions/${encodeURIComponent(rn.id)}/lessor-renewal-approve`, {
@@ -1744,6 +1768,8 @@
             registry_checked: true,
             opinion_checked: true,
             lessor_memo: memo,
+            lessor_account: lessorAcct,
+            tenant_refund_account: refundAcct,
             signature_name: rn.lessor_name || "",
             signature_image: sigImage,
           },
@@ -2028,6 +2054,8 @@
     const term0 = Number((ecPrev && ec.proposed_term_months) || nt.lease_term_months || 12);
     const curClean = Number(ct.cleaning_fee || 0);
     const clean0 = nt.cleaning_fee != null ? Number(nt.cleaning_fee) : curClean;
+    const lessorAcct0 = (liveRen && liveRen.lessor_account) || nt.lessor_account || ct.lessor_account || (S.dash && S.dash.lessor && S.dash.lessor.account_number) || "";
+    const refundAcct0 = (liveRen && liveRen.tenant_refund_account) || nt.tenant_refund_account || ct.tenant_refund_account || (r.tenant && r.tenant.account_number) || "";
     const phone = ct.tenant_phone || (r.tenant && r.tenant.phone) || "";
     const isActivated = Boolean(r.tenant_activated);
     const optList = (Array.isArray(r.option_list) ? r.option_list : [])
@@ -2078,6 +2106,14 @@
           <label class="r3-fld">퇴실 청소비(원) <small class="bass-muted">0 = 약정 없음</small><input id="rnClean" class="bass-input" type="number" min="0" value="${clean0}"></label>
         </div>
         ${vatTaxBoxHtml("rn", isVatRoomNo(no), Boolean(nt.tax_invoice_requested != null ? nt.tax_invoice_requested : ct.tax_invoice_requested))}
+        <div style="margin-top:8px;padding:10px 11px;border-radius:10px;background:#f8fafc;border:1px solid #cbd5e1;">
+          <div style="font-size:12.5px;font-weight:800;color:#0f172a;margin-bottom:6px;">💳 계좌 확인 · 수정 (계약서 기재)</div>
+          <div style="display:grid;gap:6px;">
+            <label class="r3-fld">임차료 수납 계좌 (임대인)<input id="rnLessorAcct" class="bass-input" value="${E(lessorAcct0)}" placeholder="예: 국민 123456-01-789012 홍길동"></label>
+            <label class="r3-fld">보증금 환불 계좌 (임차인)<input id="rnRefundAcct" class="bass-input" value="${E(refundAcct0)}" placeholder="예: 신한 110-123-456789 홍길동"></label>
+          </div>
+          <div style="font-size:11.5px;color:#64748b;margin-top:4px;">임차인도 연장 서명 화면에서 본인 보증금 환불 계좌를 직접 확인·수정할 수 있습니다.</div>
+        </div>
         <label class="r3-fld" style="margin-top:8px;">연장 안내 메모 (선택)<input id="rnNote" class="bass-input" value="${E((ec && ec.renewal_note) || "")}" placeholder="예: 기존 조건 유지 또는 5% 이내 조정 연장 안내"></label>
         <div style="display:grid;gap:8px;margin-top:12px;">
           ${actionBtns}
@@ -2124,6 +2160,8 @@
       const tm = Math.max(1, Number($m("rnTerm").value || 12));
       const note = ($m("rnNote").value || "").trim();
       const cl = Math.max(0, Number($m("rnClean").value || 0));
+      const lessor_account = ($m("rnLessorAcct") && $m("rnLessorAcct").value || "").trim();
+      const tenant_refund_account = ($m("rnRefundAcct") && $m("rnRefundAcct").value || "").trim();
       if (cl > d) {
         Bass.updateAppAlert("warning", "퇴실 청소비는 보증금 이내로 입력해 주세요.");
         return null;
@@ -2136,7 +2174,7 @@
         Bass.updateAppAlert("warning", `월세는 법정 5% 상한(${fmtWon(maxRent)}) 이내로 입력해 주세요.`);
         return null;
       }
-      return { d, rt, fe, tm, note, cl, ...readRnVatTax() };
+      return { d, rt, fe, tm, note, cl, lessor_account, tenant_refund_account, ...readRnVatTax() };
     };
     const startOrSyncRenewal = async (v) => {
       return await Bass.api(APP_ID, "/expiry/preview-renewal", {
@@ -2152,6 +2190,8 @@
           vat_target: v.vat_target,
           vat_separate: v.vat_separate,
           tax_invoice_requested: v.tax_invoice_requested,
+          lessor_account: v.lessor_account,
+          tenant_refund_account: v.tenant_refund_account,
           renewal_note: v.note || "기존 임차인 연장 재계약 조건을 안내드립니다.",
           open_cosign_session: true,
         },

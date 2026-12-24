@@ -93,6 +93,7 @@ class GuestRenewalSignReq(BaseModel):
     signature_image: str = ""
     option_checked: bool = False
     option_opinion: str = ""
+    tenant_refund_account: Optional[str] = None
 
 
 class GuestRenewalAiReq(BaseModel):
@@ -108,6 +109,8 @@ class LessorRenewalApproveReq(BaseModel):
     lessor_memo: str = ""
     signature_name: str = ""
     signature_image: str = ""
+    lessor_account: Optional[str] = None
+    tenant_refund_account: Optional[str] = None
 
 
 class LessorRenewalReturnReq(BaseModel):
@@ -277,6 +280,7 @@ def _guest_renewal_view(s: CoSignSession, rtok: str, verified: bool = False) -> 
         "expiry_date": exp_est,
         "lease_term_months": months,
         "special_terms": str(t_info.get("special_terms") or "") if verified else "",
+        **({"lessor_account": s.lessor_account or "", "tenant_refund_account": s.tenant_refund_account or ""} if verified else {}),
     })
 
     sup_id, sup_url = _find_superseded_renewal(s)
@@ -288,6 +292,8 @@ def _guest_renewal_view(s: CoSignSession, rtok: str, verified: bool = False) -> 
         "building_address": s.building_address,
         "room_no": s.room_no,
         "lessor_name": s.lessor_name,
+        "lessor_account": (s.lessor_account or "") if verified else "",
+        "tenant_refund_account": (s.tenant_refund_account or "") if verified else "",
         "tenant_name": raw_name if verified else _mask_name(raw_name),
         "tenant_phone": raw_phone if verified else masked_phone,
         "tenant_activated": tenant_activated,
@@ -445,6 +451,7 @@ def guest_renewal_sign(session_id: str, req: GuestRenewalSignReq, request: Reque
         signature_image=req.signature_image,
         option_checked=req.option_checked,
         option_opinion=req.option_opinion,
+        tenant_refund_account=req.tenant_refund_account,
         app_source=APP_SRC,
     )
     return {
@@ -810,6 +817,8 @@ def pending_renewal_approvals(request: Request, branch: str = "main") -> Dict[st
             "lease_term_months": int(t_info.get("lease_term_months") or 12),
             "move_in_date": str(t_info.get("move_in_date") or ""),
             "lessor_name": s.lessor_name,
+            "lessor_account": s.lessor_account or "",
+            "tenant_refund_account": s.tenant_refund_account or "",
             "lessor_registry_attested_at": s.lessor_registry_attested_at or "",
             "renewal_registry_checked_at": s.renewal_registry_checked_at or "",
             "renewal_registry_ai": {
@@ -848,6 +857,8 @@ def lessor_renewal_approve(session_id: str, req: LessorRenewalApproveReq, reques
         lessor_memo=req.lessor_memo,
         signature_name=req.signature_name,
         signature_image=req.signature_image,
+        lessor_account=req.lessor_account,
+        tenant_refund_account=req.tenant_refund_account,
         app_source=APP_SRC,
     )
     ct = res.get("contract") or {}
