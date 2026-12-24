@@ -201,6 +201,8 @@ def get_dashboard(request: Request, branch: str = "main", up_to_ym: Optional[str
                     "rent": x.rent_amount,
                     "fee": x.maintenance_amount,
                     "total": x.total_amount,
+                    "method": x.method or "TRANSFER",
+                    "cash_receipt_no": "" if (not x.cash_receipt_no or str(x.cash_receipt_no).startswith("CASH-")) else str(x.cash_receipt_no),
                     "grp": x.deposit_group_id,
                     "grp_n": len([y for y in pays if x.deposit_group_id and y.deposit_group_id == x.deposit_group_id]),
                 }

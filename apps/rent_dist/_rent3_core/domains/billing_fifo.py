@@ -190,6 +190,7 @@ class FifoPaymentEngine:
         app_source: str = "rent3_lessor",
         target_ym: Optional[str] = None,
         target_months: Optional[List[str]] = None,
+        cash_receipt_no: str = "",
     ) -> Dict[str, Any]:
         """입금을 '월 칸'에 채운다. target_ym 이 있으면 그 달의 빈칸(미납)부터, 없으면 가장 오래된 미납 달부터 채우고,
         한 입금이 여러 달에 걸치면 달마다 납부 건을 하나씩 만들어 각 건에 자기 청구월을 적는다(건이 달을 가로질러 숨어 있지 않게).
@@ -213,6 +214,11 @@ class FifoPaymentEngine:
 
         p_date = paid_date or date_today().isoformat()
         p_name = (payer_name or contract.tenant_name or "세입자").strip()
+        cash_no = ""
+        if (cash_receipt_no or "").strip():
+            cash_no = re.sub(r"\D", "", cash_receipt_no)
+            if not 6 <= len(cash_no) <= 12:
+                raise DomainError("현금영수증 승인번호는 숫자 6~12자리로 입력해 주세요.")
         base_key = f"{room.id}:{p_name}:{amount}:{p_date}:{raw_sms.strip()[:40]}"
         idem_key = base_key
 
@@ -309,6 +315,7 @@ class FifoPaymentEngine:
                 total_amount=a["allocated"],
                 payment_kind="MONTHLY_RENT",
                 method=method,
+                cash_receipt_no=cash_no,
                 allocated_months=[{k: v for k, v in a.items() if k != "_row"}],
                 idempotency_key=(f"{idem_key}:{a['ym']}" if multi else idem_key),
                 deposit_group_id=group_id,

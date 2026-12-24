@@ -37,6 +37,7 @@ class CollectPaymentReq(BaseModel):
     payer_name: str = ""
     paid_date: Optional[str] = None
     method: str = "TRANSFER"
+    cash_receipt_no: str = ""
     up_to_ym: Optional[str] = None
     target_ym: Optional[str] = None  # 채울 달(미납으로 표시된 달). 비우면 가장 오래된 미납 달부터
     target_months: Optional[List[str]] = None   # 여러 달을 체크해 수납할 때(체크한 달의 미납 합계 이하만 받는다)
@@ -58,6 +59,8 @@ class PayEditReq(BaseModel):
     rent_amount: int = 0
     maintenance_amount: int = 0
     billing_month: str = ""          # 비우면 그대로, 값이 있으면 그 달로 옮긴다(그 달의 빈 자리가 충분해야 한다)
+    method: Optional[str] = None     # 납부수단: TRANSFER / BANK_SMS / CASH / CARD / AUTO_DEBIT
+    cash_receipt_no: Optional[str] = None  # 실제 국세청 현금영수증 승인번호(숫자 6~12자리, 비우면 삭제)
 
 
 class PayDeleteReq(BaseModel):
@@ -141,6 +144,7 @@ def collect_payment(req: CollectPaymentReq, request: Request):
         payer_name=req.payer_name,
         paid_date=req.paid_date,
         method=req.method,
+        cash_receipt_no=req.cash_receipt_no,
         up_to_ym=req.up_to_ym,
         app_source="rent3_lessor_pin" if pc else APP_SRC,
         target_ym=req.target_ym,
@@ -257,6 +261,8 @@ def payment_ledger_state(branch: str = "main", room_no: str = ""):
                 "billing_month": p.billing_month,
                 "paid_date": p.paid_date,
                 "total": p.total_amount,
+                "method": p.method or "TRANSFER",
+                "cash_receipt_no": "" if (not p.cash_receipt_no or str(p.cash_receipt_no).startswith("CASH-")) else str(p.cash_receipt_no),
                 "source": source(p),
                 "created_at": p.created_at,
                 "allocated_months": [a.get("ym") for a in (p.allocated_months or [])],
@@ -321,6 +327,20 @@ def edit_payment(req: PayEditReq):
     pay.rent_amount = req.rent_amount
     pay.maintenance_amount = req.maintenance_amount
     pay.total_amount = new_total
+    if req.method is not None and req.method.strip():
+        m_val = req.method.strip().upper()
+        if m_val not in ("TRANSFER", "BANK_SMS", "CASH", "CARD", "AUTO_DEBIT"):
+            raise DomainError("지원하지 않는 납부수단입니다 (계좌이체·문자·현금·카드·자동이체 중 선택).")
+        pay.method = m_val
+    if req.cash_receipt_no is not None:
+        raw_cr = req.cash_receipt_no.strip()
+        if not raw_cr:
+            pay.cash_receipt_no = ""
+        else:
+            cr_digits = re.sub(r"\D", "", raw_cr)
+            if not 6 <= len(cr_digits) <= 12:
+                raise DomainError("현금영수증 승인번호는 숫자 6~12자리로 입력해 주세요.")
+            pay.cash_receipt_no = cr_digits
     if moving:
         pay.billing_month = new_ym
     pay.allocated_months = [{"ym": (pay.billing_month or "")[:7], "allocated": new_total, "cleared": False}] if not legacy else pay.allocated_months

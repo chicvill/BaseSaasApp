@@ -503,6 +503,19 @@ class TaxInvoiceAndCertMixin(TaxSummaryMixin):
             ])
         return buf.getvalue()
 
+    PAYMENT_METHOD_LABELS: Dict[str, str] = {
+        "TRANSFER": "계좌이체",
+        "BANK_SMS": "계좌이체(문자)",
+        "CASH": "현금",
+        "CARD": "카드",
+        "AUTO_DEBIT": "자동이체",
+    }
+
+    @classmethod
+    def payment_method_label(cls, method: Optional[str]) -> str:
+        code = str(method or "").strip().upper()
+        return cls.PAYMENT_METHOD_LABELS.get(code, method or "-")
+
     @classmethod
     def build_tenant_tax_certificate(cls, contract_id: str, year: Optional[int] = None) -> Dict[str, Any]:
         """조세특례제한법 제95조의2 월세 세액공제(15%·17%) 참고용 납부확인서 데이터.
@@ -576,6 +589,7 @@ class TaxInvoiceAndCertMixin(TaxSummaryMixin):
                     "amount": p.total_amount,
                     "cash_receipt_no": real_cash_no(p.cash_receipt_no),
                     "method": p.method,
+                    "method_label": cls.payment_method_label(p.method),
                 }
                 for p in pays
             ],
