@@ -71,7 +71,7 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertIn("chat.js?v=20261222a", rt.text)
         self.assertIn("r3_renewal_diff.js?v=20261217a", rt.text)
         self.assertIn("r3_voice_guide.js?v=20261222a", rt.text)
-        self.assertIn("myhome.js?v=20261223a", rt.text)
+        self.assertIn("myhome.js?v=20261224a", rt.text)
         self.assertIn("r3_notify.js?v=20261216a", rt.text)
         self.assertIn("r3_chat_hub.js?v=20261216e", rt.text)
         self.assertIn("app.js?v=20261216a", rt.text)
@@ -1543,6 +1543,12 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertIn("downloadTenantCertificatePdf", mh_js)
         self.assertIn("/certificate.pdf", mh_js)
         self.assertIn("btnDownloadCertPdf", mh_js)
+        self.assertNotIn("납부수단", mh_js)
+        self.assertNotIn("현금영수증 승인번호", mh_js)
+        with open(os.path.join(ROOT, "apps", "rent_dist", "_rent3_core", "contract_pdf.py"), encoding="utf-8") as pf:
+            pdf_py = pf.read()
+        self.assertNotIn('th("납부수단")', pdf_py)
+        self.assertNotIn('th("현금영수증 승인번호")', pdf_py)
 
     def test_new_and_renewal_contracts_vat_tax_invoice_controls_and_pdf(self):
         """신규·연장 계약서 완전 자동 부가세 규칙(비주거=포함, 주거=면세, 세금계산서 요청=10% 별도)·비교표·PDF 검증."""

@@ -517,8 +517,6 @@ def build_tax_certificate_pdf(cert: Dict[str, Any]) -> bytes:
     pay_rows: List[List[Any]] = [[
         th("귀속년월"),
         th("납부일자"),
-        th("납부수단"),
-        th("현금영수증 승인번호"),
         th("순수 월세(공제대상)", s_th_r),
         th("관리비(제외)", s_th_r),
         th("납부합계", s_th_r),
@@ -532,8 +530,6 @@ def build_tax_certificate_pdf(cert: Dict[str, Any]) -> bytes:
             pay_rows.append([
                 p(item.get("billing_month") or "-"),
                 p(item.get("paid_date") or "-"),
-                p(item.get("method") or "-"),
-                p(item.get("cash_receipt_no") or "계좌이체 증빙(미발급)"),
                 p(_won(r_amt), s_td_r),
                 p(_won(item.get("maintenance_amount") or 0), s_td_r),
                 p(_won(item.get("amount") or 0), s_td_r),
@@ -541,32 +537,30 @@ def build_tax_certificate_pdf(cert: Dict[str, Any]) -> bytes:
         pay_rows.append([
             th(f"합계 ({len(pays)}건)"),
             p(""),
-            p(""),
-            p(""),
             th(_won(rent_only), s_th_r),
             th(_won(maint_paid), s_th_r),
             th(_won(total_paid), s_th_r),
         ])
     else:
-        pay_rows.append([p("해당 연도의 월세 납부 내역이 없습니다."), "", "", "", "", "", ""])
+        pay_rows.append([p("해당 연도의 월세 납부 내역이 없습니다."), "", "", "", ""])
 
     pay_tbl = Table(
         pay_rows,
-        colWidths=[20 * mm, 24 * mm, 20 * mm, 42 * mm, 28 * mm, 23 * mm, 25 * mm],
+        colWidths=[28 * mm, 34 * mm, 44 * mm, 36 * mm, 40 * mm],
         repeatRows=1,
     )
     pay_style = [
         ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#94a3b8")),
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f1f5f9")),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("LEFTPADDING", (0, 0), (-1, -1), 4),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+        ("LEFTPADDING", (0, 0), (-1, -1), 5),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 5),
         ("TOPPADDING", (0, 0), (-1, -1), 4),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
     ]
     if pays:
         pay_style.append(("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#eff6ff")))
-        pay_style.append(("SPAN", (0, -1), (3, -1)))
+        pay_style.append(("SPAN", (0, -1), (1, -1)))
     else:
         pay_style.append(("SPAN", (0, 1), (-1, 1)))
     pay_tbl.setStyle(TableStyle(pay_style))
