@@ -1,0 +1,887 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rent3 임대관리인용 공식 홍보 광고지 (A4)</title>
+  <meta name="description" content="중개수수료 0원 직거래 계약, 임차료 수납·채팅·주택임대사업자·법인관리, 연말정산 PDF, 현관 도착 자동문 열림까지 — Rent3 스마트 임대관리 플랫폼">
+  <link rel="icon" type="image/png" sizes="192x192" href="/rent3_promo/icon-192.png">
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 0;
+    }
+
+    :root {
+      --navy: #0b2459;
+      --blue: #1d4ed8;
+      --blue-bright: #2563eb;
+      --sky: #eff6ff;
+      --teal: #047857;
+      --teal-soft: #ecfdf5;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+      --ink: #0f172a;
+      --slate: #475569;
+      --line: #dbe4f0;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--ink);
+      background: #dbe3ef;
+      line-height: 1.42;
+      word-break: keep-all;
+      overflow-wrap: break-word;
+    }
+
+    /* 화면 전용 상단 도구 모음 (인쇄 시 자동 숨김) */
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(15, 23, 42, 0.94);
+      backdrop-filter: blur(8px);
+      color: #fff;
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.25);
+    }
+    .toolbar-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+    }
+    .toolbar label {
+      color: #cbd5e1;
+      font-weight: 700;
+    }
+    .toolbar input {
+      background: #1e293b;
+      color: #fff;
+      border: 1px solid #475569;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12.5px;
+      font-family: inherit;
+    }
+    .toolbar .btn-print {
+      border: 0;
+      border-radius: 10px;
+      padding: 8px 18px;
+      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+      color: #fff;
+      font-size: 13.5px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.4);
+    }
+    .toolbar .btn-print:hover {
+      filter: brightness(1.08);
+    }
+    .toolbar .btn-back {
+      text-decoration: none;
+      color: #e2e8f0;
+      border: 1px solid #475569;
+      border-radius: 10px;
+      padding: 7px 12px;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+    .toolbar-tip {
+      font-size: 11.5px;
+      color: #93c5fd;
+    }
+
+    /* A4 단면 용지 컨테이너 */
+    .stage {
+      padding: 18px 12px 36px;
+      display: flex;
+      justify-content: center;
+    }
+    .sheet {
+      width: 210mm;
+      height: 297mm;
+      background: #ffffff;
+      box-shadow: 0 22px 60px rgba(15, 23, 42, 0.28);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* 상단 히어로 배너 */
+    .hero {
+      flex: none;
+      background: linear-gradient(135deg, #091d4a 0%, #133991 52%, #1e56d9 100%);
+      color: #ffffff;
+      padding: 7.5mm 10.5mm 6.5mm;
+      position: relative;
+      overflow: hidden;
+    }
+    .hero::before {
+      content: "";
+      position: absolute;
+      right: -18mm;
+      top: -18mm;
+      width: 72mm;
+      height: 72mm;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(96, 165, 250, 0.28) 0%, rgba(96, 165, 250, 0) 70%);
+      pointer-events: none;
+    }
+    .hero::after {
+      content: "";
+      position: absolute;
+      right: 10mm;
+      bottom: -8mm;
+      width: 48mm;
+      height: 48mm;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(16, 185, 129, 0.24) 0%, rgba(16, 185, 129, 0) 70%);
+      pointer-events: none;
+    }
+    .hero-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 3.2mm;
+      position: relative;
+      z-index: 2;
+    }
+    .brand-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      padding: 3.5px 10px;
+      border-radius: 999px;
+      font-size: 9pt;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+    }
+    .target-tag {
+      font-size: 8.4pt;
+      font-weight: 700;
+      color: #bfdbfe;
+      letter-spacing: -0.01em;
+    }
+    .hero-title {
+      margin: 0 0 2mm;
+      font-size: 19.5pt;
+      font-weight: 900;
+      line-height: 1.22;
+      letter-spacing: -0.03em;
+      position: relative;
+      z-index: 2;
+    }
+    .hero-title .hl {
+      color: #fde047;
+    }
+    .hero-sub {
+      margin: 0 0 3.8mm;
+      font-size: 9pt;
+      color: #e0ecff;
+      font-weight: 500;
+      position: relative;
+      z-index: 2;
+      white-space: nowrap;
+    }
+    .hero-pills {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 2.8mm;
+      position: relative;
+      z-index: 2;
+    }
+    .hero-pill {
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      border-radius: 9px;
+      padding: 2.2mm 3mm;
+      display: flex;
+      align-items: center;
+      gap: 2.2mm;
+    }
+    .hero-pill__ico {
+      font-size: 13.5pt;
+      line-height: 1;
+      flex: none;
+    }
+    .hero-pill__t {
+      font-size: 8.6pt;
+      font-weight: 800;
+      color: #ffffff;
+      line-height: 1.2;
+    }
+    .hero-pill__s {
+      font-size: 7.2pt;
+      color: #cbd5e1;
+      margin-top: 1px;
+    }
+
+    /* 본문 영역 */
+    .body {
+      flex: 1 1 auto;
+      min-height: 0;
+      padding: 4.8mm 10.5mm 4.5mm;
+      display: flex;
+      flex-direction: column;
+      gap: 3.8mm;
+      background: #f8fafd;
+    }
+
+    /* 섹션 1: 임대인·임차인 공통 직거래 계약 */
+    .common-card {
+      flex: none;
+      background: #ffffff;
+      border: 1.4px solid #bfdbfe;
+      border-radius: 13px;
+      padding: 3.6mm 4.4mm;
+      box-shadow: 0 4px 12px rgba(29, 78, 216, 0.06);
+    }
+    .sec-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 2.6mm;
+    }
+    .sec-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin: 0;
+      font-size: 11.4pt;
+      font-weight: 900;
+      color: var(--navy);
+      letter-spacing: -0.02em;
+    }
+    .sec-chip {
+      font-size: 7.8pt;
+      font-weight: 800;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: #dbeafe;
+      color: #1e40af;
+    }
+    .common-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 2.4mm;
+    }
+    .c-item {
+      background: #f4f8ff;
+      border: 1px solid #dbeafe;
+      border-radius: 9px;
+      padding: 2.5mm 2.5mm;
+    }
+    .c-item__top {
+      font-size: 8.3pt;
+      font-weight: 900;
+      color: #1e3a8a;
+      margin-bottom: 1.2mm;
+      white-space: nowrap;
+      letter-spacing: -0.025em;
+    }
+    .c-item__desc {
+      font-size: 7.5pt;
+      color: #334155;
+      line-height: 1.38;
+      margin: 0;
+    }
+
+    /* 섹션 2: 임대인 vs 임차인 2단 카드 */
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4mm;
+      flex: 1 1 auto;
+      min-height: 0;
+    }
+    .role-card {
+      background: #ffffff;
+      border-radius: 13px;
+      border: 1.4px solid var(--line);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+    }
+    .role-card--lessor {
+      border-color: #93c5fd;
+    }
+    .role-card--tenant {
+      border-color: #6ee7b7;
+    }
+    .role-hdr {
+      flex: none;
+      padding: 3mm 4.2mm;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .role-card--lessor .role-hdr {
+      background: linear-gradient(135deg, #1e3a8a, #2563eb);
+    }
+    .role-card--tenant .role-hdr {
+      background: linear-gradient(135deg, #065f46, #059669);
+    }
+    .role-hdr h2 {
+      margin: 0;
+      font-size: 11pt;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+    }
+    .role-hdr span {
+      font-size: 7.5pt;
+      font-weight: 800;
+      background: rgba(255, 255, 255, 0.18);
+      padding: 2px 7.5px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .role-body {
+      padding: 3.4mm 4.2mm 3.6mm;
+      display: flex;
+      flex-direction: column;
+      gap: 2.4mm;
+      flex: 1;
+    }
+    .feat {
+      display: flex;
+      align-items: flex-start;
+      gap: 2.4mm;
+      padding-bottom: 2.2mm;
+      border-bottom: 1px dashed #e2e8f0;
+    }
+    .feat:last-child {
+      border-bottom: 0;
+      padding-bottom: 0;
+    }
+    .feat__ico {
+      width: 6.8mm;
+      height: 6.8mm;
+      border-radius: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10.5pt;
+      flex: none;
+      margin-top: 1px;
+    }
+    .role-card--lessor .feat__ico {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+    }
+    .role-card--tenant .feat__ico {
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+    }
+    .feat__title {
+      font-size: 9pt;
+      font-weight: 900;
+      color: var(--ink);
+      margin: 0 0 0.6mm;
+      letter-spacing: -0.02em;
+    }
+    .feat__text {
+      font-size: 7.75pt;
+      color: var(--slate);
+      margin: 0;
+      line-height: 1.38;
+    }
+
+    /* 스마트 현관 자동문 강조 박스 */
+    .smart-door-box {
+      margin-top: auto;
+      background: linear-gradient(135deg, #ecfdf5 0%, #e0f2fe 100%);
+      border: 1.5px solid #10b981;
+      border-radius: 10px;
+      padding: 2.8mm 3.2mm;
+    }
+    .smart-door-box__head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      margin-bottom: 1mm;
+    }
+    .smart-door-box__title {
+      font-size: 8.8pt;
+      font-weight: 900;
+      color: #065f46;
+      white-space: nowrap;
+      letter-spacing: -0.02em;
+    }
+    .smart-door-box__badge {
+      font-size: 7pt;
+      font-weight: 800;
+      background: #059669;
+      color: #ffffff;
+      padding: 1.5px 6px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .smart-door-box__desc {
+      margin: 0;
+      font-size: 7.65pt;
+      color: #1e293b;
+      line-height: 1.38;
+    }
+    .smart-door-box__note {
+      margin-top: 1mm;
+      font-size: 7pt;
+      color: #047857;
+      font-weight: 700;
+    }
+
+    /* 임대인 하단 핵심 효과 요약 박스 */
+    .lessor-roi-box {
+      margin-top: auto;
+      background: #eff6ff;
+      border: 1.4px solid #93c5fd;
+      border-radius: 10px;
+      padding: 2.6mm 3mm;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1.6mm;
+      text-align: center;
+    }
+    .roi-k {
+      font-size: 10.5pt;
+      font-weight: 900;
+      color: #1d4ed8;
+      line-height: 1.2;
+    }
+    .roi-l {
+      font-size: 7pt;
+      color: #334155;
+      font-weight: 700;
+      margin-top: 1px;
+      white-space: nowrap;
+    }
+
+    /* 섹션 3: 도입 효과 한눈에 보기 스트립 */
+    .benefit-strip {
+      flex: none;
+      background: #fffbeb;
+      border: 1.3px solid #fcd34d;
+      border-radius: 11px;
+      padding: 2.5mm 4.2mm;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 3.5mm;
+    }
+    .benefit-strip__title {
+      font-size: 8.8pt;
+      font-weight: 900;
+      color: #92400e;
+      white-space: nowrap;
+    }
+    .benefit-strip__items {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1.2mm 3.5mm;
+      font-size: 7.8pt;
+      font-weight: 700;
+      color: #78350f;
+    }
+
+    /* 하단 CTA + QR 푸터 */
+    .footer {
+      flex: none;
+      background: #0f172a;
+      color: #ffffff;
+      padding: 4.5mm 10.5mm;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 5mm;
+    }
+    .footer-left {
+      flex: 1;
+    }
+    .footer-kicker {
+      display: inline-block;
+      font-size: 7.8pt;
+      font-weight: 800;
+      color: #fde047;
+      margin-bottom: 1mm;
+    }
+    .footer-cta {
+      margin: 0 0 1.6mm;
+      font-size: 12.6pt;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      line-height: 1.25;
+    }
+    .footer-contacts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 2mm 4.5mm;
+      font-size: 8.8pt;
+      font-weight: 700;
+      color: #e2e8f0;
+    }
+    .footer-contacts strong {
+      color: #93c5fd;
+    }
+    .footer-sub {
+      margin-top: 1.4mm;
+      font-size: 7.3pt;
+      color: #94a3b8;
+    }
+    .qr-card {
+      background: #ffffff;
+      color: #0f172a;
+      border-radius: 10px;
+      padding: 2.4mm 2.8mm;
+      display: flex;
+      align-items: center;
+      gap: 2.6mm;
+      flex: none;
+    }
+    .qr-box {
+      width: 21mm;
+      height: 21mm;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #ffffff;
+    }
+    .qr-box img, .qr-box canvas, .qr-box svg {
+      width: 21mm !important;
+      height: 21mm !important;
+      display: block;
+    }
+    .qr-meta {
+      font-size: 7.5pt;
+      line-height: 1.38;
+      width: 27mm;
+    }
+    .qr-meta strong {
+      display: block;
+      font-size: 8.3pt;
+      color: #1d4ed8;
+      margin-bottom: 0.8mm;
+    }
+
+    @media print {
+      html, body {
+        background: #ffffff !important;
+        width: 210mm;
+        height: 297mm;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .stage {
+        padding: 0 !important;
+        margin: 0 !important;
+        display: block;
+      }
+      .sheet {
+        box-shadow: none !important;
+        margin: 0 !important;
+        width: 210mm;
+        height: 297mm;
+        page-break-after: avoid;
+      }
+    }
+
+    @media screen and (max-width: 820px) {
+      .stage {
+        padding: 8px;
+        overflow-x: auto;
+        justify-content: flex-start;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- 화면 전용 도구 모음 (인쇄/PDF 저장 시 자동 숨김) -->
+  <div class="toolbar no-print">
+    <a class="btn-back" href="/rent3_promo/">← 홍보 허브</a>
+    <div class="toolbar-group">
+      <label for="inpPhone">문의전화</label>
+      <input id="inpPhone" type="text" value="010-3269-3343" style="width:130px;">
+    </div>
+    <div class="toolbar-group">
+      <label for="inpUrl">접속주소</label>
+      <input id="inpUrl" type="text" value="https://rent3.chicvill.store/rent3_promo/" style="width:240px;">
+    </div>
+    <button type="button" class="btn-print" onclick="window.print()">🖨️ A4 인쇄 / PDF 저장</button>
+    <span class="toolbar-tip">※ 인쇄 설정에서 <strong>배경 그래픽 체크 · 여백 없음</strong> 권장</span>
+  </div>
+
+  <main class="stage">
+    <article class="sheet" aria-label="Rent3 임대관리인용 공식 광고지">
+
+      <!-- 상단 히어로 -->
+      <header class="hero">
+        <div class="hero-top">
+          <div class="brand-badge">🏠 MQnet Rent3 · 스마트 임대관리 플랫폼</div>
+          <div class="target-tag">원룸 · 다세대 · 다가구 · 오피스텔 · 상가 임대관리인 전용 안내</div>
+        </div>
+        <h1 class="hero-title">
+          <span class="hl">중개수수료 0원</span> 직거래 계약부터<br>
+          수납 · 세무 · 스마트 현관 자동문까지 한 번에!
+        </h1>
+        <p class="hero-sub">
+          복잡한 엑셀 장부·종이 계약서·번거로운 중개 절차는 이제 끝 — <strong>임대관리인과 입주자 모두가 편해지는 올인원 임대관리 솔루션</strong>
+        </p>
+        <div class="hero-pills">
+          <div class="hero-pill">
+            <div class="hero-pill__ico">🤝</div>
+            <div>
+              <div class="hero-pill__t">복비 0원 직거래 계약</div>
+              <div class="hero-pill__s">신규 · 연장 계약서 PDF 즉시 발급</div>
+            </div>
+          </div>
+          <div class="hero-pill">
+            <div class="hero-pill__ico">📊</div>
+            <div>
+              <div class="hero-pill__t">수납 · 임대사업자 · 법인관리</div>
+              <div class="hero-pill__s">자동 수납 · 렌트홈 · 세무 일괄 지원</div>
+            </div>
+          </div>
+          <div class="hero-pill">
+            <div class="hero-pill__ico">🚪</div>
+            <div>
+              <div class="hero-pill__t">현관 도착 자동문 열림</div>
+              <div class="hero-pill__s">전용 하드웨어 연동 핸즈프리 출입</div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- 본문 -->
+      <div class="body">
+
+        <!-- 1. 임대인 & 임차인 공통 -->
+        <section class="common-card">
+          <div class="sec-head">
+            <h2 class="sec-title">🤝 임대인 · 임차인 모두를 위한 안심 직거래 계약</h2>
+            <span class="sec-chip">중개수수료(복비) 0원 · 신규 &amp; 연장 지원</span>
+          </div>
+          <div class="common-grid">
+            <div class="c-item">
+              <div class="c-item__top">📝 신규 · 연장 직거래</div>
+              <p class="c-item__desc">부동산 중개 없이 스마트폰으로 신규 가계약·본계약부터 만기 연장 재계약까지 간편 체결</p>
+            </div>
+            <div class="c-item">
+              <div class="c-item__top">🛡️ AI 등기부 당일 검증</div>
+              <p class="c-item__desc">계약 직전 등기부등본·건축물대장을 AI가 자동 판독해 소유자·근저당·권리 변동 즉시 확인</p>
+            </div>
+            <div class="c-item">
+              <div class="c-item__top">✍️ 자필 서명 · PDF 봉인</div>
+              <p class="c-item__desc">임대인·임차인 자필 전자서명 후 위변조 방지 해시(SHA-256)가 적용된 A4 표준 계약서 자동 발급</p>
+            </div>
+            <div class="c-item">
+              <div class="c-item__top">⚖️ 5% 상한 · 계좌관리</div>
+              <p class="c-item__desc">연장 시 법정 5% 인상 상한·변경 비교표 자동 계산, 수납계좌·보증금 환불계좌 확인 및 수정 지원</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. 임대인 vs 임차인 2단 구성 -->
+        <section class="two-col">
+
+          <!-- 왼쪽: 임대인 / 임대관리인 -->
+          <div class="role-card role-card--lessor">
+            <div class="role-hdr">
+              <h2>👔 임대인 · 임대관리인 기능</h2>
+              <span>업무 자동화</span>
+            </div>
+            <div class="role-body">
+              <div class="feat">
+                <div class="feat__ico">💰</div>
+                <div>
+                  <div class="feat__title">임차료 · 관리비 스마트 수납 관리</div>
+                  <p class="feat__text">은행 입금 문자 자동 인식, 호실별 납부·미납·연체(선입선출) 자동 정산, 만기 D-Day 예고 및 일괄 문자·푸시 알림을 원클릭으로 처리합니다.</p>
+                </div>
+              </div>
+              <div class="feat">
+                <div class="feat__ico">💬</div>
+                <div>
+                  <div class="feat__title">임차인 1:1 실시간 채팅 · A/S 이력 관리</div>
+                  <p class="feat__text">개인 연락처 혼선 없이 호실별 채팅으로 민원·고장 수리 사진과 처리 상태를 한곳에서 체계적으로 기록·관리합니다.</p>
+                </div>
+              </div>
+              <div class="feat">
+                <div class="feat__ico">🏛️</div>
+                <div>
+                  <div class="feat__title">지자체 주택임대사업자 등록 · 의무 관리</div>
+                  <p class="feat__text">등록 민간임대주택의 <strong>임대료 5% 증액 제한 검증</strong>, <strong>렌트홈 3개월 변경신고 D-Day 알림</strong>, 임대 의무기간 트래커와 보증보험 관리를 지원합니다.</p>
+                </div>
+              </div>
+              <div class="feat">
+                <div class="feat__ico">🏢</div>
+                <div>
+                  <div class="feat__title">법인 임대관리 및 세무 · 경비 결산</div>
+                  <p class="feat__text"><strong>법인 임대 전용 모듈(Rent3 Corp)</strong> 연동, 비주거용 부가세 자동 판정, 홈택스 전자세금계산서 CSV 일괄발급, 지출경비·관리비 산출근거 및 면세 사업장현황신고까지 완벽 지원합니다.</p>
+                </div>
+              </div>
+
+              <div class="lessor-roi-box">
+                <div>
+                  <div class="roi-k">0원</div>
+                  <div class="roi-l">직거래 중개수수료</div>
+                </div>
+                <div>
+                  <div class="roi-k">1클릭</div>
+                  <div class="roi-l">수납 · 세무 · 만기관리</div>
+                </div>
+                <div>
+                  <div class="roi-k">100%</div>
+                  <div class="roi-l">모바일 · PC 실시간 연동</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 오른쪽: 임차인(입주자) -->
+          <div class="role-card role-card--tenant">
+            <div class="role-hdr">
+              <h2>🏠 임차인(입주자) 편의 기능</h2>
+              <span>만족도 · 재계약 UP</span>
+            </div>
+            <div class="role-body">
+              <div class="feat">
+                <div class="feat__ico">📋</div>
+                <div>
+                  <div class="feat__title">월세 · 관리비 수납내역 실시간 확인</div>
+                  <p class="feat__text">매달 낸 월세·관리비 입금 확인 여부, 계약서 원본 PDF, 만기 일정까지 앱에서 언제든 투명하게 조회할 수 있습니다.</p>
+                </div>
+              </div>
+              <div class="feat">
+                <div class="feat__ico">🔧</div>
+                <div>
+                  <div class="feat__title">고장 · 수리(A/S) 접수 및 임대인 1:1 채팅</div>
+                  <p class="feat__text">누수·보일러·가전 고장 시 현장 사진을 올려 간편 접수하고, 임대인과 실시간 채팅으로 수리 일정과 완료 결과를 바로 확인합니다.</p>
+                </div>
+              </div>
+              <div class="feat">
+                <div class="feat__ico">🧾</div>
+                <div>
+                  <div class="feat__title">연말정산 월세 납부확인서 PDF 원클릭 출력</div>
+                  <p class="feat__text">연말정산 때마다 임대인에게 별도 요청할 필요 없이, 순수 월세·관리비가 구분된 <strong>연말정산용 A4 납부확인서 PDF</strong>를 즉시 저장·출력합니다.</p>
+                </div>
+              </div>
+
+              <!-- 스마트 현관 자동문 하이라이트 -->
+              <div class="smart-door-box">
+                <div class="smart-door-box__head">
+                  <div class="smart-door-box__title">🚪 현관 도착 자동문 열림</div>
+                  <span class="smart-door-box__badge">스마트 출입 옵션</span>
+                </div>
+                <p class="smart-door-box__desc">
+                  양손에 장바구니·택배를 들고 있어도 스마트폰을 꺼낼 필요 없이 <strong>건물 공동현관에 도착하면 문이 자동으로 열립니다.</strong> 비밀번호 유출·카드 분실 걱정 없는 쾌적한 출입으로 건물의 임대 경쟁력을 한 단계 높여줍니다.
+                </p>
+                <div class="smart-door-box__note">
+                  ※ 공동현관에 별도 전용 하드웨어 설치 및 임차인 앱 등록 완료 시 이용 가능합니다.
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </section>
+
+        <!-- 3. 임대관리인 도입 포인트 한 줄 정리 -->
+        <section class="benefit-strip">
+          <div class="benefit-strip__title">✨ 이런 임대관리인께 강력 추천!</div>
+          <div class="benefit-strip__items">
+            <span>✔ 매번 나가는 중개수수료를 줄이고 싶은 건물주</span>
+            <span>✔ 다수 호실 수납·연체·세무를 자동화하고 싶은 관리인</span>
+            <span>✔ 등록임대·법인관리·스마트 출입으로 건물 가치를 높이고 싶은 분</span>
+          </div>
+        </section>
+
+      </div>
+
+      <!-- 하단 CTA & QR 푸터 -->
+      <footer class="footer">
+        <div class="footer-left">
+          <span class="footer-kicker">🚀 무료 체험 · AI 등기부 진단 · 도입 상담</span>
+          <h3 class="footer-cta">지금 QR코드로 접속해 Rent3를 무료로 체험해 보세요!</h3>
+          <div class="footer-contacts">
+            <span>🌐 <strong>홈페이지</strong> <span id="outUrl">rent3.chicvill.store/rent3_promo/</span></span>
+            <span>📞 <strong>도입 · 자동문 하드웨어 문의</strong> <span id="outPhone">010-3269-3343</span></span>
+          </div>
+          <div class="footer-sub">
+            MQnet BaseSaasApp · Rent3 스마트 임대관리 &amp; 직거래 플랫폼 · 스마트폰(PWA) · PC 완벽 지원
+          </div>
+        </div>
+        <div class="qr-card">
+          <div class="qr-box" id="qrBox" aria-label="Rent3 접속 QR코드"></div>
+          <div class="qr-meta">
+            <strong>📱 스마트폰 스캔</strong>
+            무료 AI 등기부 진단<br>
+            &amp; Rent3 무료 체험
+          </div>
+        </div>
+      </footer>
+
+    </article>
+  </main>
+
+  <script src="/rent3_contract/qrcode.min.js"></script>
+  <script>
+    if (typeof window.qrcode !== "function") {
+      document.write('<script src="../../rent_dist/rent3_contract/frontend/qrcode.min.js"><\/script>');
+    }
+  </script>
+  <script>
+    (function () {
+      const inpPhone = document.getElementById("inpPhone");
+      const inpUrl = document.getElementById("inpUrl");
+      const outPhone = document.getElementById("outPhone");
+      const outUrl = document.getElementById("outUrl");
+      const qrBox = document.getElementById("qrBox");
+
+      function renderQr(urlText) {
+        qrBox.innerHTML = "";
+        const target = (urlText || "https://rent3.chicvill.store/rent3_promo/").trim();
+        if (typeof window.qrcode === "function") {
+          const qr = window.qrcode(0, "M");
+          qr.addData(target);
+          qr.make();
+          qrBox.innerHTML = qr.createSvgTag({ scalable: true, margin: 1 });
+        } else {
+          qrBox.innerHTML = '<div style="width:100%;height:100%;border:1.5px dashed #94a3b8;border-radius:6px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:7pt;color:#475569;padding:3px;">서버 접속 시<br>QR 자동 생성</div>';
+        }
+      }
+
+      function syncFields() {
+        const ph = (inpPhone.value || "").trim() || "010-3269-3343";
+        const rawUrl = (inpUrl.value || "").trim() || "https://rent3.chicvill.store/rent3_promo/";
+        outPhone.textContent = ph;
+        outUrl.textContent = rawUrl.replace(/^https?:\/\//i, "");
+        renderQr(rawUrl);
+      }
+
+      window.__syncFlyerQr = syncFields;
+      inpPhone.addEventListener("input", syncFields);
+      inpUrl.addEventListener("input", syncFields);
+      syncFields();
+    })();
+  </script>
+</body>
+</html>
