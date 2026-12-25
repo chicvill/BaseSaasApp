@@ -419,7 +419,7 @@ class TestRent3CorpIntegration(unittest.TestCase):
         # 5) UI 훅 확인
         with open(os.path.join(self.corp.web_dir, "index.html"), encoding="utf-8") as f:
             html = f.read()
-        for needle in ("r3GovSaveEnt", "r3GovAddSh", "r3GovAddDir", "r3GovAddRes", "r3GovUploadResFile", "r3GovOpenResFile", "r3GovDelResFile", "gvResFile", "gvDirStart", "gvDirEnd", "이사회 · 주주총회 결의서"):
+        for needle in ("r3GovSaveEnt", "r3GovAddSh", "r3GovAddDir", "r3GovAddRes", "r3GovUploadResFile", "r3GovOpenResFile", "r3GovDelResFile", "gvResFile", "gvDirStart", "gvDirEnd", "이사회 · 주주총회 결의서", "일반 지출 (경비)", "보증금 반환", "<select id=ak>"):
             self.assertIn(needle, html, needle)
 
 

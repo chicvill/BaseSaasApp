@@ -91,6 +91,46 @@
     }
   }
   window.r3Review = reviewScreen;
+  const KIND_KO = {
+    EXPENSE: "일반 지출 (경비)",
+    DEPOSIT_REFUND: "보증금 반환",
+    CONTRACT_SIGN: "계약 체결",
+    CONTRACT_TERMINATE: "계약 해지",
+    CHARGE_CANCEL: "청구 취소",
+    CHARGE_CORRECT: "청구 금액 정정",
+  };
+  SCREENS["결재"] = async () => {
+    const rows = await api("/api/approvals");
+    const kindOpts = Object.entries(KIND_KO).map(([k, v]) => "<option value='" + k + "'>" + esc(v) + "</option>").join("");
+    const stText = (r) => {
+      const base = LABEL[r.status] || r.status;
+      return r.status === "REQUESTED" ? base + " (" + r.current_step + "/" + r.steps + "단계)" : base;
+    };
+    const btns = (r) => {
+      const out = [];
+      if (r.status === "DRAFT") out.push("<button class=act onclick=\"apAct(" + r.id + ",'request')\">요청</button>");
+      if (r.status === "REQUESTED") {
+        out.push("<button class=act onclick=\"apAct(" + r.id + ",'approve')\">승인</button>");
+        out.push("<button class=act onclick=\"apAct(" + r.id + ",'reject')\">반려</button>");
+      } else {
+        out.push("<button class=act onclick=\"r3Review(" + r.id + ")\">보기</button>");
+      }
+      if (r.status === "APPROVED") out.push("<button class=act onclick=\"apAct(" + r.id + ",'confirm')\">확정</button>");
+      return out.join(" ");
+    };
+    const table = rows.length
+      ? "<table><tr><th>번호</th><th>종류</th><th>제목</th><th>금액</th><th>상태</th><th>요청자</th><th>처리</th></tr>"
+        + rows.map((r) => "<tr><td>#" + r.id + "</td><td>" + esc(KIND_KO[r.kind] || r.kind) + "</td><td>" + esc(r.title) + "</td><td class=n>"
+          + won(r.amount) + "</td><td>" + esc(stText(r)) + "</td><td>" + esc(r.requester) + "</td><td>" + btns(r) + "</td></tr>").join("") + "</table>"
+      : "<p class=note>결재 내역이 없습니다.</p>";
+    return "<div style='margin-bottom:8px;display:flex;flex-wrap:wrap;gap:4px;align-items:center'>"
+      + "<select id=ak>" + kindOpts + "</select> "
+      + "<input id=at placeholder='제목' style='width:200px'> "
+      + "<input id=aa type=number placeholder='금액(원)' style='width:130px'> "
+      + "<button class=act onclick='newAp()'>작성</button></div>"
+      + table;
+  };
+
   // 지배구조: 주주 · 임원(임기) · 이사회/주주총회 결의서 조회 + 대표 전용 등록·삭제
   const DIR_ROLE = { REP: "대표이사", DIRECTOR: "이사", AUDITOR: "감사" };
   const RES_KIND = {
