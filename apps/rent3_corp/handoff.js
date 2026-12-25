@@ -132,17 +132,84 @@
     term_end: document.getElementById("gvDirEnd").value,
   });
   window.r3GovDelDir = (id) => { if (confirm("이 임원 정보를 삭제할까요?")) govCall("/directors/" + id, "DELETE"); };
-  window.r3GovAddRes = () => govCall("/resolutions", "POST", {
-    kind: document.getElementById("gvResKind").value,
-    resolved_on: document.getElementById("gvResDate").value,
-    title: document.getElementById("gvResTitle").value,
-    amount: Number(document.getElementById("gvResAmt").value || 0),
-    evidence_ref: document.getElementById("gvResRef").value,
+  const readFileB64 = (f) => new Promise((ok, no) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result).split(",")[1] || "");
+    r.onerror = no;
+    r.readAsDataURL(f);
   });
+  window.r3GovAddRes = async () => {
+    const box = document.getElementById("govMsg");
+    try {
+      const created = await api("/api/governance/resolutions", {
+        method: "POST",
+        body: JSON.stringify({
+          kind: document.getElementById("gvResKind").value,
+          resolved_on: document.getElementById("gvResDate").value,
+          title: document.getElementById("gvResTitle").value,
+          amount: Number(document.getElementById("gvResAmt").value || 0),
+          evidence_ref: document.getElementById("gvResRef").value,
+        }),
+      });
+      const fInput = document.getElementById("gvResFile");
+      const file = fInput && fInput.files && fInput.files[0];
+      if (file && created && created.id) {
+        await api("/api/governance/resolutions/" + created.id + "/file", {
+          method: "POST",
+          body: JSON.stringify({ filename: file.name, content_b64: await readFileB64(file) }),
+        });
+      }
+      await open("지배구조");
+      const m = document.getElementById("govMsg");
+      if (m) m.innerHTML = "<p class=ok>결의서를 등록했습니다.</p>";
+    } catch (e) {
+      if (box) box.innerHTML = "<p class=bad>" + esc(e) + "</p>";
+      else alert(e);
+    }
+  };
+  window.r3GovUploadResFile = (resId) => {
+    const inp = document.createElement("input");
+    inp.type = "file";
+    inp.accept = ".pdf,.jpg,.jpeg,.png";
+    inp.onchange = async () => {
+      const f = inp.files && inp.files[0];
+      if (!f) return;
+      const box = document.getElementById("govMsg");
+      try {
+        await api("/api/governance/resolutions/" + resId + "/file", {
+          method: "POST",
+          body: JSON.stringify({ filename: f.name, content_b64: await readFileB64(f) }),
+        });
+        await open("지배구조");
+        const m = document.getElementById("govMsg");
+        if (m) m.innerHTML = "<p class=ok>의사록 파일을 첨부했습니다.</p>";
+      } catch (e) {
+        if (box) box.innerHTML = "<p class=bad>" + esc(e) + "</p>";
+        else alert(e);
+      }
+    };
+    inp.click();
+  };
+  window.r3GovOpenResFile = async (fileId, filename) => {
+    const res = await fetch(U("/api/governance/resolutions/file/" + fileId), { headers: { Authorization: "Bearer " + T } });
+    if (!res.ok) { alert("파일을 열 수 없습니다."); return; }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const w = window.open(url, "_blank", "noopener");
+    if (!w) {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename || "minutes";
+      a.click();
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  };
+  window.r3GovDelResFile = (fileId) => { if (confirm("이 첨부 파일을 삭제할까요?")) govCall("/resolutions/file/" + fileId, "DELETE"); };
   window.r3GovDelRes = (id) => { if (confirm("이 결의서를 삭제할까요?")) govCall("/resolutions/" + id, "DELETE"); };
 
   SCREENS["지배구조"] = async () => {
-    const g = await api("/api/governance");
+    const [g, rf] = await Promise.all([api("/api/governance"), api("/api/governance/resolutions/files")]);
+    const fileMap = (rf && rf.files) || {};
     const isRep = Boolean(ME && ME.can && ME.can.manage_users);
     const today = new Date().toISOString().slice(0, 10);
     const totalShares = g.shareholders.reduce((s, r) => s + Number(r.shares || 0), 0);
@@ -186,17 +253,26 @@
 
     const resOpts = Object.entries(RES_KIND).map(([k, v]) => "<option value='" + k + "'>" + esc(v) + "</option>").join("");
     const resForm = isRep
-      ? "<div style='margin:6px 0'><select id=gvResKind>" + resOpts + "</select> "
+      ? "<div style='margin:6px 0;display:flex;flex-wrap:wrap;gap:4px;align-items:center'><select id=gvResKind>" + resOpts + "</select> "
         + "<input id=gvResDate type=date value='" + today + "'> "
-        + "<input id=gvResTitle placeholder='결의 제목 (예: 임원 보수 한도 승인)' style='width:210px'> "
-        + "<input id=gvResAmt type=number min=0 placeholder='금액(선택)' style='width:120px'> "
-        + "<input id=gvResRef placeholder='증빙 참조 (예: 의사록 2026-01호)' style='width:180px'> "
+        + "<input id=gvResTitle placeholder='결의 제목 (예: 임원 보수 한도 승인)' style='width:200px'> "
+        + "<input id=gvResAmt type=number min=0 placeholder='금액(선택)' style='width:110px'> "
+        + "<input id=gvResRef placeholder='증빙 참조 (예: 의사록 2026-01호)' style='width:170px'> "
+        + "<input id=gvResFile type=file accept='.pdf,.jpg,.jpeg,.png' title='의사록 PDF·사진 첨부(선택)'> "
         + "<button class=act onclick='r3GovAddRes()'>결의서 추가</button></div>"
       : "";
+    const renderResEvidence = (r) => {
+      const files = fileMap[String(r.id)] || [];
+      const refHtml = r.evidence_ref ? "<div>" + esc(r.evidence_ref) + "</div>" : "";
+      const fHtml = files.map((f) => "<div style='margin-top:3px'><button class=act onclick=\"r3GovOpenResFile(" + f.id + ",'" + esc(f.filename).replace(/'/g, "") + "')\">📎 " + esc(f.filename) + "</button>"
+        + (isRep ? " <button class=act onclick='r3GovDelResFile(" + f.id + ")' title='첨부 삭제'>×</button>" : "") + "</div>").join("");
+      const upHtml = isRep ? "<div style='margin-top:3px'><button class=act onclick='r3GovUploadResFile(" + r.id + ")'>📤 파일 첨부</button></div>" : "";
+      return (refHtml || fHtml || upHtml) ? (refHtml + fHtml + upHtml) : "-";
+    };
     const resRows = g.resolutions.length
-      ? "<table><tr><th>번호</th><th>종류</th><th>결의일</th><th>제목</th><th>금액</th><th>증빙 참조</th>" + (isRep ? "<th></th>" : "") + "</tr>"
+      ? "<table><tr><th>번호</th><th>종류</th><th>결의일</th><th>제목</th><th>금액</th><th>증빙 · 의사록 파일</th>" + (isRep ? "<th></th>" : "") + "</tr>"
         + g.resolutions.map((r) => "<tr><td>#" + r.id + "</td><td>" + esc(RES_KIND[r.kind] || r.kind) + "</td><td>" + esc(r.resolved_on) + "</td><td>"
-          + esc(r.title) + "</td><td class=n>" + (Number(r.amount) ? won(r.amount) : "-") + "</td><td>" + esc(r.evidence_ref || "-") + "</td>"
+          + esc(r.title) + "</td><td class=n>" + (Number(r.amount) ? won(r.amount) : "-") + "</td><td>" + renderResEvidence(r) + "</td>"
           + (isRep ? "<td>" + delBtn("r3GovDelRes", r.id) + "</td>" : "") + "</tr>").join("") + "</table>"
       : "<p class=note>등록된 이사회·주주총회 결의서가 없습니다.</p>";
 

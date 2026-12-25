@@ -395,16 +395,31 @@ class TestRent3CorpIntegration(unittest.TestCase):
         self.assertTrue(any(x["id"] == dir_id and x["term_end"] == "2029-01-01" for x in g["directors"]))
         self.assertTrue(any(x["id"] == res_id and x["evidence_ref"] == "이사회 의사록 2026-01호" for x in g["resolutions"]))
 
-        # 3) 삭제 및 감사로그 해시 체인 무결성 확인
+        # 3) 결의서 의사록 PDF 파일 첨부 · 열람 · 권한 검증 · 삭제
+        pdf_b64 = "JVBERi0xLjQK"  # %PDF-1.4\n
+        self.assertEqual(self.c.post(f"/api/rent3_corp/governance/resolutions/{res_id}/file", headers=h_dir, json={"filename": "m.pdf", "content_b64": pdf_b64}).status_code, 403)
+        self.assertEqual(self.c.post(f"/api/rent3_corp/governance/resolutions/{res_id}/file", headers=self.h, json={"filename": "bad.txt", "content_b64": pdf_b64}).status_code, 400)
+        up = self.c.post(f"/api/rent3_corp/governance/resolutions/{res_id}/file", headers=self.h, json={"filename": "minutes_2026_01.pdf", "content_b64": pdf_b64})
+        self.assertEqual(up.status_code, 200, up.text)
+        fl = self.c.get("/api/rent3_corp/governance/resolutions/files", headers=h_dir).json()["files"]
+        self.assertEqual(len(fl[str(res_id)]), 1)
+        fid = fl[str(res_id)][0]["id"]
+        dl = self.c.get(f"/api/rent3_corp/governance/resolutions/file/{fid}", headers=h_dir)
+        self.assertEqual(dl.status_code, 200)
+        self.assertTrue(dl.content.startswith(b"%PDF-"))
+        self.assertEqual(self.c.delete(f"/api/rent3_corp/governance/resolutions/file/{fid}", headers=h_dir).status_code, 403)
+        self.assertEqual(self.c.delete(f"/api/rent3_corp/governance/resolutions/file/{fid}", headers=self.h).status_code, 200)
+
+        # 4) 삭제 및 감사로그 해시 체인 무결성 확인
         self.assertEqual(self.c.delete(f"/api/rent3_corp/governance/shareholders/{sh_id}", headers=self.h).status_code, 200)
         self.assertEqual(self.c.delete(f"/api/rent3_corp/governance/directors/{dir_id}", headers=self.h).status_code, 200)
         self.assertEqual(self.c.delete(f"/api/rent3_corp/governance/resolutions/{res_id}", headers=self.h).status_code, 200)
         self.assertTrue(audit.verify(store, "e1")["ok"])
 
-        # 4) UI 훅 확인
+        # 5) UI 훅 확인
         with open(os.path.join(self.corp.web_dir, "index.html"), encoding="utf-8") as f:
             html = f.read()
-        for needle in ("r3GovSaveEnt", "r3GovAddSh", "r3GovAddDir", "r3GovAddRes", "gvDirStart", "gvDirEnd", "이사회 · 주주총회 결의서"):
+        for needle in ("r3GovSaveEnt", "r3GovAddSh", "r3GovAddDir", "r3GovAddRes", "r3GovUploadResFile", "r3GovOpenResFile", "r3GovDelResFile", "gvResFile", "gvDirStart", "gvDirEnd", "이사회 · 주주총회 결의서"):
             self.assertIn(needle, html, needle)
 
 

@@ -727,8 +727,63 @@ class Rent3CorpApp(BaseSaaSApp):
             raise HTTPException(404, "결의서를 찾지 못했습니다.")
         if self.store.db.execute("SELECT 1 FROM approvals WHERE entity_id=? AND resolution_id=?", (eid, row_id)).fetchone():
             raise HTTPException(409, "이미 결재 건에 연결된 결의서는 삭제할 수 없습니다.")
+        self.store.db.execute("DELETE FROM attachments WHERE entity_id=? AND ref_table='resolutions' AND ref_source_id=?", (eid, str(row_id)))
         self.store.db.execute("DELETE FROM resolutions WHERE id=? AND entity_id=?", (row_id, eid))
         audit.append(self.store, eid, now, user["username"], "RESOLUTION_DELETE", f"resolutions:{row_id}", dict(row), None)
+        return {"ok": True}
+
+    def list_resolution_files(self, user) -> dict:
+        if not ap.can(user["role"], "view_amount"):
+            raise HTTPException(403, "증빙을 볼 권한이 없습니다.")
+        eid = user["entity_id"]
+        by_res: dict[str, list] = {}
+        for r in self.store.db.execute(
+            "SELECT id, ref_source_id, filename, size, added_at FROM attachments "
+            "WHERE entity_id=? AND ref_table='resolutions' ORDER BY id",
+            (eid,),
+        ):
+            by_res.setdefault(str(r["ref_source_id"]), []).append(
+                {"id": r["id"], "filename": r["filename"], "size": r["size"], "added_at": r["added_at"]}
+            )
+        return {"files": by_res}
+
+    def attach_to_resolution(self, user, res_id: int, b: FileIn) -> dict:
+        self._need_rep(user)
+        eid = user["entity_id"]
+        res_row = self.store.db.execute("SELECT id, evidence_ref FROM resolutions WHERE id=? AND entity_id=?", (res_id, eid)).fetchone()
+        if res_row is None:
+            raise HTTPException(404, "결의서를 찾지 못했습니다.")
+        ext = Path(b.filename).suffix.lower()
+        try:
+            raw = base64.b64decode(b.content_b64, validate=True)
+        except ValueError:
+            raise HTTPException(400, "파일 내용을 읽을 수 없습니다.")
+        if ext not in entry.ALLOWED or not raw or len(raw) > entry.MAX_UPLOAD or not raw.startswith(entry.MAGIC[ext]):
+            raise HTTPException(400, "10MB 이하의 pdf, jpg, png 파일만 올릴 수 있습니다.")
+        folder = Path(self.data_dir) / "attachments" / re.sub(r"[^A-Za-z0-9_.-]", "_", eid)
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{hashlib.sha256(raw).hexdigest()[:24]}{ext}"
+        path.write_bytes(raw)
+        name = re.sub(r'[\\/:*?"<>|]', "_", Path(b.filename).name)
+        result = corp_expenses.attach(self.store, eid, "resolutions", str(res_id), str(path), name)
+        if not (res_row["evidence_ref"] or "").strip():
+            self.store.db.execute("UPDATE resolutions SET evidence_ref=? WHERE id=? AND entity_id=?", (name[:120], res_id, eid))
+        audit.append(self.store, eid, datetime.now().isoformat(timespec="seconds"), user["username"],
+                     "RESOLUTION_FILE_ADD", f"resolutions:{res_id}", None, {"filename": name, "result": result})
+        return {"result": result, "filename": name}
+
+    def delete_resolution_file(self, user, file_id: int) -> dict:
+        self._need_rep(user)
+        eid = user["entity_id"]
+        row = self.store.db.execute(
+            "SELECT id, ref_source_id, filename FROM attachments WHERE id=? AND entity_id=? AND ref_table='resolutions'",
+            (file_id, eid),
+        ).fetchone()
+        if row is None:
+            raise HTTPException(404, "첨부 파일을 찾지 못했습니다.")
+        self.store.db.execute("DELETE FROM attachments WHERE id=? AND entity_id=?", (file_id, eid))
+        audit.append(self.store, eid, datetime.now().isoformat(timespec="seconds"), user["username"],
+                     "RESOLUTION_FILE_DELETE", f"resolutions:{row['ref_source_id']}", dict(row), None)
         return {"ok": True}
 
     def _user(self, authorization: str = Header(default="")):
@@ -849,6 +904,22 @@ class Rent3CorpApp(BaseSaaSApp):
         @router.delete("/governance/resolutions/{row_id}")
         async def gov_del_res(row_id: int, u=Depends(self._user)):
             return self.delete_resolution(u, row_id)
+
+        @router.get("/governance/resolutions/files")
+        async def gov_res_files(u=Depends(self._user)):
+            return self.list_resolution_files(u)
+
+        @router.post("/governance/resolutions/{res_id}/file")
+        async def gov_res_file_add(res_id: int, b: FileIn, u=Depends(self._user)):
+            return self.attach_to_resolution(u, res_id, b)
+
+        @router.get("/governance/resolutions/file/{file_id}")
+        async def gov_res_file_get(file_id: int, u=Depends(self._user)):
+            return self.attachment(u, file_id)
+
+        @router.delete("/governance/resolutions/file/{file_id}")
+        async def gov_res_file_del(file_id: int, u=Depends(self._user)):
+            return self.delete_resolution_file(u, file_id)
 
         self.register_notices()
 
