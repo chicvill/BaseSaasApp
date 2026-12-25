@@ -2,10 +2,11 @@
 apps/rent_dist/rent3_lessor/routers/tax.py — 세무(부가세·종소세·세금계산서·현금영수증·면세신고·공용경비·관리비 산출근거).
 """
 from datetime import date
+import base64
 import re
 from typing import Any, Optional
-from fastapi import APIRouter
-from fastapi.responses import Response
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
 from core.errors import DomainError, Forbidden
@@ -21,6 +22,15 @@ from apps.rent_dist._rent3_core import (
     date_today,
     ensure_pool_seeded,
     normalize_branch_id,
+)
+from apps.rent_dist._rent3_core.domains.models_utils import compute_deemed_rent_for_year
+from apps.rent_dist._rent3_core.expense_import import (
+    delete_outlay_receipt,
+    is_corp_period_locked,
+    ocr_expense_document,
+    parse_expense_statement,
+    resolve_outlay_receipt_path,
+    save_outlay_receipt,
 )
 from ._deps import APP_SRC, _parse_room_list
 
@@ -101,6 +111,31 @@ class OutlayEditReq(BaseModel):
 class OutlayDeleteReq(BaseModel):
     branch: str = "main"
     outlay_id: str
+
+
+class OutlayReceiptUploadReq(BaseModel):
+    branch: str = "main"
+    filename: str
+    content_b64: str
+
+
+class OutlayOcrReq(BaseModel):
+    branch: str = "main"
+    filename: str = ""
+    data_url: str
+
+
+class OutlayImportPreviewReq(BaseModel):
+    branch: str = "main"
+    filename: str
+    content_b64: str
+
+
+class OutlayBulkCreateReq(BaseModel):
+    branch: str = "main"
+    items: list[OutlayCreateReq]
+    attach_filename: str = ""
+    attach_b64: str = ""
 
 
 class TaxInvoiceStatusReq(BaseModel):
@@ -271,10 +306,18 @@ def upsert_tenant_tax_biz(req: TenantTaxBizReq):
     }
 
 
+def _ensure_not_period_locked(branch: str, exp_date: Optional[str]) -> None:
+    dt = (exp_date or date_today().isoformat()).strip()
+    locked_msg = is_corp_period_locked(branch, dt[:7])
+    if locked_msg:
+        raise HTTPException(status_code=409, detail=locked_msg)
+
+
 @router.post("/outlays")
 def create_outlay(req: OutlayCreateReq):
     ensure_pool_seeded()
     b_id = normalize_branch_id(req.branch)
+    _ensure_not_period_locked(b_id, req.expense_date)
     bldg = Building.first(branch=b_id)
     item = Outlay(
         branch=b_id,
@@ -302,6 +345,119 @@ def create_outlay(req: OutlayCreateReq):
             "input_vat": item.input_vat,
             "supply_amount": item.supply_amount,
         },
+    }
+
+
+@router.post("/outlays/{outlay_id}/receipt")
+def upload_outlay_receipt(outlay_id: str, req: OutlayReceiptUploadReq):
+    """소액 지출 포함 모든 지출경비 1건에 영수증·증빙 파일(PDF/JPG/PNG/WEBP)을 첨부한다."""
+    ensure_pool_seeded()
+    o = Outlay.require(outlay_id)
+    if normalize_branch_id(o.branch) != normalize_branch_id(req.branch):
+        raise Forbidden("다른 지점의 지출에는 영수증을 첨부할 수 없습니다.")
+    _ensure_not_period_locked(o.branch, o.expense_date)
+    meta = save_outlay_receipt(o, req.filename, req.content_b64)
+    return {"success": True, "message": f"영수증 '{meta['filename']}'을 첨부했습니다.", "file": meta, "receipt_files": o.receipt_files}
+
+
+@router.get("/outlays/{outlay_id}/receipt/{file_id}")
+def get_outlay_receipt(outlay_id: str, file_id: str, branch: str = "main"):
+    """첨부된 영수증 파일 열람·내려받기."""
+    ensure_pool_seeded()
+    o = Outlay.require(outlay_id)
+    if normalize_branch_id(o.branch) != normalize_branch_id(branch):
+        raise Forbidden("다른 지점의 영수증은 볼 수 없습니다.")
+    path, meta = resolve_outlay_receipt_path(o, file_id)
+    return FileResponse(str(path), media_type=meta.get("mime") or "application/octet-stream", filename=meta.get("filename") or path.name)
+
+
+@router.delete("/outlays/{outlay_id}/receipt/{file_id}")
+def remove_outlay_receipt(outlay_id: str, file_id: str, branch: str = "main"):
+    """첨부된 영수증 파일 삭제."""
+    ensure_pool_seeded()
+    o = Outlay.require(outlay_id)
+    if normalize_branch_id(o.branch) != normalize_branch_id(branch):
+        raise Forbidden("다른 지점의 영수증은 삭제할 수 없습니다.")
+    _ensure_not_period_locked(o.branch, o.expense_date)
+    removed = delete_outlay_receipt(o, file_id)
+    return {"success": True, "message": f"영수증 '{removed['filename']}'을 삭제했습니다.", "receipt_files": o.receipt_files}
+
+
+@router.post("/outlays/ocr")
+def ocr_outlay_receipt(req: OutlayOcrReq):
+    """영수증 사진·PDF 또는 월별/연간 납부내역서를 AI(Gemini)로 판독해 지출 후보 목록을 반환한다."""
+    ensure_pool_seeded()
+    b_id = normalize_branch_id(req.branch)
+    res = ocr_expense_document(req.data_url, req.filename, b_id)
+    return {"success": res.get("status") == "ok", **res}
+
+
+@router.post("/outlays/import-preview")
+def preview_outlay_statement(req: OutlayImportPreviewReq):
+    """법인카드·법인통장 CSV/XLSX 거래내역을 파싱해 일괄 등록 미리보기를 반환한다."""
+    ensure_pool_seeded()
+    b_id = normalize_branch_id(req.branch)
+    b64 = (req.content_b64 or "").strip()
+    if "," in b64 and b64.lower().startswith("data:"):
+        b64 = b64.split(",", 1)[1]
+    try:
+        raw = base64.b64decode(b64, validate=False)
+    except Exception as exc:
+        raise DomainError("파일 데이터를 해석할 수 없습니다.") from exc
+    parsed = parse_expense_statement(raw, req.filename, b_id)
+    return {"success": True, **parsed}
+
+
+@router.post("/outlays/bulk")
+def create_outlays_bulk(req: OutlayBulkCreateReq):
+    """AI 판독 또는 CSV/엑셀 미리보기에서 선택한 지출 항목들을 한 번에 등록한다."""
+    ensure_pool_seeded()
+    b_id = normalize_branch_id(req.branch)
+    if not req.items:
+        raise DomainError("등록할 지출 항목을 1건 이상 선택해 주세요.")
+    bldg = Building.first(branch=b_id)
+    for it in req.items:
+        if it.category not in EXPENSE_CATEGORIES:
+            raise DomainError(f"알 수 없는 지출 분류입니다: {it.category}")
+        if int(it.amount or 0) <= 0:
+            raise DomainError("금액은 0원보다 커야 합니다.")
+        _ensure_not_period_locked(b_id, it.expense_date)
+    created: list[dict[str, Any]] = []
+    for it in req.items:
+        item = Outlay(
+            branch=b_id,
+            id_building=bldg.id if bldg else "",
+            category=it.category,
+            title=(it.title or "경비 지출").strip(),
+            amount=int(it.amount),
+            vendor=(it.vendor or "").strip(),
+            vendor_business_number=(it.vendor_business_number or "").strip(),
+            vendor_tax_type=(it.vendor_tax_type or "GENERAL").strip().upper(),
+            memo=(it.memo or "").strip(),
+            vat_deductible=it.vat_deductible,
+            evidence_type=it.evidence_type or "CARD",
+            usage_scope=(it.usage_scope or "COMMON").strip().upper(),
+            reference_only=bool(it.reference_only),
+            **({"expense_date": it.expense_date} if it.expense_date else {}),
+        ).save(action="outlay_bulk_recorded", app_source=APP_SRC)
+        if req.attach_filename and req.attach_b64:
+            try:
+                save_outlay_receipt(item, req.attach_filename, req.attach_b64)
+            except DomainError:
+                pass
+        created.append({
+            **item.model_dump(),
+            "category_label": item.category_label,
+            "is_vat_deductible": item.is_vat_deductible,
+            "input_vat": item.input_vat,
+            "supply_amount": item.supply_amount,
+        })
+    return {
+        "success": True,
+        "count": len(created),
+        "total_amount": sum(int(c["amount"]) for c in created),
+        "message": f"지출 {len(created)}건 (합계 {sum(int(c['amount']) for c in created):,}원)을 일괄 등록했습니다.",
+        "outlays": created,
     }
 
 
@@ -363,15 +519,14 @@ def tax_summary(branch: str = "main", year: Optional[int] = None, month: Optiona
         key=lambda o: o.expense_date,
         reverse=True,
     )
-    periods = []
-    for label, months in (("1기 (1~6월)", range(1, 7)), ("2기 (7~12월)", range(7, 13))):
+    def _period_row(label: str, months) -> dict[str, Any]:
         ps = [p for p in pays if int(TaxAndCertificateService.payment_tax_ym(p)[5:7]) in months]
         os_period = [o for o in outlays if int(o.expense_date[5:7]) in months]
         out_vat = sum(p.vat_amount for p in ps)
         in_vat = sum(o.effective_input_vat(ratio) for o in os_period)
         ded_exp = sum(o.amount for o in os_period if o.is_vat_deductible)
         non_ded_exp = sum(o.amount for o in os_period if not o.is_vat_deductible)
-        periods.append({
+        return {
             "label": label,
             "supply": sum(max(0, p.total_amount - p.vat_amount) for p in ps),
             "vat": out_vat,
@@ -381,7 +536,32 @@ def tax_summary(branch: str = "main", year: Optional[int] = None, month: Optiona
             "non_deductible_expense": non_ded_exp,
             "net_vat_payable": out_vat - in_vat,
             "taxable_count": sum(1 for p in ps if p.vat_amount > 0),
-        })
+        }
+
+    periods = [_period_row(lbl, ms) for lbl, ms in (("1기 (1~6월)", range(1, 7)), ("2기 (7~12월)", range(7, 13)))]
+    vat_quarters = [
+        _period_row(lbl, ms)
+        for lbl, ms in (
+            ("1기 예정 (1~3월)", range(1, 4)),
+            ("1기 확정 (4~6월)", range(4, 7)),
+            ("2기 예정 (7~9월)", range(7, 10)),
+            ("2기 확정 (10~12월)", range(10, 13)),
+        )
+    ]
+    deemed_contracts = [
+        {
+            "room_no": c.room_no,
+            "tenant_name": c.tenant_name,
+            "deposit": c.deposit,
+            "start_date": c.move_in_date,
+            "end_date": c.expiry_date,
+            "moved_out_date": c.move_out_date,
+            "vat_target": bool(c.vat_target),
+            "status": c.status,
+        }
+        for c in contracts.values()
+    ]
+    deemed_rent_summary = compute_deemed_rent_for_year(deemed_contracts, yr)
     invoice_reg = TaxAndCertificateService.build_tax_invoice_register(b_id, year=yr, month=month)
     exempt_report = TaxAndCertificateService.build_exempt_housing_report(b_id, year=yr)
     return {
@@ -392,6 +572,7 @@ def tax_summary(branch: str = "main", year: Optional[int] = None, month: Optiona
         "summary": fin,
         "building_tax_config": {
             "building_name": bldg.building_name if bldg else b_id,
+            "taxpayer_type": bldg.taxpayer_type if bldg else "INDIVIDUAL",
             "biz_company_name": (bldg.biz_company_name if bldg and bldg.biz_company_name else (bldg.building_name if bldg else b_id)),
             "biz_type": bldg.biz_type if bldg else "부동산업",
             "biz_item": bldg.biz_item if bldg else "비주거용 건물 임대업",
@@ -399,6 +580,8 @@ def tax_summary(branch: str = "main", year: Optional[int] = None, month: Optiona
             "income_tax_rooms": bldg.clean_income_tax_rooms() if bldg else [],
         },
         "vat_periods": periods,
+        "vat_quarters": vat_quarters,
+        "deemed_rent_summary": deemed_rent_summary,
         "tax_invoice_register": invoice_reg,
         "exempt_housing_report": exempt_report,
         "outlays": [
@@ -430,6 +613,8 @@ def edit_outlay(req: OutlayEditReq):
         date.fromisoformat(req.expense_date)
     except ValueError:
         raise DomainError("지출일 형식이 올바르지 않습니다 (예: 2026-03-15).")
+    _ensure_not_period_locked(o.branch, o.expense_date)
+    _ensure_not_period_locked(o.branch, req.expense_date)
     o.category, o.title, o.amount = req.category, req.title.strip() or o.title, req.amount
     o.vendor, o.expense_date, o.memo = req.vendor.strip(), req.expense_date, req.memo.strip()
     if req.vendor_business_number is not None:
@@ -462,6 +647,7 @@ def delete_outlay(req: OutlayDeleteReq):
     o = Outlay.require(req.outlay_id)
     if normalize_branch_id(o.branch) != normalize_branch_id(req.branch):
         raise Forbidden("다른 지점의 지출은 지울 수 없습니다.")
+    _ensure_not_period_locked(o.branch, o.expense_date)
     title = o.title
     o.delete(action="outlay_deleted", app_source=APP_SRC)
     return {"success": True, "message": f"지출 '{title}'을 지웠습니다."}

@@ -23,15 +23,18 @@ import json
 import logging
 import os
 import re
+import shutil
 import sys
+import tempfile
 import threading
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
+from starlette.background import BackgroundTask
 
 from core import BaseSaaSApp
 from core.auth import verify_token
@@ -53,9 +56,10 @@ if str(CORP_HOME) not in sys.path:
 from adapters.sqlite_store import SqliteStore      # noqa: E402
 from api.app import create_router                  # noqa: E402
 from apps.rent_dist._rent3_core.backup import corp_dir   # noqa: E402
-from corp_core import approvals as ap, audit, auth, entry, governance, rent3_sync  # noqa: E402
+from corp_core import approvals as ap, audit, auth, billing, entry, governance, rent3_sync, taxrules  # noqa: E402
 from corp_core import expenses as corp_expenses    # noqa: E402
 from corp_core.expenses import approval_steps       # noqa: E402
+from . import corp_ext                              # noqa: E402
 
 API_BASE = "/api/rent3_corp"
 # 가져오기에 쓰는 Rent3 파일. 하나라도 바뀌면 다시 가져온다.
@@ -126,6 +130,40 @@ class ResolutionIn(BaseModel):
     evidence_ref: str = ""
 
 
+class OtherRevenueIn(BaseModel):
+    revenue_date: str
+    category: str = "OTHER_REVENUE"
+    title: str
+    customer: str = ""
+    supply_amount: int
+    vat_amount: int | None = None
+    tax_type: str = "TAXABLE"
+    evidence_type: str = "TAX_INVOICE"
+    memo: str = ""
+
+
+class DepositEventIn(BaseModel):
+    contract_source_id: str = ""
+    unit_no: str = ""
+    tenant_name: str = ""
+    event_type: str = "RECEIVE"
+    event_date: str
+    amount: int
+    bank_account: str = ""
+    memo: str = ""
+    approval_id: int | None = None
+
+
+class PeriodLockIn(BaseModel):
+    yms: list[str]
+    note: str = ""
+
+
+class PeriodUnlockIn(BaseModel):
+    ym: str
+    reason: str
+
+
 class Rent3CorpApp(BaseSaaSApp):
     app_id = "rent3_corp"
     app_name = "법인 임대 관리"
@@ -155,6 +193,7 @@ class Rent3CorpApp(BaseSaaSApp):
             "approval_id INTEGER NOT NULL, requester TEXT NOT NULL, payload_json TEXT NOT NULL, created_at TEXT NOT NULL, "
             "outlay_id TEXT NOT NULL DEFAULT '')")
         self.store.db.commit()
+        corp_ext.ensure_ext_tables(self.store)
         # 법인 화면에 Rent3 연동 설정을 주입해 내보낸다(원본 화면은 단독 실행 그대로 유지).
         html = (CORP_HOME / "web" / "index.html").read_text(encoding="utf-8")
         for old, new in SCREEN_WORDS:
@@ -424,6 +463,7 @@ class Rent3CorpApp(BaseSaaSApp):
                 raise HTTPException(409, "승인된 요청만 지급 완료할 수 있습니다.")
             from apps.rent_dist._rent3_core import Building, Outlay
             eid = user["entity_id"]
+            corp_ext.check_not_locked(self.store, eid, b.paid_date)
             ent_row = self.store.db.execute("SELECT source_ref FROM entities WHERE id=?", (eid,)).fetchone()
             branch = str((ent_row["source_ref"] if ent_row else "") or "").strip()
             if not branch:
@@ -923,6 +963,107 @@ class Rent3CorpApp(BaseSaaSApp):
         @router.delete("/governance/resolutions/file/{file_id}")
         async def gov_res_file_del(file_id: int, u=Depends(self._user)):
             return self.delete_resolution_file(u, file_id)
+
+        # ---- 4) 임대 외 매출 (SW·PC·용역) ----
+        @router.get("/other-revenues")
+        async def other_rev_list(year: int | None = None, u=Depends(self._user)):
+            if not ap.can(u["role"], "view_amount"):
+                raise HTTPException(403, "권한이 없습니다.")
+            return corp_ext.list_other_revenues(self.store, u["entity_id"], year=year)
+
+        @router.post("/other-revenues")
+        async def other_rev_add(b: OtherRevenueIn, u=Depends(self._user)):
+            return corp_ext.add_other_revenue(self.store, u["entity_id"], b, u)
+
+        @router.delete("/other-revenues/{row_id}")
+        async def other_rev_del(row_id: int, u=Depends(self._user)):
+            return corp_ext.delete_other_revenue(self.store, u["entity_id"], row_id, u)
+
+        # ---- 5) 임차보증금 원장 & 간주임대료 ----
+        @router.get("/deposits", dependencies=[Depends(self._rent3_gate)])
+        async def deposits_list(year: int | None = None, u=Depends(self._user)):
+            if not ap.can(u["role"], "view_amount"):
+                raise HTTPException(403, "권한이 없습니다.")
+            return corp_ext.deposit_summary(self.store, u["entity_id"], year or datetime.now().year)
+
+        @router.post("/deposits")
+        async def deposits_add(b: DepositEventIn, u=Depends(self._user)):
+            return corp_ext.add_deposit_event(self.store, u["entity_id"], b, u)
+
+        @router.post("/deposits/sync-from-contracts")
+        async def deposits_sync(u=Depends(self._user)):
+            self.auto_sync()
+            return corp_ext.sync_deposits_from_contracts(self.store, u["entity_id"], u)
+
+        @router.delete("/deposits/{row_id}")
+        async def deposits_del(row_id: int, u=Depends(self._user)):
+            return corp_ext.delete_deposit_event(self.store, u["entity_id"], row_id, u)
+
+        # ---- 6) 법인 4분기 부가세 요약 ----
+        @router.get("/reports/vat-quarters", dependencies=[Depends(self._rent3_gate)])
+        async def vat_quarters(year: int | None = None, u=Depends(self._user)):
+            if not ap.can(u["role"], "view_amount"):
+                raise HTTPException(403, "권한이 없습니다.")
+            return corp_ext.quarterly_vat_report(self.store, u["entity_id"], year or datetime.now().year, taxrules.load_rules())
+
+        # ---- 7) 월/분기 마감 잠금 & 체크리스트 & 영수증 포함 세무사 패키지 ----
+        @router.get("/closing/checklist", dependencies=[Depends(self._rent3_gate)])
+        async def closing_check(start: str = "", end: str = "", u=Depends(self._user)):
+            if not ap.can(u["role"], "view_amount"):
+                raise HTTPException(403, "권한이 없습니다.")
+            yr = datetime.now().year
+            return corp_ext.closing_checklist(self.store, u["entity_id"], start or f"{yr}-01", end or f"{yr}-12", pool_dir=self._rent3_pool_dir())
+
+        @router.post("/closing/lock")
+        async def closing_lock(b: PeriodLockIn, u=Depends(self._user)):
+            return corp_ext.lock_periods(self.store, u["entity_id"], b.yms, u, b.note)
+
+        @router.post("/closing/unlock")
+        async def closing_unlock(b: PeriodUnlockIn, u=Depends(self._user)):
+            return corp_ext.unlock_period(self.store, u["entity_id"], b.ym, u, b.reason)
+
+        @router.get("/package-full", dependencies=[Depends(self._rent3_gate)])
+        async def package_full(start: str, end: str, u=Depends(self._user)):
+            if not ap.can(u["role"], "download"):
+                raise HTTPException(403, "권한이 없습니다.")
+            ps, pe = billing.parse_ym(start or ""), billing.parse_ym(end or "")
+            if not ps or not pe or len(start) != 7 or len(end) != 7 or start > end:
+                raise HTTPException(400, "기간 형식은 YYYY-MM 이어야 하며 시작월이 종료월보다 뒤일 수 없습니다.")
+            d = tempfile.mkdtemp(prefix="rent3_corp_pkg_")
+            p = str(Path(d) / f"accountant_{start}_{end}.zip")
+            try:
+                corp_ext.build_enhanced_package(
+                    self.store, u["entity_id"], start, end, date.today(), taxrules.load_rules(),
+                    p, u["username"], datetime.now().isoformat(timespec="seconds"), pool_dir=self._rent3_pool_dir(),
+                )
+            except Exception:
+                shutil.rmtree(d, ignore_errors=True)
+                raise
+            return FileResponse(p, media_type="application/zip", filename=Path(p).name, background=BackgroundTask(shutil.rmtree, d, ignore_errors=True))
+
+        # ---- 3) 지출 영수증 목록 & Rent3 첨부 영수증 열람 ----
+        @router.get("/expense-receipts", dependencies=[Depends(self._rent3_gate)])
+        async def expense_receipts(u=Depends(self._user)):
+            if not ap.can(u["role"], "view_amount"):
+                raise HTTPException(403, "권한이 없습니다.")
+            rmap = corp_ext.rent3_receipt_map(self.store, u["entity_id"], self._rent3_pool_dir())
+            safe = {k: [{"source": f["source"], "id": f["id"], "outlay_id": f.get("outlay_id", k), "filename": f["filename"]} for f in v] for k, v in rmap.items()}
+            return {"receipts": safe}
+
+        @router.get("/expense-receipts/rent3/{outlay_id}/{file_id}")
+        async def expense_receipt_rent3_file(outlay_id: str, file_id: str, u=Depends(self._user)):
+            if not ap.can(u["role"], "view_amount"):
+                raise HTTPException(403, "권한이 없습니다.")
+            rmap = corp_ext.rent3_receipt_map(self.store, u["entity_id"], self._rent3_pool_dir())
+            hit = next((f for f in rmap.get(outlay_id, []) if f["source"] == "rent3" and f["id"] == file_id), None)
+            if not hit or not Path(hit["path"]).is_file():
+                raise HTTPException(404, "첨부 파일을 찾지 못했습니다.")
+            return FileResponse(hit["path"], filename=hit["filename"])
+
+        # ---- 8) 법인 필수 세무·지배구조 일정 D-day 캘린더 ----
+        @router.get("/tax-calendar", dependencies=[Depends(self._rent3_gate)])
+        async def corp_tax_calendar(u=Depends(self._user)):
+            return corp_ext.tax_calendar(self.store, u["entity_id"], date.today())
 
         self.register_notices()
 

@@ -449,6 +449,196 @@ class TestRent3CorpIntegration(unittest.TestCase):
         self.assertIn("건물·임대 공용경비", tjs)
         self.assertIn("법인·일반 사업경비", tjs)
 
+    def test_z15_all_8_corporate_and_expense_features(self):
+        """8종 통합 검증: 영수증 첨부·AI OCR·CSV/엑셀 일괄·임대외매출·보증금/간주임대료·4분기 부가세·마감잠금/체크리스트/ZIP·세무일정."""
+        import base64
+        import io
+        import zipfile
+        import openpyxl
+        from fastapi.responses import JSONResponse
+        from core.errors import DomainError, Forbidden
+        from apps.rent_dist._rent3_core import expense_import
+        from apps.rent_dist.rent3_lessor.routers import tax as lessor_tax
+        from corp_core import audit, auth
+
+        lapp = FastAPI()
+        lapp.include_router(lessor_tax.router, prefix="/api/rent3_lessor")
+        @lapp.exception_handler(DomainError)
+        async def _de(_req, exc): return JSONResponse(status_code=400, content={"detail": str(exc)})
+        @lapp.exception_handler(Forbidden)
+        async def _fe(_req, exc): return JSONResponse(status_code=403, content={"detail": str(exc)})
+        lc = TestClient(lapp)
+
+        store = self.corp.store
+        pdf_bytes = b"%PDF-1.4\n1 0 obj<<>>endobj\n%%EOF"
+        pdf_b64 = base64.b64encode(pdf_bytes).decode("ascii")
+
+        # 1) Feature 3: 소액 지출(55,000원) 등록 + 영수증 PDF 첨부/열람 + 잘못된 파일 차단 + rent3_corp 연동 열람
+        r_out = lc.post("/api/rent3_lessor/outlays", json={
+            "branch": "main", "category": "it_software", "title": "클라우드 월 이용료",
+            "amount": 55_000, "vendor": "AWS Korea", "expense_date": "2026-08-10", "evidence_type": "CARD",
+        })
+        self.assertEqual(r_out.status_code, 200, r_out.text)
+        oid = r_out.json()["outlay"]["id"]
+        self.assertEqual(
+            lc.post(f"/api/rent3_lessor/outlays/{oid}/receipt", json={
+                "branch": "main", "filename": "bad.pdf", "content_b64": base64.b64encode(b"NOT_A_PDF").decode("ascii"),
+            }).status_code,
+            400,
+        )
+        r_up = lc.post(f"/api/rent3_lessor/outlays/{oid}/receipt", json={
+            "branch": "main", "filename": "aws_2026_08.pdf", "content_b64": pdf_b64,
+        })
+        self.assertEqual(r_up.status_code, 200, r_up.text)
+        fid = r_up.json()["file"]["id"]
+        r_dl = lc.get(f"/api/rent3_lessor/outlays/{oid}/receipt/{fid}?branch=main")
+        self.assertEqual(r_dl.status_code, 200)
+        self.assertTrue(r_dl.content.startswith(b"%PDF-"))
+
+        # 법인 앱에서도 Rent3 영수증 목록·열람 확인
+        rc_list = self.c.get("/api/rent3_corp/expense-receipts", headers=self.h)
+        self.assertEqual(rc_list.status_code, 200, rc_list.text)
+        self.assertIn(oid, rc_list.json()["receipts"])
+        rc_dl = self.c.get(f"/api/rent3_corp/expense-receipts/rent3/{oid}/{fid}", headers=self.h)
+        self.assertEqual(rc_dl.status_code, 200)
+        self.assertTrue(rc_dl.content.startswith(b"%PDF-"))
+
+        # 2) Feature 1: AI OCR 정규화(월별 공동전기 2건 + 중복 감지) & 일괄 등록 + 영수증 첨부
+        ocr_norm = expense_import._normalize_ocr_items([
+            {"expense_date": "2026-01-25", "title": "2026년 1월 공동전기료", "amount": 142_000, "category": "electric_common", "vendor": "한국전력공사", "evidence_type": "TAX_INVOICE"},
+            {"expense_date": "2026-02-25", "title": "2026년 2월 공동전기료", "amount": 138_500, "category": "unknown_cat", "vendor": "한국전력공사", "evidence_type": "TAX_INVOICE"},
+            {"expense_date": "2026-08-10", "title": "클라우드 중복", "amount": 55_000, "category": "it_software", "vendor": "AWS", "evidence_type": "CARD"},
+        ], "main")
+        self.assertEqual(len(ocr_norm), 3)
+        self.assertEqual(ocr_norm[1]["category"], "electric_common")
+        self.assertTrue(ocr_norm[2]["duplicate"])
+        r_bulk = lc.post("/api/rent3_lessor/outlays/bulk", json={
+            "branch": "main",
+            "items": [
+                {"category": "electric_common", "title": "2026년 1월 공동전기료", "amount": 142_000, "vendor": "한국전력공사", "expense_date": "2026-01-25", "evidence_type": "TAX_INVOICE"},
+                {"category": "electric_common", "title": "2026년 2월 공동전기료", "amount": 138_500, "vendor": "한국전력공사", "expense_date": "2026-02-25", "evidence_type": "TAX_INVOICE"},
+            ],
+            "attach_filename": "kepco_2026.pdf",
+            "attach_b64": pdf_b64,
+        })
+        self.assertEqual(r_bulk.status_code, 200, r_bulk.text)
+        self.assertEqual(r_bulk.json()["count"], 2)
+        self.assertEqual(len(r_bulk.json()["outlays"][0]["receipt_files"]), 1)
+
+        # 3) Feature 2: 법인카드 CSV + 은행통장 XLSX 파싱 미리보기 (취소·입금 제외, 자동분류, 중복표시)
+        csv_body = "승인일자,가맹점명,이용금액,승인구분,업종\n2026-03-05,GS칼텍스 강남주유소,28000,정상,주유소\n2026-03-06,취소테스트,50000,승인취소,기타\n2026-08-10,AWS Korea,55000,정상,클라우드\n"
+        r_csv = lc.post("/api/rent3_lessor/outlays/import-preview", json={
+            "branch": "main", "filename": "corp_card_202603.csv",
+            "content_b64": base64.b64encode(csv_body.encode("utf-8-sig")).decode("ascii"),
+        })
+        self.assertEqual(r_csv.status_code, 200, r_csv.text)
+        cj = r_csv.json()
+        self.assertEqual(cj["detected_source"], "CARD")
+        self.assertEqual(len(cj["items"]), 2)
+        self.assertEqual(cj["items"][0]["category"], "vehicle")
+        self.assertTrue(cj["items"][1]["duplicate"])
+
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        assert ws is not None
+        ws.append(["거래일자", "기재내용", "입금액", "출금액", "비고"])
+        ws.append(["2026-04-10", "한빛세무회계 기장료", 0, 220000, "세무기장"])
+        ws.append(["2026-04-11", "임차료 입금", 500000, 0, "수입"])
+        xbuf = io.BytesIO()
+        wb.save(xbuf)
+        r_xlsx = lc.post("/api/rent3_lessor/outlays/import-preview", json={
+            "branch": "main", "filename": "bank_202604.xlsx",
+            "content_b64": base64.b64encode(xbuf.getvalue()).decode("ascii"),
+        })
+        self.assertEqual(r_xlsx.status_code, 200, r_xlsx.text)
+        xj = r_xlsx.json()
+        self.assertEqual(xj["detected_source"], "BANK")
+        self.assertEqual(len(xj["items"]), 1)
+        self.assertEqual(xj["items"][0]["category"], "tax_accounting")
+
+        # 4) Feature 4: 임대 외 매출 (SW 이용료 과세 + 면세) → 손익계산서 합산 검증
+        r_or1 = self.c.post("/api/rent3_corp/other-revenues", headers=self.h, json={
+            "revenue_date": "2026-05-15", "category": "SW_SUBSCRIPTION", "title": "SaaS 연간 구독료",
+            "customer": "에이비씨상사", "supply_amount": 1_000_000, "tax_type": "TAXABLE",
+        })
+        self.assertEqual(r_or1.status_code, 200, r_or1.text)
+        self.assertEqual(r_or1.json()["vat_amount"], 100_000)
+        r_or2 = self.c.post("/api/rent3_corp/other-revenues", headers=self.h, json={
+            "revenue_date": "2026-05-20", "category": "OTHER_REVENUE", "title": "도서 출판 면세매출",
+            "customer": "서점", "supply_amount": 200_000, "tax_type": "EXEMPT",
+        })
+        self.assertEqual(r_or2.status_code, 200, r_or2.text)
+        pnl = self.c.get("/api/rent3_corp/reports/pnl?year=2026", headers=self.h).json()
+        self.assertEqual(pnl["revenue"]["임대 외 매출"], 1_200_000)
+
+        # 5) Feature 5: 임차보증금 원장 동기화 + 반환 기록 + 간주임대료 계산
+        r_dsync = self.c.post("/api/rent3_corp/deposits/sync-from-contracts", headers=self.h, json={})
+        self.assertEqual(r_dsync.status_code, 200, r_dsync.text)
+        r_dadd = self.c.post("/api/rent3_corp/deposits", headers=self.h, json={
+            "unit_no": "101", "tenant_name": "테스트상가", "event_type": "RECEIVE",
+            "event_date": "2026-03-01", "amount": 20_000_000, "memo": "상가 보증금 수납",
+        })
+        self.assertEqual(r_dadd.status_code, 200, r_dadd.text)
+        dep = self.c.get("/api/rent3_corp/deposits?year=2026", headers=self.h).json()
+        self.assertGreaterEqual(dep["totals"]["ledger_balance"], 20_000_000)
+        self.assertIn("quarters", dep["deemed_rent"])
+
+        # 6) Feature 6: Rent3 & 법인 4분기 부가세 요약 검증
+        tsum = lc.get("/api/rent3_lessor/tax/summary?branch=main&year=2026").json()
+        self.assertEqual(len(tsum["vat_quarters"]), 4)
+        self.assertIn("deemed_rent_summary", tsum)
+        vq = self.c.get("/api/rent3_corp/reports/vat-quarters?year=2026", headers=self.h).json()
+        self.assertEqual(len(vq["quarters"]), 4)
+        # 2분기(4~6월)에 SW 과세 매출세액 100,000원이 반영돼야 한다
+        self.assertEqual(vq["quarters"][1]["output_vat_other"], 100_000)
+
+        # 7) Feature 7: 마감 체크리스트 + 월 잠금(Rent3 & Corp 쓰기 차단) + 대표 전용 해제 + 영수증 포함 세무사 ZIP
+        chk = self.c.get("/api/rent3_corp/closing/checklist?start=2026-01&end=2026-12", headers=self.h).json()
+        self.assertEqual(len(chk["checks"]), 6)
+        self.assertEqual(len(chk["months"]), 12)
+
+        r_lock = self.c.post("/api/rent3_corp/closing/lock", headers=self.h, json={"yms": ["2026-09"], "note": "9월 세무사 마감"})
+        self.assertEqual(r_lock.status_code, 200, r_lock.text)
+        self.assertEqual(r_lock.json()["locked"], ["2026-09"])
+
+        # 잠긴 2026-09월은 법인 임대외매출·보증금·Rent3 지출 모두 409 차단
+        self.assertEqual(self.c.post("/api/rent3_corp/other-revenues", headers=self.h, json={
+            "revenue_date": "2026-09-10", "category": "HARDWARE_SALES", "title": "잠김테스트", "supply_amount": 100_000,
+        }).status_code, 409)
+        self.assertEqual(self.c.post("/api/rent3_corp/deposits", headers=self.h, json={
+            "event_type": "RECEIVE", "event_date": "2026-09-10", "amount": 1_000_000,
+        }).status_code, 409)
+        self.assertEqual(lc.post("/api/rent3_lessor/outlays", json={
+            "branch": "main", "category": "other", "title": "잠긴월 지출", "amount": 10_000, "expense_date": "2026-09-10",
+        }).status_code, 409)
+
+        # 비대표(경리)는 마감 해제 불가(403), 대표는 사유 입력 후 해제(200)
+        auth.create_user(store, "cls_acc", "e1", "경리", "Cls-acc-12345", must_change=False, actor="test", now="2026-01-01T00:00:00")
+        h_acc = {"Authorization": "Bearer " + self.c.post("/api/rent3_corp/login", json={"username": "cls_acc", "password": "Cls-acc-12345"}).json()["token"]}
+        self.assertEqual(self.c.post("/api/rent3_corp/closing/unlock", headers=h_acc, json={"ym": "2026-09", "reason": "수정"}).status_code, 403)
+        self.assertEqual(self.c.post("/api/rent3_corp/closing/unlock", headers=self.h, json={"ym": "2026-09", "reason": "누락 영수증 추가"}).status_code, 200)
+
+        # 영수증 포함 세무사 패키지 ZIP 검증
+        r_pkg = self.c.get("/api/rent3_corp/package-full?start=2026-01&end=2026-12", headers=self.h)
+        self.assertEqual(r_pkg.status_code, 200, r_pkg.text)
+        with zipfile.ZipFile(io.BytesIO(r_pkg.content), "r") as zf:
+            names = zf.namelist()
+            for req_name in ("02b_임대외매출.csv", "04b_보증금원장.csv", "05b_간주임대료_추정.json", "08_마감체크리스트.json", "MANIFEST_sha256.json"):
+                self.assertIn(req_name, names)
+            receipt_entries = [n for n in names if n.startswith("receipts/") and n.endswith(".pdf")]
+            self.assertGreaterEqual(len(receipt_entries), 1, names)
+
+        # 8) Feature 8: 법인 세무·지배구조 D-day 캘린더 + 감사로그 무결성 + UI 훅 검증
+        cal = self.c.get("/api/rent3_corp/tax-calendar", headers=self.h).json()
+        self.assertGreater(len(cal["items"]), 0)
+        self.assertTrue(any(it["category"] in ("부가세", "원천세", "법인세") for it in cal["items"]))
+        self.assertTrue(audit.verify(store, "e1")["ok"])
+
+        with open(os.path.join(self.corp.web_dir, "index.html"), encoding="utf-8") as f:
+            html = f.read()
+        for needle in ("기타매출", "보증금", "법인 필수 세무 · 지배구조 일정", "세무사 전달 전 마감 체크리스트", "월별 마감 잠금 상태", "r3DlFullPkg", "r3OpenExpReceipt"):
+            self.assertIn(needle, html, needle)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -147,13 +147,21 @@ def pnl(store, entity_id: str, start_ym: str, end_ym: str, rules) -> Dict[str, A
         exp[a["name"]] = exp.get(a["name"], 0) + x["amount"]
         if a["review"]: review.add(a["name"])
     dep = sum(d["amount"] for d in store.rows("depreciation", entity_id) if start_ym <= d["fy_end"] <= end_ym)
-    revenue = rev_rent + rev_maint
+    other_rev = 0
+    if store.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='other_revenues'").fetchone():
+        row_or = store.db.execute(
+            "SELECT COALESCE(SUM(supply_amount), 0) s FROM other_revenues WHERE entity_id=? AND substr(revenue_date,1,7)>=? AND substr(revenue_date,1,7)<=?",
+            (entity_id, start_ym, end_ym),
+        ).fetchone()
+        other_rev = int(row_or["s"] or 0) if row_or else 0
+    revenue = rev_rent + rev_maint + other_rev
     total_exp = sum(exp.values()) + dep
-    return {"period": [start_ym, end_ym], "revenue": {"임대료": rev_rent, "관리비": rev_maint, "계": revenue},
+    rev_dict = {"임대료": rev_rent, "관리비": rev_maint, "임대 외 매출": other_rev, "계": revenue}
+    return {"period": [start_ym, end_ym], "revenue": rev_dict,
             "expenses": exp, "depreciation": dep, "total_expenses": total_exp, "operating_profit": revenue - total_exp,
             "needs_review_accounts": sorted(review),
             "notes": ["비용은 지출 입력 금액 기준(부가세 포함 여부는 증빙에 따름)", "감가상각은 결산기말이 기간에 속한 연도분만 포함",
-                      "이자비용·법인세·간주임대료 미포함", "수납이 아니라 청구 기준"]}
+                      "법인세·간주임대료 미포함", "임대수익은 청구 기준, 임대 외 매출은 공급가액 기준"]}
 
 
 def vacancy(store, entity_id: str, as_of: date) -> Dict[str, Any]:

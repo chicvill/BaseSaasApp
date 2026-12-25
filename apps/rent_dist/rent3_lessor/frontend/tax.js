@@ -248,10 +248,55 @@
           </div>
         </details>
       </div>`,
-      vat: `      <div class="bass-row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+      vat: (() => {
+        const qList = d.vat_quarters || [];
+        const deemed = d.deemed_rent_summary || {};
+        const deemedRows = deemed.rows || [];
+        const isCorp = bCfg.taxpayer_type === "CORPORATION" || S.CORP_ON;
+        const qTable = qList.length ? `
+          <div style="overflow-x:auto;border:1px solid var(--border, rgba(148,163,184,0.22));border-radius:8px;margin-top:6px;">
+            <table class="bass-table" style="width:100%;font-size:12.5px;margin:0;">
+              <thead ${stickyTh}>
+                <tr><th>분기 (신고기한)</th><th>과세 공급가액</th><th>매출세액</th><th>공제 매입세액</th><th>예상 납부세액</th><th>간주임대료 세액(참고)</th></tr>
+              </thead>
+              <tbody>
+                ${qList.map((q, qi) => {
+                  const dq = (deemed.quarters || [])[qi] || { vat: 0 };
+                  const due = ["4/25", "7/25", "10/25", "익년 1/25"][qi] || "";
+                  return `<tr>
+                    <td><strong>${Bass.escapeHtml(q.label)}</strong> <span class="bass-muted" style="font-size:12px;">(${due})</span></td>
+                    <td>${fmtWon(q.supply)}</td>
+                    <td>${fmtWon(q.output_vat ?? q.vat)}</td>
+                    <td>${fmtWon(q.input_vat || 0)}</td>
+                    <td><strong style="color:var(--primary-2);">${fmtWon(q.net_vat_payable ?? q.vat)}</strong></td>
+                    <td>${fmtWon(dq.vat || 0)}</td>
+                  </tr>`;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>` : "";
+        const corpQuarterCard = qList.length ? (isCorp
+          ? `<div class="bass-card" style="margin-bottom:12px;border-left:4px solid var(--primary, #2563eb);">
+              <h3 style="margin:0 0 4px;">🏛️ 법인 분기별 부가가치세 요약 (${d.year}년 · 1기 예정/확정 · 2기 예정/확정)</h3>
+              <div class="bass-muted" style="font-size:12px;margin-bottom:4px;">법인은 원칙적으로 연 4회(분기별) 부가세 신고·납부 대상입니다. (직전 과세기간 매출 1.5억 미만 소규모 법인은 예정고지 가능)</div>
+              ${qTable}
+            </div>`
+          : `<details style="margin-bottom:12px;"><summary style="cursor:pointer;font-size:13px;font-weight:700;">🏛️ 분기별(1~4분기) 부가세 참고 집계 보기</summary>${qTable}</details>`) : "";
+        const deemedCard = deemedRows.length ? `
+          <details style="margin-top:8px;"${isCorp ? " open" : ""}>
+            <summary style="cursor:pointer;font-size:13px;font-weight:700;">💰 상가·과세 호실 보증금 간주임대료 추정 (연간 세액 ${fmtWon(deemed.total_deemed_vat || 0)} · 이자율 ${deemed.rate_pct || 3.1}% 참고)</summary>
+            <div class="bass-muted" style="font-size:12px;margin:4px 0;">${Bass.escapeHtml(deemed.note || "")}</div>
+            <div ${scrollBox5}>
+              <table class="bass-table" style="width:100%;font-size:12px;margin:0;">
+                <thead ${stickyTh}><tr><th>호실</th><th>임차인</th><th>보증금</th><th>보유기간(일)</th><th>연 간주임대료</th><th>간주 부가세(10%)</th></tr></thead>
+                <tbody>${deemedRows.map((r) => `<tr><td><strong>${Bass.escapeHtml(r.room_no)}호</strong></td><td>${Bass.escapeHtml(r.tenant_name || "-")}</td><td>${fmtWon(r.deposit)}</td><td>${Bass.escapeHtml(r.period)} (${r.days}일)</td><td>${fmtWon(r.deemed_supply)}</td><td><strong>${fmtWon(r.deemed_vat)}</strong></td></tr>`).join("")}</tbody>
+              </table>
+            </div>
+          </details>` : "";
+        return `      <div class="bass-row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
         <span class="bass-muted" style="font-size:13px;">부가세 대상 ${vatRoomsList.length}개 호실 · 종소세 대상 ${incRoomsList.length}개 호실</span>
         <button id="btnGoBldgTax" class="bass-btn bass-btn--sm" type="button">📑 대상 호실 설정 →</button>
-      </div>` + `      <div class="bass-card" style="margin-bottom:12px;">
+      </div>` + corpQuarterCard + `      <div class="bass-card" style="margin-bottom:12px;">
         <h3 style="margin:0 0 6px;">🧾 부가가치세 자료 (${d.year}년 · 매출세액 − 공제 매입세액 · 공통매입 안분 반영)</h3>
         ${(d.vat_periods || []).map((p) => `<div style="font-size:13.5px;line-height:1.8;margin-bottom:4px;">
           <strong>${Bass.escapeHtml(p.label)}</strong> · 과세 공급가액 ${fmtWon(p.supply)} ·
@@ -265,8 +310,9 @@
           • <strong>적격증빙(세금계산서·사업용카드·현금영수증) + 일반과세자 거래처</strong> 지출만 매입세액 공제되며, 간이과세자 영수증·면세(화재보험)·경조사비·주거전용 수리비는 매입세액에서 제외(종소세 경비로만 반영)됩니다.<br>
           • <strong>'부가세 포함' 계약</strong>의 수납은 받은 금액에서 부가세(1/11)를 떼어 집계합니다. 그 밖의 수납은 기록된 부가세만 집계합니다.
         </div>
-        <div style="font-weight:700;font-size:13px;margin:8px 0 4px;">📊 부가세 호실별 산출내역 (과세 호실별 1기·2기·연간 집계 · 5줄 스크롤)</div>
-        ${vatRoomBreakdown.length ? `<div ${scrollBox5}>
+        ${deemedCard}
+        <div style="font-weight:700;font-size:13px;margin:8px 0 4px;">📊 부가세 호실별 산출내역 (과세 호실별 1기·2기·연간 집계 · 5줄 스크롤)</div>`;
+      })() + `        ${vatRoomBreakdown.length ? `<div ${scrollBox5}>
           <table class="bass-table" style="width:100%;font-size:12.5px;margin:0;">
             <thead ${stickyTh}>
               <tr><th>호실</th><th>임차인</th><th>수납건수</th><th>1기 공급가액(세액)</th><th>2기 공급가액(세액)</th><th>연간 공급가액</th><th>연간 부가세(실수납)</th></tr>
@@ -379,7 +425,11 @@
             </tbody>
           </table>
         </div>` : '<div class="bass-muted" style="font-size:12.5px;">면세 주거용 호실이 없습니다.</div>'}
-      </div>` + `      <button id="btnOpenExpense" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:48px;margin-bottom:12px;">💸 지출경비 입력</button>` + `      <div class="bass-card">
+      </div>` + `      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:6px;margin-bottom:12px;">
+        <button id="btnOpenExpense" class="bass-btn bass-btn--primary" type="button" style="min-height:48px;">💸 지출경비 입력</button>
+        <button id="btnExpenseAiOcr" class="bass-btn" type="button" style="min-height:48px;">🤖 영수증·납부내역 AI 읽기</button>
+        <button id="btnExpenseCsvImport" class="bass-btn" type="button" style="min-height:48px;">📂 카드·통장 CSV/엑셀</button>
+      </div>` + `      <div class="bass-card">
         <div class="bass-row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
           <h3 style="margin:0;">📋 경비 내역 (${(d.outlays || []).length}건) <span class="bass-muted" style="font-size:12px;">터치하면 고칠 수 있습니다</span></h3>
           <button id="btnMgmtFee" class="bass-btn bass-btn--sm" type="button">🧮 관리비 산출근거</button>
@@ -388,7 +438,7 @@
         <div id="outlayList" style="margin-top:8px;">${(d.outlays || []).map((o) => `
           <button type="button" class="outlay-row bass-btn" data-id="${o.id}" style="display:grid;grid-template-columns:78px 1fr auto;gap:6px;width:100%;text-align:left;margin-bottom:4px;font-size:13px;">
             <span>${Bass.escapeHtml(o.expense_date.slice(2).replace(/-/g, "."))}</span>
-            <span>${Bass.escapeHtml(o.title)}<br><span class="bass-muted" style="font-size:12.5px;">${Bass.escapeHtml(o.category_label)}${o.vendor ? " · " + Bass.escapeHtml(o.vendor) : ""} · ${o.is_vat_deductible === false ? "부가세 불공제(종소세 경비)" : `공제 매입세액 ${fmtWon(o.effective_input_vat ?? o.input_vat ?? 0)}`}</span></span>
+            <span>${Bass.escapeHtml(o.title)}${(o.receipt_files && o.receipt_files.length) ? ` <span class="bass-badge bass-badge--ok" style="font-size:12px;">📎${o.receipt_files.length}</span>` : ""}<br><span class="bass-muted" style="font-size:12.5px;">${Bass.escapeHtml(o.category_label)}${o.vendor ? " · " + Bass.escapeHtml(o.vendor) : ""} · ${o.is_vat_deductible === false ? "부가세 불공제(종소세 경비)" : `공제 매입세액 ${fmtWon(o.effective_input_vat ?? o.input_vat ?? 0)}`}</span></span>
             <strong>${fmtWon(o.amount)}</strong></button>`).join("") || '<div class="bass-muted">등록된 경비가 없습니다.</div>'}</div>
       </div>`,
     };
@@ -465,6 +515,8 @@
 
     on("btnGoBldgTax", "click", () => L.showBuildingModal());
     on("btnOpenExpense", "click", () => { showExpenseModal().catch(Bass.showError); });
+    on("btnExpenseAiOcr", "click", () => { showExpenseImportModal("ocr", cats).catch(Bass.showError); });
+    on("btnExpenseCsvImport", "click", () => { showExpenseImportModal("csv", cats).catch(Bass.showError); });
     elTabContent.querySelectorAll(".outlay-row").forEach((row) => row.addEventListener("click", () => {
       const o = (d.outlays || []).find((x) => x.id === row.dataset.id);
       if (o) showOutlayModal(o, cats);
@@ -544,13 +596,23 @@
           <label class="r3-fld">메모<input id="outMemo" class="bass-input"></label>
           </div>
         </details>
+        <label class="r3-fld" style="margin-top:8px;">영수증·증빙 파일 첨부 (선택 · PDF/사진 10MB 이하)
+          <input id="outReceiptFile" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" class="bass-input">
+        </label>
         ${S.CORP_ON ? '<label class="check-row" style="display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px;"><input id="outPaid" type="checkbox">이미 지급했습니다 (사후 결재)</label><div class="bass-muted" style="font-size:12px;">결재가 필요한 금액은 체크하지 않으면 지출 요청으로 올라가고, 승인 후 지급 완료할 때 지출경비에 등록됩니다.</div>' : ""}
-        <button id="btnAddOutlay" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:48px;margin-top:10px;">💾 저장</button>`);
+        <div class="bass-row" style="gap:6px;margin-top:10px;flex-wrap:wrap;">
+          <button id="btnAddOutlay" class="bass-btn bass-btn--primary" type="button" style="flex:1;min-height:48px;">💾 저장</button>
+          <button id="btnOutlayGoAi" class="bass-btn" type="button" style="min-height:48px;">🤖 영수증 AI</button>
+          <button id="btnOutlayGoCsv" class="bass-btn" type="button" style="min-height:48px;">📂 CSV/엑셀</button>
+        </div>`);
+    body.querySelector("#btnOutlayGoAi").addEventListener("click", () => showExpenseImportModal("ocr", cats).catch(Bass.showError));
+    body.querySelector("#btnOutlayGoCsv").addEventListener("click", () => showExpenseImportModal("csv", cats).catch(Bass.showError));
     body.querySelector("#btnAddOutlay").addEventListener("click", function () {
       Bass.withLock(this, async () => {
         const val = (id) => body.querySelector("#" + id).value.trim();
         const amount = Number(val("outAmt") || 0);
         if (!(amount > 0)) { Bass.updateAppAlert("warning", "금액을 입력해 주세요."); return; }
+        const recFile = body.querySelector("#outReceiptFile") && body.querySelector("#outReceiptFile").files && body.querySelector("#outReceiptFile").files[0];
         const pre = Number(S.corpApprovalId || 0);
         const paid = !S.CORP_ON || Boolean(body.querySelector("#outPaid") && body.querySelector("#outPaid").checked) || pre > 0;
         const policy = S.CORP_ON ? await corpPolicy() : null;
@@ -560,7 +622,7 @@
             category: val("outCat"), title: val("outTitle") || "유지보수", amount, vendor: val("outVendor"),
             vendor_business_number: val("outVendorBiz"), vendor_tax_type: val("outVendorTax"), evidence_type: val("outEvid"),
             usage_scope: val("outScope"), memo: val("outMemo"), expense_date: val("outDate"),
-          });
+          }, recFile);
           return;
         }
         const res = await Bass.api(APP_ID, "/outlays", {
@@ -579,13 +641,167 @@
             expense_date: val("outDate") || null,
           },
         });
+        const eid = res.outlay && res.outlay.id;
+        if (eid && recFile) {
+          try {
+            await Bass.api(APP_ID, `/outlays/${encodeURIComponent(eid)}/receipt`, {
+              method: "POST",
+              body: { branch: S.currentBranch, filename: recFile.name, content_b64: await fileData(recFile) },
+            });
+          } catch (e) { Bass.updateAppAlert("warning", `지출은 저장됐지만 영수증 첨부에 실패했습니다: ${e.message || e}`); }
+        }
         Bass.updateAppAlert("success", res.message);
         S.taxCache = null;
-        const eid = res.outlay && res.outlay.id;
         S.corpApprovalId = 0;
         if (S.CORP_ON && eid && pre) window.sessionStorage.setItem("r3_corp_link", JSON.stringify({ expense_id: eid, approval_id: pre }));
         if (needsApproval && eid && !pre) await requestApproval(eid, amount);
         else closeModal();
+        await L.refresh();
+      });
+    });
+  }
+
+  const readAsDataUrl = (f) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result || "")); r.onerror = no; r.readAsDataURL(f); });
+
+  // 🤖 영수증·연간 납부내역 AI 읽기 / 📂 법인카드·통장 CSV·엑셀 일괄 가져오기
+  async function showExpenseImportModal(mode, catsIn) {
+    let cats = catsIn || (S.taxCache && S.taxCache.d.expense_categories);
+    if (!cats) {
+      const yr = Number((S.dash.today || "").slice(0, 4)) || new Date().getFullYear();
+      cats = (await Bass.api(APP_ID, `/tax/summary?branch=${encodeURIComponent(S.currentBranch)}&year=${yr}`)).expense_categories || {};
+    }
+    const isOcr = mode === "ocr";
+    const title = isOcr ? "🤖 영수증·납부내역 AI 자동 읽기" : "📂 법인카드·통장 CSV/엑셀 가져오기";
+    const desc = isOcr
+      ? "단일 영수증 사진이나 한전·상수도 <strong>월별/연간 납부내역서(PDF·캡처)</strong>를 올리면 AI가 일자별 지출로 자동 분리해 드립니다."
+      : "은행·카드사에서 내려받은 <strong>거래내역 CSV 또는 엑셀(.xlsx)</strong>을 올리면 출금·결제 건을 자동 분류하고 중복 건을 표시합니다.";
+    const accept = isOcr ? ".pdf,.jpg,.jpeg,.png,.webp" : ".csv,.xlsx,.xlsm";
+    let parsedItems = [];
+    let uploadedOcrFile = null;
+
+    const body = openModal(title, `
+      <p class="bass-muted" style="font-size:13px;line-height:1.6;margin:0 0 8px;">${desc}</p>
+      <div class="bass-row" style="gap:6px;align-items:center;flex-wrap:wrap;">
+        <input id="impFile" type="file" accept="${accept}" class="bass-input" style="flex:1;">
+        <button id="btnImpParse" class="bass-btn bass-btn--primary" type="button" style="min-height:44px;">${isOcr ? "🤖 AI 판독 시작" : "📂 파일 읽기"}</button>
+      </div>
+      <div id="impSummary" class="bass-muted" style="font-size:13px;margin:8px 0;"></div>
+      <div id="impTableWrap" style="max-height:320px;overflow:auto;"></div>
+      <div id="impFooter" style="margin-top:10px;" hidden>
+        ${isOcr ? '<label style="display:flex;align-items:center;gap:6px;font-size:12.5px;margin-bottom:6px;"><input id="impAttachOrig" type="checkbox" checked>원본 영수증 파일을 등록되는 지출에 함께 첨부</label>' : ""}
+        <button id="btnImpSave" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:48px;">💾 선택한 항목 일괄 등록</button>
+      </div>`);
+
+    const renderPreview = (summaryText) => {
+      body.querySelector("#impSummary").innerHTML = summaryText;
+      const wrap = body.querySelector("#impTableWrap");
+      const foot = body.querySelector("#impFooter");
+      if (!parsedItems.length) { wrap.innerHTML = ""; foot.hidden = true; return; }
+      foot.hidden = false;
+      wrap.innerHTML = `
+        <table class="bass-table" style="width:100%;font-size:12px;">
+          <thead><tr><th><input id="impChkAll" type="checkbox" checked></th><th>일자</th><th>분류</th><th>적요 / 거래처</th><th>금액(원)</th><th>증빙</th></tr></thead>
+          <tbody>
+            ${parsedItems.map((it, idx) => `
+              <tr data-idx="${idx}" style="${it.duplicate ? "background:rgba(245,158,11,0.12);" : ""}">
+                <td><input class="imp-chk" type="checkbox" ${it.duplicate ? "" : "checked"}></td>
+                <td><input class="imp-dt bass-input" type="date" value="${Bass.escapeHtml(it.expense_date)}" style="width:126px;font-size:12px;padding:4px;"></td>
+                <td><select class="imp-cat bass-select" style="width:155px;font-size:12px;padding:4px;">${renderCatOptions(cats, it.category)}</select></td>
+                <td>
+                  <input class="imp-title bass-input" value="${Bass.escapeHtml(it.title)}" style="width:150px;font-size:12px;padding:4px;">
+                  <input class="imp-vendor bass-input" value="${Bass.escapeHtml(it.vendor || "")}" placeholder="거래처" style="width:110px;font-size:12px;padding:4px;margin-top:2px;">
+                  ${it.duplicate ? '<div><span class="bass-badge bass-badge--warn" style="font-size:12px;">중복 의심(체크 해제됨)</span></div>' : ""}
+                </td>
+                <td><input class="imp-amt bass-input" type="number" min="1" value="${it.amount}" style="width:96px;font-size:12px;padding:4px;"></td>
+                <td>
+                  <select class="imp-evid bass-select" style="width:115px;font-size:12px;padding:4px;">
+                    <option value="TAX_INVOICE" ${it.evidence_type === "TAX_INVOICE" ? "selected" : ""}>세금계산서</option>
+                    <option value="CARD" ${it.evidence_type === "CARD" ? "selected" : ""}>법인카드</option>
+                    <option value="CASH_RECEIPT" ${it.evidence_type === "CASH_RECEIPT" ? "selected" : ""}>현금영수증</option>
+                    <option value="SIMPLE_RECEIPT" ${it.evidence_type === "SIMPLE_RECEIPT" ? "selected" : ""}>이체·간이</option>
+                    <option value="EXEMPT" ${it.evidence_type === "EXEMPT" ? "selected" : ""}>면세·청첩장</option>
+                  </select>
+                </td>
+              </tr>`).join("")}
+          </tbody>
+        </table>`;
+      const allChk = wrap.querySelector("#impChkAll");
+      if (allChk) allChk.addEventListener("change", () => {
+        wrap.querySelectorAll(".imp-chk").forEach((c) => { c.checked = allChk.checked; });
+      });
+    };
+
+    body.querySelector("#btnImpParse").addEventListener("click", function () {
+      Bass.withLock(this, async () => {
+        const f = body.querySelector("#impFile").files && body.querySelector("#impFile").files[0];
+        if (!f) { Bass.updateAppAlert("warning", "파일을 먼저 선택해 주세요."); return; }
+        if (isOcr) {
+          body.querySelector("#impSummary").textContent = "⏳ AI가 문서를 읽고 있습니다...";
+          const dataUrl = await readAsDataUrl(f);
+          uploadedOcrFile = { filename: f.name, content_b64: dataUrl.split(",")[1] || "" };
+          const res = await Bass.api(APP_ID, "/outlays/ocr", {
+            method: "POST",
+            body: { branch: S.currentBranch, filename: f.name, data_url: dataUrl },
+          });
+          if (!res.success) {
+            Bass.updateAppAlert("warning", res.message || "AI 판독에 실패했습니다.");
+            body.querySelector("#impSummary").textContent = res.message || "";
+            parsedItems = [];
+            renderPreview(res.message || "");
+            return;
+          }
+          parsedItems = res.items || [];
+          renderPreview(`✅ <strong>${parsedItems.length}건</strong> 추출 (합계 ${fmtWon(res.total_amount || 0)}${res.duplicate_count ? ` · 중복 의심 ${res.duplicate_count}건 자동 제외` : ""})${res.summary ? ` — ${Bass.escapeHtml(res.summary)}` : ""}`);
+        } else {
+          const b64 = await fileData(f);
+          const res = await Bass.api(APP_ID, "/outlays/import-preview", {
+            method: "POST",
+            body: { branch: S.currentBranch, filename: f.name, content_b64: b64 },
+          });
+          parsedItems = res.items || [];
+          const srcKo = res.detected_source === "BANK" ? "통장 출금" : "법인카드";
+          renderPreview(`✅ ${srcKo} <strong>${parsedItems.length}건</strong> 읽음 (합계 ${fmtWon(res.total_amount || 0)} · 건너뜀 ${res.skipped || 0}건${res.duplicate_count ? ` · 중복 의심 ${res.duplicate_count}건 자동 해제` : ""})`);
+        }
+      });
+    });
+
+    body.querySelector("#btnImpSave").addEventListener("click", function () {
+      Bass.withLock(this, async () => {
+        const rows = [...body.querySelectorAll("#impTableWrap tbody tr")];
+        const chosen = [];
+        for (const tr of rows) {
+          if (!tr.querySelector(".imp-chk").checked) continue;
+          const orig = parsedItems[Number(tr.dataset.idx)] || {};
+          const amt = Number(tr.querySelector(".imp-amt").value || 0);
+          if (!(amt > 0)) continue;
+          chosen.push({
+            branch: S.currentBranch,
+            expense_date: tr.querySelector(".imp-dt").value,
+            category: tr.querySelector(".imp-cat").value,
+            title: tr.querySelector(".imp-title").value.trim() || "경비 지출",
+            amount: amt,
+            vendor: tr.querySelector(".imp-vendor").value.trim(),
+            vendor_business_number: orig.vendor_business_number || "",
+            vendor_tax_type: orig.vendor_tax_type || "GENERAL",
+            evidence_type: tr.querySelector(".imp-evid").value,
+            usage_scope: orig.usage_scope || "COMMON",
+            memo: orig.memo || "",
+          });
+        }
+        if (!chosen.length) { Bass.updateAppAlert("warning", "등록할 항목을 1건 이상 체크해 주세요."); return; }
+        const attachOrig = isOcr && uploadedOcrFile && body.querySelector("#impAttachOrig") && body.querySelector("#impAttachOrig").checked;
+        const res = await Bass.api(APP_ID, "/outlays/bulk", {
+          method: "POST",
+          body: {
+            branch: S.currentBranch,
+            items: chosen,
+            attach_filename: attachOrig ? uploadedOcrFile.filename : "",
+            attach_b64: attachOrig ? uploadedOcrFile.content_b64 : "",
+          },
+        });
+        Bass.updateAppAlert("success", res.message);
+        S.taxCache = null;
+        closeModal();
         await L.refresh();
       });
     });
@@ -621,10 +837,13 @@
   const fileData = (f) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = no; r.readAsDataURL(f); });
 
   // 선결재: 지출경비에는 아직 넣지 않고 요청만 올린다
-  async function requestExpense(expense) {
+  async function requestExpense(expense, preFile) {
     let out;
     try { out = await corpCall("/expense-requests", expense); }
     catch (e) { Bass.updateAppAlert("warning", `지출 요청을 올리지 못했습니다. ${e.message.replace(/Rent3 /g, "")} (이미 지급했다면 체크하고 저장해 주세요)`); return; }
+    if (preFile && out && out.id) {
+      try { await corpCall(`/expense-requests/${out.id}/file`, { filename: preFile.name, content_b64: await fileData(preFile) }); } catch (_) {}
+    }
     const E = Bass.escapeHtml;
     const body = openModal(out.self_approved ? "📝 대표 직접 지출" : "📝 지출을 요청했습니다", `
         <p style="font-size:15px;line-height:1.7;">${out.self_approved ? "승인할 다른 사람이 없어 바로 승인됐습니다. 지급한 뒤 지출경비에서 <strong>지급 완료</strong>를 눌러 주세요."
@@ -861,10 +1080,63 @@
         </label>
         <label class="r3-fld">메모<input id="oeMemo" class="bass-input" value="${Bass.escapeHtml(o.memo || "")}"></label>
       </div>
+      <div style="margin-top:10px;padding:10px;border:1px solid var(--border, rgba(148,163,184,0.25));border-radius:8px;">
+        <div style="font-weight:700;font-size:13px;margin-bottom:6px;">📎 첨부 영수증·증빙 파일</div>
+        <div id="oeRecList" style="margin-bottom:6px;"></div>
+        <div class="bass-row" style="gap:6px;align-items:center;">
+          <input id="oeRecFile" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" class="bass-input" style="flex:1;">
+          <button id="oeRecUp" class="bass-btn bass-btn--sm" type="button" style="min-height:44px;">📤 첨부</button>
+        </div>
+      </div>
       <div class="bass-row" style="gap:6px;margin-top:10px;">
         <button id="oeSave" class="bass-btn bass-btn--sm bass-btn--primary" type="button">💾 저장</button>
         <button id="oeDel" class="bass-btn bass-btn--sm bass-btn--danger" type="button">🗑️ 삭제</button>
       </div>`);
+    let recFiles = [...(o.receipt_files || [])];
+    const renderReceipts = () => {
+      const box = $m("oeRecList");
+      if (!box) return;
+      box.innerHTML = recFiles.length
+        ? recFiles.map((f) => `<div class="bass-row" style="gap:6px;align-items:center;margin-bottom:4px;">
+            <button type="button" class="bass-btn bass-btn--sm oe-rec-open" data-fid="${Bass.escapeHtml(f.id)}" data-fn="${Bass.escapeHtml(f.filename)}" style="min-height:40px;">📎 ${Bass.escapeHtml(f.filename)}</button>
+            <button type="button" class="bass-btn bass-btn--sm bass-btn--danger oe-rec-del" data-fid="${Bass.escapeHtml(f.id)}" style="min-height:40px;">삭제</button>
+          </div>`).join("")
+        : '<div class="bass-muted" style="font-size:12px;">첨부된 영수증이 없습니다.</div>';
+      box.querySelectorAll(".oe-rec-open").forEach((b) => b.addEventListener("click", async () => {
+        const res = await fetch(`/api/${APP_ID}/outlays/${encodeURIComponent(o.id)}/receipt/${encodeURIComponent(b.dataset.fid)}?branch=${encodeURIComponent(S.currentBranch)}`, { headers: rent3Auth() });
+        if (!res.ok) { Bass.updateAppAlert("warning", "영수증 파일을 열지 못했습니다."); return; }
+        const url = URL.createObjectURL(await res.blob());
+        const w = window.open(url, "_blank", "noopener");
+        if (!w) { const a = document.createElement("a"); a.href = url; a.download = b.dataset.fn || "receipt"; a.click(); }
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      }));
+      box.querySelectorAll(".oe-rec-del").forEach((b) => b.addEventListener("click", async () => {
+        if (!window.confirm("이 영수증 파일을 삭제할까요?")) return;
+        const res = await Bass.api(APP_ID, `/outlays/${encodeURIComponent(o.id)}/receipt/${encodeURIComponent(b.dataset.fid)}?branch=${encodeURIComponent(S.currentBranch)}`, { method: "DELETE" });
+        recFiles = res.receipt_files || [];
+        o.receipt_files = recFiles;
+        S.taxCache = null;
+        renderReceipts();
+        Bass.updateAppAlert("success", res.message);
+      }));
+    };
+    renderReceipts();
+    $m("oeRecUp").addEventListener("click", function () {
+      Bass.withLock(this, async () => {
+        const f = $m("oeRecFile").files && $m("oeRecFile").files[0];
+        if (!f) { Bass.updateAppAlert("warning", "첨부할 파일을 선택해 주세요."); return; }
+        const res = await Bass.api(APP_ID, `/outlays/${encodeURIComponent(o.id)}/receipt`, {
+          method: "POST",
+          body: { branch: S.currentBranch, filename: f.name, content_b64: await fileData(f) },
+        });
+        recFiles = res.receipt_files || [];
+        o.receipt_files = recFiles;
+        $m("oeRecFile").value = "";
+        S.taxCache = null;
+        renderReceipts();
+        Bass.updateAppAlert("success", res.message);
+      });
+    });
     $m("oeSave").addEventListener("click", function () {
       Bass.withLock(this, async () => {
         const res = await Bass.api(APP_ID, "/outlays/edit", {

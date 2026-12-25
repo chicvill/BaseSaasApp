@@ -45,14 +45,49 @@
     document.getElementById("apLater").onclick = () => { sessionStorage.removeItem(LINK); open("지출"); };
   }
   window.r3Approve = (expenseId) => approvalForm({ expense_id: expenseId });
-  const expenseList = SCREENS["지출"];
+  window.r3OpenExpReceipt = async (src, outlayId, fileId, filename) => {
+    const urlPath = src === "rent3"
+      ? "/api/expense-receipts/rent3/" + encodeURIComponent(outlayId) + "/" + encodeURIComponent(fileId)
+      : "/api/expense-approvals/file/" + encodeURIComponent(fileId);
+    const res = await fetch(U(urlPath), { headers: { Authorization: "Bearer " + T } });
+    if (!res.ok) { alert("영수증 파일을 열 수 없습니다."); return; }
+    const url = URL.createObjectURL(await res.blob());
+    const w = window.open(url, "_blank", "noopener");
+    if (!w) { const a = document.createElement("a"); a.href = url; a.download = filename || "receipt"; a.click(); }
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  };
+  const EXP_CAT_KO = {
+    depreciation: "감가상각비", electric_common: "공동 전기료", water_common: "공동 수도료",
+    utility_common: "공용 전기·수도·가스", cleaning: "정기 청소비", elevator: "승강기 유지",
+    safety_fire: "소방·전기안전", insurance: "화재·배상보험", repair_maint: "수선·소모품",
+    internet_tv: "인터넷·IPTV", platform_fee: "플랫폼 가맹비", salary: "급여·상여·4대보험",
+    welfare: "복리후생비", congrat_condol: "경조사·접대비", interest_expense: "대출 이자비용",
+    taxes_dues: "세금과공과", tax_accounting: "세무·법무·중개", vehicle: "차량유지비",
+    it_software: "서버·SW·클라우드", goods_cost: "상품·부품 매입", office_admin: "사무·비품·택배",
+    advertising: "광고선전비", other: "기타 잡비",
+  };
   SCREENS["지출"] = async () => {
-    const d = await api("/api/expense-approvals");
+    const [d, exps, rdata] = await Promise.all([
+      api("/api/expense-approvals"),
+      api("/api/expenses"),
+      api("/api/expense-receipts").catch(() => ({ receipts: {} })),
+    ]);
+    const rmap = (rdata && rdata.receipts) || {};
     const rows = d.items.map((i) => "<tr><td>" + esc(i.expense_date) + "</td><td>" + esc(i.title) + "</td><td class=n>" + won(i.amount) + "</td><td>"
       + esc(LABEL[i.status] || i.status) + (i.approval_id ? " <button class=act onclick=\"r3Review(" + i.approval_id + ")\">#" + i.approval_id + " 보기</button>" : "") + "</td><td>"
       + (OPEN.includes(i.status) ? "<button class=act data-eid=\"" + esc(i.expense_id) + "\" onclick=\"r3Approve(this.dataset.eid)\">결재 올리기</button>" : "") + "</td></tr>").join("");
     const head = rows ? "<h4>결재 대상 지출</h4><table><tr><th>일자</th><th>내용</th><th>금액</th><th>결재</th><th></th></tr>" + rows + "</table><h4>전체 지출</h4>" : "";
-    return head + await expenseList();
+    const recCell = (sid) => {
+      const fs = rmap[sid] || [];
+      if (!fs.length) return "<span class=note>-</span>";
+      return fs.map((f) => "<button class=act onclick=\"r3OpenExpReceipt('" + esc(f.source) + "','" + esc(f.outlay_id || sid) + "','" + esc(f.id) + "','" + esc(f.filename).replace(/'/g, "") + "')\">📎 " + esc(f.filename) + "</button>").join(" ");
+    };
+    const allTbl = exps.length
+      ? "<table><tr><th>일자</th><th>분류</th><th>내용</th><th>금액</th><th>거래처</th><th>증빙</th><th>첨부 파일</th></tr>"
+        + exps.map((x) => "<tr><td>" + esc(x.expense_date) + "</td><td>" + esc(EXP_CAT_KO[x.category] || x.category) + "</td><td>" + esc(x.title) + "</td><td class=n>"
+          + won(x.amount) + "</td><td>" + esc(x.vendor || "-") + "</td><td>" + esc(x.evidence_type) + "</td><td>" + recCell(x.source_id) + "</td></tr>").join("") + "</table>"
+      : "<p class=note>등록된 지출이 없습니다.</p>";
+    return head + allTbl;
   };
   // 결재 확인: 내용과 증빙을 보고 비밀번호를 다시 넣어 승인하거나 반려한다
   async function reviewScreen(id) {
@@ -346,6 +381,273 @@
     box.querySelectorAll("#nr option").forEach((o) => { if (!m.checked.includes(o.textContent)) o.remove(); });
     return (m.missing.length ? "<p class=warn>아직 계정이 없는 구성원: <b>" + esc(m.missing.join(", ")) + "</b> — 아래 '새 사용자'에서 만들어 초대해 주세요.</p>" : "") + box.innerHTML;
   };
+
+  // ---- 8) 대시보드 강화: 세무·지배구조 D-day 캘린더 + 보증금·임대외매출 요약 ----
+  const baseDash = SCREENS["대시보드"];
+  SCREENS["대시보드"] = async () => {
+    const yr = new Date().getFullYear();
+    const canAmt = Boolean(ME && ME.can && ME.can.view_amount);
+    const [baseHtml, cal, dep, orev] = await Promise.all([
+      baseDash(),
+      api("/api/tax-calendar").catch(() => ({ items: [] })),
+      canAmt ? api("/api/deposits?year=" + yr).catch(() => null) : Promise.resolve(null),
+      canAmt ? api("/api/other-revenues?year=" + yr).catch(() => null) : Promise.resolve(null),
+    ]);
+    const extraCards = (dep ? "<div class=card>보증금 부채 잔액<br><b>" + won(dep.totals.ledger_balance) + "</b>"
+      + (dep.totals.unrecorded_count ? "<br><span class=warn style='font-size:12px'>미기입 계약 " + dep.totals.unrecorded_count + "건</span>" : "") + "</div>" : "")
+      + (orev ? "<div class=card>" + yr + " 임대 외 매출<br><b>" + won(orev.summary.total_supply) + "</b><br><span class=note>" + orev.summary.count + "건</span></div>" : "");
+    const uCls = (u) => u === "OVERDUE" || u === "URGENT" ? "bad" : u === "SOON" ? "warn" : "ok";
+    const calItems = (cal && cal.items) || [];
+    const calHtml = "<h4>📅 법인 필수 세무 · 지배구조 일정 (D-day)</h4>"
+      + (calItems.length
+        ? "<table><tr><th>기한</th><th>D-day</th><th>구분</th><th>일정</th><th>안내</th></tr>"
+          + calItems.slice(0, 12).map((it) => "<tr><td>" + esc(it.due_date) + "</td><td><b class=" + uCls(it.urgency) + ">" + esc(it.dday_label) + "</b></td><td>"
+            + esc(it.category) + "</td><td><b>" + esc(it.title) + "</b></td><td class=note>" + esc(it.detail) + "</td></tr>").join("") + "</table>"
+        : "<p class=note>다가오는 세무·지배구조 일정이 없습니다.</p>");
+    return baseHtml + (extraCards ? "<div style='margin-top:4px'>" + extraCards + "</div>" : "") + calHtml;
+  };
+
+  // ---- 4) 기타매출 (SW · PC 판매 · 용역 등 임대 외 매출) ----
+  window.r3AddOtherRev = async () => {
+    const box = document.getElementById("orMsg");
+    try {
+      const supply = Number(document.getElementById("orSup").value || 0);
+      const taxType = document.getElementById("orTax").value;
+      const vatRaw = document.getElementById("orVat").value.trim();
+      await api("/api/other-revenues", {
+        method: "POST",
+        body: JSON.stringify({
+          revenue_date: document.getElementById("orDate").value,
+          category: document.getElementById("orCat").value,
+          tax_type: taxType,
+          title: document.getElementById("orTitle").value,
+          customer: document.getElementById("orCust").value,
+          supply_amount: supply,
+          vat_amount: taxType === "EXEMPT" ? 0 : (vatRaw === "" ? null : Number(vatRaw)),
+          evidence_type: document.getElementById("orEvid").value,
+          memo: document.getElementById("orMemo").value,
+        }),
+      });
+      await open("기타매출");
+      const m = document.getElementById("orMsg");
+      if (m) m.innerHTML = "<p class=ok>임대 외 매출을 등록했습니다.</p>";
+    } catch (e) { if (box) box.innerHTML = "<p class=bad>" + esc(e) + "</p>"; }
+  };
+  window.r3DelOtherRev = async (id) => {
+    if (!confirm("이 매출 내역을 삭제할까요?")) return;
+    try { await api("/api/other-revenues/" + id, { method: "DELETE" }); await open("기타매출"); }
+    catch (e) { const m = document.getElementById("orMsg"); if (m) m.innerHTML = "<p class=bad>" + esc(e) + "</p>"; }
+  };
+  SCREENS["기타매출"] = async () => {
+    const yr = new Date().getFullYear();
+    const d = await api("/api/other-revenues?year=" + yr);
+    const today = new Date().toISOString().slice(0, 10);
+    const canEnter = Boolean(ME && ME.can && ME.can.enter);
+    const catOpts = Object.entries(d.categories || {}).map(([k, v]) => "<option value='" + k + "'>" + esc(v) + "</option>").join("");
+    const cards = "<div class=card>과세 공급가액<br><b>" + won(d.summary.taxable_supply) + "</b></div>"
+      + "<div class=card>매출 부가세<br><b>" + won(d.summary.taxable_vat) + "</b></div>"
+      + "<div class=card>면세 매출<br><b>" + won(d.summary.exempt_supply) + "</b></div>"
+      + "<div class=card>총 매출(공급가)<br><b>" + won(d.summary.total_supply) + "</b></div>";
+    const form = canEnter
+      ? "<h4>임대 외 매출 등록 (SW · PC 판매 · 용역)</h4><div style='display:flex;flex-wrap:wrap;gap:4px;align-items:center'>"
+        + "<input id=orDate type=date value='" + today + "'>"
+        + "<select id=orCat>" + catOpts + "</select>"
+        + "<select id=orTax><option value=TAXABLE>과세(부가세 10%)</option><option value=EXEMPT>면세(0%)</option></select>"
+        + "<input id=orTitle placeholder='내용 (예: PC 납품 2대)' style='width:190px'>"
+        + "<input id=orCust placeholder='거래처' style='width:120px'>"
+        + "<input id=orSup type=number min=1 placeholder='공급가액(원)' style='width:120px'>"
+        + "<input id=orVat type=number min=0 placeholder='부가세(비우면 10%)' style='width:130px'>"
+        + "<select id=orEvid><option value=TAX_INVOICE>전자세금계산서</option><option value=CARD>카드매출</option><option value=CASH_RECEIPT>현금영수증</option><option value=OTHER>기타</option></select>"
+        + "<input id=orMemo placeholder='메모' style='width:120px'>"
+        + "<button class=act onclick='r3AddOtherRev()'>등록</button></div><div id=orMsg></div>"
+      : "<div id=orMsg></div>";
+    const list = d.items.length
+      ? "<table><tr><th>일자</th><th>분류</th><th>내용</th><th>거래처</th><th>구분</th><th>공급가액</th><th>부가세</th><th>합계</th>" + (canEnter ? "<th></th>" : "") + "</tr>"
+        + d.items.map((r) => "<tr><td>" + esc(r.revenue_date) + "</td><td>" + esc(r.category_label) + "</td><td>" + esc(r.title) + "</td><td>"
+          + esc(r.customer || "-") + "</td><td>" + (r.tax_type === "TAXABLE" ? "과세" : "면세") + "</td><td class=n>" + won(r.supply_amount) + "</td><td class=n>"
+          + won(r.vat_amount) + "</td><td class=n><b>" + won(r.total_amount) + "</b></td>"
+          + (canEnter ? "<td><button class=act onclick='r3DelOtherRev(" + r.id + ")'>삭제</button></td>" : "") + "</tr>").join("") + "</table>"
+      : "<p class=note>" + yr + "년 등록된 임대 외 매출이 없습니다. 등록된 금액은 보고 ▸ 손익계산서와 분기 부가세에 자동 합산됩니다.</p>";
+    return cards + form + "<h4>" + yr + "년 임대 외 매출 내역</h4>" + list;
+  };
+
+  // ---- 5) 보증금 원장 & 상가 간주임대료 ----
+  window.r3SyncDeposits = async () => {
+    const box = document.getElementById("depMsg");
+    try {
+      const r = await api("/api/deposits/sync-from-contracts", { method: "POST", body: "{}" });
+      await open("보증금");
+      const m = document.getElementById("depMsg");
+      if (m) m.innerHTML = "<p class=ok>계약서 기준 초기 보증금 " + r.added + "건을 원장에 반영했습니다." + (r.skipped_locked ? " (마감 잠금 월 " + r.skipped_locked + "건 제외)" : "") + "</p>";
+    } catch (e) { if (box) box.innerHTML = "<p class=bad>" + esc(e) + "</p>"; }
+  };
+  window.r3AddDeposit = async () => {
+    const box = document.getElementById("depMsg");
+    try {
+      await api("/api/deposits", {
+        method: "POST",
+        body: JSON.stringify({
+          contract_source_id: document.getElementById("dpCt").value,
+          event_type: document.getElementById("dpType").value,
+          event_date: document.getElementById("dpDate").value,
+          amount: Number(document.getElementById("dpAmt").value || 0),
+          bank_account: document.getElementById("dpAcct").value,
+          memo: document.getElementById("dpMemo").value,
+        }),
+      });
+      await open("보증금");
+      const m = document.getElementById("depMsg");
+      if (m) m.innerHTML = "<p class=ok>보증금 내역을 기록했습니다.</p>";
+    } catch (e) { if (box) box.innerHTML = "<p class=bad>" + esc(e) + "</p>"; }
+  };
+  window.r3DelDeposit = async (id) => {
+    if (!confirm("이 보증금 거래 기록을 삭제할까요?")) return;
+    try { await api("/api/deposits/" + id, { method: "DELETE" }); await open("보증금"); }
+    catch (e) { const m = document.getElementById("depMsg"); if (m) m.innerHTML = "<p class=bad>" + esc(e) + "</p>"; }
+  };
+  SCREENS["보증금"] = async () => {
+    const yr = new Date().getFullYear();
+    const [d, cs] = await Promise.all([api("/api/deposits?year=" + yr), api("/api/contracts")]);
+    const today = new Date().toISOString().slice(0, 10);
+    const canEnter = Boolean(ME && ME.can && ME.can.enter);
+    const deemed = d.deemed_rent || { rows: [], total_deemed_vat: 0, rate_pct: 3.1 };
+    const cards = "<div class=card>활성 계약 보증금<br><b>" + won(d.totals.active_contract_deposit) + "</b></div>"
+      + "<div class=card>원장 부채 잔액<br><b>" + won(d.totals.ledger_balance) + "</b></div>"
+      + "<div class=card>미기입 계약<br><b class=" + (d.totals.unrecorded_count ? "warn" : "ok") + ">" + d.totals.unrecorded_count + "건</b></div>"
+      + "<div class=card>" + yr + " 간주임대료 부가세<br><b>" + won(deemed.total_deemed_vat) + "</b></div>";
+    const syncBar = canEnter && d.totals.unrecorded_count
+      ? "<p><button class=act onclick='r3SyncDeposits()'>🔄 활성 계약서 보증금 일괄 초기 반영 (" + d.totals.unrecorded_count + "건)</button> <span class=note>아직 원장에 없는 활성 계약의 보증금 수납을 계약 시작일 기준으로 한 번에 기입합니다.</span></p>"
+      : "";
+    const ctOpts = "<option value=''>직접(계약 미연결)</option>" + cs.map((c) => "<option value='" + esc(c.id) + "'>" + esc(c.unit_no) + "호 " + esc(c.tenant) + "</option>").join("");
+    const form = canEnter
+      ? "<h4>보증금 수납 · 반환 기록</h4><div style='display:flex;flex-wrap:wrap;gap:4px;align-items:center'>"
+        + "<select id=dpCt>" + ctOpts + "</select>"
+        + "<select id=dpType><option value=RECEIVE>보증금 수납(입금)</option><option value=REFUND>보증금 반환(출금)</option><option value=ADJUST>보증금 조정</option></select>"
+        + "<input id=dpDate type=date value='" + today + "'>"
+        + "<input id=dpAmt type=number placeholder='금액(원)' style='width:130px'>"
+        + "<input id=dpAcct placeholder='입출금 계좌(선택)' style='width:160px'>"
+        + "<input id=dpMemo placeholder='메모 (예: 신규계약 잔금)' style='width:170px'>"
+        + "<button class=act onclick='r3AddDeposit()'>기록</button></div><div id=depMsg></div>"
+      : "<div id=depMsg></div>";
+    const balTbl = d.balances.length
+      ? "<table><tr><th>호실</th><th>임차인</th><th>과세</th><th>계약 보증금</th><th>수납 누계</th><th>반환 누계</th><th>현재 부채 잔액</th><th>상태</th></tr>"
+        + d.balances.map((b) => "<tr><td>" + esc(b.unit_no) + "호</td><td>" + esc(b.tenant_name) + "</td><td>" + (b.vat_target ? "과세" : "면세") + "</td><td class=n>"
+          + won(b.contract_deposit) + "</td><td class=n>" + won(b.received) + "</td><td class=n>" + won(b.refunded) + "</td><td class=n><b>" + won(b.balance) + "</b></td><td>"
+          + (b.unrecorded ? "<span class=warn>수납 미기입</span>" : (b.balance === b.expected_balance ? "<span class=ok>일치</span>" : "<span class=warn>차액 확인</span>")) + "</td></tr>").join("") + "</table>"
+      : "<p class=note>보증금이 있는 계약이 없습니다.</p>";
+    const deemedTbl = deemed.rows.length
+      ? "<p class=note>" + esc(deemed.note || "") + "</p><table><tr><th>호실</th><th>임차인</th><th>보증금</th><th>보유기간(일)</th><th>연 간주임대료</th><th>부가세(10%)</th></tr>"
+        + deemed.rows.map((r) => "<tr><td>" + esc(r.room_no) + "호</td><td>" + esc(r.tenant_name) + "</td><td class=n>" + won(r.deposit) + "</td><td>"
+          + esc(r.period) + " (" + r.days + "일)</td><td class=n>" + won(r.deemed_supply) + "</td><td class=n><b>" + won(r.deemed_vat) + "</b></td></tr>").join("") + "</table>"
+      : "<p class=note>과세(상가·사무실) 보증금 계약이 없어 간주임대료가 0원입니다.</p>";
+    const evTbl = d.events.length
+      ? "<table><tr><th>일자</th><th>호실</th><th>임차인</th><th>구분</th><th>금액</th><th>계좌 / 메모</th>" + (canEnter ? "<th></th>" : "") + "</tr>"
+        + d.events.map((e) => "<tr><td>" + esc(e.event_date) + "</td><td>" + esc(e.unit_no || "-") + "</td><td>" + esc(e.tenant_name || "-") + "</td><td>"
+          + esc(e.event_label) + "</td><td class=n><b>" + won(e.amount) + "</b></td><td>" + esc([e.bank_account, e.memo].filter(Boolean).join(" · ") || "-") + "</td>"
+          + (canEnter ? "<td><button class=act onclick='r3DelDeposit(" + e.id + ")'>삭제</button></td>" : "") + "</tr>").join("") + "</table>"
+      : "<p class=note>기록된 보증금 수납·반환 이력이 없습니다.</p>";
+    return cards + syncBar + form + "<h4>계약별 임대보증금 부채 잔액표</h4>" + balTbl
+      + "<h4>" + yr + "년 상가 보증금 간주임대료 추정</h4>" + deemedTbl
+      + "<h4>보증금 수납 · 반환 이력</h4>" + evTbl;
+  };
+
+  // ---- 6·7) 보고 화면 강화: 분기 부가세 + 세무사 전달 체크리스트 + 월 마감 잠금 + 영수증 포함 ZIP ----
+  let RPT_YEAR = new Date().getFullYear();
+  let RPT_Q = "ALL";
+  const rptRange = (y, q) => q === "Q1" ? [y + "-01", y + "-03"] : q === "Q2" ? [y + "-04", y + "-06"]
+    : q === "Q3" ? [y + "-07", y + "-09"] : q === "Q4" ? [y + "-10", y + "-12"] : [y + "-01", y + "-12"];
+  window.r3RptChange = () => {
+    RPT_YEAR = Number(document.getElementById("rptYr").value || new Date().getFullYear());
+    RPT_Q = document.getElementById("rptQ").value || "ALL";
+    open("보고");
+  };
+  window.r3LockRange = async () => {
+    const box = document.getElementById("clsMsg");
+    const [s, e] = rptRange(RPT_YEAR, RPT_Q);
+    const sy = Number(s.slice(0, 4)), sm = Number(s.slice(5, 7)), em = Number(e.slice(5, 7));
+    const yms = [];
+    for (let m = sm; m <= em; m++) yms.push(sy + "-" + String(m).padStart(2, "0"));
+    const note = prompt("마감 잠금 메모 (예: 1기 세무사 전달 완료)", "세무사 전달 완료") || "";
+    try {
+      await api("/api/closing/lock", { method: "POST", body: JSON.stringify({ yms, note }) });
+      await open("보고");
+      const m = document.getElementById("clsMsg");
+      if (m) m.innerHTML = "<p class=ok>" + esc(s) + " ~ " + esc(e) + " 기간을 마감 잠금했습니다.</p>";
+    } catch (err) { if (box) box.innerHTML = "<p class=bad>" + esc(err) + "</p>"; }
+  };
+  window.r3UnlockMonth = async (ym) => {
+    const why = prompt(ym + "월 마감 잠금을 해제할 사유를 입력하세요 (대표 전용, 감사 로그 기록)");
+    if (!why) return;
+    try {
+      await api("/api/closing/unlock", { method: "POST", body: JSON.stringify({ ym, reason: why }) });
+      await open("보고");
+    } catch (err) { const m = document.getElementById("clsMsg"); if (m) m.innerHTML = "<p class=bad>" + esc(err) + "</p>"; }
+  };
+  window.r3DlFullPkg = async () => {
+    const [s, e] = rptRange(RPT_YEAR, RPT_Q);
+    const r = await fetch(U("/api/package-full?start=" + s + "&end=" + e), { headers: { Authorization: "Bearer " + T } });
+    if (!r.ok) { alert((await r.json().catch(() => ({}))).detail || "내려받지 못했습니다."); return; }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(await r.blob());
+    a.download = "세무사자료_" + s + "_" + e + ".zip";
+    a.click();
+  };
+  SCREENS["보고"] = async () => {
+    const [sYm, eYm] = rptRange(RPT_YEAR, RPT_Q);
+    const [p, a, vq, chk] = await Promise.all([
+      api("/api/reports/pnl?year=" + RPT_YEAR),
+      api("/api/reports/aging"),
+      api("/api/reports/vat-quarters?year=" + RPT_YEAR),
+      api("/api/closing/checklist?start=" + sYm + "&end=" + eYm),
+    ]);
+    const isRep = Boolean(ME && ME.can && ME.can.manage_users);
+    const canLock = Boolean(ME && ["대표", "임원", "경리"].includes(ME.role));
+    const curY = new Date().getFullYear();
+    const yrOpts = [curY + 1, curY, curY - 1, curY - 2].map((y) => "<option value=" + y + (y === RPT_YEAR ? " selected" : "") + ">" + y + "년</option>").join("");
+    const qOpts = [["ALL", "연간 (1~12월)"], ["Q1", "1기 예정 (1~3월)"], ["Q2", "1기 확정 (4~6월)"], ["Q3", "2기 예정 (7~9월)"], ["Q4", "2기 확정 (10~12월)"]]
+      .map(([k, v]) => "<option value='" + k + "'" + (k === RPT_Q ? " selected" : "") + ">" + v + "</option>").join("");
+    const ctrl = "<div style='margin-bottom:10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center'>"
+      + "<b>대상 기간</b> <select id=rptYr onchange='r3RptChange()'>" + yrOpts + "</select>"
+      + "<select id=rptQ onchange='r3RptChange()'>" + qOpts + "</select>"
+      + "<button class=act onclick='r3DlFullPkg()'>📦 세무사 자료 ZIP 내려받기 (" + esc(sYm) + "~" + esc(eYm) + " · 영수증 포함)</button>"
+      + (canLock ? "<button class=act onclick='r3LockRange()'>🔒 이 기간 마감 잠금</button>" : "")
+      + "</div><div id=clsMsg></div>";
+
+    const pnlHtml = "<h4>" + esc(p.period.join(" ~ ")) + " 손익 요약</h4>"
+      + "<div class=card>임대료·관리비<br><b>" + won((p.revenue["임대료"] || 0) + (p.revenue["관리비"] || 0)) + "</b></div>"
+      + "<div class=card>임대 외 매출<br><b>" + won(p.revenue["임대 외 매출"] || 0) + "</b></div>"
+      + "<div class=card>총 수익<br><b>" + won(p.revenue["계"]) + "</b></div>"
+      + "<div class=card>총 비용(상각 포함)<br><b>" + won(p.total_expenses) + "</b></div>"
+      + "<div class=card>영업이익<br><b>" + won(p.operating_profit) + "</b></div>"
+      + "<p class=note>" + p.notes.map(esc).join(" · ") + "</p>";
+
+    const vqTbl = "<h4>🏛️ " + RPT_YEAR + "년 법인 4분기 부가세 요약 (임대 + 임대 외 매출 + 간주임대료)</h4>"
+      + "<table><tr><th>분기 (신고기한)</th><th>과세비율</th><th>임대·기타 매출세액</th><th>간주임대료 세액</th><th>공제 매입세액</th><th>예상 납부세액</th></tr>"
+      + (vq.quarters || []).map((q) => "<tr><td><b>" + esc(q.label) + "</b> <span class=note>(" + esc(q.due_date) + ")</span></td><td class=n>"
+        + q.taxable_ratio_pct + "%</td><td class=n>" + won((q.output_vat_rent || 0) + (q.output_vat_other || 0)) + "</td><td class=n>"
+        + won(q.output_vat_deemed || 0) + "</td><td class=n>" + won(q.input_vat_deductible || 0) + "</td><td class=n><b>" + won(q.net_vat_payable || 0) + "</b></td></tr>").join("") + "</table>";
+
+    const chkTbl = "<h4>✅ 세무사 전달 전 마감 체크리스트 (" + esc(sYm) + " ~ " + esc(eYm) + ")</h4>"
+      + "<table><tr><th>점검 항목</th><th>건수</th><th>상태</th><th>안내</th></tr>"
+      + (chk.checks || []).map((c) => "<tr><td>" + esc(c.label) + "</td><td class=n>" + c.count + "건</td><td><b class=" + (c.ok ? "ok" : "warn") + ">"
+        + (c.ok ? "정상" : "확인 필요") + "</b></td><td class=note>" + esc(c.hint) + "</td></tr>").join("") + "</table>";
+
+    const lockBadges = "<h4>🔒 월별 마감 잠금 상태</h4><div>"
+      + (chk.months || []).map((m) => "<span class=card style='min-width:110px;padding:8px 10px'><b>" + esc(m.ym) + "</b><br>"
+        + (m.locked ? "<span class=ok>🔒 마감됨</span>" + (m.locked_by ? "<br><span class=note>" + esc(m.locked_by) + "</span>" : "")
+          + (isRep ? "<br><button class=act onclick=\"r3UnlockMonth('" + esc(m.ym) + "')\">해제</button>" : "")
+          : "<span class=note>열림(수정 가능)</span>") + "</span>").join("") + "</div>";
+
+    const agingHtml = "<h4>미수금 연령</h4>" + tbl([["구간", (r) => r[0]], ["금액", (r) => r[1], 1]], Object.entries(a.buckets));
+    return ctrl + pnlHtml + vqTbl + chkTbl + lockBadges + agingHtml;
+  };
+
+  // 상단 탭 순서를 업무 흐름에 맞게 정리
+  const ORDER = ["대시보드", "입력", "자료 가져오기", "청구·수납", "기타매출", "보증금", "세금계산서", "지출", "결재", "자산", "보고", "지배구조", "내 비밀번호", "사용자 관리", "감사 로그"];
+  const snap = { ...SCREENS };
+  Object.keys(SCREENS).forEach((k) => { delete SCREENS[k]; });
+  ORDER.forEach((k) => { if (snap[k]) SCREENS[k] = snap[k]; });
+  Object.keys(snap).forEach((k) => { if (!SCREENS[k]) SCREENS[k] = snap[k]; });
   const act = window.apAct;
   window.apAct = (id, what) => (what === "approve" || what === "reject" ? reviewScreen(id) : act(id, what));
   window.show = function (name, forced) {          // 돌아오면 결재 창이나 입력 화면을 연다

@@ -81,6 +81,97 @@ def date_today() -> date:
     return date.today()
 
 
+# 부가가치세법 시행규칙 정기예금 이자율 참고치 (매년 기재부 고시 변경 — 최종 신고 시 세무사 확인)
+DEEMED_RENT_INTEREST_RATE = 0.031
+
+
+def compute_deemed_rent_for_year(
+    contracts_data: list[Dict[str, Any]],
+    year: int,
+    rate: float = DEEMED_RENT_INTEREST_RATE,
+) -> Dict[str, Any]:
+    """과세(상가·사무실 등) 임대차 계약의 보증금 간주임대료(분기별·연간) 추정 산출.
+    공식: 보증금 × 정기예금이자율 × (해당 기간 보유일수 / 연간 일수), 부가세 = 간주임대료 × 10%.
+    contracts_data 각 원소: {room_no, tenant_name, deposit, start_date, end_date, vat_target, status}
+    """
+    yr_days = 366 if calendar.isleap(year) else 365
+    quarters_def = [
+        ("1기 예정 (1~3월)", date(year, 1, 1), date(year, 3, 31)),
+        ("1기 확정 (4~6월)", date(year, 4, 1), date(year, 6, 30)),
+        ("2기 예정 (7~9월)", date(year, 7, 1), date(year, 9, 30)),
+        ("2기 확정 (10~12월)", date(year, 10, 1), date(year, 12, 31)),
+    ]
+    q_totals = [
+        {"label": lbl, "supply": 0, "vat": 0, "deposit_sum": 0, "contract_count": 0}
+        for lbl, _, _ in quarters_def
+    ]
+    rows: list[Dict[str, Any]] = []
+    yr_start, yr_end = date(year, 1, 1), date(year, 12, 31)
+
+    for c in contracts_data:
+        if not c.get("vat_target"):
+            continue
+        dep = int(c.get("deposit") or 0)
+        if dep <= 0:
+            continue
+        if str(c.get("status") or "").upper() == "CANCELLED":
+            continue
+        try:
+            s_dt = date.fromisoformat(str(c.get("start_date") or "")[:10])
+        except ValueError:
+            continue
+        end_raw = str(c.get("moved_out_date") or c.get("end_date") or "")[:10]
+        try:
+            e_dt = date.fromisoformat(end_raw) if end_raw else yr_end
+        except ValueError:
+            e_dt = yr_end
+        if e_dt < yr_start or s_dt > yr_end:
+            continue
+        eff_s = max(s_dt, yr_start)
+        eff_e = min(e_dt, yr_end)
+        annual_days = (eff_e - eff_s).days + 1
+        if annual_days <= 0:
+            continue
+        q_supplies: list[int] = []
+        for idx, (_, qs, qe) in enumerate(quarters_def):
+            ov_s = max(s_dt, qs)
+            ov_e = min(e_dt, qe)
+            days = (ov_e - ov_s).days + 1 if ov_e >= ov_s else 0
+            sup = round(dep * rate * days / yr_days) if days > 0 else 0
+            q_supplies.append(sup)
+            if days > 0:
+                q_totals[idx]["supply"] += sup
+                q_totals[idx]["deposit_sum"] += dep
+                q_totals[idx]["contract_count"] += 1
+        ann_sup = sum(q_supplies)
+        ann_vat = round(ann_sup * 0.1)
+        rows.append({
+            "room_no": str(c.get("room_no") or ""),
+            "tenant_name": str(c.get("tenant_name") or ""),
+            "deposit": dep,
+            "period": f"{eff_s.isoformat()} ~ {eff_e.isoformat()}",
+            "days": annual_days,
+            "q_supplies": q_supplies,
+            "deemed_supply": ann_sup,
+            "deemed_vat": ann_vat,
+        })
+
+    for qt in q_totals:
+        qt["vat"] = round(qt["supply"] * 0.1)
+    total_supply = sum(r["deemed_supply"] for r in rows)
+    return {
+        "year": year,
+        "rate_pct": round(rate * 100, 2),
+        "year_days": yr_days,
+        "total_deposit": sum(r["deposit"] for r in rows),
+        "total_deemed_supply": total_supply,
+        "total_deemed_vat": round(total_supply * 0.1),
+        "quarters": q_totals,
+        "rows": sorted(rows, key=lambda r: r["room_no"]),
+        "note": f"과세 호실(상가·사무실) 보증금 × 정기예금 이자율({round(rate * 100, 2)}% 참고치) × 보유일수 ÷ {yr_days}일 기준 추정입니다. 실제 신고 시 당해 고시 이자율을 세무사와 확인하세요.",
+    }
+
+
 def parse_ym(value: str) -> Optional[Tuple[int, int]]:
     s = (value or "").strip()
     m = re.search(r"(\d{4})\s*[-./]\s*(\d{1,2})", s)
