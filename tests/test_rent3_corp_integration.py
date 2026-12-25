@@ -350,6 +350,63 @@ class TestRent3CorpIntegration(unittest.TestCase):
         self.assertIn("e.status === 403", ajs)
         self.assertIn("R3Back.leaving()", ajs)
 
+    def test_z13_governance_crud_rep_only_and_audit_chain(self):
+        """지배구조 탭: 대표 전용 자본금/결의기준 수정, 주주·임원(임기)·결의서 등록/삭제, 비대표 403 차단, 감사로그 검증."""
+        from corp_core import audit, auth
+
+        store = self.corp.store
+        auth.create_user(store, "gov_dir", "e1", "임원", "Gov-dir-12345", must_change=False, actor="test", now="2026-01-01T00:00:00")
+        h_dir = {"Authorization": "Bearer " + self.c.post("/api/rent3_corp/login", json={"username": "gov_dir", "password": "Gov-dir-12345"}).json()["token"]}
+
+        # 1) 비대표(임원)는 등록·수정·삭제 모두 403 차단, 조회(GET)는 허용
+        self.assertEqual(self.c.get("/api/rent3_corp/governance", headers=h_dir).status_code, 200)
+        self.assertEqual(self.c.post("/api/rent3_corp/governance/entity", headers=h_dir, json={"capital": 10_000_000, "shareholder_approval_threshold": 50_000_000}).status_code, 403)
+        self.assertEqual(self.c.post("/api/rent3_corp/governance/shareholders", headers=h_dir, json={"name": "김주주", "shares": 100}).status_code, 403)
+        self.assertEqual(self.c.post("/api/rent3_corp/governance/directors", headers=h_dir, json={"name": "이이사", "role": "DIRECTOR"}).status_code, 403)
+        self.assertEqual(self.c.post("/api/rent3_corp/governance/resolutions", headers=h_dir, json={"kind": "OTHER", "resolved_on": "2026-12-25", "title": "t"}).status_code, 403)
+
+        # 2) 대표: 자본금·결의 기준 수정 + 주주·임원(임기 검증)·결의서 등록
+        r_ent = self.c.post("/api/rent3_corp/governance/entity", headers=self.h, json={"capital": 50_000_000, "shareholder_approval_threshold": 30_000_000})
+        self.assertEqual(r_ent.status_code, 200, r_ent.text)
+
+        sh1 = self.c.post("/api/rent3_corp/governance/shareholders", headers=self.h, json={"name": "김종심", "shares": 1000})
+        self.assertEqual(sh1.status_code, 200, sh1.text)
+        sh_id = sh1.json()["id"]
+
+        # 임기 종료일이 시작일보다 빠르면 400
+        self.assertEqual(
+            self.c.post("/api/rent3_corp/governance/directors", headers=self.h, json={"name": "김종심", "role": "REP", "term_start": "2026-01-01", "term_end": "2025-12-31"}).status_code,
+            400,
+        )
+        d1 = self.c.post("/api/rent3_corp/governance/directors", headers=self.h, json={"name": "김종심", "role": "REP", "term_start": "2026-01-01", "term_end": "2029-01-01"})
+        self.assertEqual(d1.status_code, 200, d1.text)
+        dir_id = d1.json()["id"]
+
+        res1 = self.c.post("/api/rent3_corp/governance/resolutions", headers=self.h, json={
+            "kind": "PROPERTY_DEAL", "resolved_on": "2026-12-25", "title": "건물 리모델링 승인", "amount": 40_000_000, "evidence_ref": "이사회 의사록 2026-01호",
+        })
+        self.assertEqual(res1.status_code, 200, res1.text)
+        res_id = res1.json()["id"]
+
+        g = self.c.get("/api/rent3_corp/governance", headers=self.h).json()
+        self.assertEqual(g["entity"]["capital"], 50_000_000)
+        self.assertEqual(g["entity"]["shareholder_approval_threshold"], 30_000_000)
+        self.assertTrue(any(x["id"] == sh_id and x["name"] == "김종심" for x in g["shareholders"]))
+        self.assertTrue(any(x["id"] == dir_id and x["term_end"] == "2029-01-01" for x in g["directors"]))
+        self.assertTrue(any(x["id"] == res_id and x["evidence_ref"] == "이사회 의사록 2026-01호" for x in g["resolutions"]))
+
+        # 3) 삭제 및 감사로그 해시 체인 무결성 확인
+        self.assertEqual(self.c.delete(f"/api/rent3_corp/governance/shareholders/{sh_id}", headers=self.h).status_code, 200)
+        self.assertEqual(self.c.delete(f"/api/rent3_corp/governance/directors/{dir_id}", headers=self.h).status_code, 200)
+        self.assertEqual(self.c.delete(f"/api/rent3_corp/governance/resolutions/{res_id}", headers=self.h).status_code, 200)
+        self.assertTrue(audit.verify(store, "e1")["ok"])
+
+        # 4) UI 훅 확인
+        with open(os.path.join(self.corp.web_dir, "index.html"), encoding="utf-8") as f:
+            html = f.read()
+        for needle in ("r3GovSaveEnt", "r3GovAddSh", "r3GovAddDir", "r3GovAddRes", "gvDirStart", "gvDirEnd", "이사회 · 주주총회 결의서"):
+            self.assertIn(needle, html, needle)
+
 
 if __name__ == "__main__":
     unittest.main()

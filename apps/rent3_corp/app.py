@@ -52,7 +52,7 @@ if str(CORP_HOME) not in sys.path:
 from adapters.sqlite_store import SqliteStore      # noqa: E402
 from api.app import create_router                  # noqa: E402
 from apps.rent_dist._rent3_core.backup import corp_dir   # noqa: E402
-from corp_core import approvals as ap, audit, auth, entry, rent3_sync  # noqa: E402
+from corp_core import approvals as ap, audit, auth, entry, governance, rent3_sync  # noqa: E402
 from corp_core import expenses as corp_expenses    # noqa: E402
 from corp_core.expenses import approval_steps       # noqa: E402
 
@@ -98,6 +98,31 @@ class DecideIn(BaseModel):
     password: str
     approve: bool
     reason: str = ""
+
+
+class GovernanceEntityIn(BaseModel):
+    capital: int
+    shareholder_approval_threshold: int
+
+
+class ShareholderIn(BaseModel):
+    name: str
+    shares: int
+
+
+class DirectorIn(BaseModel):
+    name: str
+    role: str
+    term_start: str = ""
+    term_end: str = ""
+
+
+class ResolutionIn(BaseModel):
+    kind: str
+    resolved_on: str
+    title: str
+    amount: int = 0
+    evidence_ref: str = ""
 
 
 class Rent3CorpApp(BaseSaaSApp):
@@ -584,6 +609,128 @@ class Rent3CorpApp(BaseSaaSApp):
             raise HTTPException(404, "파일 없음")
         return FileResponse(f["path"], filename=f["filename"])
 
+    # ---- 지배구조(주주 · 임원 · 이사회/주주총회 결의서) 등록·삭제 (대표 전용) ----
+    @staticmethod
+    def _need_rep(user) -> None:
+        if not ap.can(user["role"], "manage_users"):
+            raise HTTPException(403, "지배구조(주주·임원·결의서) 등록·삭제는 대표만 할 수 있습니다.")
+
+    @staticmethod
+    def _opt_date(val: str, label: str) -> str:
+        s = (val or "").strip()
+        if not s:
+            return ""
+        try:
+            datetime.strptime(s, "%Y-%m-%d")
+        except ValueError:
+            raise HTTPException(400, f"{label} 날짜 형식이 올바르지 않습니다(YYYY-MM-DD).")
+        return s
+
+    def update_governance_entity(self, user, b: GovernanceEntityIn) -> dict:
+        self._need_rep(user)
+        if b.capital < 0 or b.shareholder_approval_threshold < 0:
+            raise HTTPException(400, "금액은 0 이상으로 입력해 주세요.")
+        eid, now = user["entity_id"], datetime.now().isoformat(timespec="seconds")
+        before = dict(self.store.get_entity(eid))
+        self.store.db.execute(
+            "UPDATE entities SET capital=?, shareholder_approval_threshold=? WHERE id=?",
+            (b.capital, b.shareholder_approval_threshold, eid),
+        )
+        audit.append(
+            self.store, eid, now, user["username"], "GOVERNANCE_ENTITY_UPDATE", f"entities:{eid}",
+            {"capital": before["capital"], "shareholder_approval_threshold": before["shareholder_approval_threshold"]},
+            {"capital": b.capital, "shareholder_approval_threshold": b.shareholder_approval_threshold},
+        )
+        return {"ok": True}
+
+    def add_shareholder(self, user, b: ShareholderIn) -> dict:
+        self._need_rep(user)
+        name = (b.name or "").strip()[:80]
+        if not name or b.shares <= 0:
+            raise HTTPException(400, "주주 이름과 1주 이상의 주식수를 입력해 주세요.")
+        eid, now = user["entity_id"], datetime.now().isoformat(timespec="seconds")
+        rid = self.store.db.execute(
+            "INSERT INTO shareholders (entity_id,name,shares) VALUES (?,?,?)", (eid, name, b.shares)
+        ).lastrowid
+        audit.append(self.store, eid, now, user["username"], "SHAREHOLDER_ADD", f"shareholders:{rid}", None, {"name": name, "shares": b.shares})
+        return {"id": rid}
+
+    def delete_shareholder(self, user, row_id: int) -> dict:
+        self._need_rep(user)
+        eid, now = user["entity_id"], datetime.now().isoformat(timespec="seconds")
+        row = self.store.db.execute("SELECT * FROM shareholders WHERE id=? AND entity_id=?", (row_id, eid)).fetchone()
+        if row is None:
+            raise HTTPException(404, "주주 정보를 찾지 못했습니다.")
+        self.store.db.execute("DELETE FROM shareholders WHERE id=? AND entity_id=?", (row_id, eid))
+        audit.append(self.store, eid, now, user["username"], "SHAREHOLDER_DELETE", f"shareholders:{row_id}", dict(row), None)
+        return {"ok": True}
+
+    def add_director(self, user, b: DirectorIn) -> dict:
+        self._need_rep(user)
+        name = (b.name or "").strip()[:80]
+        role = (b.role or "").strip().upper()
+        if not name:
+            raise HTTPException(400, "임원 이름을 입력해 주세요.")
+        if role not in ("REP", "DIRECTOR", "AUDITOR"):
+            raise HTTPException(400, "임원 직책은 REP(대표이사), DIRECTOR(이사), AUDITOR(감사) 중 하나여야 합니다.")
+        ts = self._opt_date(b.term_start, "임기 시작일")
+        te = self._opt_date(b.term_end, "임기 종료일")
+        if ts and te and te < ts:
+            raise HTTPException(400, "임기 종료일은 시작일보다 빠를 수 없습니다.")
+        eid, now = user["entity_id"], datetime.now().isoformat(timespec="seconds")
+        rid = self.store.db.execute(
+            "INSERT INTO directors (entity_id,name,role,term_start,term_end) VALUES (?,?,?,?,?)",
+            (eid, name, role, ts, te),
+        ).lastrowid
+        audit.append(self.store, eid, now, user["username"], "DIRECTOR_ADD", f"directors:{rid}", None,
+                     {"name": name, "role": role, "term_start": ts, "term_end": te})
+        return {"id": rid}
+
+    def delete_director(self, user, row_id: int) -> dict:
+        self._need_rep(user)
+        eid, now = user["entity_id"], datetime.now().isoformat(timespec="seconds")
+        row = self.store.db.execute("SELECT * FROM directors WHERE id=? AND entity_id=?", (row_id, eid)).fetchone()
+        if row is None:
+            raise HTTPException(404, "임원 정보를 찾지 못했습니다.")
+        self.store.db.execute("DELETE FROM directors WHERE id=? AND entity_id=?", (row_id, eid))
+        audit.append(self.store, eid, now, user["username"], "DIRECTOR_DELETE", f"directors:{row_id}", dict(row), None)
+        return {"ok": True}
+
+    def add_resolution(self, user, b: ResolutionIn) -> dict:
+        self._need_rep(user)
+        kind = (b.kind or "").strip().upper()
+        title = (b.title or "").strip()[:120]
+        if kind not in governance.RESOLUTION_KINDS:
+            raise HTTPException(400, "올바른 결의 종류를 선택해 주세요.")
+        if not title:
+            raise HTTPException(400, "결의 제목을 입력해 주세요.")
+        if b.amount < 0:
+            raise HTTPException(400, "금액은 0 이상으로 입력해 주세요.")
+        rd = self._opt_date(b.resolved_on, "결의일")
+        if not rd:
+            raise HTTPException(400, "결의일(YYYY-MM-DD)을 입력해 주세요.")
+        ev = (b.evidence_ref or "").strip()[:120]
+        eid, now = user["entity_id"], datetime.now().isoformat(timespec="seconds")
+        rid = self.store.db.execute(
+            "INSERT INTO resolutions (entity_id,kind,resolved_on,title,amount,evidence_ref) VALUES (?,?,?,?,?,?)",
+            (eid, kind, rd, title, b.amount, ev),
+        ).lastrowid
+        audit.append(self.store, eid, now, user["username"], "RESOLUTION_ADD", f"resolutions:{rid}", None,
+                     {"kind": kind, "resolved_on": rd, "title": title, "amount": b.amount, "evidence_ref": ev})
+        return {"id": rid}
+
+    def delete_resolution(self, user, row_id: int) -> dict:
+        self._need_rep(user)
+        eid, now = user["entity_id"], datetime.now().isoformat(timespec="seconds")
+        row = self.store.db.execute("SELECT * FROM resolutions WHERE id=? AND entity_id=?", (row_id, eid)).fetchone()
+        if row is None:
+            raise HTTPException(404, "결의서를 찾지 못했습니다.")
+        if self.store.db.execute("SELECT 1 FROM approvals WHERE entity_id=? AND resolution_id=?", (eid, row_id)).fetchone():
+            raise HTTPException(409, "이미 결재 건에 연결된 결의서는 삭제할 수 없습니다.")
+        self.store.db.execute("DELETE FROM resolutions WHERE id=? AND entity_id=?", (row_id, eid))
+        audit.append(self.store, eid, now, user["username"], "RESOLUTION_DELETE", f"resolutions:{row_id}", dict(row), None)
+        return {"ok": True}
+
     def _user(self, authorization: str = Header(default="")):
         token = authorization[7:] if authorization.startswith("Bearer ") else ""
         u = auth.whoami(self.store, token, datetime.now().isoformat(timespec="seconds"))
@@ -674,6 +821,34 @@ class Rent3CorpApp(BaseSaaSApp):
         @router.get("/expense-approvals/file/{file_id}")
         async def approval_file(file_id: int, u=Depends(self._user)):
             return self.attachment(u, file_id)
+
+        @router.post("/governance/entity")
+        async def gov_entity(b: GovernanceEntityIn, u=Depends(self._user)):
+            return self.update_governance_entity(u, b)
+
+        @router.post("/governance/shareholders")
+        async def gov_add_sh(b: ShareholderIn, u=Depends(self._user)):
+            return self.add_shareholder(u, b)
+
+        @router.delete("/governance/shareholders/{row_id}")
+        async def gov_del_sh(row_id: int, u=Depends(self._user)):
+            return self.delete_shareholder(u, row_id)
+
+        @router.post("/governance/directors")
+        async def gov_add_dir(b: DirectorIn, u=Depends(self._user)):
+            return self.add_director(u, b)
+
+        @router.delete("/governance/directors/{row_id}")
+        async def gov_del_dir(row_id: int, u=Depends(self._user)):
+            return self.delete_director(u, row_id)
+
+        @router.post("/governance/resolutions")
+        async def gov_add_res(b: ResolutionIn, u=Depends(self._user)):
+            return self.add_resolution(u, b)
+
+        @router.delete("/governance/resolutions/{row_id}")
+        async def gov_del_res(row_id: int, u=Depends(self._user)):
+            return self.delete_resolution(u, row_id)
 
         self.register_notices()
 

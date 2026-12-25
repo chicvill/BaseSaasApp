@@ -91,6 +91,120 @@
     }
   }
   window.r3Review = reviewScreen;
+  // 지배구조: 주주 · 임원(임기) · 이사회/주주총회 결의서 조회 + 대표 전용 등록·삭제
+  const DIR_ROLE = { REP: "대표이사", DIRECTOR: "이사", AUDITOR: "감사" };
+  const RES_KIND = {
+    REP_DIRECTOR: "대표이사 선임·해임",
+    SHARE_TRANSFER: "주식 양도 승인",
+    NEW_SHARES: "신주 발행",
+    BONDS: "사채 발행",
+    DIRECTOR_TRANSACTION: "이사 거래·경업 승인",
+    PROPERTY_DEAL: "부동산 취득·처분·담보 제공",
+    BORROWING: "차입·보증",
+    DEPOSIT_BULK_REFUND: "임대보증금 일괄 반환",
+    OTHER: "기타 결의",
+  };
+  async function govCall(path, method, body) {
+    const box = document.getElementById("govMsg");
+    try {
+      await api("/api/governance" + path, { method, body: body ? JSON.stringify(body) : undefined });
+      await open("지배구조");
+      const m = document.getElementById("govMsg");
+      if (m) m.innerHTML = "<p class=ok>반영되었습니다.</p>";
+    } catch (e) {
+      if (box) box.innerHTML = "<p class=bad>" + esc(e) + "</p>";
+      else alert(e);
+    }
+  }
+  window.r3GovSaveEnt = () => govCall("/entity", "POST", {
+    capital: Number(document.getElementById("gvCap").value || 0),
+    shareholder_approval_threshold: Number(document.getElementById("gvThr").value || 0),
+  });
+  window.r3GovAddSh = () => govCall("/shareholders", "POST", {
+    name: document.getElementById("gvShName").value,
+    shares: Number(document.getElementById("gvShCnt").value || 0),
+  });
+  window.r3GovDelSh = (id) => { if (confirm("이 주주 정보를 삭제할까요?")) govCall("/shareholders/" + id, "DELETE"); };
+  window.r3GovAddDir = () => govCall("/directors", "POST", {
+    name: document.getElementById("gvDirName").value,
+    role: document.getElementById("gvDirRole").value,
+    term_start: document.getElementById("gvDirStart").value,
+    term_end: document.getElementById("gvDirEnd").value,
+  });
+  window.r3GovDelDir = (id) => { if (confirm("이 임원 정보를 삭제할까요?")) govCall("/directors/" + id, "DELETE"); };
+  window.r3GovAddRes = () => govCall("/resolutions", "POST", {
+    kind: document.getElementById("gvResKind").value,
+    resolved_on: document.getElementById("gvResDate").value,
+    title: document.getElementById("gvResTitle").value,
+    amount: Number(document.getElementById("gvResAmt").value || 0),
+    evidence_ref: document.getElementById("gvResRef").value,
+  });
+  window.r3GovDelRes = (id) => { if (confirm("이 결의서를 삭제할까요?")) govCall("/resolutions/" + id, "DELETE"); };
+
+  SCREENS["지배구조"] = async () => {
+    const g = await api("/api/governance");
+    const isRep = Boolean(ME && ME.can && ME.can.manage_users);
+    const today = new Date().toISOString().slice(0, 10);
+    const totalShares = g.shareholders.reduce((s, r) => s + Number(r.shares || 0), 0);
+    const termBadge = (end) => {
+      if (!end) return "";
+      const diff = Math.ceil((new Date(end + "T00:00:00") - new Date(today + "T00:00:00")) / 86400000);
+      if (diff < 0) return " <span class=bad>(임기 만료)</span>";
+      if (diff <= 90) return " <span class=warn>(D-" + diff + ")</span>";
+      return "";
+    };
+    const delBtn = (fn, id) => "<button class=act onclick=\"" + fn + "(" + id + ")\">삭제</button>";
+
+    const entHtml = "<div class=card><b>" + esc(g.entity.name) + "</b> · 자본금 <b>" + won(g.entity.capital) + "</b> · 결의서 요구 기준 <b>" + won(g.entity.shareholder_approval_threshold) + "</b>"
+      + (isRep
+        ? "<div style='margin-top:8px'>자본금 <input id=gvCap type=number value=" + Number(g.entity.capital || 0) + " style='width:130px'> 결의 기준 <input id=gvThr type=number value=" + Number(g.entity.shareholder_approval_threshold || 0) + " style='width:140px'> <button class=act onclick='r3GovSaveEnt()'>기준 저장</button></div>"
+        : "<div class=note style='margin-top:4px'>주주·임원·결의서 등록 및 삭제는 대표 계정에서만 할 수 있습니다.</div>")
+      + "</div><div id=govMsg></div>";
+
+    const shForm = isRep
+      ? "<div style='margin:6px 0'><input id=gvShName placeholder='주주 이름' style='width:130px'> <input id=gvShCnt type=number min=1 placeholder='주식수' style='width:110px'> <button class=act onclick='r3GovAddSh()'>주주 추가</button></div>"
+      : "";
+    const shRows = g.shareholders.length
+      ? "<table><tr><th>이름</th><th>주식수</th><th>지분율</th>" + (isRep ? "<th></th>" : "") + "</tr>"
+        + g.shareholders.map((r) => "<tr><td>" + esc(r.name) + "</td><td class=n>" + Number(r.shares).toLocaleString() + "주</td><td class=n>"
+          + (totalShares ? (Number(r.shares) * 100 / totalShares).toFixed(1) + "%" : "-") + "</td>"
+          + (isRep ? "<td>" + delBtn("r3GovDelSh", r.id) + "</td>" : "") + "</tr>").join("") + "</table>"
+      : "<p class=note>등록된 주주가 없습니다.</p>";
+
+    const dirForm = isRep
+      ? "<div style='margin:6px 0'><input id=gvDirName placeholder='임원 이름' style='width:110px'> "
+        + "<select id=gvDirRole><option value=REP>대표이사</option><option value=DIRECTOR>이사</option><option value=AUDITOR>감사</option></select> "
+        + "임기 <input id=gvDirStart type=date title='임기 시작일'> ~ <input id=gvDirEnd type=date title='임기 종료일'> "
+        + "<button class=act onclick='r3GovAddDir()'>임원 추가</button></div>"
+      : "";
+    const dirRows = g.directors.length
+      ? "<table><tr><th>이름</th><th>직책</th><th>임기</th>" + (isRep ? "<th></th>" : "") + "</tr>"
+        + g.directors.map((r) => "<tr><td>" + esc(r.name) + "</td><td>" + esc(DIR_ROLE[r.role] || r.role) + "</td><td>"
+          + esc(r.term_start || "-") + " ~ " + esc(r.term_end || "-") + termBadge(r.term_end) + "</td>"
+          + (isRep ? "<td>" + delBtn("r3GovDelDir", r.id) + "</td>" : "") + "</tr>").join("") + "</table>"
+      : "<p class=note>등록된 임원이 없습니다.</p>";
+
+    const resOpts = Object.entries(RES_KIND).map(([k, v]) => "<option value='" + k + "'>" + esc(v) + "</option>").join("");
+    const resForm = isRep
+      ? "<div style='margin:6px 0'><select id=gvResKind>" + resOpts + "</select> "
+        + "<input id=gvResDate type=date value='" + today + "'> "
+        + "<input id=gvResTitle placeholder='결의 제목 (예: 임원 보수 한도 승인)' style='width:210px'> "
+        + "<input id=gvResAmt type=number min=0 placeholder='금액(선택)' style='width:120px'> "
+        + "<input id=gvResRef placeholder='증빙 참조 (예: 의사록 2026-01호)' style='width:180px'> "
+        + "<button class=act onclick='r3GovAddRes()'>결의서 추가</button></div>"
+      : "";
+    const resRows = g.resolutions.length
+      ? "<table><tr><th>번호</th><th>종류</th><th>결의일</th><th>제목</th><th>금액</th><th>증빙 참조</th>" + (isRep ? "<th></th>" : "") + "</tr>"
+        + g.resolutions.map((r) => "<tr><td>#" + r.id + "</td><td>" + esc(RES_KIND[r.kind] || r.kind) + "</td><td>" + esc(r.resolved_on) + "</td><td>"
+          + esc(r.title) + "</td><td class=n>" + (Number(r.amount) ? won(r.amount) : "-") + "</td><td>" + esc(r.evidence_ref || "-") + "</td>"
+          + (isRep ? "<td>" + delBtn("r3GovDelRes", r.id) + "</td>" : "") + "</tr>").join("") + "</table>"
+      : "<p class=note>등록된 이사회·주주총회 결의서가 없습니다.</p>";
+
+    return entHtml + "<h4>주주 명부</h4>" + shForm + shRows
+      + "<h4>임원 · 임기</h4>" + dirForm + dirRows
+      + "<h4>이사회 · 주주총회 결의서</h4>" + resForm + resRows;
+  };
+
   // 사용자 관리: 건물 설정에서 체크한 역할만 고를 수 있고, 아직 계정이 없는 역할을 알려 준다
   const userScreen = SCREENS["사용자 관리"];
   SCREENS["사용자 관리"] = async () => {
