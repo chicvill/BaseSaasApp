@@ -99,6 +99,19 @@
     CHARGE_CANCEL: "청구 취소",
     CHARGE_CORRECT: "청구 금액 정정",
   };
+  const KIND_NOTE = {
+    EXPENSE: "💡 100만 원 미만은 결재 불필요 · 100만~1,000만 미만 1단계 · 1,000만 원 이상 2단계 결재 (지출은 임대인 화면 '지출경비' 입력 권장)",
+    DEPOSIT_REFUND: "⚠️ 보증금 반환은 항상 1단계 결재 필요 · 결의 기준액 이상 시 지배구조 탭의 주주총회 결의서(증빙 포함) 필수",
+    CONTRACT_SIGN: "💡 임대차 계약 체결은 금액과 무관하게 임원 또는 대표의 1단계 승인이 필요합니다.",
+    CONTRACT_TERMINATE: "💡 임대차 계약 해지는 금액과 무관하게 임원 또는 대표의 1단계 승인이 필요합니다.",
+    CHARGE_CANCEL: "💡 발행된 월세·관리비 청구를 취소할 때 사용하며, 임원 또는 대표의 1단계 승인이 필요합니다.",
+    CHARGE_CORRECT: "💡 청구 금액을 정정(변경)할 때 사용하며, 임원 또는 대표의 1단계 승인이 필요합니다.",
+  };
+  window.r3ApKindNote = () => {
+    const sel = document.getElementById("ak");
+    const box = document.getElementById("akNote");
+    if (sel && box) box.textContent = KIND_NOTE[sel.value] || "";
+  };
   SCREENS["결재"] = async () => {
     const rows = await api("/api/approvals");
     const kindOpts = Object.entries(KIND_KO).map(([k, v]) => "<option value='" + k + "'>" + esc(v) + "</option>").join("");
@@ -123,11 +136,12 @@
         + rows.map((r) => "<tr><td>#" + r.id + "</td><td>" + esc(KIND_KO[r.kind] || r.kind) + "</td><td>" + esc(r.title) + "</td><td class=n>"
           + won(r.amount) + "</td><td>" + esc(stText(r)) + "</td><td>" + esc(r.requester) + "</td><td>" + btns(r) + "</td></tr>").join("") + "</table>"
       : "<p class=note>결재 내역이 없습니다.</p>";
-    return "<div style='margin-bottom:8px;display:flex;flex-wrap:wrap;gap:4px;align-items:center'>"
-      + "<select id=ak>" + kindOpts + "</select> "
+    return "<div style='margin-bottom:4px;display:flex;flex-wrap:wrap;gap:4px;align-items:center'>"
+      + "<select id=ak onchange='r3ApKindNote()'>" + kindOpts + "</select> "
       + "<input id=at placeholder='제목' style='width:200px'> "
       + "<input id=aa type=number placeholder='금액(원)' style='width:130px'> "
       + "<button class=act onclick='newAp()'>작성</button></div>"
+      + "<div id=akNote class=note style='margin:0 0 10px'>" + esc(KIND_NOTE.EXPENSE) + "</div>"
       + table;
   };
 
