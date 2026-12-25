@@ -11,6 +11,8 @@ apps/rent3_corp/app.py — 법인 임대 관리 (Rent3 Corp) 결합 어댑터 (`
 - 지출은 먼저 쓰고 결재를 올린다(선지출). 결재 기준 금액 이상이면 임대인 화면에서 저장할 때 결재를 자동 요청하고,
   승인 차례인 사람에게 알림(임대인 알림함·웹 푸시)을 보낸다. 승인·반려는 비밀번호를 다시 확인한다.
 - 요청자 말고 승인할 사람이 없는 단계는 뺀다. 남는 단계가 없고 요청자가 대표면 '대표 직접 지출'로 완료한다.
+  건물 설정에서 구성원 역할을 체크했으면 그 체크가 기준이다(체크한 사람이 아직 가입 전이면 결재 대기로 남는다).
+  체크하지 않은 역할의 계정은 만들 수 없다.
 - 로그인: Rent3 토큰을 `core.auth.verify_token` 으로 검증하고, 대표가 연결해 둔 법인 사용자로만 들어온다(권한은 법인 역할).
 - 법인 앱 코드를 찾지 못하거나 import 에 실패하면 이 앱만 격리(503)되고 나머지 앱은 정상이다.
 """
@@ -53,7 +55,7 @@ API_BASE = "/api/rent3_corp"
 POOL_FILES = ("buildings.json", "rooms.json", "tenants.json", "contracts.json", "payments.json", "outlays.json")
 ENTER_IN_RENT3 = "수납·지출은 임대인 화면에서 입력해 주세요. 법인 장부에는 자동으로 들어옵니다."
 # 사용자는 'Rent3' 라는 이름을 모른다. 법인 화면의 문구를 바꾼다(순서대로 적용).
-SCREEN_WORDS = (("Rent3 Corp", "법인 임대 관리"), ("Rent3 가져오기", "자료 가져오기"), ("Rent3", "임대 관리"))
+SCREEN_WORDS = (("Rent3 Corp", "법인 임대 관리"), ("Rent3 가져오기", "자료 가져오기"), ("Rent3 에", "임대 관리에"), ("Rent3", "임대 관리"))
 log = logging.getLogger("rent3_corp")
 
 
@@ -129,6 +131,8 @@ class Rent3CorpApp(BaseSaaSApp):
     async def _rent3_gate(self, request: Request) -> None:
         if not request.headers.get("authorization", "").startswith("Bearer "):
             return                             # 로그인 확인은 법인 앱이 한다
+        if request.method == "POST" and re.search(r"/users(/[^/]+/update)?$", request.url.path):
+            await self._check_member_role(request)
         if request.method == "POST" and re.search(r"/approvals/\d+/(approve|reject)$", request.url.path) and "/expense-approvals" not in request.url.path:
             raise HTTPException(409, "승인·반려는 결재 확인 화면에서 비밀번호를 확인한 뒤 해 주세요.")
         if request.method == "GET":
@@ -208,6 +212,25 @@ class Rent3CorpApp(BaseSaaSApp):
         return {"approval_id": approval_id, "self_approved": new_request and done,
                 "approvers": self.notify_approvers(eid, approval_id) if new_request else []}
 
+    def corp_roles(self, eid: str) -> list:
+        """건물 설정에서 체크한 구성원 역할. 설정하지 않았으면 빈 목록(기존처럼 모든 역할)."""
+        row = self.store.db.execute("SELECT source_ref FROM entities WHERE id=?", (eid,)).fetchone()
+        if not row or not (row["source_ref"] or "").strip():
+            return []
+        try:
+            from apps.rent_dist._rent3_core import Building
+            b = Building.first(branch=row["source_ref"])
+        except Exception:
+            log.exception("건물 설정 읽기 실패: %s", eid)
+            return []
+        return list(getattr(b, "corp_roles", None) or [])
+
+    def member_roles(self, user) -> dict:
+        eid = user["entity_id"]
+        checked = self.corp_roles(eid)
+        joined = {r["role"] for r in self.store.db.execute("SELECT role FROM users WHERE entity_id=? AND active=1", (eid,))}
+        return {"checked": checked, "missing": [r for r in checked if r not in joined]}
+
     def fit_steps(self, eid: str, approval_id: int, requester: str, role: str, now: str) -> None:
         """요청자 말고 승인할 사람이 없는 단계를 뺀다(임원이 없는 법인, 대표가 올린 지출 등).
         모두 빠지는데 요청자가 대표가 아니면 그대로 둔다(대표 계정을 만들어 승인해야 한다)."""
@@ -215,13 +238,16 @@ class Rent3CorpApp(BaseSaaSApp):
         planned = json.loads(a["approvers_json"])
         roles = {u["role"] for u in self.store.db.execute(
             "SELECT role FROM users WHERE entity_id=? AND active=1 AND username<>?", (eid, requester))}
+        checked = self.corp_roles(eid)
+        if checked:                             # 설정이 기준: 체크한 역할은 미가입이어도 단계를 유지한다(계정을 꺼서 건너뛸 수 없게)
+            roles = {r for r in checked if r != role or r in roles}
         kept = [step for step in planned if roles.intersection(step)]
         if kept == planned or (not kept and role != "대표"):
             return
         self.store.db.execute("UPDATE approvals SET steps=?, approvers_json=? WHERE id=?",
                               (len(kept), json.dumps(kept, ensure_ascii=False), approval_id))
         audit.append(self.store, eid, now, requester, "APPROVAL_STEPS_FIT", f"approval:{approval_id}",
-                     {"approvers": planned}, {"approvers": kept, "reason": "승인할 사람 없음" if kept else "대표 직접 지출"})
+                     {"approvers": planned}, {"approvers": kept, "reason": "승인할 사람 없음" if kept else "대표 직접 지출", "corp_roles": checked})
 
     # ---- 알림 ----
     def _rent3_ids(self, username: str) -> list:
@@ -354,6 +380,17 @@ class Rent3CorpApp(BaseSaaSApp):
                 claims = {**claims, "u": lessor.username}
         return claims
 
+    async def _check_member_role(self, request: Request) -> None:
+        """건물 설정에서 체크한 역할의 계정만 만들거나 바꿀 수 있다."""
+        user = self._user(request.headers.get("authorization", ""))
+        checked = self.corp_roles(user["entity_id"])
+        try:
+            role = (await request.json()).get("role")
+        except (ValueError, AttributeError):
+            return                             # 형식 오류는 법인 앱이 알려 준다
+        if checked and role and role not in checked:
+            raise HTTPException(409, f"'{role}' 은(는) 건물 설정에서 체크되지 않았습니다. 건물 정보 ▸ 법인 구성원에서 먼저 체크해 주세요.")
+
     def get_router(self) -> APIRouter:
         if self.store is None:                 # 로더는 라우터를 on_startup 보다 먼저 요청한다
             self.on_startup()
@@ -373,6 +410,10 @@ class Rent3CorpApp(BaseSaaSApp):
         async def add_expense_approval(b: ExpenseApprovalIn, u=Depends(self._user)):
             self.auto_sync()
             return self.link_expense_approval(u, b.expense_id, b.approval_id, b.auto)
+
+        @router.get("/member-roles")
+        async def member_roles(u=Depends(self._user)):
+            return self.member_roles(u)
 
         @router.get("/expense-approvals/review/{approval_id}")
         async def review_approval(approval_id: int, u=Depends(self._user)):

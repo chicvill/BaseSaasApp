@@ -91,6 +91,17 @@
     }
   }
   window.r3Review = reviewScreen;
+  // 사용자 관리: 건물 설정에서 체크한 역할만 고를 수 있고, 아직 계정이 없는 역할을 알려 준다
+  const userScreen = SCREENS["사용자 관리"];
+  SCREENS["사용자 관리"] = async () => {
+    const [html, m] = await Promise.all([userScreen(), api("/api/member-roles")]);
+    if (!m.checked.length) return "<p class=note>건물 정보 ▸ 법인 구성원을 체크하면 필요한 역할만 만들 수 있습니다.</p>" + html;
+    const box = document.createElement("div");
+    box.innerHTML = html;
+    box.querySelectorAll("select[id=nr] option, select[id^=r_] option").forEach((o) => { if (!m.checked.includes(o.textContent) && !o.selected) o.remove(); });
+    box.querySelectorAll("#nr option").forEach((o) => { if (!m.checked.includes(o.textContent)) o.remove(); });
+    return (m.missing.length ? "<p class=warn>아직 계정이 없는 구성원: <b>" + esc(m.missing.join(", ")) + "</b> — 아래 '새 사용자'에서 만들어 초대해 주세요.</p>" : "") + box.innerHTML;
+  };
   const act = window.apAct;
   window.apAct = (id, what) => (what === "approve" || what === "reject" ? reviewScreen(id) : act(id, what));
   window.show = function (name, forced) {          // 돌아오면 결재 창이나 입력 화면을 연다

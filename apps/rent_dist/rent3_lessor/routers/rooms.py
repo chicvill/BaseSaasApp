@@ -112,6 +112,7 @@ class BuildingEditReq(BaseModel):
     address: str = ""
     building_type: Optional[str] = None
     taxpayer_type: Optional[str] = None
+    corp_roles: Optional[list[str]] = None
     owner_name: Optional[str] = None
     owner_phone: Optional[str] = None
     owner_account: Optional[str] = None
@@ -880,6 +881,12 @@ def edit_building(req: BuildingEditReq):
         if tp and tp not in TAXPAYER_TYPES:
             raise DomainError("임대인 사업자 유형 값이 올바르지 않습니다.")
         b.taxpayer_type = tp
+    if req.corp_roles is not None:
+        allowed = ("대표", "임원", "경리", "현장 관리인", "세무사")
+        if any(r not in allowed for r in req.corp_roles):
+            raise DomainError("법인 구성원 역할 값이 올바르지 않습니다.")
+        # 대표는 법인에 반드시 있다
+        b.corp_roles = [r for r in allowed if r == "대표" or r in req.corp_roles] if req.corp_roles else []
     if req.biz_company_name is not None:
         b.biz_company_name = req.biz_company_name.strip()[:80]
     if req.biz_type is not None:

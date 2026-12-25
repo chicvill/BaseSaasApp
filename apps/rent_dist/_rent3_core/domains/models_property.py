@@ -95,6 +95,7 @@ class Building(PoolObj):
     biz_item: str = "비주거용 건물 임대업"   # 공급자 종목
     building_type: str = ""                  # 부동산 종류: MULTIFAMILY | DETACHED | ROW_VILLA | APARTMENT | OFFICETEL | COMMERCIAL | MIXED
     taxpayer_type: str = ""                  # 세무서 사업자 유형: UNREGISTERED | INDIVIDUAL_EXEMPT | INDIVIDUAL_TAXABLE | CORPORATION
+    corp_roles: List[str] = Field(default_factory=list)  # 법인 구성원 역할(비우면 미설정): 대표·임원·경리·현장 관리인·세무사
     is_multifamily: bool = False             # 다가구주택 여부 (단일 등기부 건물 — 한 호실 등기부 최신화 시 전 호실 자동 반영)
     is_registered_rental: bool = False       # 지자체 등록 주택임대사업자(민간임대주택) 여부
     rental_reg_type: str = ""                # "" | "SHORT_6Y" (6년 단기) | "LONG_10Y" (10년 장기)

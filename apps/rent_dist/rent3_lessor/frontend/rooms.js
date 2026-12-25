@@ -605,6 +605,14 @@
               </label>`).join("")}
           </div>
         </div>
+        <div id="bdCorpRoles" style="display:none;margin-top:8px;padding:10px;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;font-size:13px;">
+          <strong>법인 구성원 (있는 사람을 체크)</strong>
+          <div style="display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px;">
+            <label style="min-height:40px;display:flex;align-items:center;gap:6px;"><input type="checkbox" checked disabled>임대인(건물주)</label>
+            ${["대표", "임원", "경리", "현장 관리인", "세무사"].map((role) => `<label style="min-height:40px;display:flex;align-items:center;gap:6px;"><input type="checkbox" class="bd-corp-role" value="${role}" ${role === "대표" ? "checked disabled" : (b.corp_roles || []).includes(role) ? "checked" : ""}>${role}</label>`).join("")}
+          </div>
+          <small class="bass-muted">체크한 역할로 결재 단계를 정하고, 법인 화면에서는 체크한 역할의 계정만 만들 수 있습니다. 임대인 계정은 이 중 한 역할에 연결합니다.</small>
+        </div>
         <div id="bdCorpNotice" style="display:${inferredTaxpayer === "CORPORATION" ? "block" : "none"};margin-top:8px;padding:8px 10px;border-radius:8px;background:#eef2ff;border:1px solid #a5b4fc;color:#3730a3;font-size:12.5px;">
           🏢 <strong>법인 임대사업자</strong>로 설정되어 있습니다. 퀵 메뉴의 <strong>[🏢 법인 임대 관리 (/rent3_corp/)]</strong>에서 법인 세무·결산·임원 보수 기능을 함께 이용할 수 있습니다.
         </div>
@@ -724,6 +732,7 @@
       const incLbl = $m("bdIncLabel");
       if (bizWrap) bizWrap.style.display = tp === "UNREGISTERED" ? "none" : "grid";
       if (corpNote) corpNote.style.display = tp === "CORPORATION" ? "block" : "none";
+      if ($m("bdCorpRoles")) $m("bdCorpRoles").style.display = tp === "CORPORATION" ? "block" : "none";
       if (incLbl) {
         incLbl.textContent = tp === "CORPORATION"
           ? "법인세 임대수입 신고 대상 호실 (쉼표 구분 · 비우면 전체)"
@@ -784,6 +793,7 @@
             building_type: $m("bdBuildingType").value,
             is_multifamily: Boolean($m("bdMultifamily") && $m("bdMultifamily").checked),
             taxpayer_type: taxpayerVal(),
+            corp_roles: taxpayerVal() === "CORPORATION" ? [...document.querySelectorAll(".bd-corp-role:checked")].map((x) => x.value) : undefined,
             owner_name: $m("bdOwnerName") ? $m("bdOwnerName").value : undefined,
             owner_phone: $m("bdOwnerPhone") ? $m("bdOwnerPhone").value : undefined,
             owner_account: $m("bdOwnerAccount") ? $m("bdOwnerAccount").value : undefined,

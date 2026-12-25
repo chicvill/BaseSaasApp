@@ -179,6 +179,34 @@ class TestRent3CorpIntegration(unittest.TestCase):
             store.db.execute("UPDATE users SET active=1 WHERE entity_id='e1' AND role='임원'")
             store.db.commit()
 
+    def test_9_checked_roles_set_the_range_and_invitations(self):
+        from corp_core import auth
+        from apps.rent_dist._rent3_core import Building
+        store = self.corp.store
+        store.add_entity({"id": "r1", "name": "역할시험", "authorized_shares": 0, "par_value": 5000, "initial_shares": 0, "capital": 0,
+                          "corporate_no": "", "business_no": "", "rep_name": "", "hq_address": "", "fiscal_year_end_month": 12, "source_ref": "br_roles"})
+        auth.create_user(store, "r1boss", "r1", "대표", "Role-test-998877", must_change=False, actor="test", now="2026-01-01T00:00:00")
+        b = Building(branch="br_roles", building_name="역할빌딩", corp_roles=["대표", "임원"]).save(action="t", app_source="test")
+
+        def fit():
+            aid = store.db.execute("INSERT INTO approvals (entity_id,kind,title,amount,requester,status,steps,approvers_json) "
+                                   "VALUES ('r1','EXPENSE','t',20000000,'r1boss','DRAFT',2,?)", ('[["임원"],["대표"]]',)).lastrowid
+            self.corp.fit_steps("r1", aid, "r1boss", "대표", "2026-01-01T00:00:00")
+            return store.db.execute("SELECT steps FROM approvals WHERE id=?", (aid,)).fetchone()["steps"]
+
+        self.assertEqual(fit(), 1)          # 임원을 체크했으니 가입 전이어도 임원 승인은 남는다
+        b.corp_roles = ["대표"]
+        b.save(action="t", app_source="test")
+        self.assertEqual(fit(), 0)          # 대표만 있는 법인
+        h = {"Authorization": "Bearer " + self.c.post("/api/rent3_corp/login", json={"username": "r1boss", "password": "Role-test-998877"}).json()["token"]}
+        r = self.c.post("/api/rent3_corp/users", headers=h, json={"username": "r1acc", "role": "경리"})
+        self.assertEqual(r.status_code, 409, r.text)
+        b.corp_roles = ["대표", "경리"]
+        b.save(action="t", app_source="test")
+        self.assertEqual(self.c.get("/api/rent3_corp/member-roles", headers=h).json()["missing"], ["경리"])
+        r = self.c.post("/api/rent3_corp/users", headers=h, json={"username": "r1acc", "role": "경리"})
+        self.assertEqual(r.status_code, 200, r.text)
+
 
 if __name__ == "__main__":
     unittest.main()

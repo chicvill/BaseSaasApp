@@ -57,7 +57,7 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertIn("ledger.js?v=20261225a", rl.text)
         self.assertIn("hamburger.js?v=20261222a", rl.text)
         self.assertIn("core.js?v=20261225f", rl.text)
-        self.assertIn("rooms.js?v=20261223b", rl.text)
+        self.assertIn("rooms.js?v=20261225a", rl.text)
         self.assertIn("r3_sigpad.js?v=20261217a", rl.text)
         self.assertIn("r3_voice_guide.js?v=20261222a", rl.text)
         self.assertIn("contracts.js?v=20261224a", rl.text)
