@@ -17,6 +17,7 @@ import re
 import shutil
 import sqlite3
 import ssl
+import sys
 import tarfile
 import threading
 import time
@@ -533,12 +534,35 @@ def _add_corp(tf: tarfile.TarFile, work: str) -> int:
 
 
 def _restore_corp(staged: str) -> None:
-    """복원한 `_corp` 는 법인 DB 가 아직 없을 때만 옮긴다(있는 법인 장부는 덮어쓰지 않는다)."""
+    """복원한 `_corp` 를 법인 DB·첨부 폴더에 반영한다.
+    이미 운영 중인 `corp.db` 가 있어도 SQLite 온라인 백업 API 로 일관되게 덮어써
+    Rent3 JSON 과 법인 DB 의 정합성(결재 연결·지출 요청 등)을 함께 복원한다.
+    """
     if not os.path.isdir(staged):
         return
     dest = corp_dir()
-    if not os.path.isfile(os.path.join(dest, "corp.db")):
-        shutil.copytree(staged, dest, dirs_exist_ok=True)
+    os.makedirs(dest, exist_ok=True)
+    src_db = os.path.join(staged, "corp.db")
+    dst_db = os.path.join(dest, "corp.db")
+    if os.path.isfile(src_db):
+        if not os.path.isfile(dst_db):
+            shutil.copy2(src_db, dst_db)
+        else:
+            a, b = sqlite3.connect(src_db), sqlite3.connect(dst_db)
+            try:
+                with b:
+                    a.backup(b)
+            finally:
+                a.close()
+                b.close()
+    src_att = os.path.join(staged, "attachments")
+    if os.path.isdir(src_att):
+        shutil.copytree(src_att, os.path.join(dest, "attachments"), dirs_exist_ok=True)
+    # 메모리에 올라와 있는 법인 어댑터의 자동 동기화 캐시를 비워 복원 직후 새 풀과 다시 맞추게 한다
+    corp_mod = sys.modules.get("apps.rent3_corp.app")
+    corp_app = getattr(corp_mod, "app_instance", None) if corp_mod is not None else None
+    if corp_app is not None and isinstance(getattr(corp_app, "_synced", None), dict):
+        corp_app._synced.clear()
     shutil.rmtree(staged, ignore_errors=True)
 
 
@@ -684,7 +708,7 @@ def restore_live(path: str, *, create_pre_backup: bool = True, source_name: str 
 
     try:
         restore(path, staging_dir)
-        _restore_corp(os.path.join(staging_dir, CORP_PREFIX))
+        staged_corp = os.path.join(staging_dir, CORP_PREFIX)
         # 혹시 백업 안에 _backups 또는 임시 폴더가 들어 있다면 무시한다
         for skip_name in list(os.listdir(staging_dir)):
             if skip_name == "_backups" or skip_name.startswith(RESTORE_TEMP_PREFIXES):
@@ -699,6 +723,8 @@ def restore_live(path: str, *, create_pre_backup: bool = True, source_name: str 
 
         with p._lock:
             pre_info = create() if create_pre_backup else {"name": ""}
+            # 복원 직전 자동 안전 백업(pre_info)이 기존 corp.db 를 먼저 보존한 뒤에 법인 DB 를 복원한다
+            _restore_corp(staged_corp)
             os.makedirs(prev_dir, exist_ok=True)
 
             preserve_paths = {os.path.abspath(bdir), os.path.abspath(staging_dir), os.path.abspath(prev_dir)}

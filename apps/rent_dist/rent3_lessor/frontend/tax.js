@@ -540,7 +540,7 @@
         const pre = Number(S.corpApprovalId || 0);
         const paid = !S.CORP_ON || Boolean(body.querySelector("#outPaid") && body.querySelector("#outPaid").checked) || pre > 0;
         const policy = S.CORP_ON ? await corpPolicy() : null;
-        const needsApproval = Boolean(policy && policy.registered && amount >= policy.threshold);
+        const needsApproval = Boolean(policy && policy.registered && policy.threshold != null && amount >= policy.threshold);
         if (needsApproval && !paid) {
           await requestExpense({
             category: val("outCat"), title: val("outTitle") || "유지보수", amount, vendor: val("outVendor"),
@@ -590,7 +590,7 @@
   // 이 건물이 법인으로 등록됐는지와 결재 기준 금액. 확인하지 못하면 저장을 막지 않는다
   async function corpPolicy() {
     try {
-      const res = await fetch("/api/rent3_corp/expense-policy", { headers: rent3Auth() });
+      const res = await fetch(`/api/rent3_corp/expense-policy?branch=${encodeURIComponent(S.currentBranch || "")}`, { headers: rent3Auth() });
       if (res.ok) return await res.json();
     } catch (_) {}
     return { registered: false };
@@ -701,6 +701,7 @@
         <button id="btnGoApproval" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:48px;">결재 올리기</button>
         <button id="btnLaterApproval" class="bass-btn" type="button" style="width:100%;min-height:48px;margin-top:8px;">나중에</button>`);
     body.querySelector("#btnGoApproval").addEventListener("click", () => {
+      if (window.R3Back && R3Back.leaving) R3Back.leaving();
       window.sessionStorage.setItem("r3_corp_link", JSON.stringify({ expense_id: expenseId }));
       window.location.assign("/rent3_corp/");
     });

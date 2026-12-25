@@ -18,13 +18,14 @@ apps/rent3_corp/app.py — 법인 임대 관리 (Rent3 Corp) 결합 어댑터 (`
 """
 import base64
 import hashlib
+import hmac
 import json
 import logging
 import os
 import re
 import sys
 import threading
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
@@ -159,11 +160,19 @@ class Rent3CorpApp(BaseSaaSApp):
             try:
                 rent3_sync.sync(self.store, e["id"], pool_dir, "auto-sync", datetime.now().isoformat(timespec="seconds"))
                 self._synced[e["id"]] = stamp
+            except ValueError as exc:
+                # 계약이 아직 0건인 신규 지점은 파일이 바뀔 때까지 반복 에러 로그를 쌓지 않는다
+                if "계약이 없습니다" in str(exc):
+                    self._synced[e["id"]] = stamp
+                    log.info("Rent3 자동 가져오기 대기(계약 없음): %s (%s)", e["id"], e["source_ref"])
+                else:
+                    log.exception("Rent3 자동 가져오기 실패: %s", e["id"])
             except Exception:                  # 가져오기가 실패해도 법인 화면은 열린다(다음 요청에 다시 시도)
                 log.exception("Rent3 자동 가져오기 실패: %s", e["id"])
 
     async def _rent3_gate(self, request: Request) -> None:
-        if not request.headers.get("authorization", "").startswith("Bearer "):
+        auth_hdr = request.headers.get("authorization", "")
+        if not auth_hdr.startswith("Bearer "):
             return                             # 로그인 확인은 법인 앱이 한다
         if request.method == "POST" and re.search(r"/users(/[^/]+/update)?$", request.url.path):
             await self._check_member_role(request)
@@ -174,8 +183,12 @@ class Rent3CorpApp(BaseSaaSApp):
             return
         if request.method != "POST" or not self._rent3_pool_dir():
             return
-        rows = self._linked_entities()
-        if not rows or not all((e["source_ref"] or "").strip() for e in rows):
+        # 전체 법인 중 미연동 샘플이 섞여 있어도, 요청 사용자의 법인이 지점에 연결돼 있으면 단일 입력을 강제한다
+        u = auth.whoami(self.store, auth_hdr[7:], datetime.now().isoformat(timespec="seconds"))
+        if u is None:
+            return                             # 유효하지 않은 토큰은 법인 앱이 401 처리한다
+        ent = self.store.db.execute("SELECT source_ref FROM entities WHERE id=?", (u["entity_id"],)).fetchone()
+        if not ent or not (ent["source_ref"] or "").strip():
             return
         path = request.url.path[len(API_BASE):] if request.url.path.startswith(API_BASE) else request.url.path
         blocked = path in ("/payments", "/expenses")
@@ -284,12 +297,18 @@ class Rent3CorpApp(BaseSaaSApp):
                      {"approvers": planned}, {"approvers": kept, "reason": "승인할 사람 없음" if kept else "대표 직접 지출", "corp_roles": checked})
 
     # ---- 지출 요청(선결재) ----
-    def policy(self, authorization: str) -> dict:
+    def policy(self, authorization: str, branch: str = "") -> dict:
         """임대인 화면용: 이 지점이 법인으로 등록됐는지, 결재 기준 금액, 내 계정이 연결됐는지."""
         claims = self._verify(authorization[7:]) if authorization.startswith("Bearer ") else None
-        if not claims or claims.get("r") not in ("lessor", "branch_admin"):
+        role = str((claims or {}).get("r") or "").lower()
+        if not claims or role not in ("lessor", "branch_admin", "admin", "superadmin"):
             raise HTTPException(403, "임대인 로그인이 필요합니다.")      # 401 은 임대인 화면을 로그아웃시킨다
-        ent = self.store.db.execute("SELECT id FROM entities WHERE source_ref=?", (claims.get("b") or "",)).fetchone()
+        req_branch = (branch or "").strip()
+        if role in ("admin", "superadmin"):
+            target_branch = req_branch or str(claims.get("b") or "").strip()
+        else:
+            target_branch = str(claims.get("b") or req_branch).strip()
+        ent = self.store.db.execute("SELECT id FROM entities WHERE source_ref=?", (target_branch,)).fetchone() if target_branch else None
         linked = self.store.db.execute("SELECT 1 FROM external_links l JOIN users u ON u.username=l.username WHERE l.provider='rent3' "
                                        "AND l.external_user=? AND u.entity_id=? AND u.active=1",
                                        (claims.get("u"), ent["id"] if ent else "")).fetchone()
@@ -379,18 +398,29 @@ class Rent3CorpApp(BaseSaaSApp):
                 raise HTTPException(409, "승인된 요청만 지급 완료할 수 있습니다.")
             from apps.rent_dist._rent3_core import Building, Outlay
             eid = user["entity_id"]
-            branch = self.store.db.execute("SELECT source_ref FROM entities WHERE id=?", (eid,)).fetchone()["source_ref"]
+            ent_row = self.store.db.execute("SELECT source_ref FROM entities WHERE id=?", (eid,)).fetchone()
+            branch = str((ent_row["source_ref"] if ent_row else "") or "").strip()
+            if not branch:
+                raise HTTPException(409, "임대 관리 지점이 연결된 법인에서만 지급 완료로 지출경비를 등록할 수 있습니다.")
             p = json.loads(r["payload_json"])
             p.update(expense_date=b.paid_date, evidence_type=b.evidence_type or p["evidence_type"])
             bldg = Building.first(branch=branch)
             outlay = Outlay(branch=branch, id_building=bldg.id if bldg else "", **p).save(action="outlay_recorded", app_source="rent3_corp")
-            self.store.db.execute("UPDATE expense_requests SET outlay_id=? WHERE id=?", (outlay.id, request_id))
-            self.store.db.execute("INSERT INTO manual_links (approval_id,entity_id,ref_table,ref_source_id) VALUES (?,?,?,?)",
-                                  (r["approval_id"], eid, "expenses", outlay.id))
-            self.store.db.execute("UPDATE attachments SET ref_table='expenses', ref_source_id=? WHERE entity_id=? AND ref_table='expense_requests' AND ref_source_id=?",
-                                  (outlay.id, eid, str(request_id)))
-            audit.append(self.store, eid, datetime.now().isoformat(timespec="seconds"), user["username"], "EXPENSE_PAID",
-                         f"expense_requests:{request_id}", None, {"outlay_id": outlay.id, "paid_date": b.paid_date})
+            try:
+                self.store.db.execute("UPDATE expense_requests SET outlay_id=? WHERE id=?", (outlay.id, request_id))
+                self.store.db.execute("INSERT INTO manual_links (approval_id,entity_id,ref_table,ref_source_id) VALUES (?,?,?,?)",
+                                      (r["approval_id"], eid, "expenses", outlay.id))
+                self.store.db.execute("UPDATE attachments SET ref_table='expenses', ref_source_id=? WHERE entity_id=? AND ref_table='expense_requests' AND ref_source_id=?",
+                                      (outlay.id, eid, str(request_id)))
+                audit.append(self.store, eid, datetime.now().isoformat(timespec="seconds"), user["username"], "EXPENSE_PAID",
+                             f"expense_requests:{request_id}", None, {"outlay_id": outlay.id, "paid_date": b.paid_date})
+            except Exception:
+                self.store.db.rollback()
+                try:
+                    outlay.delete(action="outlay_rollback_corp_pay", app_source="rent3_corp")
+                except Exception:
+                    log.exception("지급 완료 롤백 중 Outlay 삭제 실패: %s", outlay.id)
+                raise
         self.auto_sync()
         return {"outlay_id": outlay.id}
 
@@ -507,13 +537,29 @@ class Rent3CorpApp(BaseSaaSApp):
                 "expense": {**{k: x[k] for k in ("expense_date", "vendor", "evidence_type", "amount")}, "paid": paid} if x else None,
                 "files": [dict(f) for f in files]}
 
+    def _verify_decide_password(self, username: str, password: str, now: str) -> None:
+        """결재 승인·반려 시 비밀번호를 직접 검증한다(불필요한 LOGIN 감사로그·임시 세션을 만들지 않고 잠금 상태를 구분한다)."""
+        since = (datetime.fromisoformat(now) - timedelta(minutes=auth.LOCK_MIN)).isoformat()
+        fails = self.store.db.execute(
+            "SELECT COUNT(*) c FROM login_failures WHERE username=? AND at>?", (username, since)
+        ).fetchone()["c"]
+        if fails >= auth.MAX_FAILS:
+            raise HTTPException(429, "비밀번호 오입력 횟수를 초과해 일시 잠겼습니다. 잠시 후 다시 시도하세요.")
+        u = self.store.db.execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
+        ok = bool(u and u["active"] and hmac.compare_digest(auth._hash(password, bytes.fromhex(u["pw_salt"])), u["pw_hash"]))
+        if not ok:
+            self.store.db.execute("INSERT INTO login_failures (username,at) VALUES (?,?)", (username, now))
+            if u:
+                audit.append(self.store, u["entity_id"], now, username, "APPROVAL_PW_FAIL", commit=False)
+            self.store.db.commit()
+            raise HTTPException(403, "비밀번호가 맞지 않습니다(법인 화면 비밀번호).")
+        self.store.db.execute("DELETE FROM login_failures WHERE username=?", (username,))
+        self.store.db.commit()
+
     def decide(self, user, approval_id: int, password: str, approve: bool, reason: str) -> dict:
         self._approval(user, approval_id)
         now = datetime.now().isoformat(timespec="seconds")
-        try:                                   # 401 은 화면을 로그아웃시키므로 403 으로 알린다
-            auth.logout(self.store, auth.login(self.store, user["username"], password, now))
-        except auth.AuthError:
-            raise HTTPException(403, "비밀번호가 맞지 않습니다(법인 화면 비밀번호).")
+        self._verify_decide_password(user["username"], password, now)
         try:
             if approve:
                 ap.approve(self.store, approval_id, user["username"], user["role"], now)
@@ -590,8 +636,8 @@ class Rent3CorpApp(BaseSaaSApp):
             return self.link_expense_approval(u, b.expense_id, b.approval_id, b.auto)
 
         @router.get("/expense-policy")
-        async def expense_policy(authorization: str = Header(default="")):
-            return self.policy(authorization)
+        async def expense_policy(branch: str = "", authorization: str = Header(default="")):
+            return self.policy(authorization, branch=branch)
 
         @router.get("/expense-requests")
         async def get_requests(u=Depends(self._user)):

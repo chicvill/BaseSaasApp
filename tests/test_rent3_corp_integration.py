@@ -260,6 +260,96 @@ class TestRent3CorpIntegration(unittest.TestCase):
         self.assertGreater(db.execute("SELECT COUNT(*) FROM users").fetchone()[0], 0)
         db.close()
 
+    def test_z12_audit_hardening_restore_gate_policy_password_and_rollback(self):
+        """검토 보완 7종: 기존 corp.db 덮어쓰기 복원, 법인별 단일입력 차단, 지점별 policy, 비밀번호 잠금/감사로그, 지급 롤백, r3_back/tax 프론트 방어."""
+        import sqlite3
+        from corp_core import auth
+        from apps.rent_dist._rent3_core import backup
+        from apps.rent_dist._rent3_core.authz import issue_claims_token
+
+        store = self.corp.store
+
+        # 1) 미연동 단독 법인이 추가돼도 지점 연동 법인(e1)의 단일 입력 차단(409)은 유지되어야 한다
+        store.add_entity({"id": "solo_e", "name": "단독법인", "authorized_shares": 0, "par_value": 5000, "initial_shares": 0, "capital": 0,
+                          "corporate_no": "", "business_no": "", "rep_name": "", "hq_address": "", "fiscal_year_end_month": 12, "source_ref": ""})
+        auth.create_user(store, "soloboss", "solo_e", "대표", "Solo-test-99999", must_change=False, actor="test", now="2026-01-01T00:00:00")
+        self.assertEqual(self.c.post("/api/rent3_corp/expenses", headers=self.h, json={"title": "blocked"}).status_code, 409)
+        self.assertEqual(self.c.post("/api/rent3_corp/payments", headers=self.h, json={}).status_code, 409)
+
+        # 2) expense-policy: 관리인 원격지원 토큰도 ?branch= 기준으로 법인 등록 여부를 정확히 반환한다
+        adm_tok = issue_claims_token("admin", "admin", None)
+        p_main = self.c.get("/api/rent3_corp/expense-policy?branch=main", headers={"Authorization": f"Bearer {adm_tok}"}).json()
+        p_none = self.c.get("/api/rent3_corp/expense-policy?branch=no_such_branch", headers={"Authorization": f"Bearer {adm_tok}"}).json()
+        self.assertTrue(p_main["registered"])
+        self.assertFalse(p_none["registered"])
+
+        # 3) decide(): 승인 시 가짜 LOGIN 감사로그를 쌓지 않고, MAX_FAILS 오입력 시 429 잠금 메시지를 반환한다
+        auth.create_user(store, "dir_lock", "e1", "임원", "Lock-test-24680", must_change=False, actor="test", now="2026-01-01T00:00:00")
+        h_lock = {"Authorization": "Bearer " + self.c.post("/api/rent3_corp/login", json={"username": "dir_lock", "password": "Lock-test-24680"}).json()["token"]}
+        o_dec = Outlay(branch="main", title="승인감사검증", amount=1_200_000, expense_date="2026-10-08", category="repair_maint").save(action="t", app_source="test")
+        aid_dec = self.c.post("/api/rent3_corp/expense-approvals", headers=self.h, json={"expense_id": o_dec.id}).json()["approval_id"]
+        login_logs_before = store.db.execute("SELECT COUNT(*) c FROM audit_log WHERE actor='dir_lock' AND action='LOGIN'").fetchone()["c"]
+        ok_dec = self.c.post(f"/api/rent3_corp/expense-approvals/review/{aid_dec}", headers=h_lock, json={"password": "Lock-test-24680", "approve": True})
+        self.assertEqual(ok_dec.status_code, 200, ok_dec.text)
+        login_logs_after = store.db.execute("SELECT COUNT(*) c FROM audit_log WHERE actor='dir_lock' AND action='LOGIN'").fetchone()["c"]
+        self.assertEqual(login_logs_after, login_logs_before)
+
+        o_lock = Outlay(branch="main", title="잠금검증", amount=1_300_000, expense_date="2026-10-09", category="repair_maint").save(action="t", app_source="test")
+        aid_lock = self.c.post("/api/rent3_corp/expense-approvals", headers=self.h, json={"expense_id": o_lock.id}).json()["approval_id"]
+        for _ in range(auth.MAX_FAILS):
+            r_bad = self.c.post(f"/api/rent3_corp/expense-approvals/review/{aid_lock}", headers=h_lock, json={"password": "wrong-pw", "approve": True})
+            self.assertEqual(r_bad.status_code, 403)
+        r_429 = self.c.post(f"/api/rent3_corp/expense-approvals/review/{aid_lock}", headers=h_lock, json={"password": "Lock-test-24680", "approve": True})
+        self.assertEqual(r_429.status_code, 429, r_429.text)
+        self.assertIn("잠겼습니다", r_429.json()["detail"])
+
+        # 4) 미연동 법인(source_ref="")의 선결재 지급 완료는 409 로 차단해 고아 Outlay 생성을 막는다
+        h_solo = {"Authorization": "Bearer " + self.c.post("/api/rent3_corp/login", json={"username": "soloboss", "password": "Solo-test-99999"}).json()["token"]}
+        sr = self.c.post("/api/rent3_corp/expense-requests", headers=h_solo, json={"category": "repair_maint", "title": "단독지출", "amount": 2_000_000, "expense_date": "2026-10-12"}).json()
+        before_empty = len(Outlay.find(branch=""))
+        r_solo_pay = self.c.post(f"/api/rent3_corp/expense-requests/{sr['id']}/paid", headers=h_solo, json={"paid_date": "2026-10-12"})
+        self.assertEqual(r_solo_pay.status_code, 409, r_solo_pay.text)
+        self.assertEqual(len(Outlay.find(branch="")), before_empty)
+
+        # 5) restore_live: 기존 corp.db 가 이미 존재해도 백업 시점의 corp.db 로 정상 덮어쓰고, pre_backup 에는 복원 직전 상태를 보존한다
+        bk_dir = tempfile.mkdtemp(prefix="corp_restore_bk_")
+        try:
+            with mock.patch.dict(os.environ, {"RENT3_CORP_DATA": self.corp.data_dir, "RENT3_BACKUP_DIR": bk_dir}):
+                snap = backup.create()
+                snap_path = backup.path_for(snap["name"])
+                # 백업 이후에 추가된 사용자
+                auth.create_user(store, "after_bk_user", "e1", "경리", "After-bk-12345", must_change=False, actor="test", now="2026-01-01T00:00:00")
+                self.assertIsNotNone(store.db.execute("SELECT 1 FROM users WHERE username='after_bk_user'").fetchone())
+                res = backup.restore_live(snap_path, create_pre_backup=True)
+                # 복원 후에는 백업 이후 추가됐던 사용자가 사라져야 한다
+                self.assertIsNone(store.db.execute("SELECT 1 FROM users WHERE username='after_bk_user'").fetchone())
+                # 복원 직전 안전 백업(pre_backup) 안에는 복원 전 사용자(after_bk_user)가 보존돼 있어야 한다
+                pre_out = tempfile.mkdtemp(prefix="corp_pre_out_")
+                try:
+                    backup.restore(backup.path_for(res["pre_backup"]), pre_out)
+                    pre_db = sqlite3.connect(os.path.join(pre_out, "_corp", "corp.db"))
+                    self.assertIsNotNone(pre_db.execute("SELECT 1 FROM users WHERE username='after_bk_user'").fetchone())
+                    pre_db.close()
+                finally:
+                    shutil.rmtree(pre_out, ignore_errors=True)
+        finally:
+            shutil.rmtree(bk_dir, ignore_errors=True)
+
+        # 6) 프론트엔드 방어 훅 검증
+        root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+        with open(os.path.join(root, "shared_ui", "r3_back.js"), encoding="utf-8") as bf:
+            bjs = bf.read()
+        for needle in ("goingTimer", "leaving: leaving", "pagehide"):
+            self.assertIn(needle, bjs, needle)
+        with open(os.path.join(root, "apps", "rent_dist", "rent3_lessor", "frontend", "tax.js"), encoding="utf-8") as tf:
+            tjs = tf.read()
+        self.assertIn("policy.threshold != null", tjs)
+        self.assertIn("/api/rent3_corp/expense-policy?branch=", tjs)
+        with open(os.path.join(root, "apps", "rent_dist", "rent3_lessor", "frontend", "app.js"), encoding="utf-8") as af:
+            ajs = af.read()
+        self.assertIn("e.status === 403", ajs)
+        self.assertIn("R3Back.leaving()", ajs)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -7,7 +7,7 @@
   if (global.R3Back) return;
   var doc = global.document, hist = global.history;
   var path = [], goScreen = null;      // 거쳐 온 화면 이름(맨 앞이 첫 화면)
-  var depth = 0, going = false, leavingUntil = 0, timer = 0, seq = 0, opened = new WeakMap();
+  var depth = 0, going = false, goingTimer = 0, leavingUntil = 0, timer = 0, seq = 0, opened = new WeakMap();
   var CLOSE_SEL = '.r3-modal__x, .rl-ctx-close, [data-close], [aria-label*="닫기"]';
   var CLOSE_TEXT = /^[✕×✖]?\s*(닫기|취소|나중에( 확인| 하기)?)?$/;
 
@@ -31,7 +31,8 @@
     if (st.position !== "fixed" || st.display === "none" || st.visibility === "hidden" || st.pointerEvents === "none") return false;
     var r = el.getBoundingClientRect();
     if (r.width < global.innerWidth * 0.9 || r.height < global.innerHeight * 0.9) return false;
-    return /backdrop/i.test(el.className) || Boolean(closeButton(el));
+    var cn = typeof el.className === "string" ? el.className : "";
+    return /backdrop/i.test(cn) || Boolean(closeButton(el));
   }
 
   function windows() {
@@ -74,13 +75,20 @@
     } else if (want < depth && Date.now() > leavingUntil) {        // 단추로 닫았으면 쌓아 둔 기록을 되돌린다
       var n = want - depth;
       depth = want; going = true;
+      if (goingTimer) global.clearTimeout(goingTimer);
+      // 브라우저 히스토리 경계·동시 이동 등으로 popstate 가 누락돼도 going 이 영구 고착되지 않게 복구한다
+      goingTimer = global.setTimeout(function () { goingTimer = 0; going = false; }, 600);
       try { hist.go(n); } catch (e) { going = false; }
     }
   }
-  function schedule() { if (!timer) timer = global.setTimeout(sync, 30); }
-  function leaving() { leavingUntil = Date.now() + 1500; }
+  function schedule() { if (!timer) timer = global.setTimeout(sync, 50); }
+  function leaving() {
+    leavingUntil = Date.now() + 2000;
+    if (timer) { global.clearTimeout(timer); timer = 0; }
+  }
 
   global.addEventListener("popstate", function (e) {
+    if (goingTimer) { global.clearTimeout(goingTimer); goingTimer = 0; }
     if (going) { going = false; schedule(); return; }
     var to = (e.state && e.state.r3d) || 0;
     var list = layers();
@@ -90,6 +98,8 @@
     }
     schedule();
   });
+  global.addEventListener("pagehide", leaving);
+  global.addEventListener("beforeunload", leaving);
 
   // 다른 페이지로 가는 링크를 누른 직후에는 기록을 되돌리지 않는다(이동이 취소될 수 있다)
   doc.addEventListener("click", function (e) {
@@ -117,5 +127,6 @@
       if (i >= 0) path.length = i + 1; else path.push(name);
       schedule();
     },
+    leaving: leaving,
   };
 })(window);
