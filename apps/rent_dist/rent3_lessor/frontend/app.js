@@ -39,7 +39,16 @@
 
   async function refresh() {
     const qAsOf = S.selectedAsOfDate ? `&as_of_date=${encodeURIComponent(S.selectedAsOfDate)}` : "";
-    S.dash = await Bass.api(APP_ID, `/dashboard?branch=${encodeURIComponent(S.currentBranch)}${qAsOf}`);
+    try {
+      S.dash = await Bass.api(APP_ID, `/dashboard?branch=${encodeURIComponent(S.currentBranch)}${qAsOf}`);
+    } catch (e) {
+      // 관리인 로그인 상태로 임대인 주소(홈 화면 아이콘·즐겨찾기)를 직접 연 경우: 서버가 거절하므로 관리인 화면으로 보낸다
+      if (R3Shell.isAdminSession() && !R3Shell.isAdminProxy() && String(e.message || "").includes("원격 지원")) {
+        window.location.replace("/rent3_admin/");
+        return new Promise(() => {});
+      }
+      throw e;
+    }
     document.getElementById("poolRevBadge").textContent = `JSON Pool v${S.dash.pool_revision}`;
     const mailOn = !!(S.dash.features && S.dash.features.mail);
     const regOn = !!(S.dash.building && S.dash.building.is_registered_rental);
