@@ -454,7 +454,7 @@ class TestRent3CorpIntegration(unittest.TestCase):
         import base64
         import io
         import zipfile
-        import openpyxl
+        import openpyxl  # type: ignore[import-untyped]
         from fastapi.responses import JSONResponse
         from core.errors import DomainError, Forbidden
         from apps.rent_dist._rent3_core import expense_import

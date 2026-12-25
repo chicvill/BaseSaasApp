@@ -261,7 +261,7 @@ def _read_statement_rows(raw: bytes, filename: str) -> List[List[Any]]:
     ext = Path(filename or "").suffix.lower()
     if ext in (".xlsx", ".xlsm"):
         try:
-            import openpyxl
+            import openpyxl  # type: ignore[import-untyped]
         except ImportError as exc:
             raise DomainError("서버에 엑셀(openpyxl) 모듈이 없어 CSV로 저장 후 올려 주세요.") from exc
         try:
