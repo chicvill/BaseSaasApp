@@ -256,6 +256,7 @@
   const _initTab = (_qp.get("tab") || "").trim();
   const _initRoom = (_qp.get("room") || "").trim();
   const _initPreRoom = (_qp.get("precontract") || "").trim();
+  if (_qp.get("view") === "expense") S.taxView = "expense";
   if (_initRoom) S.listingTargetRoomNo = _initRoom;
   if (_initTab && (TAB_TITLES[_initTab] || _initTab === "ledger")) S.currentTab = _initTab;
   // 법인 화면에서 넘어온 입력: 입력 창을 열고, 창을 닫으면 법인 화면으로 돌아간다

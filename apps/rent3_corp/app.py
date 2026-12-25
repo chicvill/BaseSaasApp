@@ -5,22 +5,25 @@ apps/rent3_corp/app.py — 법인 임대 관리 (Rent3 Corp) 결합 어댑터 (`
   복사: rent3_corp 저장소에서 `python tools/pack_for_gateway.py` (Dockerfile 의 `COPY . .` 가 vendor 를 함께 가져간다)
   RENT3_CORP_HOME  법인 앱 코드 경로. 없으면 apps/rent3_corp/vendor/rent3_corp, 그것도 없으면 이 저장소 옆의 ../rent3_corp (개발용)
   RENT3_CORP_DATA  법인 DB·첨부 저장 폴더. 기본 <저장소>/data/rent3_corp — data/ 는 운영에서 이미지 밖에 보존하는 폴더여야 한다(git·docker 제외)
-- 법인 DB 는 Rent3 JSON 풀과 분리된 자체 SQLite(corp.db). Rent3 데이터는 건드리지 않는다.
+- 법인 DB 는 Rent3 JSON 풀과 분리된 자체 SQLite(corp.db). Rent3 에 쓰는 것은 승인된 지출 요청의 '지급 완료' 때 지출경비 한 건뿐이다.
 - Rent3 데이터가 바뀌면 법인 화면을 열 때 자동으로 가져온다. 지점이 연결된 법인은 수납·지출을 Rent3 에서만 입력한다
   (법인에서 직접 넣었던 수납의 취소만 법인 화면에서 한다).
-- 지출은 먼저 쓰고 결재를 올린다(선지출). 결재 기준 금액 이상이면 임대인 화면에서 저장할 때 결재를 자동 요청하고,
-  승인 차례인 사람에게 알림(임대인 알림함·웹 푸시)을 보낸다. 승인·반려는 비밀번호를 다시 확인한다.
+- 결재 기준 금액 이상은 '지출 요청' → 승인 → '지급 완료' 순서이고, 지급 완료 때 지출경비에 등록한다(반려하면 등록하지 않는다).
+  이미 돈이 나간 건은 먼저 저장하고 사후 결재를 올린다. 승인 차례인 사람에게 알림(임대인 알림함·웹 푸시)을 보낸다. 승인·반려는 비밀번호를 다시 확인한다.
 - 요청자 말고 승인할 사람이 없는 단계는 뺀다. 남는 단계가 없고 요청자가 대표면 '대표 직접 지출'로 완료한다.
   건물 설정에서 구성원 역할을 체크했으면 그 체크가 기준이다(체크한 사람이 아직 가입 전이면 결재 대기로 남는다).
   체크하지 않은 역할의 계정은 만들 수 없다.
 - 로그인: Rent3 토큰을 `core.auth.verify_token` 으로 검증하고, 대표가 연결해 둔 법인 사용자로만 들어온다(권한은 법인 역할).
 - 법인 앱 코드를 찾지 못하거나 import 에 실패하면 이 앱만 격리(503)되고 나머지 앱은 정상이다.
 """
+import base64
+import hashlib
 import json
 import logging
 import os
 import re
 import sys
+import threading
 from datetime import datetime
 from pathlib import Path
 
@@ -47,7 +50,8 @@ if str(CORP_HOME) not in sys.path:
 
 from adapters.sqlite_store import SqliteStore      # noqa: E402
 from api.app import create_router                  # noqa: E402
-from corp_core import approvals as ap, audit, auth, rent3_sync  # noqa: E402
+from corp_core import approvals as ap, audit, auth, entry, rent3_sync  # noqa: E402
+from corp_core import expenses as corp_expenses    # noqa: E402
 from corp_core.expenses import approval_steps       # noqa: E402
 
 API_BASE = "/api/rent3_corp"
@@ -63,6 +67,29 @@ class ExpenseApprovalIn(BaseModel):
     expense_id: str
     approval_id: int | None = None             # 미리 받은 결재 건을 연결할 때. 없으면 새로 만들어 요청한다
     auto: bool = False                         # 저장 직후 자동 요청. 같은 금액의 미연결 결재가 있으면 사람이 고르게 둔다
+
+
+class ExpenseRequestIn(BaseModel):
+    category: str
+    title: str
+    amount: int
+    expense_date: str = ""                     # 지급 예정일
+    vendor: str = ""
+    vendor_business_number: str = ""
+    vendor_tax_type: str = "GENERAL"
+    evidence_type: str = "TAX_INVOICE"
+    usage_scope: str = "COMMON"
+    memo: str = ""
+
+
+class PaidIn(BaseModel):
+    paid_date: str
+    evidence_type: str = ""
+
+
+class FileIn(BaseModel):
+    filename: str
+    content_b64: str
 
 
 class DecideIn(BaseModel):
@@ -87,6 +114,7 @@ class Rent3CorpApp(BaseSaaSApp):
         self.web_dir = os.path.join(self.data_dir, "frontend")
         self.store = None
         self._synced = {}                       # 법인ID → 마지막으로 가져온 Rent3 파일 상태
+        self._pay_lock = threading.Lock()       # '지급 완료'를 두 번 눌러도 지출은 한 건
 
     def on_startup(self) -> None:
         if self.store is not None:             # get_router 가 먼저 불렀으면 다시 하지 않는다
@@ -94,6 +122,11 @@ class Rent3CorpApp(BaseSaaSApp):
         os.makedirs(os.path.join(self.data_dir, "attachments"), exist_ok=True)
         os.makedirs(self.web_dir, exist_ok=True)
         self.store = SqliteStore(os.path.join(self.data_dir, "corp.db"))
+        self.store.db.execute(
+            "CREATE TABLE IF NOT EXISTS expense_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, entity_id TEXT NOT NULL, "
+            "approval_id INTEGER NOT NULL, requester TEXT NOT NULL, payload_json TEXT NOT NULL, created_at TEXT NOT NULL, "
+            "outlay_id TEXT NOT NULL DEFAULT '')")
+        self.store.db.commit()
         # 법인 화면에 Rent3 연동 설정을 주입해 내보낸다(원본 화면은 단독 실행 그대로 유지).
         html = (CORP_HOME / "web" / "index.html").read_text(encoding="utf-8")
         for old, new in SCREEN_WORDS:
@@ -188,7 +221,7 @@ class Rent3CorpApp(BaseSaaSApp):
         amount = next(x["amount"] for x in self.store.rows("expenses", eid) if x["source_id"] == expense_id)
         if approval_id is None and auto and self.store.db.execute(
                 "SELECT 1 FROM approvals WHERE entity_id=? AND kind='EXPENSE' AND amount=? AND status NOT IN ('REJECTED','CANCELLED') "
-                "AND id NOT IN (SELECT approval_id FROM manual_links)", (eid, amount)).fetchone():
+                "AND ref_table<>'expense_requests' AND id NOT IN (SELECT approval_id FROM manual_links)", (eid, amount)).fetchone():
             raise HTTPException(409, "같은 금액으로 미리 올린 결재가 있습니다. 법인 화면에서 그 번호를 연결하거나 새로 요청하세요.")
         new_request = approval_id is None
         try:
@@ -199,7 +232,7 @@ class Rent3CorpApp(BaseSaaSApp):
                 ap.request(self.store, approval_id, name, role, now)
             else:
                 a = self.store.db.execute("SELECT * FROM approvals WHERE id=? AND entity_id=?", (approval_id, eid)).fetchone()
-                if a is None or a["kind"] != "EXPENSE" or a["status"] in ("REJECTED", "CANCELLED") or a["amount"] != amount:
+                if a is None or a["kind"] != "EXPENSE" or a["ref_table"] == "expense_requests" or a["status"] in ("REJECTED", "CANCELLED") or a["amount"] != amount:
                     raise HTTPException(400, "같은 금액의 지출 결재 건 번호를 입력하세요.")
                 if self.store.db.execute("SELECT 1 FROM manual_links WHERE approval_id=?", (approval_id,)).fetchone():
                     raise HTTPException(409, "이미 다른 지출에 사용된 결재 건입니다.")
@@ -249,6 +282,135 @@ class Rent3CorpApp(BaseSaaSApp):
         audit.append(self.store, eid, now, requester, "APPROVAL_STEPS_FIT", f"approval:{approval_id}",
                      {"approvers": planned}, {"approvers": kept, "reason": "승인할 사람 없음" if kept else "대표 직접 지출", "corp_roles": checked})
 
+    # ---- 지출 요청(선결재) ----
+    def policy(self, authorization: str) -> dict:
+        """임대인 화면용: 이 지점이 법인으로 등록됐는지, 결재 기준 금액, 내 계정이 연결됐는지."""
+        claims = self._verify(authorization[7:]) if authorization.startswith("Bearer ") else None
+        if not claims or claims.get("r") not in ("lessor", "branch_admin"):
+            raise HTTPException(403, "임대인 로그인이 필요합니다.")      # 401 은 임대인 화면을 로그아웃시킨다
+        ent = self.store.db.execute("SELECT id FROM entities WHERE source_ref=?", (claims.get("b") or "",)).fetchone()
+        linked = self.store.db.execute("SELECT 1 FROM external_links l JOIN users u ON u.username=l.username WHERE l.provider='rent3' "
+                                       "AND l.external_user=? AND u.entity_id=? AND u.active=1",
+                                       (claims.get("u"), ent["id"] if ent else "")).fetchone()
+        threshold = next((t["min"] for t in self._tiers() if t["steps"]), None)
+        return {"registered": bool(ent), "linked": bool(linked), "threshold": threshold}
+
+    def _request_row(self, user, request_id: int):
+        r = self.store.db.execute("SELECT q.*, a.status, a.reject_reason FROM expense_requests q JOIN approvals a ON a.id=q.approval_id "
+                                  "WHERE q.id=? AND q.entity_id=?", (request_id, user["entity_id"])).fetchone()
+        if r is None:
+            raise HTTPException(404, "지출 요청이 없습니다.")
+        return r
+
+    def _own_request(self, user, request_id: int):
+        r = self._request_row(user, request_id)
+        if user["username"] != r["requester"] and user["role"] not in ("대표", "경리"):
+            raise HTTPException(403, "요청한 사람이나 대표·경리만 처리할 수 있습니다.")
+        if r["outlay_id"]:
+            raise HTTPException(409, "이미 지급 완료한 요청입니다.")
+        return r
+
+    @staticmethod
+    def _request_status(row) -> str:
+        if row["outlay_id"]:
+            return "PAID"
+        return "TO_PAY" if row["status"] in ("APPROVED", "CONFIRMED") else row["status"]
+
+    def create_request(self, user, b: ExpenseRequestIn) -> dict:
+        eid, name, role = user["entity_id"], user["username"], user["role"]
+        if not ap.can(role, "draft"):
+            raise HTTPException(403, f"{role} 은(는) 지출을 요청할 수 없습니다.")
+        if b.amount <= 0 or not b.title.strip():
+            raise HTTPException(400, "내용과 금액을 입력해 주세요.")
+        if not approval_steps(b.amount)["steps"]:
+            raise HTTPException(400, "결재가 필요 없는 금액입니다. 지출경비에 바로 저장해 주세요.")
+        now = datetime.now().isoformat(timespec="seconds")
+        try:
+            aid = ap.create(self.store, eid, "EXPENSE", b.title.strip(), b.amount, name, role, now, ref_table="expense_requests")
+            self.fit_steps(eid, aid, name, role, now)
+            ap.request(self.store, aid, name, role, now)
+        except ap.ApprovalError as e:
+            raise HTTPException(400, str(e))
+        rid = self.store.db.execute("INSERT INTO expense_requests (entity_id,approval_id,requester,payload_json,created_at) VALUES (?,?,?,?,?)",
+                                    (eid, aid, name, json.dumps(b.model_dump(), ensure_ascii=False), now)).lastrowid
+        audit.append(self.store, eid, now, name, "EXPENSE_REQUEST", f"expense_requests:{rid}", None, {"approval_id": aid, "amount": b.amount})
+        done = self.store.db.execute("SELECT steps FROM approvals WHERE id=?", (aid,)).fetchone()["steps"] == 0
+        return {"id": rid, "approval_id": aid, "self_approved": done, "approvers": self.notify_approvers(eid, aid)}
+
+    def list_requests(self, user) -> dict:
+        see = ap.can(user["role"], "view_amount")
+        items = []
+        for r in self.store.db.execute("SELECT q.*, a.status, a.reject_reason FROM expense_requests q JOIN approvals a ON a.id=q.approval_id "
+                                       "WHERE q.entity_id=? AND q.outlay_id='' AND a.status<>'CANCELLED' ORDER BY q.id DESC", (user["entity_id"],)):
+            p = json.loads(r["payload_json"])
+            items.append({"id": r["id"], "approval_id": r["approval_id"], "title": p["title"], "amount": p["amount"] if see else None,
+                          "expense_date": p["expense_date"], "evidence_type": p["evidence_type"], "status": self._request_status(r),
+                          "reject_reason": r["reject_reason"]})
+        return {"items": items}
+
+    def attach_to_request(self, user, request_id: int, b: FileIn) -> dict:
+        """지급 전에 올리는 견적서 등. 지급 완료 때 지출의 증빙으로 옮긴다."""
+        self._own_request(user, request_id)
+        ext = Path(b.filename).suffix.lower()
+        try:
+            raw = base64.b64decode(b.content_b64, validate=True)
+        except ValueError:
+            raise HTTPException(400, "파일 내용을 읽을 수 없습니다.")
+        if ext not in entry.ALLOWED or not raw or len(raw) > entry.MAX_UPLOAD or not raw.startswith(entry.MAGIC[ext]):
+            raise HTTPException(400, "10MB 이하의 pdf, jpg, png 파일만 올릴 수 있습니다.")
+        folder = Path(self.data_dir) / "attachments" / re.sub(r"[^A-Za-z0-9_.-]", "_", user["entity_id"])
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{hashlib.sha256(raw).hexdigest()[:24]}{ext}"
+        path.write_bytes(raw)
+        name = re.sub(r'[\\/:*?"<>|]', "_", Path(b.filename).name)
+        return {"result": corp_expenses.attach(self.store, user["entity_id"], "expense_requests", str(request_id), str(path), name)}
+
+    def pay_request(self, user, request_id: int, b: PaidIn) -> dict:
+        try:
+            paid = datetime.strptime(b.paid_date, "%Y-%m-%d").date()
+        except ValueError:
+            raise HTTPException(400, "지급일 형식이 올바르지 않습니다.")
+        if paid > datetime.now().date():
+            raise HTTPException(400, "지급일은 오늘 이후일 수 없습니다.")
+        with self._pay_lock:
+            r = self._own_request(user, request_id)
+            if r["status"] not in ("APPROVED", "CONFIRMED"):
+                raise HTTPException(409, "승인된 요청만 지급 완료할 수 있습니다.")
+            from apps.rent_dist._rent3_core import Building, Outlay
+            eid = user["entity_id"]
+            branch = self.store.db.execute("SELECT source_ref FROM entities WHERE id=?", (eid,)).fetchone()["source_ref"]
+            p = json.loads(r["payload_json"])
+            p.update(expense_date=b.paid_date, evidence_type=b.evidence_type or p["evidence_type"])
+            bldg = Building.first(branch=branch)
+            outlay = Outlay(branch=branch, id_building=bldg.id if bldg else "", **p).save(action="outlay_recorded", app_source="rent3_corp")
+            self.store.db.execute("UPDATE expense_requests SET outlay_id=? WHERE id=?", (outlay.id, request_id))
+            self.store.db.execute("INSERT INTO manual_links (approval_id,entity_id,ref_table,ref_source_id) VALUES (?,?,?,?)",
+                                  (r["approval_id"], eid, "expenses", outlay.id))
+            self.store.db.execute("UPDATE attachments SET ref_table='expenses', ref_source_id=? WHERE entity_id=? AND ref_table='expense_requests' AND ref_source_id=?",
+                                  (outlay.id, eid, str(request_id)))
+            audit.append(self.store, eid, datetime.now().isoformat(timespec="seconds"), user["username"], "EXPENSE_PAID",
+                         f"expense_requests:{request_id}", None, {"outlay_id": outlay.id, "paid_date": b.paid_date})
+        self.auto_sync()
+        return {"outlay_id": outlay.id}
+
+    def cancel_request(self, user, request_id: int) -> dict:
+        with self._pay_lock:
+            r = self._own_request(user, request_id)
+            now = datetime.now().isoformat(timespec="seconds")
+            self.store.db.execute("UPDATE approvals SET status='CANCELLED' WHERE id=?", (r["approval_id"],))
+            audit.append(self.store, user["entity_id"], now, user["username"], "EXPENSE_REQUEST_CANCEL",
+                         f"expense_requests:{request_id}", {"status": r["status"]}, {"status": "CANCELLED"})
+        return {"ok": True}
+
+    def to_pay_of(self, rent3_ids) -> int:
+        """내가 요청해 승인된, 아직 지급 완료하지 않은 건수."""
+        n = 0
+        for ext in rent3_ids:
+            n += self.store.db.execute(
+                "SELECT COUNT(*) c FROM expense_requests q JOIN approvals a ON a.id=q.approval_id JOIN external_links l ON l.username=q.requester "
+                "WHERE l.provider='rent3' AND l.external_user=? AND q.outlay_id='' AND a.status IN ('APPROVED','CONFIRMED')", (ext,)).fetchone()["c"]
+        return n
+
     # ---- 알림 ----
     def _rent3_ids(self, username: str) -> list:
         return [r["external_user"] for r in self.store.db.execute(
@@ -297,15 +459,24 @@ class Rent3CorpApp(BaseSaaSApp):
         except Exception:
             return
 
+        def mine(lessor):
+            return {x for x in (getattr(lessor, "id", ""), getattr(lessor, "username", "")) if x}
+
         def collect(lessor):
-            ids = self.notices_for({x for x in (getattr(lessor, "id", ""), getattr(lessor, "username", "")) if x})
+            ids = self.notices_for(mine(lessor))
             if not ids:
                 return None
             return nf._item("corp_approval", "법인 지출 결재 대기 — 확인·승인", len(ids), f"/rent3_corp/?approval={ids[0]}", "urgent")
 
-        nf.LESSOR_COLLECTORS[:] = [f for f in nf.LESSOR_COLLECTORS if getattr(f, "__name__", "") != "collect_corp"]
-        collect.__name__ = "collect_corp"
-        nf.LESSOR_COLLECTORS.append(collect)
+        def collect_pay(lessor):
+            n = self.to_pay_of(mine(lessor))
+            if not n:
+                return None
+            return nf._item("corp_to_pay", "승인된 지출 — 지급 후 '지급 완료'", n, f"/rent3_lessor/?tab=tax&view=expense&branch={lessor.branch}", "normal")
+
+        nf.LESSOR_COLLECTORS[:] = [f for f in nf.LESSOR_COLLECTORS if not getattr(f, "__name__", "").startswith("collect_corp")]
+        collect.__name__, collect_pay.__name__ = "collect_corp", "collect_corp_pay"
+        nf.LESSOR_COLLECTORS.extend([collect, collect_pay])
 
     # ---- 확인·승인 ----
     def _approval(self, user, approval_id: int):
@@ -322,13 +493,17 @@ class Rent3CorpApp(BaseSaaSApp):
         link = self.store.db.execute("SELECT ref_source_id FROM manual_links WHERE approval_id=? AND ref_table='expenses'", (approval_id,)).fetchone()
         sid = link["ref_source_id"] if link else ""
         x = next((r for r in self.store.rows("expenses", eid) if r["source_id"] == sid), None) if sid else None
-        files = self.store.db.execute("SELECT id, filename FROM attachments WHERE entity_id=? AND ref_table='expenses' AND ref_source_id=? ORDER BY id",
-                                      (eid, sid)).fetchall() if sid else []
+        ref, key, paid = "expenses", sid, True
+        q = self.store.db.execute("SELECT id, payload_json, outlay_id FROM expense_requests WHERE approval_id=? AND entity_id=?", (approval_id, eid)).fetchone()
+        if q is not None and not q["outlay_id"]:            # 아직 지급 전인 요청
+            x, ref, key, paid = json.loads(q["payload_json"]), "expense_requests", str(q["id"]), False
+        files = self.store.db.execute("SELECT id, filename FROM attachments WHERE entity_id=? AND ref_table=? AND ref_source_id=? ORDER BY id",
+                                      (eid, ref, key)).fetchall() if key else []
         return {"id": approval_id, "title": a["title"], "amount": a["amount"], "requester": a["requester"], "status": a["status"],
                 "step": a["current_step"], "steps": a["steps"], "reject_reason": a["reject_reason"],
                 "can_decide": user["username"] in self.approvers_of(eid, approval_id),
                 "approvers": self.approvers_of(eid, approval_id),
-                "expense": {k: x[k] for k in ("expense_date", "vendor", "evidence_type", "amount")} if x else None,
+                "expense": {**{k: x[k] for k in ("expense_date", "vendor", "evidence_type", "amount")}, "paid": paid} if x else None,
                 "files": [dict(f) for f in files]}
 
     def decide(self, user, approval_id: int, password: str, approve: bool, reason: str) -> dict:
@@ -349,7 +524,9 @@ class Rent3CorpApp(BaseSaaSApp):
         if a["status"] == "REQUESTED":
             self.notify_approvers(user["entity_id"], approval_id)
         else:
-            self._push(a["requester"], "결재 완료" if approve else "결재 반려", f"{a['title']} · {a['amount']:,}원", approval_id)
+            waiting = approve and a["ref_table"] == "expense_requests"
+            self._push(a["requester"], "승인 — 지급 후 '지급 완료'를 눌러 주세요" if waiting else "결재 완료" if approve else "결재 반려",
+                       f"{a['title']} · {a['amount']:,}원", approval_id)
         return {"status": a["status"]}
 
     def attachment(self, user, file_id: int) -> FileResponse:
@@ -410,6 +587,30 @@ class Rent3CorpApp(BaseSaaSApp):
         async def add_expense_approval(b: ExpenseApprovalIn, u=Depends(self._user)):
             self.auto_sync()
             return self.link_expense_approval(u, b.expense_id, b.approval_id, b.auto)
+
+        @router.get("/expense-policy")
+        async def expense_policy(authorization: str = Header(default="")):
+            return self.policy(authorization)
+
+        @router.get("/expense-requests")
+        async def get_requests(u=Depends(self._user)):
+            return self.list_requests(u)
+
+        @router.post("/expense-requests")
+        async def add_request(b: ExpenseRequestIn, u=Depends(self._user)):
+            return self.create_request(u, b)
+
+        @router.post("/expense-requests/{request_id}/file")
+        async def request_file(request_id: int, b: FileIn, u=Depends(self._user)):
+            return self.attach_to_request(u, request_id, b)
+
+        @router.post("/expense-requests/{request_id}/paid")
+        async def request_paid(request_id: int, b: PaidIn, u=Depends(self._user)):
+            return self.pay_request(u, request_id, b)
+
+        @router.post("/expense-requests/{request_id}/cancel")
+        async def request_cancel(request_id: int, u=Depends(self._user)):
+            return self.cancel_request(u, request_id)
 
         @router.get("/member-roles")
         async def member_roles(u=Depends(self._user)):

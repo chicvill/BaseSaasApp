@@ -62,7 +62,7 @@
     catch (e) { main.innerHTML = "<p class=bad>" + esc(e) + "</p>"; return; }
     const x = r.expense;
     main.innerHTML = "<h4>결재 확인 #" + r.id + "</h4>"
-      + "<div class=card><b>" + esc(r.title) + "</b><br>" + won(r.amount) + (x ? "<br>지출일 " + esc(x.expense_date) + (x.vendor ? " · " + esc(x.vendor) : "") + " · 이미 지출됨" : "")
+      + "<div class=card><b>" + esc(r.title) + "</b><br>" + won(r.amount) + (x ? "<br>지출일 " + esc(x.expense_date) + (x.vendor ? " · " + esc(x.vendor) : "") + (x.paid ? " · 이미 지출됨" : " (지급 예정) · 지급 전") : "")
       + "<br>요청 " + esc(r.requester) + " · " + esc(LABEL[r.status] || r.status) + (r.status === "REQUESTED" ? " (" + r.step + "/" + r.steps + "단계)" : "")
       + (r.reject_reason ? "<br>반려 사유: " + esc(r.reject_reason) : "") + "</div>"
       + (x && x.amount !== r.amount ? "<p class=bad>지출 금액(" + won(x.amount) + ")이 결재 금액과 다릅니다.</p>" : "")

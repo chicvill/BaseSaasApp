@@ -207,6 +207,45 @@ class TestRent3CorpIntegration(unittest.TestCase):
         r = self.c.post("/api/rent3_corp/users", headers=h, json={"username": "r1acc", "role": "경리"})
         self.assertEqual(r.status_code, 200, r.text)
 
+    def test_z10_request_approve_then_pay_registers_the_expense(self):
+        from corp_core import auth, sso
+        from apps.rent_dist._rent3_core import Lessor
+        from apps.rent_dist._rent3_core.authz import issue_claims_token
+        url, store = "/api/rent3_corp/expense-requests", self.corp.store
+        auth.create_user(store, "dir3", "e1", "임원", "Dir-test-55555", must_change=False, actor="test", now="2026-01-01T00:00:00")
+        h = {"Authorization": "Bearer " + self.c.post("/api/rent3_corp/login", json={"username": "dir3", "password": "Dir-test-55555"}).json()["token"]}
+        body = {"category": "repair_maint", "title": "방수 공사", "amount": 4_000_000, "expense_date": "2026-10-10"}
+        before = len(Outlay.find(branch="main"))
+        r = self.c.post(url, headers=self.h, json=body).json()
+        rid = r["id"]
+        self.assertEqual(len(Outlay.find(branch="main")), before)                      # 요청만으로는 지출이 아니다
+        self.assertEqual(self.c.post(f"{url}/{rid}/paid", headers=self.h, json={"paid_date": "2026-10-11"}).status_code, 409)
+        rv = self.c.get(f"/api/rent3_corp/expense-approvals/review/{r['approval_id']}", headers=h).json()
+        self.assertFalse(rv["expense"]["paid"])
+        pdf = "JVBERi0x"
+        self.assertEqual(self.c.post(f"{url}/{rid}/file", headers=self.h, json={"filename": "q.pdf", "content_b64": pdf}).status_code, 200)
+        ok = self.c.post(f"/api/rent3_corp/expense-approvals/review/{r['approval_id']}", headers=h, json={"password": "Dir-test-55555", "approve": True})
+        self.assertEqual(ok.json()["status"], "APPROVED", ok.text)
+        self.assertEqual({i["id"]: i["status"] for i in self.c.get(url, headers=self.h).json()["items"]}[rid], "TO_PAY")
+        paid = self.c.post(f"{url}/{rid}/paid", headers=self.h, json={"paid_date": "2026-10-11"})
+        self.assertEqual(paid.status_code, 200, paid.text)
+        self.assertEqual(len(Outlay.find(branch="main")), before + 1)
+        self.assertEqual(self.c.post(f"{url}/{rid}/paid", headers=self.h, json={"paid_date": "2026-10-11"}).status_code, 409)
+        oid = paid.json()["outlay_id"]
+        items = {i["expense_id"]: i["status"] for i in self.c.get("/api/rent3_corp/expense-approvals", headers=self.h).json()["items"]}
+        self.assertEqual(items[oid], "APPROVED")
+        self.assertEqual(len(self.c.get(f"/api/rent3_corp/expense-approvals/review/{r['approval_id']}", headers=h).json()["files"]), 1)
+        # 반려하면 등록되지 않는다
+        r2 = self.c.post(url, headers=self.h, json={**body, "title": "반려 건"}).json()
+        self.c.post(f"/api/rent3_corp/expense-approvals/review/{r2['approval_id']}", headers=h, json={"password": "Dir-test-55555", "approve": False, "reason": "견적 과다"})
+        self.assertEqual(self.c.post(f"{url}/{r2['id']}/paid", headers=self.h, json={"paid_date": "2026-10-11"}).status_code, 409)
+        self.assertEqual(self.c.post(f"{url}/{r2['id']}/cancel", headers=self.h).status_code, 200)
+        self.assertEqual(len(Outlay.find(branch="main")), before + 1)
+        token = issue_claims_token(f"lessor:{Lessor.first(branch='main').id}", "lessor", "main")
+        policy = self.c.get("/api/rent3_corp/expense-policy", headers={"Authorization": f"Bearer {token}"}).json()
+        self.assertEqual((policy["registered"], policy["threshold"]), (True, 1_000_000))
+        self.assertEqual(self.c.get("/api/rent3_corp/expense-policy").status_code, 403)
+
 
 if __name__ == "__main__":
     unittest.main()

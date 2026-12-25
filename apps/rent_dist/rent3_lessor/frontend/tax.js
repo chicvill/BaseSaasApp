@@ -469,13 +469,16 @@
       const o = (d.outlays || []).find((x) => x.id === row.dataset.id);
       if (o) showOutlayModal(o, cats);
     }));
-    if (S.CORP_ON && elTabContent.querySelector(".outlay-row")) markApprovals().catch(() => {});
+    if (S.CORP_ON && elTabContent.querySelector("#outlayList")) {
+      showRequests().catch(() => {});
+      if (elTabContent.querySelector(".outlay-row")) markApprovals().catch(() => {});
+    }
   }
 
   // 법인 건물: 결재 기준 금액 이상인 지출에 결재 상태를 붙인다
   async function markApprovals() {
     const d = await corpApprovals();
-    const label = { NONE: "결재 필요", DRAFT: "결재 작성 중", REQUESTED: "결재 대기", APPROVED: "결재 완료", SELF: "대표 직접 지출", CONFIRMED: "결재 완료", REJECTED: "결재 반려", CANCELLED: "결재 취소", AMOUNT_CHANGED: "금액 변경 · 다시 결재" };
+    const label = { NONE: "결재 필요", DRAFT: "결재 작성 중", REQUESTED: "결재 대기", APPROVED: "결재 완료", SELF: "대표 직접 지출", CONFIRMED: "결재 완료", REJECTED: "결재 반려 · 회수 대상", CANCELLED: "결재 취소", AMOUNT_CHANGED: "금액 변경 · 다시 결재" };
     elTabContent.querySelectorAll(".outlay-row").forEach((row) => {
       const item = d.items.find((i) => i.expense_id === row.dataset.id);
       if (item && !row.querySelector(".ap-badge")) row.children[1].insertAdjacentHTML("beforeend", `<br><span class="ap-badge bass-badge bass-badge--info">${label[item.status] || Bass.escapeHtml(item.status)}</span>`);
@@ -527,12 +530,25 @@
           <label class="r3-fld">메모<input id="outMemo" class="bass-input"></label>
           </div>
         </details>
+        ${S.CORP_ON ? '<label class="check-row" style="display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px;"><input id="outPaid" type="checkbox">이미 지급했습니다 (사후 결재)</label><div class="bass-muted" style="font-size:12px;">결재가 필요한 금액은 체크하지 않으면 지출 요청으로 올라가고, 승인 후 지급 완료할 때 지출경비에 등록됩니다.</div>' : ""}
         <button id="btnAddOutlay" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:48px;margin-top:10px;">💾 저장</button>`);
     body.querySelector("#btnAddOutlay").addEventListener("click", function () {
       Bass.withLock(this, async () => {
         const val = (id) => body.querySelector("#" + id).value.trim();
         const amount = Number(val("outAmt") || 0);
         if (!(amount > 0)) { Bass.updateAppAlert("warning", "금액을 입력해 주세요."); return; }
+        const pre = Number(S.corpApprovalId || 0);
+        const paid = !S.CORP_ON || Boolean(body.querySelector("#outPaid") && body.querySelector("#outPaid").checked) || pre > 0;
+        const policy = S.CORP_ON ? await corpPolicy() : null;
+        const needsApproval = Boolean(policy && policy.registered && amount >= policy.threshold);
+        if (needsApproval && !paid) {
+          await requestExpense({
+            category: val("outCat"), title: val("outTitle") || "유지보수", amount, vendor: val("outVendor"),
+            vendor_business_number: val("outVendorBiz"), vendor_tax_type: val("outVendorTax"), evidence_type: val("outEvid"),
+            usage_scope: val("outScope"), memo: val("outMemo"), expense_date: val("outDate"),
+          });
+          return;
+        }
         const res = await Bass.api(APP_ID, "/outlays", {
           method: "POST",
           body: {
@@ -552,11 +568,9 @@
         Bass.updateAppAlert("success", res.message);
         S.taxCache = null;
         const eid = res.outlay && res.outlay.id;
-        const pre = Number(S.corpApprovalId || 0);
         S.corpApprovalId = 0;
         if (S.CORP_ON && eid && pre) window.sessionStorage.setItem("r3_corp_link", JSON.stringify({ expense_id: eid, approval_id: pre }));
-        const limit = S.CORP_ON && eid && !pre ? (await corpApprovals()).threshold : null;
-        if (limit && amount >= limit) await requestApproval(eid, amount);
+        if (needsApproval && eid && !pre) await requestApproval(eid, amount);
         else closeModal();
         await L.refresh();
       });
@@ -569,6 +583,78 @@
     // 토큰 없이 조회하면 401 이 임대인 화면까지 로그아웃시킨다
     if (!sso.token) throw new Error(sso.detail || "법인 앱에 연결되지 않은 계정입니다.");
     return sso.token;
+  }
+
+  const rent3Auth = () => ({ Authorization: `Bearer ${window.localStorage.getItem("bass_token")}` });
+
+  // 이 건물이 법인으로 등록됐는지와 결재 기준 금액. 확인하지 못하면 저장을 막지 않는다
+  async function corpPolicy() {
+    try {
+      const res = await fetch("/api/rent3_corp/expense-policy", { headers: rent3Auth() });
+      if (res.ok) return await res.json();
+    } catch (_) {}
+    return { registered: false };
+  }
+
+  async function corpCall(path, payload, token) {
+    const t = token || await corpToken();
+    const res = await fetch(`/api/rent3_corp${path}`, { method: payload ? "POST" : "GET", headers: { "Content-Type": "application/json", Authorization: `Bearer ${t}` }, body: payload ? JSON.stringify(payload) : undefined });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(String(out.detail || "처리하지 못했습니다.").replace(/Rent3 /g, ""));
+    return out;
+  }
+
+  const fileData = (f) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = no; r.readAsDataURL(f); });
+
+  // 선결재: 지출경비에는 아직 넣지 않고 요청만 올린다
+  async function requestExpense(expense) {
+    let out;
+    try { out = await corpCall("/expense-requests", expense); }
+    catch (e) { Bass.updateAppAlert("warning", `지출 요청을 올리지 못했습니다. ${e.message.replace(/Rent3 /g, "")} (이미 지급했다면 체크하고 저장해 주세요)`); return; }
+    const E = Bass.escapeHtml;
+    const body = openModal(out.self_approved ? "📝 대표 직접 지출" : "📝 지출을 요청했습니다", `
+        <p style="font-size:15px;line-height:1.7;">${out.self_approved ? "승인할 다른 사람이 없어 바로 승인됐습니다. 지급한 뒤 지출경비에서 <strong>지급 완료</strong>를 눌러 주세요."
+          : `<strong>아직 지출경비에 등록되지 않았습니다.</strong><br>승인할 사람: ${E(out.approvers.join(", ") || "없음 — 본인이 아닌 임원·대표 계정이 필요합니다")}<br>승인되면 지급하고 <strong>지급 완료</strong>를 눌러 주세요.`}</p>
+        <label class="r3-fld">견적서·청구서 (선택)<input id="apFile" type="file" accept=".pdf,.jpg,.jpeg,.png" class="bass-input"></label>
+        <button id="btnApDone" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:48px;margin-top:10px;">확인</button>`);
+    body.querySelector("#btnApDone").addEventListener("click", function () {
+      Bass.withLock(this, async () => {
+        const f = body.querySelector("#apFile").files[0];
+        if (f) await corpCall(`/expense-requests/${out.id}/file`, { filename: f.name, content_b64: await fileData(f) });
+        closeModal();
+        await L.refresh();
+      });
+    });
+  }
+
+  // 지출경비 화면 위쪽의 '지출 요청' 목록: 결재 대기 · 지급 대기 · 반려
+  async function showRequests() {
+    const list = elTabContent.querySelector("#outlayList");
+    if (!list) return;
+    const token = await corpToken();
+    const { items } = await corpCall("/expense-requests", null, token);
+    if (!items.length || list.parentNode.querySelector("#corpRequests")) return;
+    const E = Bass.escapeHtml;
+    const label = { REQUESTED: "결재 대기", TO_PAY: "승인 · 지급 대기", REJECTED: "반려" };
+    list.insertAdjacentHTML("beforebegin", `<div id="corpRequests" style="margin-top:8px;"><strong style="font-size:13px;">지출 요청 (아직 경비에 미등록)</strong>${items.map((i) => `
+        <div class="bass-card" data-rid="${i.id}" style="padding:8px 10px;margin-top:4px;font-size:13px;">
+          <div style="display:flex;justify-content:space-between;gap:8px;"><span>${E(i.title)}</span><strong>${i.amount == null ? "" : fmtWon(i.amount)}</strong></div>
+          <span class="bass-badge bass-badge--info">${label[i.status] || E(i.status)}</span>${i.reject_reason ? ` <span class="bass-muted">${E(i.reject_reason)}</span>` : ""}
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">${i.status === "TO_PAY" ? `<input type="date" class="bass-input rq-date" value="${E(S.dash.today || "")}" aria-label="지급일" style="width:150px;"><button type="button" class="bass-btn bass-btn--sm bass-btn--primary rq-paid" style="min-height:44px;">지급 완료</button>` : ""}
+          <button type="button" class="bass-btn bass-btn--sm rq-cancel" style="min-height:44px;">${i.status === "REJECTED" ? "목록에서 지우기" : "요청 취소"}</button></div></div>`).join("")}</div>`);
+    list.parentNode.querySelectorAll("#corpRequests [data-rid]").forEach((card) => {
+      const run = (btn, path, payload) => Bass.withLock(btn, async () => {
+        try { await corpCall(`/expense-requests/${card.dataset.rid}/${path}`, payload, token); }
+        catch (e) { Bass.updateAppAlert("warning", e.message); return; }
+        S.taxCache = null;
+        await L.refresh();
+      });
+      const paidBtn = card.querySelector(".rq-paid");
+      if (paidBtn) paidBtn.addEventListener("click", () => run(paidBtn, "paid", { paid_date: card.querySelector(".rq-date").value }));
+      card.querySelector(".rq-cancel").addEventListener("click", function () {
+        if (window.confirm("이 지출 요청을 취소할까요? 지출경비에는 등록되지 않습니다.")) run(this, "cancel", {});
+      });
+    });
   }
 
   async function corpApprovals() {
