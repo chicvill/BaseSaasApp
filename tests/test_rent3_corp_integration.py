@@ -628,6 +628,27 @@ class TestRent3CorpIntegration(unittest.TestCase):
             receipt_entries = [n for n in names if n.startswith("receipts/") and n.endswith(".pdf")]
             self.assertGreaterEqual(len(receipt_entries), 1, names)
 
+        # 9) 회의록(의사록) 직접 작성 → A4 PDF 자동 생성 및 결의서 자동 첨부 (대표 전용)
+        self.assertEqual(self.c.post("/api/rent3_corp/governance/resolutions/compose", headers=h_acc, json={
+            "meeting_type": "AGM", "kind": "OTHER", "resolved_on": "2026-03-25",
+            "title": "비대표 차단", "body": "테스트",
+        }).status_code, 403)
+        r_mn = self.c.post("/api/rent3_corp/governance/resolutions/compose", headers=self.h, json={
+            "meeting_type": "AGM", "kind": "OTHER", "resolved_on": "2026-03-25",
+            "meeting_time": "14:00 ~ 15:00", "location": "본점 회의실", "doc_no": "제2026-01호",
+            "title": "제1호 의안: 2026년도 임원 보수 한도 승인의 건", "amount": 50_000_000,
+            "attendance": "발행주식총수 10,000주 중 10,000주 출석(100%)",
+            "body": "출석 주주 전원 찬성으로 이사 보수 한도 연 5,000만 원을 원안대로 가결하다.",
+            "signers": "의장 대표이사 김종심, 이사 김영남, 감사 민선식",
+        })
+        self.assertEqual(r_mn.status_code, 200, r_mn.text)
+        mn_fid = r_mn.json()["file_id"]
+        self.assertIsNotNone(mn_fid)
+        r_mndl = self.c.get(f"/api/rent3_corp/governance/resolutions/file/{mn_fid}", headers=h_acc)
+        self.assertEqual(r_mndl.status_code, 200)
+        self.assertTrue(r_mndl.content.startswith(b"%PDF-"))
+        self.assertGreater(len(r_mndl.content), 1000)
+
         # 8) Feature 8: 법인 세무·지배구조 D-day 캘린더 + 감사로그 무결성 + UI 훅 검증
         cal = self.c.get("/api/rent3_corp/tax-calendar", headers=self.h).json()
         self.assertGreater(len(cal["items"]), 0)
@@ -636,7 +657,7 @@ class TestRent3CorpIntegration(unittest.TestCase):
 
         with open(os.path.join(self.corp.web_dir, "index.html"), encoding="utf-8") as f:
             html = f.read()
-        for needle in ("기타매출", "보증금", "법인 필수 세무 · 지배구조 일정", "세무사 전달 전 마감 체크리스트", "월별 마감 잠금 상태", "r3DlFullPkg", "r3OpenExpReceipt"):
+        for needle in ("기타매출", "보증금", "법인 필수 세무 · 지배구조 일정", "세무사 전달 전 마감 체크리스트", "월별 마감 잠금 상태", "r3DlFullPkg", "r3OpenExpReceipt", "r3GovComposeMinutes", "회의록(의사록) 직접 작성"):
             self.assertIn(needle, html, needle)
 
 

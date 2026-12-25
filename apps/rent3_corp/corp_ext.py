@@ -788,3 +788,134 @@ def tax_calendar(store, entity_id: str, today: date) -> Dict[str, Any]:
 
     items.sort(key=lambda x: (x["dday"], x["category"]))
     return {"today": today.isoformat(), "items": items}
+
+
+# ---------- 9) 이사회 · 주주총회 회의록(의사록) 직접 작성 → A4 PDF 자동 생성 ----------
+MEETING_TYPES = {
+    "AGM": "정기주주총회 의사록",
+    "EGM": "임시주주총회 의사록",
+    "BOARD": "이사회 의사록",
+}
+
+
+def generate_minutes_pdf(entity: Dict[str, Any], payload: Dict[str, Any]) -> bytes:
+    """입력한 회의록(의사록) 양식으로 정식 한국어 A4 PDF 바이트를 생성한다."""
+    from xml.sax.saxutils import escape as xml_escape
+    from reportlab.lib import colors  # type: ignore[import-untyped]
+    from reportlab.lib.pagesizes import A4  # type: ignore[import-untyped]
+    from reportlab.lib.styles import ParagraphStyle  # type: ignore[import-untyped]
+    from reportlab.lib.units import mm  # type: ignore[import-untyped]
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle  # type: ignore[import-untyped]
+    from apps.rent_dist._rent3_core.listing_pdf import _ensure_korean_fonts
+
+    reg_font, bold_font = _ensure_korean_fonts()
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=A4,
+        leftMargin=20 * mm,
+        rightMargin=20 * mm,
+        topMargin=20 * mm,
+        bottomMargin=18 * mm,
+        title=str(payload.get("title") or "의사록"),
+    )
+
+    st_title = ParagraphStyle("mTitle", fontName=bold_font, fontSize=18, leading=24, alignment=1, spaceAfter=4)
+    st_sub = ParagraphStyle("mSub", fontName=reg_font, fontSize=10, leading=14, alignment=1, textColor=colors.HexColor("#475569"), spaceAfter=12)
+    st_h = ParagraphStyle("mHead", fontName=bold_font, fontSize=11, leading=16, spaceBefore=10, spaceAfter=4, textColor=colors.HexColor("#1f3a5f"))
+    st_body = ParagraphStyle("mBody", fontName=reg_font, fontSize=10, leading=16, spaceAfter=6)
+    st_cell_k = ParagraphStyle("mCk", fontName=bold_font, fontSize=9.5, leading=13, textColor=colors.HexColor("#1e293b"))
+    st_cell_v = ParagraphStyle("mCv", fontName=reg_font, fontSize=9.5, leading=14, textColor=colors.HexColor("#0f172a"))
+    st_foot = ParagraphStyle("mFoot", fontName=reg_font, fontSize=8.5, leading=12, textColor=colors.HexColor("#64748b"))
+
+    meeting_type = str(payload.get("meeting_type") or "BOARD").upper()
+    doc_heading = MEETING_TYPES.get(meeting_type, "이사회 의사록")
+    doc_no = str(payload.get("doc_no") or "").strip()
+    ent_name = str(entity.get("name") or "법인")
+    resolved_on = str(payload.get("resolved_on") or "")
+    meeting_time = str(payload.get("meeting_time") or "").strip()
+    location = str(payload.get("location") or entity.get("hq_address") or "본점 회의실").strip()
+    attendance = str(payload.get("attendance") or "").strip()
+    agenda_title = str(payload.get("title") or "").strip()
+    body_text = str(payload.get("body") or "").strip()
+    amount = int(payload.get("amount") or 0)
+    signers_raw = str(payload.get("signers") or "").strip()
+    signers = [s.strip() for s in re.split(r"[\n,;]+", signers_raw) if s.strip()]
+    if not signers:
+        rep = str(entity.get("rep_name") or "대표이사").strip()
+        signers = [f"의장 대표이사 {rep}"]
+
+    dt_display = resolved_on
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", resolved_on):
+        y, m, d = resolved_on.split("-")
+        dt_display = f"{int(y)}년 {int(m)}월 {int(d)}일"
+    if meeting_time:
+        dt_display = f"{dt_display} {meeting_time}"
+
+    story: List[Any] = [
+        Paragraph(xml_escape(doc_heading), st_title),
+        Paragraph(xml_escape(f"{ent_name}" + (f" · 문서번호 {doc_no}" if doc_no else "")), st_sub),
+    ]
+
+    info_rows = [
+        [Paragraph("법인명", st_cell_k), Paragraph(xml_escape(ent_name), st_cell_v)],
+        [Paragraph("일 시", st_cell_k), Paragraph(xml_escape(dt_display), st_cell_v)],
+        [Paragraph("장 소", st_cell_k), Paragraph(xml_escape(location), st_cell_v)],
+    ]
+    if attendance:
+        info_rows.append([Paragraph("출석 현황", st_cell_k), Paragraph(xml_escape(attendance).replace("\n", "<br/>"), st_cell_v)])
+    if amount > 0:
+        info_rows.append([Paragraph("결의 금액", st_cell_k), Paragraph(f"{amount:,}원", st_cell_v)])
+
+    t_info = Table(info_rows, colWidths=[30 * mm, 140 * mm])
+    t_info.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#f1f5f9")),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cbd5e1")),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 7),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 7),
+        ("TOPPADDING", (0, 0), (-1, -1), 5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+    ]))
+    story.append(t_info)
+    story.append(Spacer(1, 8 * mm))
+
+    story.append(Paragraph("1. 부의 안건", st_h))
+    story.append(Paragraph(xml_escape(agenda_title), st_body))
+
+    story.append(Paragraph("2. 의안 심의 경과 및 결의 내용", st_h))
+    for para in (body_text or "출석자 전원 찬성으로 원안대로 가결하다.").split("\n"):
+        line = para.strip()
+        if line:
+            story.append(Paragraph(xml_escape(line), st_body))
+        else:
+            story.append(Spacer(1, 3 * mm))
+
+    story.append(Spacer(1, 8 * mm))
+    closing_who = "의장과 출석한 이사" if meeting_type != "BOARD" else "출석한 이사와 감사"
+    story.append(Paragraph(f"위 결의를 명확히 하기 위하여 이 의사록을 작성하고 {closing_who}가 아래에 기명날인한다.", st_body))
+    story.append(Spacer(1, 4 * mm))
+
+    date_only = dt_display.split(" ")[0] if "년" not in dt_display else re.sub(r"\s+\d.*$", "", dt_display)
+    story.append(Paragraph(xml_escape(date_only), ParagraphStyle("mDt", fontName=bold_font, fontSize=10.5, alignment=1, spaceAfter=4)))
+    story.append(Paragraph(xml_escape(ent_name), ParagraphStyle("mCo", fontName=bold_font, fontSize=11, alignment=1, spaceAfter=8)))
+
+    sig_rows = [
+        [Paragraph(xml_escape(s), st_cell_v), Paragraph("(인)", ParagraphStyle("mSeal", fontName=reg_font, fontSize=10, alignment=2))]
+        for s in signers
+    ]
+    t_sig = Table(sig_rows, colWidths=[125 * mm, 45 * mm])
+    t_sig.setStyle(TableStyle([
+        ("LINEBELOW", (0, 0), (-1, -1), 0.4, colors.HexColor("#cbd5e1")),
+        ("TOPPADDING", (0, 0), (-1, -1), 7),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+        ("LEFTPADDING", (0, 0), (-1, -1), 4),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+    ]))
+    story.append(t_sig)
+    story.append(Spacer(1, 10 * mm))
+    story.append(Paragraph("※ 본 문서는 법인 임대 관리 앱에서 작성된 의사록입니다. 등기·세무 제출 시 출력 후 인감 날인(필요 시 공증)하여 보관하세요.", st_foot))
+
+    doc.build(story)
+    return buf.getvalue()
+

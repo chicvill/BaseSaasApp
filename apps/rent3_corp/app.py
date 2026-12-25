@@ -130,6 +130,20 @@ class ResolutionIn(BaseModel):
     evidence_ref: str = ""
 
 
+class MinutesComposeIn(BaseModel):
+    meeting_type: str = "BOARD"   # AGM(정기주총) | EGM(임시주총) | BOARD(이사회)
+    kind: str = "OTHER"
+    resolved_on: str
+    meeting_time: str = ""
+    location: str = ""
+    doc_no: str = ""
+    title: str
+    amount: int = 0
+    attendance: str = ""
+    body: str
+    signers: str = ""
+
+
 class OtherRevenueIn(BaseModel):
     revenue_date: str
     category: str = "OTHER_REVENUE"
@@ -827,6 +841,46 @@ class Rent3CorpApp(BaseSaaSApp):
                      "RESOLUTION_FILE_DELETE", f"resolutions:{row['ref_source_id']}", dict(row), None)
         return {"ok": True}
 
+    def compose_resolution_minutes(self, user, b: MinutesComposeIn) -> dict:
+        """회의록 양식을 받아 결의서를 등록하고 정식 A4 PDF를 자동 생성·첨부한다(대표 전용)."""
+        self._need_rep(user)
+        eid = user["entity_id"]
+        title = (b.title or "").strip()
+        body = (b.body or "").strip()
+        resolved_on = self._opt_date(b.resolved_on, "결의일")
+        if not title or not resolved_on or not body:
+            raise HTTPException(400, "결의일, 안건 제목, 회의 내용을 모두 입력해 주세요.")
+        if b.kind not in governance.RESOLUTION_KINDS:
+            raise HTTPException(400, f"알 수 없는 결의 종류입니다: {b.kind}")
+        if b.amount < 0:
+            raise HTTPException(400, "금액은 0 이상이어야 합니다.")
+
+        ent = dict(self.store.get_entity(eid))
+        meeting_label = corp_ext.MEETING_TYPES.get((b.meeting_type or "BOARD").upper(), "이사회 의사록")
+        doc_no = (b.doc_no or "").strip()
+        ev_ref = f"{meeting_label} {doc_no}".strip() if doc_no else meeting_label
+        now = datetime.now().isoformat(timespec="seconds")
+
+        pdf_bytes = corp_ext.generate_minutes_pdf(ent, b.model_dump())
+        rid = self.store.db.execute(
+            "INSERT INTO resolutions (entity_id,kind,resolved_on,title,amount,evidence_ref) VALUES (?,?,?,?,?,?)",
+            (eid, b.kind, resolved_on, title[:120], b.amount, ev_ref[:120]),
+        ).lastrowid
+        folder = Path(self.data_dir) / "attachments" / re.sub(r"[^A-Za-z0-9_.-]", "_", eid)
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{hashlib.sha256(pdf_bytes).hexdigest()[:24]}.pdf"
+        path.write_bytes(pdf_bytes)
+        safe_title = re.sub(r'[\\/:*?"<>|\s]+', "_", f"{meeting_label}_{doc_no or resolved_on}").strip("_")
+        filename = f"{safe_title}.pdf"
+        corp_expenses.attach(self.store, eid, "resolutions", str(rid), str(path), filename)
+        file_row = self.store.db.execute(
+            "SELECT id FROM attachments WHERE entity_id=? AND ref_table='resolutions' AND ref_source_id=? ORDER BY id DESC LIMIT 1",
+            (eid, str(rid)),
+        ).fetchone()
+        audit.append(self.store, eid, now, user["username"], "RESOLUTION_MINUTES_COMPOSE", f"resolutions:{rid}", None,
+                     {"meeting_type": b.meeting_type, "kind": b.kind, "resolved_on": resolved_on, "title": title, "filename": filename})
+        return {"id": rid, "file_id": int(file_row["id"]) if file_row else None, "filename": filename}
+
     def _user(self, authorization: str = Header(default="")):
         token = authorization[7:] if authorization.startswith("Bearer ") else ""
         u = auth.whoami(self.store, token, datetime.now().isoformat(timespec="seconds"))
@@ -963,6 +1017,10 @@ class Rent3CorpApp(BaseSaaSApp):
         @router.delete("/governance/resolutions/file/{file_id}")
         async def gov_res_file_del(file_id: int, u=Depends(self._user)):
             return self.delete_resolution_file(u, file_id)
+
+        @router.post("/governance/resolutions/compose")
+        async def gov_res_compose(b: MinutesComposeIn, u=Depends(self._user)):
+            return self.compose_resolution_minutes(u, b)
 
         # ---- 4) 임대 외 매출 (SW·PC·용역) ----
         @router.get("/other-revenues")

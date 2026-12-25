@@ -305,6 +305,65 @@
   };
   window.r3GovDelResFile = (fileId) => { if (confirm("이 첨부 파일을 삭제할까요?")) govCall("/resolutions/file/" + fileId, "DELETE"); };
   window.r3GovDelRes = (id) => { if (confirm("이 결의서를 삭제할까요?")) govCall("/resolutions/" + id, "DELETE"); };
+  const MINUTES_PRESETS = {
+    SALARY: {
+      meeting_type: "AGM", kind: "OTHER", title: "임원 보수 한도 승인의 건",
+      body: "의장은 당해 사업연도 이사 및 감사의 보수 한도를 아래와 같이 제안하고 심의를 구하였다.\n\n1. 이사 보수 한도: 연 금 ○○,○○○,○○○원 이내\n2. 감사 보수 한도: 연 금 ○,○○○,○○○원 이내\n3. 지급 시기 및 세부 배분은 이사회(또는 대표이사)에 위임한다.\n\n출석 주주 전원이 이에 찬성하여 원안대로 가결되었다.",
+    },
+    AGM_CLOSE: {
+      meeting_type: "AGM", kind: "OTHER", title: "재무제표 승인 및 결산 보고의 건",
+      body: "의장은 직전 사업연도 재무상태표, 손익계산서 및 결산 보고서를 상정하고 감사 보고 후 승인을 구하였다.\n\n출석 주주 전원 찬성으로 원안대로 승인 가결되었다.",
+    },
+    PROPERTY: {
+      meeting_type: "BOARD", kind: "PROPERTY_DEAL", title: "건물 주요 공사(또는 부동산 처분·담보) 승인의 건",
+      body: "의장은 법인 소유 건물의 주요 시설 교체(또는 부동산 거래) 계획을 설명하고 예산 및 계약 체결 승인을 구하였다.\n\n1. 대상 및 내용: (구체적 내용 입력)\n2. 예산 한도: 금 ○○,○○○,○○○원\n3. 세부 집행 및 계약 체결은 대표이사에게 위임한다.\n\n출석 이사 전원 찬성으로 원안대로 가결되었다.",
+    },
+    DEPOSIT: {
+      meeting_type: "EGM", kind: "DEPOSIT_BULK_REFUND", title: "임대보증금 반환 승인의 건",
+      body: "의장은 임차인 퇴실에 따른 임대보증금 반환 내역 및 자금 집행 계획을 설명하고 승인을 구하였다.\n\n1. 대상 호실 및 임차인: (호실·임차인명 입력)\n2. 반환 금액: 금 ○○,○○○,○○○원\n\n출석 주주 전원 찬성으로 원안대로 가결되었다.",
+    },
+    DIRECTOR: {
+      meeting_type: "EGM", kind: "REP_DIRECTOR", title: "임원 중임(선임)의 건",
+      body: "의장은 임기 만료 예정 임원의 중임(또는 신규 선임)을 상정하고 심의를 구하였다.\n\n1. 대상자 성명 및 직책: (성명·직책 입력)\n2. 임기: 취임일로부터 3년\n\n출석 주주 전원 찬성으로 원안대로 가결되었으며 피선임자는 즉석에서 취임을 승낙하였다.",
+    },
+  };
+  window.r3GovApplyPreset = () => {
+    const k = document.getElementById("mnPreset").value;
+    const p = MINUTES_PRESETS[k];
+    if (!p) return;
+    document.getElementById("mnType").value = p.meeting_type;
+    document.getElementById("mnKind").value = p.kind;
+    document.getElementById("mnTitle").value = p.title;
+    document.getElementById("mnBody").value = p.body;
+  };
+  window.r3GovComposeMinutes = async () => {
+    const box = document.getElementById("govMsg");
+    try {
+      const res = await api("/api/governance/resolutions/compose", {
+        method: "POST",
+        body: JSON.stringify({
+          meeting_type: document.getElementById("mnType").value,
+          kind: document.getElementById("mnKind").value,
+          resolved_on: document.getElementById("mnDate").value,
+          meeting_time: document.getElementById("mnTime").value,
+          location: document.getElementById("mnLoc").value,
+          doc_no: document.getElementById("mnNo").value,
+          title: document.getElementById("mnTitle").value,
+          amount: Number(document.getElementById("mnAmt").value || 0),
+          attendance: document.getElementById("mnAtt").value,
+          body: document.getElementById("mnBody").value,
+          signers: document.getElementById("mnSign").value,
+        }),
+      });
+      await open("지배구조");
+      const m = document.getElementById("govMsg");
+      if (m) m.innerHTML = "<p class=ok>회의록 PDF(" + esc(res.filename) + ")를 생성하고 결의서 #" + res.id + "에 자동 첨부했습니다."
+        + (res.file_id ? " <button class=act onclick=\"r3GovOpenResFile(" + res.file_id + ",'" + esc(res.filename).replace(/'/g, "") + "')\">📄 생성된 PDF 바로 보기</button>" : "") + "</p>";
+    } catch (e) {
+      if (box) box.innerHTML = "<p class=bad>" + esc(e) + "</p>";
+      else alert(e);
+    }
+  };
 
   SCREENS["지배구조"] = async () => {
     const [g, rf] = await Promise.all([api("/api/governance"), api("/api/governance/resolutions/files")]);
@@ -375,9 +434,40 @@
           + (isRep ? "<td>" + delBtn("r3GovDelRes", r.id) + "</td>" : "") + "</tr>").join("") + "</table>"
       : "<p class=note>등록된 이사회·주주총회 결의서가 없습니다.</p>";
 
+    const defaultAtt = (totalShares ? "발행주식총수 " + totalShares.toLocaleString() + "주 중 출석 주주 " + g.shareholders.length + "명(" + totalShares.toLocaleString() + "주, 100%)" : "")
+      + (g.directors.length ? (totalShares ? " / " : "") + "출석 임원: " + g.directors.map((d) => (DIR_ROLE[d.role] || d.role) + " " + d.name).join(", ") : "");
+    const defaultSign = g.directors.length
+      ? g.directors.map((d) => (d.role === "REP" ? "의장 대표이사 " : (DIR_ROLE[d.role] || d.role) + " ") + d.name).join(", ")
+      : "의장 대표이사";
+    const minutesComposer = isRep
+      ? "<details style='margin:8px 0;padding:10px 12px;background:#fff;border:1px solid #cbd5e1;border-radius:8px'>"
+        + "<summary style='cursor:pointer;font-weight:700'>📝 회의록(의사록) 직접 작성 · A4 PDF 자동 생성</summary>"
+        + "<div style='margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center'>"
+        + "<select id=mnPreset onchange='r3GovApplyPreset()'><option value=''>-- 상용 양식 불러오기 (선택) --</option>"
+        + "<option value=SALARY>임원 보수 한도 승인 (정기주총)</option><option value=AGM_CLOSE>결산 재무제표 승인 (정기주총)</option>"
+        + "<option value=PROPERTY>건물 주요 공사·부동산 승인 (이사회)</option><option value=DEPOSIT>임대보증금 반환 결의 (임시주총)</option>"
+        + "<option value=DIRECTOR>임원 중임·선임 (임시주총)</option></select>"
+        + "<select id=mnType><option value=BOARD>이사회 의사록</option><option value=AGM>정기주주총회 의사록</option><option value=EGM>임시주주총회 의사록</option></select>"
+        + "<select id=mnKind>" + resOpts + "</select>"
+        + "<input id=mnNo placeholder='문서번호 (예: 제2026-01호)' style='width:165px'>"
+        + "</div>"
+        + "<div style='margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center'>"
+        + "일자 <input id=mnDate type=date value='" + today + "'>"
+        + "시간 <input id=mnTime placeholder='14:00 ~ 15:00' value='14:00 ~ 15:00' style='width:120px'>"
+        + "장소 <input id=mnLoc placeholder='본점 회의실' value='본점 회의실' style='width:170px'>"
+        + "금액(선택) <input id=mnAmt type=number min=0 placeholder='0' style='width:110px'>"
+        + "</div>"
+        + "<div style='margin-top:6px'><input id=mnAtt placeholder='출석 현황' value=\"" + esc(defaultAtt) + "\" style='width:98%'></div>"
+        + "<div style='margin-top:6px'><input id=mnTitle placeholder='안건 제목 (예: 제1호 의안: 2026년도 임원 보수 한도 승인의 건)' style='width:98%'></div>"
+        + "<div style='margin-top:6px'><textarea id=mnBody rows=6 placeholder='회의 경과 및 결의 내용을 입력하세요.' style='width:98%;padding:6px;font-family:inherit'></textarea></div>"
+        + "<div style='margin-top:6px'><input id=mnSign placeholder='기명날인자 (쉼표 구분)' value=\"" + esc(defaultSign) + "\" style='width:98%'></div>"
+        + "<div style='margin-top:8px'><button class=act onclick='r3GovComposeMinutes()'>📄 회의록 A4 PDF 생성 및 결의서 자동 등록</button></div>"
+        + "</details>"
+      : "";
+
     return entHtml + "<h4>주주 명부</h4>" + shForm + shRows
       + "<h4>임원 · 임기</h4>" + dirForm + dirRows
-      + "<h4>이사회 · 주주총회 결의서</h4>" + resForm + resRows;
+      + "<h4>이사회 · 주주총회 결의서</h4>" + minutesComposer + resForm + resRows;
   };
 
   // 사용자 관리: 건물 설정에서 체크한 역할만 고를 수 있고, 아직 계정이 없는 역할을 알려 준다
