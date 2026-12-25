@@ -1,7 +1,7 @@
 // 법인 화면의 수납·지출 저장 → 임대인 화면의 입력 창으로 넘기고, 그 창을 닫으면 되돌아온다.
 (function () {
   const TASK = "r3_corp_task", SCREEN = "r3_corp_screen", LINK = "r3_corp_link";
-  const LABEL = { NONE: "결재 필요", DRAFT: "작성 중", REQUESTED: "결재 대기", APPROVED: "결재 완료", CONFIRMED: "결재 완료", REJECTED: "반려", CANCELLED: "취소", AMOUNT_CHANGED: "금액 변경(다시 결재)" };
+  const LABEL = { NONE: "결재 필요", DRAFT: "작성 중", REQUESTED: "결재 대기", APPROVED: "결재 완료", SELF: "대표 직접 지출", CONFIRMED: "결재 완료", REJECTED: "반려", CANCELLED: "취소", AMOUNT_CHANGED: "금액 변경(다시 결재)" };
   const OPEN = ["NONE", "REJECTED", "CANCELLED", "AMOUNT_CHANGED"];
   const save = window.send, open = window.show;
   window.send = async function (path, body) {

@@ -475,7 +475,7 @@
   // 법인 건물: 결재 기준 금액 이상인 지출에 결재 상태를 붙인다
   async function markApprovals() {
     const d = await corpApprovals();
-    const label = { NONE: "결재 필요", DRAFT: "결재 작성 중", REQUESTED: "결재 대기", APPROVED: "결재 완료", CONFIRMED: "결재 완료", REJECTED: "결재 반려", CANCELLED: "결재 취소", AMOUNT_CHANGED: "금액 변경 · 다시 결재" };
+    const label = { NONE: "결재 필요", DRAFT: "결재 작성 중", REQUESTED: "결재 대기", APPROVED: "결재 완료", SELF: "대표 직접 지출", CONFIRMED: "결재 완료", REJECTED: "결재 반려", CANCELLED: "결재 취소", AMOUNT_CHANGED: "금액 변경 · 다시 결재" };
     elTabContent.querySelectorAll(".outlay-row").forEach((row) => {
       const item = d.items.find((i) => i.expense_id === row.dataset.id);
       if (item && !row.querySelector(".ap-badge")) row.children[1].insertAdjacentHTML("beforeend", `<br><span class="ap-badge bass-badge bass-badge--info">${label[item.status] || Bass.escapeHtml(item.status)}</span>`);
@@ -592,8 +592,8 @@
       return;
     }
     const E = Bass.escapeHtml;
-    const body = openModal("📝 결재를 요청했습니다", `
-        <p style="font-size:15px;line-height:1.7;"><strong>지출은 저장됐습니다.</strong><br>${fmtWon(amount)} 결재를 요청했습니다.<br>${out.approvers.length ? `승인할 사람: ${E(out.approvers.join(", "))}` : "⚠️ 승인할 수 있는 사람이 없습니다. 본인이 아닌 임원·대표 계정이 필요합니다."}</p>
+    const body = openModal(out.self_approved ? "📝 대표 직접 지출" : "📝 결재를 요청했습니다", `
+        <p style="font-size:15px;line-height:1.7;"><strong>지출은 저장됐습니다.</strong><br>${out.self_approved ? `${fmtWon(amount)}은 승인할 다른 사람이 없어 '대표 직접 지출'로 완료했습니다.` : `${fmtWon(amount)} 결재를 요청했습니다.<br>`}${out.self_approved ? "" : out.approvers.length ? `승인할 사람: ${E(out.approvers.join(", "))}` : "⚠️ 승인할 수 있는 사람이 없습니다. 본인이 아닌 임원·대표 계정이 필요합니다."}</p>
         <label class="r3-fld">증빙 사진·PDF (선택)<input id="apFile" type="file" accept=".pdf,.jpg,.jpeg,.png" class="bass-input"></label>
         <button id="btnApDone" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:48px;margin-top:10px;">확인</button>`);
     body.querySelector("#btnApDone").addEventListener("click", function () {

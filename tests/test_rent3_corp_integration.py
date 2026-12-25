@@ -90,7 +90,7 @@ class TestRent3CorpIntegration(unittest.TestCase):
         self.assertNotIn(small.id, items)
         r = self.c.post(url, headers=self.h, json={"expense_id": big.id})
         self.assertEqual(r.status_code, 200, r.text)
-        self.assertEqual({i["expense_id"]: i["status"] for i in self.c.get(url, headers=self.h).json()["items"]}[big.id], "REQUESTED")
+        self.assertEqual({i["expense_id"]: i["status"] for i in self.c.get(url, headers=self.h).json()["items"]}[big.id], "SELF")      # 이 시점에는 대표 혼자다
         self.assertEqual(self.c.post(url, headers=self.h, json={"expense_id": big.id}).status_code, 409)
         big.amount = 1_600_000
         big.save(action="t", app_source="test")
@@ -134,6 +134,50 @@ class TestRent3CorpIntegration(unittest.TestCase):
         self.c.post("/api/rent3_corp/expense-approvals", headers=self.h, json={"expense_id": o.id, "auto": True})
         items = nf.summary("lessor", lessor, lessor.branch, use_cache=False)["items"]
         self.assertTrue(any(i["kind"] == "corp_approval" and i["link"].startswith("/rent3_corp/?approval=") for i in items))
+
+    def test_7_steps_fit_each_member_setup(self):
+        from corp_core import auth
+        store = self.corp.store
+        cases = [   # (구성원 역할, 요청자 역할, 1,000만 원 이상에서 남는 승인 단계)
+            (["대표"], "대표", []),
+            (["대표", "임원"], "대표", [["임원"]]),
+            (["대표", "경리"], "경리", [["대표"]]),
+            (["대표", "임원", "경리"], "경리", [["임원"], ["대표"]]),
+            (["대표", "임원"], "임원", [["대표"]]),
+            (["대표", "대표", "임원"], "대표", [["임원"], ["대표"]]),
+            (["경리"], "경리", [["임원"], ["대표"]]),          # 승인자가 아무도 없고 대표도 아니면 그대로
+        ]
+        for n, (roles, requester, expected) in enumerate(cases):
+            eid = f"case{n}"
+            store.add_entity({"id": eid, "name": eid, "authorized_shares": 0, "par_value": 5000, "initial_shares": 0, "capital": 0,
+                              "corporate_no": "", "business_no": "", "rep_name": "", "hq_address": "", "fiscal_year_end_month": 12, "source_ref": eid})
+            names = []
+            for i, role in enumerate(roles):
+                auth.create_user(store, f"{eid}u{i}", eid, role, "Case-test-112233", must_change=False, actor="test", now="2026-01-01T00:00:00")
+                names.append(f"{eid}u{i}")
+            who = names[roles.index(requester)]
+            aid = store.db.execute("INSERT INTO approvals (entity_id,kind,title,amount,requester,status,steps,approvers_json) "
+                                   "VALUES (?,'EXPENSE','t',20000000,?,'DRAFT',2,?)",
+                                   (eid, who, '[["임원"],["대표"]]')).lastrowid
+            self.corp.fit_steps(eid, aid, who, requester, "2026-01-01T00:00:00")
+            row = store.db.execute("SELECT steps, approvers_json FROM approvals WHERE id=?", (aid,)).fetchone()
+            self.assertEqual(__import__("json").loads(row["approvers_json"]), expected, (roles, requester))
+            self.assertEqual(row["steps"], len(expected), (roles, requester))
+
+    def test_8_sole_representative_spend_is_recorded_as_done(self):
+        url = "/api/rent3_corp/expense-approvals"
+        store = self.corp.store
+        store.db.execute("UPDATE users SET active=0 WHERE entity_id='e1' AND role='임원'")
+        store.db.commit()
+        try:
+            o = Outlay(branch="main", title="대표 단독", amount=12_000_000, expense_date="2026-10-05", category="repair_maint").save(action="t", app_source="test")
+            r = self.c.post(url, headers=self.h, json={"expense_id": o.id, "auto": True}).json()
+            self.assertTrue(r["self_approved"], r)
+            self.assertEqual(r["approvers"], [])
+            self.assertEqual({i["expense_id"]: i["status"] for i in self.c.get(url, headers=self.h).json()["items"]}[o.id], "SELF")
+        finally:
+            store.db.execute("UPDATE users SET active=1 WHERE entity_id='e1' AND role='임원'")
+            store.db.commit()
 
 
 if __name__ == "__main__":

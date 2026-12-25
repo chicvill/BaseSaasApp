@@ -10,6 +10,7 @@ apps/rent3_corp/app.py — 법인 임대 관리 (Rent3 Corp) 결합 어댑터 (`
   (법인에서 직접 넣었던 수납의 취소만 법인 화면에서 한다).
 - 지출은 먼저 쓰고 결재를 올린다(선지출). 결재 기준 금액 이상이면 임대인 화면에서 저장할 때 결재를 자동 요청하고,
   승인 차례인 사람에게 알림(임대인 알림함·웹 푸시)을 보낸다. 승인·반려는 비밀번호를 다시 확인한다.
+- 요청자 말고 승인할 사람이 없는 단계는 뺀다. 남는 단계가 없고 요청자가 대표면 '대표 직접 지출'로 완료한다.
 - 로그인: Rent3 토큰을 `core.auth.verify_token` 으로 검증하고, 대표가 연결해 둔 법인 사용자로만 들어온다(권한은 법인 역할).
 - 법인 앱 코드를 찾지 못하거나 import 에 실패하면 이 앱만 격리(503)되고 나머지 앱은 정상이다.
 """
@@ -157,8 +158,10 @@ class Rent3CorpApp(BaseSaaSApp):
             if not steps:
                 continue
             aid = links.get(x["source_id"])
-            a = self.store.db.execute("SELECT status, amount FROM approvals WHERE id=?", (aid,)).fetchone() if aid else None
+            a = self.store.db.execute("SELECT status, amount, steps FROM approvals WHERE id=?", (aid,)).fetchone() if aid else None
             status = "NONE" if a is None else "AMOUNT_CHANGED" if a["amount"] != x["amount"] else a["status"]
+            if status in ("APPROVED", "CONFIRMED") and a["steps"] == 0:
+                status = "SELF"
             items.append({"expense_id": x["source_id"], "expense_date": x["expense_date"], "title": x["title"],
                           "amount": x["amount"] if see else None, "steps": steps, "approval_id": aid, "status": status})
         items.sort(key=lambda i: i["expense_date"], reverse=True)
@@ -188,6 +191,7 @@ class Rent3CorpApp(BaseSaaSApp):
             if approval_id is None:
                 approval_id = ap.create(self.store, eid, "EXPENSE", item["title"], amount, name, role, now,
                                         ref_table="expenses", ref_source_id=expense_id)
+                self.fit_steps(eid, approval_id, name, role, now)
                 ap.request(self.store, approval_id, name, role, now)
             else:
                 a = self.store.db.execute("SELECT * FROM approvals WHERE id=? AND entity_id=?", (approval_id, eid)).fetchone()
@@ -200,7 +204,24 @@ class Rent3CorpApp(BaseSaaSApp):
         self.store.db.execute("INSERT INTO manual_links (approval_id,entity_id,ref_table,ref_source_id) VALUES (?,?,?,?)",
                               (approval_id, eid, "expenses", expense_id))
         audit.append(self.store, eid, now, name, "EXPENSE_APPROVAL_LINK", f"expenses:{expense_id}", None, {"approval_id": approval_id})
-        return {"approval_id": approval_id, "approvers": self.notify_approvers(eid, approval_id) if new_request else []}
+        done = self.store.db.execute("SELECT steps FROM approvals WHERE id=?", (approval_id,)).fetchone()["steps"] == 0
+        return {"approval_id": approval_id, "self_approved": new_request and done,
+                "approvers": self.notify_approvers(eid, approval_id) if new_request else []}
+
+    def fit_steps(self, eid: str, approval_id: int, requester: str, role: str, now: str) -> None:
+        """요청자 말고 승인할 사람이 없는 단계를 뺀다(임원이 없는 법인, 대표가 올린 지출 등).
+        모두 빠지는데 요청자가 대표가 아니면 그대로 둔다(대표 계정을 만들어 승인해야 한다)."""
+        a = self.store.db.execute("SELECT approvers_json FROM approvals WHERE id=?", (approval_id,)).fetchone()
+        planned = json.loads(a["approvers_json"])
+        roles = {u["role"] for u in self.store.db.execute(
+            "SELECT role FROM users WHERE entity_id=? AND active=1 AND username<>?", (eid, requester))}
+        kept = [step for step in planned if roles.intersection(step)]
+        if kept == planned or (not kept and role != "대표"):
+            return
+        self.store.db.execute("UPDATE approvals SET steps=?, approvers_json=? WHERE id=?",
+                              (len(kept), json.dumps(kept, ensure_ascii=False), approval_id))
+        audit.append(self.store, eid, now, requester, "APPROVAL_STEPS_FIT", f"approval:{approval_id}",
+                     {"approvers": planned}, {"approvers": kept, "reason": "승인할 사람 없음" if kept else "대표 직접 지출"})
 
     # ---- 알림 ----
     def _rent3_ids(self, username: str) -> list:
