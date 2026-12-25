@@ -97,6 +97,44 @@ class TestRent3CorpIntegration(unittest.TestCase):
         self.assertEqual({i["expense_id"]: i["status"] for i in self.c.get(url, headers=self.h).json()["items"]}[big.id], "AMOUNT_CHANGED")
         self.assertEqual(self.c.get(url).status_code, 401)
 
+    def test_5_auto_request_notify_and_decide_with_password(self):
+        from corp_core import auth, sso
+        store = self.corp.store
+        auth.create_user(store, "dir1", "e1", "임원", "Dir-test-13579", must_change=False, actor="test", now="2026-01-01T00:00:00")
+        sso.link(store, "e1", "lessor_dir", "dir1", "test", "2026-01-01T00:00:00")
+        url = "/api/rent3_corp/expense-approvals"
+        o = Outlay(branch="main", title="배관 교체", amount=2_200_000, expense_date="2026-10-03", category="repair_maint").save(action="t", app_source="test")
+        r = self.c.post(url, headers=self.h, json={"expense_id": o.id, "auto": True}).json()
+        self.assertEqual(r["approvers"], ["dir1"])
+        aid = r["approval_id"]
+        self.assertIn(aid, self.corp.notices_for({"lessor_dir"}))
+        self.assertEqual(self.c.post(f"/api/rent3_corp/approvals/{aid}/approve", headers=self.h).status_code, 409)
+        h = {"Authorization": "Bearer " + self.c.post("/api/rent3_corp/login", json={"username": "dir1", "password": "Dir-test-13579"}).json()["token"]}
+        self.assertTrue(self.c.get(f"{url}/review/{aid}", headers=h).json()["can_decide"])
+        self.assertFalse(self.c.get(f"{url}/review/{aid}", headers=self.h).json()["can_decide"])      # 요청자 본인
+        self.assertEqual(self.c.post(f"{url}/review/{aid}", headers=h, json={"password": "wrong-pass-1", "approve": True}).status_code, 403)
+        ok = self.c.post(f"{url}/review/{aid}", headers=h, json={"password": "Dir-test-13579", "approve": True})
+        self.assertEqual(ok.json()["status"], "APPROVED", ok.text)
+        self.assertNotIn(aid, self.corp.notices_for({"lessor_dir"}))
+
+    def test_6_lessor_token_links_by_login_id(self):
+        from apps.rent_dist._rent3_core import Lessor
+        from apps.rent_dist._rent3_core.authz import issue_claims_token
+        lessor = Lessor.first(branch="main")
+        token = issue_claims_token(f"lessor:{lessor.id}", "lessor", "main")
+        self.assertEqual(self.corp._verify(token)["u"], lessor.username)
+
+        # 승인자가 임대인이면 알림함에 결재 대기가 뜬다
+        from corp_core import auth, sso
+        from apps.rent_dist._rent3_core import notifications as nf
+        store = self.corp.store
+        auth.create_user(store, "dir2", "e1", "임원", "Dir-test-24680", must_change=False, actor="test", now="2026-01-01T00:00:00")
+        sso.link(store, "e1", lessor.username, "dir2", "test", "2026-01-01T00:00:00")
+        o = Outlay(branch="main", title="전기 공사", amount=3_100_000, expense_date="2026-10-04", category="repair_maint").save(action="t", app_source="test")
+        self.c.post("/api/rent3_corp/expense-approvals", headers=self.h, json={"expense_id": o.id, "auto": True})
+        items = nf.summary("lessor", lessor, lessor.branch, use_cache=False)["items"]
+        self.assertTrue(any(i["kind"] == "corp_approval" and i["link"].startswith("/rent3_corp/?approval=") for i in items))
+
 
 if __name__ == "__main__":
     unittest.main()

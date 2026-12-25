@@ -475,7 +475,7 @@
   // 법인 건물: 결재 기준 금액 이상인 지출에 결재 상태를 붙인다
   async function markApprovals() {
     const d = await corpApprovals();
-    const label = { NONE: "결재 필요", DRAFT: "결재 작성 중", REQUESTED: "결재 대기", APPROVED: "승인(확정 전)", CONFIRMED: "결재 완료", REJECTED: "결재 반려", CANCELLED: "결재 취소", AMOUNT_CHANGED: "금액 변경 · 다시 결재" };
+    const label = { NONE: "결재 필요", DRAFT: "결재 작성 중", REQUESTED: "결재 대기", APPROVED: "결재 완료", CONFIRMED: "결재 완료", REJECTED: "결재 반려", CANCELLED: "결재 취소", AMOUNT_CHANGED: "금액 변경 · 다시 결재" };
     elTabContent.querySelectorAll(".outlay-row").forEach((row) => {
       const item = d.items.find((i) => i.expense_id === row.dataset.id);
       if (item && !row.querySelector(".ap-badge")) row.children[1].insertAdjacentHTML("beforeend", `<br><span class="ap-badge bass-badge bass-badge--info">${label[item.status] || Bass.escapeHtml(item.status)}</span>`);
@@ -556,7 +556,7 @@
         S.corpApprovalId = 0;
         if (S.CORP_ON && eid && pre) window.sessionStorage.setItem("r3_corp_link", JSON.stringify({ expense_id: eid, approval_id: pre }));
         const limit = S.CORP_ON && eid && !pre ? (await corpApprovals()).threshold : null;
-        if (limit && amount >= limit) askApproval(eid, amount);
+        if (limit && amount >= limit) await requestApproval(eid, amount);
         else closeModal();
         await L.refresh();
       });
@@ -564,19 +564,54 @@
   }
 
   // 법인 건물의 결재 기준 금액과 지출별 결재 상태. 법인 앱에 로그인할 수 없으면 기준 금액만 기본값(100만 원)으로 쓴다
+  async function corpToken() {
+    const sso = await (await fetch("/api/rent3_corp/sso/exchange", { method: "POST", headers: { Authorization: `Bearer ${window.localStorage.getItem("bass_token")}` } })).json();
+    // 토큰 없이 조회하면 401 이 임대인 화면까지 로그아웃시킨다
+    if (!sso.token) throw new Error(sso.detail || "법인 앱에 연결되지 않은 계정입니다.");
+    return sso.token;
+  }
+
   async function corpApprovals() {
     try {
-      const sso = await (await fetch("/api/rent3_corp/sso/exchange", { method: "POST", headers: { Authorization: `Bearer ${window.localStorage.getItem("bass_token")}` } })).json();
-      if (!sso.token) throw new Error("법인 앱에 연결되지 않은 계정");   // 토큰 없이 조회하면 401 이 임대인 화면까지 로그아웃시킨다
-      const res = await fetch("/api/rent3_corp/expense-approvals", { headers: { Authorization: `Bearer ${sso.token}` } });
+      const res = await fetch("/api/rent3_corp/expense-approvals", { headers: { Authorization: `Bearer ${await corpToken()}` } });
       if (res.ok) return await res.json();
     } catch (_) {}
     return { threshold: 1000000, items: [] };
   }
 
-  function askApproval(expenseId, amount) {
+  // 저장 직후 결재를 자동 요청한다. 요청하지 못하면 법인 화면에서 올릴 수 있게 안내한다
+  async function requestApproval(expenseId, amount) {
+    let token, out;
+    try {
+      token = await corpToken();
+      const res = await fetch("/api/rent3_corp/expense-approvals", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ expense_id: expenseId, auto: true }) });
+      out = await res.json();
+      if (!res.ok) throw new Error(out.detail || "결재를 요청하지 못했습니다.");
+    } catch (e) {
+      askApproval(expenseId, amount, e.message.replace(/Rent3 /g, ""));
+      return;
+    }
+    const E = Bass.escapeHtml;
+    const body = openModal("📝 결재를 요청했습니다", `
+        <p style="font-size:15px;line-height:1.7;"><strong>지출은 저장됐습니다.</strong><br>${fmtWon(amount)} 결재를 요청했습니다.<br>${out.approvers.length ? `승인할 사람: ${E(out.approvers.join(", "))}` : "⚠️ 승인할 수 있는 사람이 없습니다. 본인이 아닌 임원·대표 계정이 필요합니다."}</p>
+        <label class="r3-fld">증빙 사진·PDF (선택)<input id="apFile" type="file" accept=".pdf,.jpg,.jpeg,.png" class="bass-input"></label>
+        <button id="btnApDone" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:48px;margin-top:10px;">확인</button>`);
+    body.querySelector("#btnApDone").addEventListener("click", function () {
+      Bass.withLock(this, async () => {
+        const f = body.querySelector("#apFile").files[0];
+        if (f) {
+          const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = no; r.readAsDataURL(f); });
+          const res = await fetch(`/api/rent3_corp/expenses/attachment?sid=${encodeURIComponent(expenseId)}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ filename: f.name, content_b64: data }) });
+          if (!res.ok) { Bass.updateAppAlert("warning", (await res.json()).detail || "증빙을 올리지 못했습니다."); return; }
+        }
+        closeModal();
+      });
+    });
+  }
+
+  function askApproval(expenseId, amount, why) {
     const body = openModal("📝 결재가 필요한 지출", `
-        <p style="font-size:15px;line-height:1.7;"><strong>지출은 저장됐습니다.</strong><br>${fmtWon(amount)}은 결재가 필요한 금액입니다.</p>
+        <p style="font-size:15px;line-height:1.7;"><strong>지출은 저장됐습니다.</strong><br>${fmtWon(amount)}은 결재가 필요한 금액입니다.${why ? `<br><span class="bass-muted" style="font-size:13px;">${Bass.escapeHtml(why)}</span>` : ""}</p>
         <button id="btnGoApproval" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:48px;">결재 올리기</button>
         <button id="btnLaterApproval" class="bass-btn" type="button" style="width:100%;min-height:48px;margin-top:8px;">나중에</button>`);
     body.querySelector("#btnGoApproval").addEventListener("click", () => {

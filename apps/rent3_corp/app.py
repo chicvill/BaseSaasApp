@@ -8,18 +8,21 @@ apps/rent3_corp/app.py — 법인 임대 관리 (Rent3 Corp) 결합 어댑터 (`
 - 법인 DB 는 Rent3 JSON 풀과 분리된 자체 SQLite(corp.db). Rent3 데이터는 건드리지 않는다.
 - Rent3 데이터가 바뀌면 법인 화면을 열 때 자동으로 가져온다. 지점이 연결된 법인은 수납·지출을 Rent3 에서만 입력한다
   (법인에서 직접 넣었던 수납의 취소만 법인 화면에서 한다).
-- 지출은 먼저 쓰고 결재를 올릴 수 있다(선지출). 결재 기준 금액 이상인 지출은 결재 건과 연결해 상태를 보여 준다.
+- 지출은 먼저 쓰고 결재를 올린다(선지출). 결재 기준 금액 이상이면 임대인 화면에서 저장할 때 결재를 자동 요청하고,
+  승인 차례인 사람에게 알림(임대인 알림함·웹 푸시)을 보낸다. 승인·반려는 비밀번호를 다시 확인한다.
 - 로그인: Rent3 토큰을 `core.auth.verify_token` 으로 검증하고, 대표가 연결해 둔 법인 사용자로만 들어온다(권한은 법인 역할).
 - 법인 앱 코드를 찾지 못하거나 import 에 실패하면 이 앱만 격리(503)되고 나머지 앱은 정상이다.
 """
 import json
 import logging
 import os
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from core import BaseSaaSApp
@@ -56,6 +59,13 @@ log = logging.getLogger("rent3_corp")
 class ExpenseApprovalIn(BaseModel):
     expense_id: str
     approval_id: int | None = None             # 미리 받은 결재 건을 연결할 때. 없으면 새로 만들어 요청한다
+    auto: bool = False                         # 저장 직후 자동 요청. 같은 금액의 미연결 결재가 있으면 사람이 고르게 둔다
+
+
+class DecideIn(BaseModel):
+    password: str
+    approve: bool
+    reason: str = ""
 
 
 class Rent3CorpApp(BaseSaaSApp):
@@ -118,6 +128,8 @@ class Rent3CorpApp(BaseSaaSApp):
     async def _rent3_gate(self, request: Request) -> None:
         if not request.headers.get("authorization", "").startswith("Bearer "):
             return                             # 로그인 확인은 법인 앱이 한다
+        if request.method == "POST" and re.search(r"/approvals/\d+/(approve|reject)$", request.url.path) and "/expense-approvals" not in request.url.path:
+            raise HTTPException(409, "승인·반려는 결재 확인 화면에서 비밀번호를 확인한 뒤 해 주세요.")
         if request.method == "GET":
             self.auto_sync()
             return
@@ -156,7 +168,7 @@ class Rent3CorpApp(BaseSaaSApp):
     def _tiers(self):
         return json.loads((CORP_HOME / "config" / "approval_rules.json").read_text(encoding="utf-8"))["expense_tiers"]
 
-    def link_expense_approval(self, user, expense_id: str, approval_id=None) -> dict:
+    def link_expense_approval(self, user, expense_id: str, approval_id=None, auto: bool = False) -> dict:
         eid, name, role = user["entity_id"], user["username"], user["role"]
         now = datetime.now().isoformat(timespec="seconds")
         item = next((i for i in self.expense_approvals(user)["items"] if i["expense_id"] == expense_id), None)
@@ -167,6 +179,11 @@ class Rent3CorpApp(BaseSaaSApp):
         if not ap.can(role, "draft"):
             raise HTTPException(403, f"{role} 은(는) 결재를 올릴 수 없습니다.")
         amount = next(x["amount"] for x in self.store.rows("expenses", eid) if x["source_id"] == expense_id)
+        if approval_id is None and auto and self.store.db.execute(
+                "SELECT 1 FROM approvals WHERE entity_id=? AND kind='EXPENSE' AND amount=? AND status NOT IN ('REJECTED','CANCELLED') "
+                "AND id NOT IN (SELECT approval_id FROM manual_links)", (eid, amount)).fetchone():
+            raise HTTPException(409, "같은 금액으로 미리 올린 결재가 있습니다. 법인 화면에서 그 번호를 연결하거나 새로 요청하세요.")
+        new_request = approval_id is None
         try:
             if approval_id is None:
                 approval_id = ap.create(self.store, eid, "EXPENSE", item["title"], amount, name, role, now,
@@ -183,7 +200,118 @@ class Rent3CorpApp(BaseSaaSApp):
         self.store.db.execute("INSERT INTO manual_links (approval_id,entity_id,ref_table,ref_source_id) VALUES (?,?,?,?)",
                               (approval_id, eid, "expenses", expense_id))
         audit.append(self.store, eid, now, name, "EXPENSE_APPROVAL_LINK", f"expenses:{expense_id}", None, {"approval_id": approval_id})
-        return {"approval_id": approval_id}
+        return {"approval_id": approval_id, "approvers": self.notify_approvers(eid, approval_id) if new_request else []}
+
+    # ---- 알림 ----
+    def _rent3_ids(self, username: str) -> list:
+        return [r["external_user"] for r in self.store.db.execute(
+            "SELECT external_user FROM external_links WHERE provider='rent3' AND username=?", (username,))]
+
+    def _push(self, username: str, title: str, body: str, approval_id: int) -> None:
+        try:
+            from apps.rent_dist._rent3_core import webpush
+            from apps.rent_dist._rent3_core import Lessor
+            for ext in self._rent3_ids(username):
+                lessor = Lessor.first(username=ext)        # 푸시 구독은 내부ID 로 저장돼 있다
+                webpush.push_to(user_id=lessor.id if lessor else ext.split(":")[-1], title=title, body=body,
+                                url=f"/rent3_corp/?approval={approval_id}", tag=f"approval-{approval_id}")
+        except Exception:                      # 알림이 실패해도 결재는 남는다
+            log.exception("결재 알림 실패: %s", approval_id)
+
+    def approvers_of(self, eid: str, approval_id: int) -> list:
+        """지금 단계를 승인할 수 있는 사람(요청자 본인과 이미 승인한 사람은 뺀다)."""
+        users = self.store.db.execute("SELECT username, role FROM users WHERE entity_id=? AND active=1", (eid,)).fetchall()
+        return [u["username"] for u in users
+                if any(a["id"] == approval_id for a in ap.pending_for(self.store, eid, u["role"], u["username"]))
+                and not self.store.db.execute("SELECT 1 FROM approval_actions WHERE approval_id=? AND actor=? AND action='APPROVE'",
+                                              (approval_id, u["username"])).fetchone()]
+
+    def notify_approvers(self, eid: str, approval_id: int) -> list:
+        a = self.store.db.execute("SELECT title, amount FROM approvals WHERE id=?", (approval_id,)).fetchone()
+        names = self.approvers_of(eid, approval_id)
+        for name in names:
+            self._push(name, "결재 요청", f"{a['title']} · {a['amount']:,}원", approval_id)
+        return names
+
+    def notices_for(self, rent3_ids) -> list:
+        """임대인 알림함에 넣을 결재 대기 건수."""
+        out = []
+        for ext in rent3_ids:
+            u = self.store.db.execute("SELECT u.username, u.role, u.entity_id FROM external_links l JOIN users u ON u.username=l.username "
+                                      "WHERE l.provider='rent3' AND l.external_user=? AND u.active=1", (ext,)).fetchone()
+            if u:
+                out += [a["id"] for a in ap.pending_for(self.store, u["entity_id"], u["role"], u["username"])
+                        if u["username"] in self.approvers_of(u["entity_id"], a["id"])]
+        return out
+
+    def register_notices(self) -> None:
+        try:
+            from apps.rent_dist._rent3_core import notifications as nf
+        except Exception:
+            return
+
+        def collect(lessor):
+            ids = self.notices_for({x for x in (getattr(lessor, "id", ""), getattr(lessor, "username", "")) if x})
+            if not ids:
+                return None
+            return nf._item("corp_approval", "법인 지출 결재 대기 — 확인·승인", len(ids), f"/rent3_corp/?approval={ids[0]}", "urgent")
+
+        nf.LESSOR_COLLECTORS[:] = [f for f in nf.LESSOR_COLLECTORS if getattr(f, "__name__", "") != "collect_corp"]
+        collect.__name__ = "collect_corp"
+        nf.LESSOR_COLLECTORS.append(collect)
+
+    # ---- 확인·승인 ----
+    def _approval(self, user, approval_id: int):
+        a = self.store.db.execute("SELECT * FROM approvals WHERE id=? AND entity_id=?", (approval_id, user["entity_id"])).fetchone()
+        if a is None:
+            raise HTTPException(404, "결재 건 없음")
+        if not ap.can(user["role"], "view_amount"):
+            raise HTTPException(403, f"{user['role']} 은(는) 결재 내용을 볼 수 없습니다.")
+        return a
+
+    def review(self, user, approval_id: int) -> dict:
+        a = self._approval(user, approval_id)
+        eid = user["entity_id"]
+        link = self.store.db.execute("SELECT ref_source_id FROM manual_links WHERE approval_id=? AND ref_table='expenses'", (approval_id,)).fetchone()
+        sid = link["ref_source_id"] if link else ""
+        x = next((r for r in self.store.rows("expenses", eid) if r["source_id"] == sid), None) if sid else None
+        files = self.store.db.execute("SELECT id, filename FROM attachments WHERE entity_id=? AND ref_table='expenses' AND ref_source_id=? ORDER BY id",
+                                      (eid, sid)).fetchall() if sid else []
+        return {"id": approval_id, "title": a["title"], "amount": a["amount"], "requester": a["requester"], "status": a["status"],
+                "step": a["current_step"], "steps": a["steps"], "reject_reason": a["reject_reason"],
+                "can_decide": user["username"] in self.approvers_of(eid, approval_id),
+                "approvers": self.approvers_of(eid, approval_id),
+                "expense": {k: x[k] for k in ("expense_date", "vendor", "evidence_type", "amount")} if x else None,
+                "files": [dict(f) for f in files]}
+
+    def decide(self, user, approval_id: int, password: str, approve: bool, reason: str) -> dict:
+        self._approval(user, approval_id)
+        now = datetime.now().isoformat(timespec="seconds")
+        try:                                   # 401 은 화면을 로그아웃시키므로 403 으로 알린다
+            auth.logout(self.store, auth.login(self.store, user["username"], password, now))
+        except auth.AuthError:
+            raise HTTPException(403, "비밀번호가 맞지 않습니다(법인 화면 비밀번호).")
+        try:
+            if approve:
+                ap.approve(self.store, approval_id, user["username"], user["role"], now)
+            else:
+                ap.reject(self.store, approval_id, user["username"], user["role"], now, reason)
+        except ap.ApprovalError as e:
+            raise HTTPException(400, str(e))
+        a = self.store.db.execute("SELECT * FROM approvals WHERE id=?", (approval_id,)).fetchone()
+        if a["status"] == "REQUESTED":
+            self.notify_approvers(user["entity_id"], approval_id)
+        else:
+            self._push(a["requester"], "결재 완료" if approve else "결재 반려", f"{a['title']} · {a['amount']:,}원", approval_id)
+        return {"status": a["status"]}
+
+    def attachment(self, user, file_id: int) -> FileResponse:
+        if not ap.can(user["role"], "view_amount"):
+            raise HTTPException(403, "증빙을 볼 권한이 없습니다.")
+        f = self.store.db.execute("SELECT filename, path FROM attachments WHERE id=? AND entity_id=?", (file_id, user["entity_id"])).fetchone()
+        if f is None or not os.path.isfile(f["path"]):
+            raise HTTPException(404, "파일 없음")
+        return FileResponse(f["path"], filename=f["filename"])
 
     def _user(self, authorization: str = Header(default="")):
         token = authorization[7:] if authorization.startswith("Bearer ") else ""
@@ -194,6 +322,17 @@ class Rent3CorpApp(BaseSaaSApp):
             raise HTTPException(403, "임시 비밀번호입니다. 먼저 비밀번호를 바꿔 주세요.")
         return u
 
+    # 임대인 토큰의 식별자는 'lessor:<내부ID>' 다. 대표는 로그인 아이디로 연결하므로 아이디로 바꿔 준다.
+    def _verify(self, token):
+        claims = verify_token(token)
+        ext = str((claims or {}).get("u") or "")
+        if ext.startswith("lessor:"):
+            from apps.rent_dist._rent3_core import Lessor
+            lessor = Lessor.get(ext.split(":", 1)[1])
+            if lessor is not None and getattr(lessor, "username", ""):
+                claims = {**claims, "u": lessor.username}
+        return claims
+
     def get_router(self) -> APIRouter:
         if self.store is None:                 # 로더는 라우터를 on_startup 보다 먼저 요청한다
             self.on_startup()
@@ -201,7 +340,7 @@ class Rent3CorpApp(BaseSaaSApp):
         router.include_router(create_router(
             self.store,
             attach_dir=os.path.join(self.data_dir, "attachments"),
-            token_verifier=verify_token,
+            token_verifier=self._verify,
             rent3_pool=self._rent3_pool_dir(),
         ), dependencies=[Depends(self._rent3_gate)])
 
@@ -212,7 +351,21 @@ class Rent3CorpApp(BaseSaaSApp):
         @router.post("/expense-approvals")
         async def add_expense_approval(b: ExpenseApprovalIn, u=Depends(self._user)):
             self.auto_sync()
-            return self.link_expense_approval(u, b.expense_id, b.approval_id)
+            return self.link_expense_approval(u, b.expense_id, b.approval_id, b.auto)
+
+        @router.get("/expense-approvals/review/{approval_id}")
+        async def review_approval(approval_id: int, u=Depends(self._user)):
+            return self.review(u, approval_id)
+
+        @router.post("/expense-approvals/review/{approval_id}")
+        async def decide_approval(approval_id: int, b: DecideIn, u=Depends(self._user)):
+            return self.decide(u, approval_id, b.password, b.approve, b.reason)
+
+        @router.get("/expense-approvals/file/{file_id}")
+        async def approval_file(file_id: int, u=Depends(self._user)):
+            return self.attachment(u, file_id)
+
+        self.register_notices()
 
         return router
 

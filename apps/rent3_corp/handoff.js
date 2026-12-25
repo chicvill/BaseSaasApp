@@ -1,7 +1,7 @@
 // 법인 화면의 수납·지출 저장 → 임대인 화면의 입력 창으로 넘기고, 그 창을 닫으면 되돌아온다.
 (function () {
   const TASK = "r3_corp_task", SCREEN = "r3_corp_screen", LINK = "r3_corp_link";
-  const LABEL = { NONE: "결재 필요", DRAFT: "작성 중", REQUESTED: "결재 대기", APPROVED: "승인(확정 전)", CONFIRMED: "결재 완료", REJECTED: "반려", CANCELLED: "취소", AMOUNT_CHANGED: "금액 변경(다시 결재)" };
+  const LABEL = { NONE: "결재 필요", DRAFT: "작성 중", REQUESTED: "결재 대기", APPROVED: "결재 완료", CONFIRMED: "결재 완료", REJECTED: "반려", CANCELLED: "취소", AMOUNT_CHANGED: "금액 변경(다시 결재)" };
   const OPEN = ["NONE", "REJECTED", "CANCELLED", "AMOUNT_CHANGED"];
   const save = window.send, open = window.show;
   window.send = async function (path, body) {
@@ -49,12 +49,57 @@
   SCREENS["지출"] = async () => {
     const d = await api("/api/expense-approvals");
     const rows = d.items.map((i) => "<tr><td>" + esc(i.expense_date) + "</td><td>" + esc(i.title) + "</td><td class=n>" + won(i.amount) + "</td><td>"
-      + esc(LABEL[i.status] || i.status) + (i.approval_id ? " #" + i.approval_id : "") + "</td><td>"
+      + esc(LABEL[i.status] || i.status) + (i.approval_id ? " <button class=act onclick=\"r3Review(" + i.approval_id + ")\">#" + i.approval_id + " 보기</button>" : "") + "</td><td>"
       + (OPEN.includes(i.status) ? "<button class=act data-eid=\"" + esc(i.expense_id) + "\" onclick=\"r3Approve(this.dataset.eid)\">결재 올리기</button>" : "") + "</td></tr>").join("");
     const head = rows ? "<h4>결재 대상 지출</h4><table><tr><th>일자</th><th>내용</th><th>금액</th><th>결재</th><th></th></tr>" + rows + "</table><h4>전체 지출</h4>" : "";
     return head + await expenseList();
   };
+  // 결재 확인: 내용과 증빙을 보고 비밀번호를 다시 넣어 승인하거나 반려한다
+  async function reviewScreen(id) {
+    const main = document.getElementById("main");
+    let r;
+    try { r = await api("/api/expense-approvals/review/" + id); }
+    catch (e) { main.innerHTML = "<p class=bad>" + esc(e) + "</p>"; return; }
+    const x = r.expense;
+    main.innerHTML = "<h4>결재 확인 #" + r.id + "</h4>"
+      + "<div class=card><b>" + esc(r.title) + "</b><br>" + won(r.amount) + (x ? "<br>지출일 " + esc(x.expense_date) + (x.vendor ? " · " + esc(x.vendor) : "") + " · 이미 지출됨" : "")
+      + "<br>요청 " + esc(r.requester) + " · " + esc(LABEL[r.status] || r.status) + (r.status === "REQUESTED" ? " (" + r.step + "/" + r.steps + "단계)" : "")
+      + (r.reject_reason ? "<br>반려 사유: " + esc(r.reject_reason) : "") + "</div>"
+      + (x && x.amount !== r.amount ? "<p class=bad>지출 금액(" + won(x.amount) + ")이 결재 금액과 다릅니다.</p>" : "")
+      + "<p>" + (r.files.length ? r.files.map((f) => "<button class=act data-f=" + f.id + ">📎 " + esc(f.filename) + "</button>").join("") : "<span class=warn>첨부된 증빙이 없습니다.</span>") + "</p>"
+      + (r.can_decide ? "<p><input id=apPw type=password placeholder=\"비밀번호 다시 입력\" autocomplete=current-password> <input id=apWhy placeholder=\"반려 사유(반려할 때 필수)\"></p><p><button class=act id=apYes>승인</button> <button class=act id=apNope>반려</button></p>"
+        : "<p class=note>" + (r.status === "REQUESTED" ? "승인할 사람: " + esc(r.approvers.join(", ") || "없음 — 요청자가 아닌 승인 권한자 계정이 필요합니다") : "처리할 내용이 없습니다.") + "</p>")
+      + "<div id=msg></div>";
+    main.querySelectorAll("[data-f]").forEach((b) => b.onclick = async () => {
+      const res = await fetch(U("/api/expense-approvals/file/" + b.dataset.f), { headers: { Authorization: "Bearer " + T } });
+      if (!res.ok) return;
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(await res.blob());
+      a.download = b.textContent.replace("📎 ", "");
+      a.click();
+    });
+    const decide = async (approve) => {
+      try {
+        await api("/api/expense-approvals/review/" + id, { method: "POST", body: JSON.stringify({ password: document.getElementById("apPw").value, approve, reason: document.getElementById("apWhy").value }) });
+        history.replaceState({}, "", location.pathname);
+        reviewScreen(id);
+      } catch (e) { document.getElementById("msg").innerHTML = "<p class=bad>" + esc(e) + "</p>"; }
+    };
+    if (r.can_decide) {
+      document.getElementById("apYes").onclick = () => decide(true);
+      document.getElementById("apNope").onclick = () => decide(false);
+    }
+  }
+  window.r3Review = reviewScreen;
+  const act = window.apAct;
+  window.apAct = (id, what) => (what === "approve" || what === "reject" ? reviewScreen(id) : act(id, what));
   window.show = function (name, forced) {          // 돌아오면 결재 창이나 입력 화면을 연다
+    const asked = Number(new URLSearchParams(location.search).get("approval") || 0);
+    if (asked && ME && !ME.must_change) {
+      history.replaceState({}, "", location.pathname);
+      document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("on", b.textContent === "결재"));
+      return reviewScreen(asked);
+    }
     const link = JSON.parse(sessionStorage.getItem(LINK) || "null");
     if (link && ME && !ME.must_change) {
       sessionStorage.removeItem(SCREEN);
