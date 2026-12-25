@@ -16,6 +16,7 @@
 
   function renderTab() {
     if (!S.ov) return Promise.resolve();
+    if (window.R3Back) R3Back.screen(S.currentTab, "support", switchAdminTab);
     if (S.currentTab !== "support") clearInterval(S.spTimer);
     if (S.currentTab === "support") return A.renderSupportTab().catch(Bass.showError);
     else if (S.currentTab === "lessors") return Promise.resolve(A.renderLessorsTab());

@@ -139,6 +139,7 @@
       if (rc) rc.scrollIntoView({ block: "start" });
     }
     pinLimit(elTabContent);
+    if (window.R3Back) R3Back.screen(S.currentTab, "ledger", switchTab);
   }
 
   function bindDrawerActions() {
