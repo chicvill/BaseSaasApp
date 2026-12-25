@@ -2,7 +2,8 @@
 
 search-path = [
     ".",
-    "apps"
+    "apps",
+    "apps/rent3_corp/vendor/rent3_corp"
 ]
 
 site-package-path = [

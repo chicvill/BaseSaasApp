@@ -27,6 +27,7 @@ import sys
 import threading
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import FileResponse
@@ -139,7 +140,7 @@ class Rent3CorpApp(BaseSaaSApp):
         super().__init__(base_dir)
         self.data_dir = corp_dir()
         self.web_dir = os.path.join(self.data_dir, "frontend")
-        self.store = None
+        self.store: Any = None
         self._synced = {}                       # 법인ID → 마지막으로 가져온 Rent3 파일 상태
         self._pay_lock = threading.Lock()       # '지급 완료'를 두 번 눌러도 지출은 한 건
 
@@ -236,11 +237,11 @@ class Rent3CorpApp(BaseSaaSApp):
             aid = links.get(x["source_id"])
             a = self.store.db.execute("SELECT status, amount, steps FROM approvals WHERE id=?", (aid,)).fetchone() if aid else None
             status = "NONE" if a is None else "AMOUNT_CHANGED" if a["amount"] != x["amount"] else a["status"]
-            if status in ("APPROVED", "CONFIRMED") and a["steps"] == 0:
+            if status in ("APPROVED", "CONFIRMED") and a is not None and a["steps"] == 0:
                 status = "SELF"
             items.append({"expense_id": x["source_id"], "expense_date": x["expense_date"], "title": x["title"],
                           "amount": x["amount"] if see else None, "steps": steps, "approval_id": aid, "status": status})
-        items.sort(key=lambda i: i["expense_date"], reverse=True)
+        items.sort(key=lambda i: str(i["expense_date"] or ""), reverse=True)
         threshold = next((t["min"] for t in self._tiers() if t["steps"]), None)
         return {"threshold": threshold, "items": items}
 
@@ -798,7 +799,9 @@ class Rent3CorpApp(BaseSaaSApp):
     # 임대인 토큰의 식별자는 'lessor:<내부ID>' 다. 대표는 로그인 아이디로 연결하므로 아이디로 바꿔 준다.
     def _verify(self, token):
         claims = verify_token(token)
-        ext = str((claims or {}).get("u") or "")
+        if not claims:
+            return claims
+        ext = str(claims.get("u") or "")
         if ext.startswith("lessor:"):
             from apps.rent_dist._rent3_core import Lessor
             lessor = Lessor.get(ext.split(":", 1)[1])
