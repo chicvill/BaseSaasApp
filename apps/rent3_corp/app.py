@@ -43,13 +43,15 @@ from corp_core import rent3_sync                     # noqa: E402
 API_BASE = "/api/rent3_corp"
 # 가져오기에 쓰는 Rent3 파일. 하나라도 바뀌면 다시 가져온다.
 POOL_FILES = ("buildings.json", "rooms.json", "tenants.json", "contracts.json", "payments.json", "outlays.json")
-ENTER_IN_RENT3 = "수납·지출은 Rent3 임대인 앱에서 입력해 주세요. 법인 장부에는 자동으로 들어옵니다."
+ENTER_IN_RENT3 = "수납·지출은 임대인 화면에서 입력해 주세요. 법인 장부에는 자동으로 들어옵니다."
+# 사용자는 'Rent3' 라는 이름을 모른다. 법인 화면의 문구를 바꾼다(순서대로 적용).
+SCREEN_WORDS = (("Rent3 Corp", "법인 임대 관리"), ("Rent3 가져오기", "자료 가져오기"), ("Rent3", "임대 관리"))
 log = logging.getLogger("rent3_corp")
 
 
 class Rent3CorpApp(BaseSaaSApp):
     app_id = "rent3_corp"
-    app_name = "법인 임대 관리 (Rent3 Corp)"
+    app_name = "법인 임대 관리"
     icon = "🏛️"
     category = "business"
     description = "법인 임대업자용 결재·감사로그·정관 반영·자산/감가상각·부가세 초안·홈택스 일괄발급 엑셀·세무사 패키지."
@@ -72,8 +74,12 @@ class Rent3CorpApp(BaseSaaSApp):
         self.store = SqliteStore(os.path.join(self.data_dir, "corp.db"))
         # 법인 화면에 Rent3 연동 설정을 주입해 내보낸다(원본 화면은 단독 실행 그대로 유지).
         html = (CORP_HOME / "web" / "index.html").read_text(encoding="utf-8")
+        for old, new in SCREEN_WORDS:
+            html = html.replace(old, new)
         flags = f"<script>window.RENT3_CORP_API='{API_BASE}';window.RENT3_CORP_SSO=true;</script>"
-        (Path(self.web_dir) / "index.html").write_text(html.replace("<head>", "<head>" + flags, 1), encoding="utf-8")
+        handoff = "<script>" + (HERE / "handoff.js").read_text(encoding="utf-8") + "</script>"
+        html = html.replace("<head>", "<head>" + flags, 1).replace("</body>", handoff + "</body>", 1)
+        (Path(self.web_dir) / "index.html").write_text(html, encoding="utf-8")
 
     def on_shutdown(self) -> None:
         if self.store is not None:

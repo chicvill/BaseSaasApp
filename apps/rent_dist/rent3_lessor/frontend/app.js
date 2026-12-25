@@ -215,7 +215,7 @@
   Object.assign(L, { refresh, switchTab, renderTab });
   bindDrawerActions();
   // 🔔 알림 센터: 채팅·정산·A/S·연결 요청 등 내가 처리할 일을 한곳에 모아 건수로 알린다
-  if (window.R3Notify && !VIA_PIN) {
+  if (window.R3Notify && !VIA_PIN && !window.sessionStorage.getItem("r3_corp_task")) {   // 법인 화면에서 넘어온 입력은 알림창이 가리지 않게
     R3Notify.start({
       url: `/api/rent3_lessor/notifications?branch=${encodeURIComponent(S.currentBranch)}`,
       seenUrl: "/api/rent3_lessor/notifications/seen",
@@ -258,7 +258,36 @@
   const _initPreRoom = (_qp.get("precontract") || "").trim();
   if (_initRoom) S.listingTargetRoomNo = _initRoom;
   if (_initTab && (TAB_TITLES[_initTab] || _initTab === "ledger")) S.currentTab = _initTab;
+  // 법인 화면에서 넘어온 입력: 입력 창을 열고, 창을 닫으면 법인 화면으로 돌아간다
+  let corpTask = null;
+  try {
+    corpTask = JSON.parse(window.sessionStorage.getItem("r3_corp_task") || "null");
+    window.sessionStorage.removeItem("r3_corp_task");
+  } catch (_) {}
+  async function runCorpTask(t) {
+    if (t.type === "expense") {
+      await L.showExpenseModal();
+      const put = (id, v) => { const el = document.getElementById(id); if (el && v) el.value = v; };
+      const cat = document.getElementById("outCat");
+      if (cat && [...cat.options].some((o) => o.value === t.category)) cat.value = t.category;
+      put("outDate", t.expense_date);
+      put("outTitle", t.title);
+      put("outAmt", t.amount);
+      put("outVendor", t.vendor);
+      put("outEvid", { TAX_INVOICE: "TAX_INVOICE", CARD: "CARD", CASH_RECEIPT: "CASH_RECEIPT", INVOICE: "EXEMPT", RECEIPT: "SIMPLE_RECEIPT", NONE: "SIMPLE_RECEIPT" }[t.evidence_type]);
+    } else if (t.room) {
+      L.openRoomModal(t.room);
+    }
+    if (!document.getElementById("r3Modal")) return;
+    const watch = new MutationObserver(() => {
+      if (document.getElementById("r3Modal")) return;
+      watch.disconnect();
+      setTimeout(() => window.location.replace("/rent3_corp/"), 300);
+    });
+    watch.observe(document.body, { childList: true });
+  }
   refresh().then(() => {
+    if (corpTask) return runCorpTask(corpTask);
     if (_initPreRoom && typeof L.showSmartContractModal === "function") {
       try {
         _qp.delete("precontract");
@@ -270,7 +299,7 @@
       L.checkAutoActionModals();
     }
   }).catch(Bass.showError);
-  if (!VIA_PIN) {
+  if (!VIA_PIN && !corpTask) {
     setInterval(() => {
       if (document.visibilityState === "visible" && typeof L.checkAutoActionModals === "function") {
         L.checkAutoActionModals();

@@ -66,10 +66,18 @@ class TestRent3CorpIntegration(unittest.TestCase):
         for path, body in (("/payments", {}), ("/expenses", {"title": "x"}), ("/payments/void?sid=abc", {"reason": "x"})):
             r = self.c.post(url + path, headers=self.h, json=body)
             self.assertEqual(r.status_code, 409, path)
-            self.assertIn("Rent3", r.json()["detail"])
+            self.assertIn("임대인 화면", r.json()["detail"])
         # 결재를 거친 지출은 법인 화면에서 넣는다(입력값 검사는 법인 앱이 한다)
         self.assertNotEqual(self.c.post(url + "/expenses", headers=self.h, json={"approval_id": 1}).status_code, 409)
         self.assertEqual(self.c.post(url + "/payments", json={}).status_code, 401)   # 로그인 전에는 법인 앱의 인증이 먼저
+
+    def test_3_screen_hides_product_name_and_hands_off_input(self):
+        with open(os.path.join(self.corp.web_dir, "index.html"), encoding="utf-8") as f:
+            html = f.read()
+        self.assertNotIn("Rent3 ", html)
+        self.assertNotIn("Rent3에", html)
+        self.assertIn("r3_corp_task", html)
+        self.assertIn("'자료 가져오기'", html)
 
 
 if __name__ == "__main__":

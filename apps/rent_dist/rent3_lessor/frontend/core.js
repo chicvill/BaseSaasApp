@@ -30,7 +30,7 @@
       { label: "⚖️ 만기 도래 전체 보기", tab: "expiry" },
       { label: "🛡️ 등록 임대주택 계약 관리", id: "btnRegContracts", registeredOnly: true },
       { label: "🏛️ 임대의무기간 트래커", id: "btnObligation", registeredOnly: true },
-      { label: "🏛️ 법인 임대 관리 (Rent3 Corp)", href: "/rent3_corp/", corpOnly: true },
+      { label: "🏛️ 법인 임대 관리", href: "/rent3_corp/", corpOnly: true },
     ] },
     { title: "세무", items: [
       { label: "🧾 세금계산서 · 현금영수증 발행", id: "btnTaxInvoice" },
