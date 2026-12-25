@@ -26,8 +26,21 @@ from ._deps import APP_SRC, _parse_room_list
 
 router = APIRouter()
 
-# 관리비 산출근거에서 기본으로 빼는 항목(건물 운영비가 아니라 가맹비·접대성 경비)
-MGMT_FEE_EXCLUDED = ("platform_fee", "congrat_condol")
+# 관리비 산출근거에서 기본으로 빼는 항목(건물 공용 운영비가 아니라 가맹비·법인/일반 사업경비)
+MGMT_FEE_EXCLUDED = (
+    "platform_fee",
+    "congrat_condol",
+    "salary",
+    "welfare",
+    "interest_expense",
+    "taxes_dues",
+    "tax_accounting",
+    "vehicle",
+    "it_software",
+    "goods_cost",
+    "office_admin",
+    "advertising",
+)
 
 
 class BuildingTaxRoomsReq(BaseModel):

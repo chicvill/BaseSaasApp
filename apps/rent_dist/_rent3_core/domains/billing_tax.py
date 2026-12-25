@@ -16,6 +16,7 @@ from ..models import (
     Outlay,
     Pay,
     Room,
+    VAT_NON_DEDUCTIBLE_CATEGORIES,
     date_today,
     normalize_branch_id,
 )
@@ -385,7 +386,7 @@ class TaxSummaryMixin:
                     "label": EXPENSE_CATEGORIES[k],
                     "amount": by_cat[k],
                     "input_vat": by_cat_vat[k],
-                    "vat_deductible": k not in {"insurance", "congrat_condol"},
+                    "vat_deductible": k not in VAT_NON_DEDUCTIBLE_CATEGORIES,
                 }
                 for k in EXPENSE_CATEGORIES
             ],

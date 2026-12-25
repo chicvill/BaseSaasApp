@@ -35,11 +35,27 @@ EXPENSE_CATEGORIES = {
     "repair_maint": "공용시설 수선 및 소모품",
     "internet_tv": "건물 인터넷·IPTV 단체선",
     "platform_fee": "플랫폼 가맹비(이용료)",
-    "congrat_condol": "경조사비·업무추진비 (종소세 전용·부가세 불공제)",
+    "salary": "급여·상여·4대보험 (부가세 불공제)",
+    "welfare": "복리후생비 (식대·회식·건강검진)",
+    "congrat_condol": "경조사비·업무추진비 (접대비·부가세 불공제)",
+    "interest_expense": "대출 이자비용 (부가세 불공제)",
+    "taxes_dues": "세금과공과 (재산세·종부세·부가세 불공제)",
+    "tax_accounting": "세무기장·법무·중개수수료",
+    "vehicle": "업무용 차량유지비 (유류·보험·정비)",
+    "it_software": "서버·SW·도메인·클라우드 이용료",
+    "goods_cost": "상품·부품 매입원가 (PC·장비 등)",
+    "office_admin": "사무실 임차·비품·소모품·택배비",
+    "advertising": "광고선전비 (홍보·전단지·마케팅)",
     "other": "기타 일반 잡비",
 }
 
-VAT_NON_DEDUCTIBLE_CATEGORIES = {"insurance", "congrat_condol"}
+VAT_NON_DEDUCTIBLE_CATEGORIES = {
+    "insurance",
+    "congrat_condol",
+    "salary",
+    "interest_expense",
+    "taxes_dues",
+}
 
 
 def normalize_branch_id(raw: Optional[str]) -> str:

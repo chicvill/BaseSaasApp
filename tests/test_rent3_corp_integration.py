@@ -422,6 +422,33 @@ class TestRent3CorpIntegration(unittest.TestCase):
         for needle in ("r3GovSaveEnt", "r3GovAddSh", "r3GovAddDir", "r3GovAddRes", "r3GovUploadResFile", "r3GovOpenResFile", "r3GovDelResFile", "gvResFile", "gvDirStart", "gvDirEnd", "이사회 · 주주총회 결의서", "일반 지출 (경비)", "보증금 반환", "<select id=ak onchange='r3ApKindNote()'>", "akNote", "주주총회 결의서(증빙 포함) 필수"):
             self.assertIn(needle, html, needle)
 
+    def test_z14_corporate_expense_categories_mapped_and_vat_rules(self):
+        """법인 일반경비 분류가 Rent3·법인 계정과목·부가세 불공제·관리비 산출근거 제외 규칙과 모두 일치한다."""
+        from apps.rent_dist._rent3_core import EXPENSE_CATEGORIES, Outlay
+        from apps.rent_dist.rent3_lessor.routers.tax import MGMT_FEE_EXCLUDED
+        from corp_core import expenses as ex
+
+        amap = ex.load_account_map()
+        for code in EXPENSE_CATEGORIES:
+            acc = ex.account_of(code, amap)
+            self.assertIsNotNone(acc["code"], f"account_map.json 누락: {code}")
+            self.assertNotEqual(acc["name"], "미분류", f"미분류: {code}")
+
+        # 부가세 불공제 항목 (급여·이자·세금과공과) vs 공제 가능 항목 (전산·세무기장)
+        for non_vat in ("salary", "interest_expense", "taxes_dues"):
+            o = Outlay(branch="main", category=non_vat, title="t", amount=110_000, evidence_type="TAX_INVOICE")
+            self.assertFalse(o.is_vat_deductible, non_vat)
+            self.assertIn(non_vat, MGMT_FEE_EXCLUDED)
+        for vat_ok in ("it_software", "tax_accounting", "goods_cost", "office_admin", "advertising"):
+            o = Outlay(branch="main", category=vat_ok, title="t", amount=110_000, evidence_type="TAX_INVOICE")
+            self.assertTrue(o.is_vat_deductible, vat_ok)
+            self.assertIn(vat_ok, MGMT_FEE_EXCLUDED)
+
+        with open("apps/rent_dist/rent3_lessor/frontend/tax.js", encoding="utf-8") as f:
+            tjs = f.read()
+        self.assertIn("건물·임대 공용경비", tjs)
+        self.assertIn("법인·일반 사업경비", tjs)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -485,6 +485,20 @@
     });
   }
 
+  const BLDG_CATS = new Set([
+    "repair_maint", "electric_common", "water_common", "utility_common",
+    "cleaning", "elevator", "safety_fire", "insurance", "internet_tv",
+    "depreciation", "platform_fee",
+  ]);
+  const renderCatOptions = (cats, selected) => {
+    const entries = Object.entries(cats || {});
+    const bldg = entries.filter(([k]) => BLDG_CATS.has(k));
+    const corp = entries.filter(([k]) => !BLDG_CATS.has(k));
+    const opt = ([k, v]) => `<option value="${k}"${k === selected ? " selected" : ""}>${Bass.escapeHtml(v)}</option>`;
+    return `<optgroup label="🏢 건물·임대 공용경비">${bldg.map(opt).join("")}</optgroup>`
+      + (corp.length ? `<optgroup label="🏛️ 법인·일반 사업경비">${corp.map(opt).join("")}</optgroup>` : "");
+  };
+
   // 💸 지출경비 입력 창: 하단바와 세무 ▸ 경비·면세에서 함께 쓴다
   async function showExpenseModal() {
     let cats = S.taxCache && S.taxCache.d.expense_categories;
@@ -495,7 +509,7 @@
     const body = openModal("💸 지출경비 입력", `
         <div class="r3-grid">
           <label class="r3-fld">지출일<input id="outDate" class="bass-input" type="date" value="${Bass.escapeHtml(S.dash.today || "")}"></label>
-          <label class="r3-fld">분류<select id="outCat" class="bass-select">${Object.entries(cats).map(([k, v]) => `<option value="${k}"${k === "repair_maint" ? " selected" : ""}>${Bass.escapeHtml(v)}</option>`).join("")}</select></label>
+          <label class="r3-fld">분류<select id="outCat" class="bass-select">${renderCatOptions(cats, "repair_maint")}</select></label>
           <label class="r3-fld">적요<input id="outTitle" class="bass-input" placeholder="예: 202호 보일러 수리"></label>
           <label class="r3-fld">금액(원)<input id="outAmt" type="number" inputmode="numeric" min="1" class="bass-input" placeholder="0"></label>
           <label class="r3-fld">증빙유형
@@ -817,7 +831,7 @@
     openModal("✏️ 경비 내역 수정", `
       <div class="r3-grid">
         <label class="r3-fld">지출일<input id="oeDate" class="bass-input" type="date" value="${Bass.escapeHtml(o.expense_date)}"></label>
-        <label class="r3-fld">분류<select id="oeCat" class="bass-select">${Object.entries(cats).map(([k, v]) => `<option value="${k}" ${k === o.category ? "selected" : ""}>${Bass.escapeHtml(v)}</option>`).join("")}</select></label>
+        <label class="r3-fld">분류<select id="oeCat" class="bass-select">${renderCatOptions(cats, o.category)}</select></label>
         <label class="r3-fld">적요<input id="oeTitle" class="bass-input" value="${Bass.escapeHtml(o.title)}"></label>
         <label class="r3-fld">금액(원)<input id="oeAmt" type="number" class="bass-input" value="${o.amount}"></label>
         <label class="r3-fld">거래처 상호<input id="oeVendor" class="bass-input" value="${Bass.escapeHtml(o.vendor || "")}"></label>
