@@ -30,7 +30,7 @@
       { label: "⚖️ 만기 도래 전체 보기", tab: "expiry" },
       { label: "🛡️ 등록 임대주택 계약 관리", id: "btnRegContracts", registeredOnly: true },
       { label: "🏛️ 임대의무기간 트래커", id: "btnObligation", registeredOnly: true },
-      { label: "🏛️ 법인 임대 관리 (Rent3 Corp)", href: "/rent3_corp/" },
+      { label: "🏛️ 법인 임대 관리 (Rent3 Corp)", href: "/rent3_corp/", corpOnly: true },
     ] },
     { title: "세무", items: [
       { label: "🧾 세금계산서 · 현금영수증 발행", id: "btnTaxInvoice" },
@@ -87,6 +87,7 @@
     selectedAsOfDate: "",
     MAIL_ON: false,             // 서버 스위치(RENT3_MAIL_ENABLED)
     REG_ON: false,              // 지자체 등록 주택임대사업자 여부 (건물 정보 연동)
+    CORP_ON: false,             // 법인 임대사업자 건물 여부 (건물 정보 ▸ 사업자 유형)
     MENU_KEY: "",               // 퀵 메뉴 동적 재렌더링 키
     hdrName: "",
     selRoomNo: params.get("room") || "",   // 관리인 원격 지원 카드가 호실을 지정해서 들어온다
@@ -110,6 +111,7 @@
       !i.hidden &&
       (i.tab !== "mail" || state.MAIL_ON) &&
       (!i.registeredOnly || state.REG_ON) &&
+      (!i.corpOnly || state.CORP_ON) &&
       (ME_ADMIN ? (!i.userOnly && (!i.adminOnly || adminLinkOk(i))) : !i.adminOnly) &&
       (VIA_PIN ? pinOk(i) : !i.pinOnly)
     ),

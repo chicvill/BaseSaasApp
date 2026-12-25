@@ -43,10 +43,15 @@
     document.getElementById("poolRevBadge").textContent = `JSON Pool v${S.dash.pool_revision}`;
     const mailOn = !!(S.dash.features && S.dash.features.mail);
     const regOn = !!(S.dash.building && S.dash.building.is_registered_rental);
-    const nextMenuKey = `${mailOn ? 1 : 0}:${regOn ? 1 : 0}`;
+    const bld = S.dash.building || {};
+    // 사업자 유형을 저장하지 않은 건물은 상호로 판단한다(건물 정보 창과 같은 기준)
+    const corpOn = bld.taxpayer_type ? String(bld.taxpayer_type).toUpperCase() === "CORPORATION"
+      : /(\(주\)|주식회사|㈜|유한회사)/.test(String(bld.biz_company_name || ""));
+    const nextMenuKey = `${mailOn ? 1 : 0}:${regOn ? 1 : 0}:${corpOn ? 1 : 0}`;
     if (nextMenuKey !== S.MENU_KEY) {
       S.MAIL_ON = mailOn;
       S.REG_ON = regOn;
+      S.CORP_ON = corpOn;
       S.MENU_KEY = nextMenuKey;
       R3Shell.renderMenu(document.querySelector("[data-r3-drawer]"), buildMenu());
       bindDrawerActions();
