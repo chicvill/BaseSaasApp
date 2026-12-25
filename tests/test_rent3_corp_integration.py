@@ -685,6 +685,47 @@ class TestRent3CorpIntegration(unittest.TestCase):
         for needle in ("기타매출", "보증금", "법인 필수 세무 · 지배구조 일정", "세무사 전달 전 마감 체크리스트", "월별 마감 잠금 상태", "r3DlFullPkg", "r3OpenExpReceipt", "r3GovComposeMinutes", "주주 전원 서면결의서"):
             self.assertIn(needle, html, needle)
 
+    def test_z16_income_tax_rooms_filter_prunes_corp_ledger_and_deposits(self):
+        """건물 설정의 법인세/종소세 신고 대상 호실(income_tax_rooms) 지정 시 청구·수납·보증금 원장·ZIP에서 제외 호실이 모두 빠진다."""
+        import io
+        import zipfile
+        from apps.rent_dist._rent3_core import Building
+
+        bldg = Building.first(branch="main")
+        assert bldg is not None
+        orig_rooms = list(bldg.income_tax_rooms or [])
+        all_led = self.c.get("/api/rent3_corp/ledger", headers=self.h).json()
+        all_units = sorted({str(r["unit_no"]) for r in all_led})
+        self.assertGreater(len(all_units), 1)
+        keep_unit = all_units[0]
+
+        try:
+            bldg.income_tax_rooms = [keep_unit]
+            bldg.save(action="test_filter_rooms", app_source="test")
+            # auto_sync 트리거: buildings.json 변경 감지 → 제외 호실 정리
+            led = self.c.get("/api/rent3_corp/ledger", headers=self.h).json()
+            self.assertTrue(len(led) >= 1)
+            self.assertTrue(all(str(r["unit_no"]) == keep_unit for r in led), led)
+
+            dep = self.c.get("/api/rent3_corp/deposits?year=2026", headers=self.h).json()
+            synced_bals = [b for b in dep["balances"] if b["status"] != "MANUAL"]
+            self.assertTrue(all(str(b["unit_no"]) == keep_unit for b in synced_bals), synced_bals)
+
+            pays = self.c.get("/api/rent3_corp/payments", headers=self.h).json()
+            synced_pays = [p for p in pays if not str(p["source_id"]).startswith("manual:")]
+            self.assertTrue(all(str(p["unit_no"]) == keep_unit for p in synced_pays), synced_pays)
+
+            r_pkg = self.c.get("/api/rent3_corp/package-full?start=2026-01&end=2026-12", headers=self.h)
+            self.assertEqual(r_pkg.status_code, 200)
+            with zipfile.ZipFile(io.BytesIO(r_pkg.content), "r") as zf:
+                dep_csv = zf.read("04b_보증금원장.csv").decode("utf-8-sig")
+                for u in all_units[1:]:
+                    self.assertNotIn(f"\n{u},", dep_csv)
+        finally:
+            bldg.income_tax_rooms = orig_rooms
+            bldg.save(action="test_restore_rooms", app_source="test")
+            self.c.get("/api/rent3_corp/ledger", headers=self.h)
+
 
 if __name__ == "__main__":
     unittest.main()

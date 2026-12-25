@@ -65,6 +65,29 @@ class Rent3JsonSource:
         self._cache[collection] = filtered
         return filtered
 
+    @staticmethod
+    def _clean_room(v: Any) -> str:
+        return re.sub(r"\s+", "", str(v or "")).rstrip("호")
+
+    def included_rooms(self) -> Optional[set]:
+        """건물 설정의 income_tax_rooms(법인세·종소세 신고 대상 호실) 목록. 비어 있으면 None(전체 호실)."""
+        rooms: set = set()
+        for b in self._items("buildings"):
+            raw = b.get("income_tax_rooms") or []
+            if isinstance(raw, str):
+                raw = [x for x in re.split(r"[,;\n]+", raw) if x.strip()]
+            for tok in raw:
+                t = self._clean_room(tok)
+                if t:
+                    rooms.add(t)
+        return rooms or None
+
+    def _room_ok(self, room_no: Any) -> bool:
+        inc = self.included_rooms()
+        if inc is None:
+            return True
+        return self._clean_room(room_no) in inc
+
     def _room_no_map(self) -> Dict[str, str]:
         """rooms.json 이 있으면 id_room -> room_no 매핑(없으면 빈 dict, missing_file 이슈는 내지 않음)."""
         if not (self.pool_dir / "rooms.json").exists():
@@ -84,6 +107,8 @@ class Rent3JsonSource:
 
     def contracts(self, entity_id: str, as_of: str) -> Iterable[Dict[str, Any]]:
         for r in self._items("contracts"):
+            if not self._room_ok(r.get("room_no")):
+                continue
             status = r.get("status", "ACTIVE")
             if status in _SKIP_CONTRACT:
                 continue
@@ -99,6 +124,8 @@ class Rent3JsonSource:
     def closed_contracts(self, entity_id: str, as_of: str) -> Iterable[Dict[str, Any]]:
         """contracts() 가 내보내지 않는 끝난·취소된 계약. 이미 가져온 계약의 퇴실·취소를 반영하는 데만 쓴다."""
         for r in self._items("contracts"):
+            if not self._room_ok(r.get("room_no")):
+                continue
             status = r.get("status", "ACTIVE")
             start, out = _iso(r.get("move_in_date")), _iso(r.get("move_out_date"))
             if status in _SKIP_CONTRACT or (start and out and out < as_of):
@@ -125,6 +152,8 @@ class Rent3JsonSource:
 
     def payments(self, entity_id: str, start: str, end: str) -> Iterable[Dict[str, Any]]:
         for r in self._items("payments"):
+            if not self._room_ok(r.get("room_no")):
+                continue
             if r.get("status", "ACTIVE") == "VOIDED":
                 continue
             paid = _iso(r.get("paid_date"))
@@ -169,17 +198,17 @@ class Rent3JsonSource:
         return [r["id"] for r in self._items("outlays") if r.get("id")]
 
     def contract_ids(self, entity_id: str) -> Optional[List[str]]:
-        """원본에 지금 있는 계약 ID 전부. 파일이 없으면 None."""
+        """원본에 지금 있는 계약 ID 전부(신고 대상 호실 기준). 파일이 없으면 None."""
         if not (self.pool_dir / "contracts.json").exists():
             return None
-        return [r["id"] for r in self._items("contracts") if r.get("id")]
+        return [r["id"] for r in self._items("contracts") if r.get("id") and self._room_ok(r.get("room_no"))]
 
     # ---- 데이터 품질 ----
     def data_quality(self, as_of: str = "9999-12-31") -> List[Dict[str, Any]]:
         """읽은 데이터의 이상 징후 목록. 호출 전에 contracts/payments 를 한 번 읽을 필요는 없다."""
         issues = list(self._issues)
-        contracts = list(self._items("contracts"))
-        pays = [p for p in self._items("payments") if p.get("status", "ACTIVE") != "VOIDED"]
+        contracts = [c for c in self._items("contracts") if self._room_ok(c.get("room_no"))]
+        pays = [p for p in self._items("payments") if p.get("status", "ACTIVE") != "VOIDED" and self._room_ok(p.get("room_no"))]
         ids = {c["id"] for c in contracts}
         paid_ids = {p.get("id_contract") for p in pays}
         snap = self.snapshot_date()

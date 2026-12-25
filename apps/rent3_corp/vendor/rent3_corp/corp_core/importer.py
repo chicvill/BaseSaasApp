@@ -9,6 +9,7 @@
 """
 from collections import Counter
 from datetime import datetime
+import re
 from typing import Any, Dict, List
 
 from . import audit
@@ -53,6 +54,41 @@ def import_from_rent3(store, entity_id: str, source, as_of: str, start: str, end
                         "billing_month": before.get("billing_month", ""), "total_amount": before.get("total_amount", 0)})
     if removed:
         stats["payments"]["voided_removed"] = len(removed)
+
+    # 건물 설정의 신고 대상 호실(income_tax_rooms)에서 제외된 호실의 기존 동기화 데이터(계약·청구·수납·미발행 계산서·자동 보증금)를 정리한다
+    allowed_rooms = source.included_rooms() if hasattr(source, "included_rooms") else None
+    if allowed_rooms is not None:
+        def _clean_rn(v: Any) -> str:
+            return re.sub(r"\s+", "", str(v or "")).rstrip("호")
+
+        excl_cids = [
+            r["source_id"]
+            for r in store.rows("contracts", entity_id)
+            if not str(r["source_id"]).startswith("manual:") and _clean_rn(r["unit_no"]) not in allowed_rooms
+        ]
+        excl_pids = [
+            r["source_id"]
+            for r in store.rows("payments", entity_id)
+            if not str(r["source_id"]).startswith("manual:") and _clean_rn(r["unit_no"]) not in allowed_rooms
+        ]
+        if excl_cids or excl_pids:
+            for cid in excl_cids:
+                store.db.execute("DELETE FROM charges WHERE entity_id=? AND contract_source_id=?", (entity_id, cid))
+                store.db.execute("DELETE FROM invoices WHERE entity_id=? AND contract_source_id=? AND status!='ISSUED'", (entity_id, cid))
+                if store.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='deposit_ledger'").fetchone():
+                    store.db.execute(
+                        "DELETE FROM deposit_ledger WHERE entity_id=? AND contract_source_id=? AND memo='계약서 기준 초기 보증금 수납 일괄 반영'",
+                        (entity_id, cid),
+                    )
+                store.db.execute("DELETE FROM contracts WHERE entity_id=? AND source_id=?", (entity_id, cid))
+            for pid in excl_pids:
+                store.db.execute("DELETE FROM payments WHERE entity_id=? AND source_id=?", (entity_id, pid))
+            audit.append(
+                store, entity_id, datetime.now().isoformat(timespec="seconds"), "import", "ROOM_FILTER_SYNC",
+                "income_tax_rooms", None,
+                {"included_rooms": sorted(allowed_rooms), "removed_contracts": len(excl_cids), "removed_payments": len(excl_pids), "import_run": run_id},
+                commit=False,
+            )
 
     present = source.expense_ids(entity_id) if hasattr(source, "expense_ids") else None
     gone: List[Dict[str, Any]] = []
