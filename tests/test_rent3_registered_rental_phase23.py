@@ -403,7 +403,7 @@ class TestRegisteredRentalPhase23(unittest.TestCase):
         self.assertIn("housing_separate_tax_mixed", tax)
         r = self.client.get("/rent3_lessor/")
         self.assertEqual(r.status_code, 200)
-        for v in ("ledger.js?v=20261219a", "rooms.js?v=20261223b", "tax.js?v=20261223b"):
+        for v in ("ledger.js?v=20261219a", "rooms.js?v=20261223b", "tax.js?v=20261225a"):
             self.assertIn(v, r.text)
 
     def test_registered_cards_move_to_quick_menu_modals(self):

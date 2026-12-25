@@ -1,5 +1,5 @@
 """
-apps/rent_dist/rent3_lessor/routers/tax.py — 세무 허브(부가세·종소세·세금계산서·현금영수증·면세신고·공용경비·관리비 산출근거).
+apps/rent_dist/rent3_lessor/routers/tax.py — 세무(부가세·종소세·세금계산서·현금영수증·면세신고·공용경비·관리비 산출근거).
 """
 from datetime import date
 import re

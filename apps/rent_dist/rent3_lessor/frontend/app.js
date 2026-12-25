@@ -105,7 +105,7 @@
 
   function switchTab(tabName) {
     if (tabName !== "messages") { S.msgRoom = ""; }
-    if (tabName === "tax" && S.currentTab !== "tax") { S.taxView = "hub"; S.taxMonth = 0; }
+    if (tabName === "tax" && S.currentTab !== "tax") { S.taxMonth = 0; }
     S.currentTab = tabName;
     document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("is-active", b.dataset.tab === tabName));
     document.querySelectorAll("#lessorBottomNav [data-ltab]").forEach((b) => b.classList.toggle("is-active", b.dataset.ltab === tabName));
@@ -161,6 +161,9 @@
     bind("btnObligation", () => L.showObligationModal());
     bind("btnLedgerCsv", () => L.showLedgerCsvModal());
     bind("btnTaxInvoice", () => L.goTaxView("invoice"));
+    bind("btnTaxVat", () => L.goTaxView("vat"));
+    bind("btnTaxIncome", () => L.goTaxView("income"));
+    bind("btnTaxExpense", () => L.goTaxView("expense"));
     bind("btnMgmtFee", () => L.showMgmtFeeModal().catch(Bass.showError));
     bind("btnFeeEvidence", () => L.showFeeEvidenceModal().catch(Bass.showError));
     bind("btnBizRegModal", () => L.showBizRegModal().catch(Bass.showError));
@@ -181,8 +184,10 @@
     bNav.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-ltab]");
       if (!btn) return;
-      if (btn.dataset.ltab === "messages" && window.R3ChatHub) {
-        R3ChatHub.open({});
+      if (btn.dataset.ltab === "expense") {
+        // 지출경비는 화면을 옮기지 않고 입력 창만 띄운다
+        if (VIA_PIN) { Bass.updateAppAlert("warning", "지출경비 입력은 아이디·비밀번호로 로그인해야 할 수 있습니다."); return; }
+        L.showExpenseModal().catch(Bass.showError);
         return;
       }
       switchTab(btn.dataset.ltab);

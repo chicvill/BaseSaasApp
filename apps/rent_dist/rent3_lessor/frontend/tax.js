@@ -1,4 +1,4 @@
-/* apps/rent_dist/rent3_lessor/frontend/tax.js — 세무 허브(종소세·부가세·세금계산서·경비/면세), 대상 호실, 가맹비 증빙, 관리비 산출근거. */
+/* apps/rent_dist/rent3_lessor/frontend/tax.js — 세무(세금계산서·경비/면세·부가세·종소세), 대상 호실, 가맹비 증빙, 관리비 산출근거. */
 (function () {
   "use strict";
   const L = window.R3L;
@@ -9,16 +9,14 @@
     fmtWon, $m, downloadWithAuth, openModal, closeModal,
   } = L;
 
-  // 세무 허브의 한 화면(예: 세금계산서)으로 곧장 간다. 메뉴·창에서 쓴다.
+  // 세무의 한 화면(예: 세금계산서)으로 곧장 간다. 메뉴·창에서 쓴다.
   function goTaxView(view) {
-    S.msgRoom = "";
     S.taxView = view; S.taxMonth = 0;
-    S.currentTab = "tax";
-    L.renderTab();
+    L.switchTab("tax");
     window.scrollTo(0, 0);
   }
 
-  // 💳 가맹비 납부·세금계산서 내역과 종합소득세 증빙(CSV·인쇄). 발행된 세금계산서는 장부 경비로 자동 등록되어 세무 허브에도 들어간다.
+  // 💳 가맹비 납부·세금계산서 내역과 종합소득세 증빙(CSV·인쇄). 발행된 세금계산서는 장부 경비로 자동 등록되어 세무 화면에도 들어간다.
   async function showFeeEvidenceModal(year) {
     const yr = year || Number((S.dash.today || "").slice(0, 4)) || new Date().getFullYear();
     const r = await Bass.api(APP_ID, `/franchise-fees?branch=${encodeURIComponent(S.currentBranch)}&year=${yr}`);
@@ -44,7 +42,7 @@
           <button id="feeCsvDl" type="button" class="bass-btn bass-btn--primary" style="min-height:46px;">📥 증빙 CSV 내려받기</button>
           <button id="feePrint" type="button" class="bass-btn" style="min-height:46px;">🖨️ 인쇄 / PDF 저장</button>
         </div>
-        <div class="bass-muted" style="font-size:12px;margin-top:6px;">종합소득세 신고 때 CSV(또는 인쇄본)와 홈택스의 전자세금계산서 조회 내역을 함께 보관하세요. 세무 허브의 경비 자료에도 같은 금액이 들어 있습니다.</div>
+        <div class="bass-muted" style="font-size:12px;margin-top:6px;">종합소득세 신고 때 CSV(또는 인쇄본)와 홈택스의 전자세금계산서 조회 내역을 함께 보관하세요. 세무 ▸ 경비·면세 자료에도 같은 금액이 들어 있습니다.</div>
       </div>`);
     body.querySelector("#feeYear").addEventListener("change", (e) => showFeeEvidenceModal(Number(e.target.value)).catch(Bass.showError));
     body.querySelector("#feeCsvDl").addEventListener("click", () => downloadWithAuth(`/franchise-fees/export-csv?branch=${encodeURIComponent(S.currentBranch)}&year=${yr}`, `franchise_fee_evidence_${yr}.csv`));
@@ -64,7 +62,7 @@
     const body = openModal(`🧮 ${E(d.year)}년 관리비 산출근거`, `
       <div class="bass-row" style="gap:8px;margin-bottom:6px;"><label class="r3-fld" style="flex:1;">기준 연도<select id="mfYear" class="bass-select">${yrs.map((y) => `<option value="${y}" ${y === d.year ? "selected" : ""}>${y}년</option>`).join("")}</select></label></div>
       <div style="font-size:12.5px;margin-bottom:6px;padding:6px 10px;border-radius:8px;background:#fef9c3;color:#713f12;">📌 이 산출 결과는 호실별 관리비 청구·수납에 반영되지 않습니다(계약서에 적힌 월세·관리비 금액을 그대로 따름). 여기서 등록한 항목은 세무 경비(종소세·부가세)에 자동으로 포함됩니다.</div>
-      <div class="bass-muted" style="font-size:12.5px;margin-bottom:4px;">체크한 항목만 합계에 넣습니다. 금액은 세무 허브의 경비(지출) 등록에서 가져옵니다.</div>
+      <div class="bass-muted" style="font-size:12.5px;margin-bottom:4px;">체크한 항목만 합계에 넣습니다. 금액은 세무의 경비(지출) 등록에서 가져옵니다.</div>
       <div>${rowsHtml}</div>
       <div class="mf-sum" id="mfSum"></div>
       <div class="bass-muted" style="font-size:12.5px;">${E(d.note || "")}</div>
@@ -175,15 +173,7 @@
       </div>`;
     const incBtns = `<div class="bass-row" style="gap:8px;margin-bottom:10px;"><button id="btnDlTaxCsv" class="bass-btn bass-btn--sm bass-btn--primary" type="button">📥 종소세 명세서 CSV</button></div>`;
     const exeBtns = `<div class="bass-row" style="gap:8px;margin-bottom:10px;"><button id="btnDlExemptCsv" class="bass-btn bass-btn--sm bass-btn--primary" type="button">📥 면세 사업장현황신고 CSV</button></div>`;
-    const compAllHub = fin.comprehensive_combined_estimate || {};
-    const vatNetHub = (d.vat_periods || []).reduce((a, x) => a + Number(x.net_vat_payable ?? x.vat ?? 0), 0);
-    const hubBtn = (v, icon, title, line) => `<button type="button" class="bass-btn tax-hub-btn" data-v="${v}" style="display:block;width:100%;text-align:left;padding:14px;margin-bottom:10px;">
-        <div style="font-size:16px;font-weight:800;">${icon} ${title}</div><div class="bass-muted" style="font-size:13px;margin-top:4px;line-height:1.5;">${line}</div></button>`;
-    const hub = hubBtn("income", "🧮", "종합소득세", `총수입 ${fmtWon(fin.gross_revenue)} · 예상 종합소득세 ${fmtWon(compAllHub.total_tax_inc_local || 0)}`) +
-      hubBtn("vat", "🧾", "부가세", `1기·2기 매출세액 − 매입세액 · 연간 예상 납부세액 ${fmtWon(vatNetHub)}${vatNetHub < 0 ? " (마이너스는 환급 예상)" : ""}`) +
-      hubBtn("invoice", "📑", "세금계산서", `전체 ${invTotals.count || 0}건 · 발행완료 ${invTotals.issued_count || 0}건 · 내보내기 가능 ${invTotals.ready_for_export_count || 0}건 · 정보미비 ${invTotals.incomplete_count || 0}건`) +
-      hubBtn("expense", "🗂️", "경비 · 면세 신고", `경비 ${(d.outlays || []).length}건 · 면세 주거 호실 ${exemptTotals.room_count || 0}개 · 사업장현황신고 자료`);
-    const TAX_TITLES = { income: "종합소득세", vat: "부가세", invoice: "세금계산서", expense: "경비 · 면세 신고" };
+    const TAX_VIEWS = [["invoice", "세금계산서"], ["expense", "경비·면세"], ["vat", "부가세"], ["income", "종소세"]];
     const taxBody = {
       income: incBtns + `      <div class="bass-card" style="margin-bottom:12px;">
         <h3 style="margin:0 0 6px;">🧮 종합소득세 자료 (${d.year}년 약정 귀속월 기준 · 부가세 제외 공급가액)</h3>
@@ -389,42 +379,7 @@
             </tbody>
           </table>
         </div>` : '<div class="bass-muted" style="font-size:12.5px;">면세 주거용 호실이 없습니다.</div>'}
-      </div>` + `      <div class="bass-card" style="margin-bottom:12px;">
-        <h3 style="margin:0 0 8px;">➕ 경비 지출 등록 (적격증빙·거래처 과세유형·공통매입 안분 구분)</h3>
-        <div class="r3-grid">
-          <label class="r3-fld">지출일<input id="outDate" class="bass-input" type="date" value="${Bass.escapeHtml(S.dash.today || "")}"></label>
-          <label class="r3-fld">분류<select id="outCat" class="bass-select">${Object.entries(cats).map(([k, v]) => `<option value="${k}">${Bass.escapeHtml(v)}</option>`).join("")}</select></label>
-          <label class="r3-fld">적요<input id="outTitle" class="bass-input" placeholder="예: 202호 보일러 수리"></label>
-          <label class="r3-fld">금액(원)<input id="outAmt" type="number" class="bass-input" value="0"></label>
-          <label class="r3-fld">거래처 상호<input id="outVendor" class="bass-input" placeholder="예: 한빛설비"></label>
-          <label class="r3-fld">거래처 사업자번호<input id="outVendorBiz" class="bass-input" placeholder="예: 120-81-12345"></label>
-          <label class="r3-fld">거래처 과세유형
-            <select id="outVendorTax" class="bass-select">
-              <option value="GENERAL">일반과세자 (매입공제 가능)</option>
-              <option value="SIMPLIFIED">간이과세자 (영수증 불공제)</option>
-              <option value="EXEMPT">면세사업자·비사업자 (불공제)</option>
-            </select>
-          </label>
-          <label class="r3-fld">증빙유형
-            <select id="outEvid" class="bass-select">
-              <option value="TAX_INVOICE">전자세금계산서</option>
-              <option value="CARD">사업용 신용카드</option>
-              <option value="CASH_RECEIPT">지출증빙 현금영수증</option>
-              <option value="SIMPLE_RECEIPT">간이영수증·계좌이체 (불공제)</option>
-              <option value="EXEMPT">면세·경조사 청첩장 (불공제)</option>
-            </select>
-          </label>
-          <label class="r3-fld">과세·면세 사용구분
-            <select id="outScope" class="bass-select">
-              <option value="COMMON">건물 공통경비 (과세비율 안분)</option>
-              <option value="TAXABLE_ONLY">상가·과세호실 전용 (100% 공제)</option>
-              <option value="EXEMPT_ONLY">주거·면세호실 전용 (부가세 불공제)</option>
-            </select>
-          </label>
-          <label class="r3-fld">메모<input id="outMemo" class="bass-input"></label>
-        </div>
-        <button id="btnAddOutlay" class="bass-btn bass-btn--sm bass-btn--primary" type="button" style="margin-top:8px;">💾 저장</button>
-      </div>` + `      <div class="bass-card">
+      </div>` + `      <button id="btnOpenExpense" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:48px;margin-bottom:12px;">💸 지출경비 입력</button>` + `      <div class="bass-card">
         <div class="bass-row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
           <h3 style="margin:0;">📋 경비 내역 (${(d.outlays || []).length}건) <span class="bass-muted" style="font-size:12px;">터치하면 고칠 수 있습니다</span></h3>
           <button id="btnMgmtFee" class="bass-btn bass-btn--sm" type="button">🧮 관리비 산출근거</button>
@@ -437,13 +392,16 @@
             <strong>${fmtWon(o.amount)}</strong></button>`).join("") || '<div class="bass-muted">등록된 경비가 없습니다.</div>'}</div>
       </div>`,
     };
-    const backRow = `<div class="bass-row" style="gap:8px;margin:0 0 10px;"><button id="btnTaxHub" class="bass-btn bass-btn--sm" type="button">← 세무 허브</button><strong style="font-size:15px;">${TAX_TITLES[S.taxView] || ""}</strong></div>`;
+    if (!taxBody[S.taxView]) S.taxView = "invoice";
+    const viewRow = `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:10px;">${TAX_VIEWS.map(([v, label]) =>
+      `<button type="button" class="bass-btn bass-btn--sm tax-view-btn${v === S.taxView ? " bass-btn--primary" : ""}" data-v="${v}" style="min-height:44px;padding:4px;">${label}</button>`).join("")}</div>`;
     elTabContent.innerHTML = `
       <div class="bass-card" style="margin-bottom:10px;padding:10px 12px;border-left:4px solid var(--warn, #f59e0b);background:rgba(245,158,11,0.08);font-size:13px;font-weight:700;">
         ${Bass.escapeHtml(disclaimerText)}
       </div>
+      ${viewRow}
       ${yearRow}
-      ${S.taxView === "hub" || !taxBody[S.taxView] ? hub : backRow + taxBody[S.taxView]}`;
+      ${taxBody[S.taxView]}`;
 
     const on = (id, ev, fn2) => { const el = document.getElementById(id); if (el) el.addEventListener(ev, fn2); };
     on("taxYearSel", "change", (e) => { S.taxYear = Number(e.target.value); renderTaxTab(); });
@@ -464,13 +422,11 @@
     on("btnDlExemptCsv", "click", dlExempt);
     on("btnDlExemptCsv2", "click", dlExempt);
 
-    elTabContent.querySelectorAll(".tax-hub-btn").forEach((b) => b.addEventListener("click", () => {
+    elTabContent.querySelectorAll(".tax-view-btn").forEach((b) => b.addEventListener("click", () => {
       S.taxView = b.dataset.v;
       if (S.taxView !== "invoice") S.taxMonth = 0;
       renderTaxTab(true);
-      window.scrollTo(0, 0);
     }));
-    on("btnTaxHub", "click", () => { S.taxView = "hub"; S.taxMonth = 0; renderTaxTab(true); window.scrollTo(0, 0); });
     on("btnMgmtFee", "click", () => { showMgmtFeeModal(d.year).catch(Bass.showError); });
 
     elTabContent.querySelectorAll(".btn-inv-card").forEach((btn) => {
@@ -508,32 +464,86 @@
     });
 
     on("btnGoBldgTax", "click", () => L.showBuildingModal());
-    on("btnAddOutlay", "click", function () {
-      Bass.withLock(this, async () => {
-        const res = await Bass.api(APP_ID, "/outlays", {
-          method: "POST",
-          body: {
-            branch: S.currentBranch,
-            category: document.getElementById("outCat").value,
-            title: document.getElementById("outTitle").value.trim() || "유지보수",
-            amount: Number(document.getElementById("outAmt").value || 0),
-            vendor: document.getElementById("outVendor").value.trim(),
-            vendor_business_number: document.getElementById("outVendorBiz").value.trim(),
-            vendor_tax_type: document.getElementById("outVendorTax").value,
-            evidence_type: document.getElementById("outEvid").value,
-            usage_scope: document.getElementById("outScope").value,
-            memo: document.getElementById("outMemo").value.trim(),
-            expense_date: document.getElementById("outDate").value || null,
-          },
-        });
-        Bass.updateAppAlert("success", res.message);
-        await L.refresh();
-      });
-    });
+    on("btnOpenExpense", "click", () => { showExpenseModal().catch(Bass.showError); });
     elTabContent.querySelectorAll(".outlay-row").forEach((row) => row.addEventListener("click", () => {
       const o = (d.outlays || []).find((x) => x.id === row.dataset.id);
       if (o) showOutlayModal(o, cats);
     }));
+  }
+
+  // 💸 지출경비 입력 창: 하단바와 세무 ▸ 경비·면세에서 함께 쓴다
+  async function showExpenseModal() {
+    let cats = S.taxCache && S.taxCache.d.expense_categories;
+    if (!cats) {
+      const yr = Number((S.dash.today || "").slice(0, 4)) || new Date().getFullYear();
+      cats = (await Bass.api(APP_ID, `/tax/summary?branch=${encodeURIComponent(S.currentBranch)}&year=${yr}`)).expense_categories || {};
+    }
+    const body = openModal("💸 지출경비 입력", `
+        <div class="r3-grid">
+          <label class="r3-fld">지출일<input id="outDate" class="bass-input" type="date" value="${Bass.escapeHtml(S.dash.today || "")}"></label>
+          <label class="r3-fld">분류<select id="outCat" class="bass-select">${Object.entries(cats).map(([k, v]) => `<option value="${k}">${Bass.escapeHtml(v)}</option>`).join("")}</select></label>
+          <label class="r3-fld">적요<input id="outTitle" class="bass-input" placeholder="예: 202호 보일러 수리"></label>
+          <label class="r3-fld">금액(원)<input id="outAmt" type="number" inputmode="numeric" min="1" class="bass-input" placeholder="0"></label>
+          <label class="r3-fld">증빙유형
+            <select id="outEvid" class="bass-select">
+              <option value="TAX_INVOICE">전자세금계산서</option>
+              <option value="CARD">사업용 신용카드</option>
+              <option value="CASH_RECEIPT">지출증빙 현금영수증</option>
+              <option value="SIMPLE_RECEIPT">간이영수증·계좌이체 (불공제)</option>
+              <option value="EXEMPT">면세·경조사 청첩장 (불공제)</option>
+            </select>
+          </label>
+        </div>
+        <details style="margin-top:8px;">
+          <summary style="cursor:pointer;min-height:44px;line-height:44px;font-weight:700;font-size:13px;">거래처 · 부가세 상세 (선택)</summary>
+          <div class="r3-grid">
+          <label class="r3-fld">거래처 상호<input id="outVendor" class="bass-input" placeholder="예: 한빛설비"></label>
+          <label class="r3-fld">거래처 사업자번호<input id="outVendorBiz" class="bass-input" placeholder="예: 120-81-12345"></label>
+          <label class="r3-fld">거래처 과세유형
+            <select id="outVendorTax" class="bass-select">
+              <option value="GENERAL">일반과세자 (매입공제 가능)</option>
+              <option value="SIMPLIFIED">간이과세자 (영수증 불공제)</option>
+              <option value="EXEMPT">면세사업자·비사업자 (불공제)</option>
+            </select>
+          </label>
+          <label class="r3-fld">과세·면세 사용구분
+            <select id="outScope" class="bass-select">
+              <option value="COMMON">건물 공통경비 (과세비율 안분)</option>
+              <option value="TAXABLE_ONLY">상가·과세호실 전용 (100% 공제)</option>
+              <option value="EXEMPT_ONLY">주거·면세호실 전용 (부가세 불공제)</option>
+            </select>
+          </label>
+          <label class="r3-fld">메모<input id="outMemo" class="bass-input"></label>
+          </div>
+        </details>
+        <button id="btnAddOutlay" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:48px;margin-top:10px;">💾 저장</button>`);
+    body.querySelector("#btnAddOutlay").addEventListener("click", function () {
+      Bass.withLock(this, async () => {
+        const val = (id) => body.querySelector("#" + id).value.trim();
+        const amount = Number(val("outAmt") || 0);
+        if (!(amount > 0)) { Bass.updateAppAlert("warning", "금액을 입력해 주세요."); return; }
+        const res = await Bass.api(APP_ID, "/outlays", {
+          method: "POST",
+          body: {
+            branch: S.currentBranch,
+            category: val("outCat"),
+            title: val("outTitle") || "유지보수",
+            amount,
+            vendor: val("outVendor"),
+            vendor_business_number: val("outVendorBiz"),
+            vendor_tax_type: val("outVendorTax"),
+            evidence_type: val("outEvid"),
+            usage_scope: val("outScope"),
+            memo: val("outMemo"),
+            expense_date: val("outDate") || null,
+          },
+        });
+        Bass.updateAppAlert("success", res.message);
+        S.taxCache = null;
+        closeModal();
+        await L.refresh();
+      });
+    });
   }
 
   // 건물 ▸ 부가세 · 소득세 대상 호실 설정 (설정 화면은 이곳 한 곳에만 둔다)
@@ -715,7 +725,7 @@
   }
 
   Object.assign(L, {
-    goTaxView, showFeeEvidenceModal, showMgmtFeeModal,
+    goTaxView, showExpenseModal, showFeeEvidenceModal, showMgmtFeeModal,
     renderTaxTab, renderBldgTaxTab, showInvoiceStatusModal, showOutlayModal,
   });
 })();

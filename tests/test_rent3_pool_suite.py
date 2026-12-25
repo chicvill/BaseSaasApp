@@ -3581,11 +3581,11 @@ class TestRent3JsonDataPoolSuite(unittest.TestCase):
         import re
         app = self._read_lessor_js()
         tax = app[app.index("async function renderTaxTab"):app.index("// 건물 ▸ 부가세 · 소득세 대상 호실 설정")]
-        # 허브와 하위 화면 4개
+        # 허브 없이 4개 화면을 상단 탭으로 오간다
         for v in ('"income"', '"vat"', '"invoice"', '"expense"'):
             self.assertIn(v, tax)
-        self.assertIn("tax-hub-btn", tax)
-        self.assertIn('id="btnTaxHub"', tax)
+        self.assertIn("tax-view-btn", tax)
+        self.assertNotIn("tax-hub-btn", tax)
         # 화면별로 있어야 할 기능 (사용자가 확정한 유지 목록)
         keep = {
             "income": ("btnDlTaxCsv", "housing_separate_tax_general", "housing_separate_tax_registered", "comprehensive_combined_estimate",
@@ -3613,10 +3613,12 @@ class TestRent3JsonDataPoolSuite(unittest.TestCase):
             self.assertIn(k, fin, k)
         for path in ("export-csv", "export-hometax-csv", "export-exempt-csv"):
             self.assertEqual(self.client.get(f"/api/rent3_lessor/tax/{path}?branch=main&year=2026").status_code, 200, path)
-        # 메뉴에는 세무 허브 한 곳으로 들어간다
+        # 퀵 메뉴의 '세무' 묶음에서 각 화면으로 바로 들어간다
         menu = app[app.index("const LESSOR_MENU"):app.index("R3Shell.renderMenu")]
-        self.assertIn('tab: "tax"', menu)
-        self.assertIn("switchTab", app)
+        for needle in ('title: "계약"', 'title: "세무"', 'id: "btnTaxInvoice"', 'id: "btnTaxExpense"', 'id: "btnTaxVat"', 'id: "btnTaxIncome"'):
+            self.assertIn(needle, menu, needle)
+        self.assertNotIn("세무 허브", menu)
+        self.assertIn("showExpenseModal", app)
 
     def test_58_contract_room_chat_proposals_and_agree_block(self):
         """58. 계약방 대화(5단계): 문의·제안·수정 요청, 제안 수락 시 update_terms(리비전·동의 초기화), 열린 제안이 있으면 Step 3 동의 차단, 단계 ④ 이후엔 문의만, 당사자만 접근."""
@@ -4539,8 +4541,7 @@ class TestRent3JsonDataPoolSuite(unittest.TestCase):
         import re
         rd = lambda *parts: open(os.path.join(ROOT, *parts), encoding="utf-8").read()
         lapp = self._read_lessor_js()
-        self.assertIn('"🧾 세무 허브"', lapp)
-        self.assertNotIn("세무 허브 (종소세", lapp)
+        self.assertNotIn('"🧾 세무 허브"', lapp)
         self.assertIn("flex:1 1 180px;min-width:180px", lapp)
         shell = rd("shared_ui", "r3_shell.js")
         self.assertIn("display:block;min-height:44px;padding:10px 0", shell)

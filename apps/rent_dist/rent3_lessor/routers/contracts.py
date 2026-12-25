@@ -401,7 +401,7 @@ def tenant_bizreg(req: TenantBizRegReq):
         "success": True,
         "room_no": room.room_no,
         "message": (
-            f"{room.room_no}호 임차인의 사업자 정보를 저장했습니다. 세무 허브 ▸ 세금계산서에서 발행할 수 있습니다."
+            f"{room.room_no}호 임차인의 사업자 정보를 저장했습니다. 퀵 메뉴 ▸ 세무 ▸ 세금계산서에서 발행할 수 있습니다."
             + (f" (비어 있는 항목: {', '.join(missing)} — 계약내용에서 입력)" if missing else "")
         ),
         "business": {

@@ -23,25 +23,29 @@
       { label: "💰 수납 현황 · 입금 문자 처리", tab: "ledger" },
       { label: "💬 임차인 채팅 모아보기", tab: "messages" },
     ] },
-    { title: "계약 · 세무", items: [
+    { title: "계약", items: [
       { label: "🤝 스마트 계약 목록", href: "/rent3_contract/?role=lessor" },
-      { label: "🧾 세무 허브", tab: "tax" },
-      { label: "🧾 세금계산서 · 현금영수증 발행", id: "btnTaxInvoice" },
+      { label: "⚖️ 만기 도래 전체 보기", tab: "expiry" },
+      { label: "🛡️ 등록 임대주택 계약 관리", id: "btnRegContracts", registeredOnly: true },
+      { label: "🏛️ 임대의무기간 트래커", id: "btnObligation", registeredOnly: true },
       { label: "🏛️ 법인 임대 관리 (Rent3 Corp)", href: "/rent3_corp/" },
+    ] },
+    { title: "세무", items: [
+      { label: "🧾 세금계산서 · 현금영수증 발행", id: "btnTaxInvoice" },
+      { label: "💸 지출경비 · 면세 신고", id: "btnTaxExpense" },
+      { label: "📑 부가세", id: "btnTaxVat" },
+      { label: "🧮 종합소득세", id: "btnTaxIncome" },
       { label: "📥 납부현황 엑셀(CSV)", id: "btnLedgerCsv" },
     ] },
     { title: "운영 · 통보", items: [
       { label: "🔧 A/S 접수 (전체)", tab: "ops" },
       { label: "🔔 일괄 납입 통보", tab: "notice" },
-      { label: "⚖️ 만기 도래 전체 보기", tab: "expiry" },
       { label: "📨 임차인 앱 일괄 안내 문자", id: "btnConnectMsg" },
       { label: "📧 입금 메일 자동 정리", tab: "mail" },
     ] },
     { title: "건물 설정", items: [
       { label: "🏢 건물 정보 · 과세 호실 설정", id: "btnEditBuilding" },
       { label: "📷 사업자등록증 촬영 (임대인·임차인)", id: "btnBizRegModal" },
-      { label: "🛡️ 등록 임대주택 계약 관리", id: "btnRegContracts", registeredOnly: true },
-      { label: "🏛️ 임대의무기간 트래커", id: "btnObligation", registeredOnly: true },
     ] },
     { title: "내 계정 · 지원", items: [
       { label: "🔐 내 정보 · 비밀번호 변경", id: "btnMyAccount", userOnly: true },
@@ -89,7 +93,7 @@
     receiptMsg: {},             // 호실 → 임차인에게 보낼 문자 초안(수납 직후 영수 문구)
     taxYear: 0,
     taxMonth: 0,
-    taxView: "hub",             // hub | income | vat | invoice | expense
+    taxView: "invoice",         // invoice | expense | vat | income
     taxCache: null,
     msgRoom: initialTab === "messages" ? (params.get("room") || "") : "",
     listingTargetRoomNo: initialTab === "rooms" ? (params.get("room") || "") : "",
