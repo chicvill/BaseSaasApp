@@ -134,18 +134,28 @@
     CHARGE_CANCEL: "청구 취소",
     CHARGE_CORRECT: "청구 금액 정정",
   };
-  const KIND_NOTE = {
-    EXPENSE: "💡 100만 원 미만은 결재 불필요 · 100만~1,000만 미만 1단계 · 1,000만 원 이상 2단계 결재 (지출은 임대인 화면 '지출경비' 입력 권장)",
-    DEPOSIT_REFUND: "⚠️ 보증금 반환은 항상 1단계 결재 필요 · 결의 기준액 이상 시 지배구조 탭의 주주총회 결의서(증빙 포함) 필수",
-    CONTRACT_SIGN: "💡 임대차 계약 체결은 금액과 무관하게 임원 또는 대표의 1단계 승인이 필요합니다.",
-    CONTRACT_TERMINATE: "💡 임대차 계약 해지는 금액과 무관하게 임원 또는 대표의 1단계 승인이 필요합니다.",
-    CHARGE_CANCEL: "💡 발행된 월세·관리비 청구를 취소할 때 사용하며, 임원 또는 대표의 1단계 승인이 필요합니다.",
-    CHARGE_CORRECT: "💡 청구 금액을 정정(변경)할 때 사용하며, 임원 또는 대표의 1단계 승인이 필요합니다.",
+  const KIND_SCOPE = {
+    EXPENSE: "건물 수선·방수·설비 교체, 공동전기·수도·청소·승강기 유지비, 급여·복리후생·차량유지비, 세무기장·중개수수료, 서버·SW·PC/장비 매입 등 일반 경비 일체",
+    DEPOSIT_REFUND: "퇴실 임차인 임차보증금 반환, 계약 해제·합의 해지에 따른 계약금·보증금 반환, 보증금 감액 차액 반환",
+    CONTRACT_SIGN: "신규 임대차 계약 체결, 연장(재계약) 체결, 상가·사무실 임대 조건 변경 계약",
+    CONTRACT_TERMINATE: "만기 전 중도 해지, 합의 퇴실, 차임 연체·계약 위반에 따른 임대차 계약 해지",
+    CHARGE_CANCEL: "오발행·이중 생성된 월세·관리비 청구 취소, 퇴실·공실 이후 잘못 잡힌 청구 취소",
+    CHARGE_CORRECT: "중도 입·퇴실 일할 정산, 관리비 조정, 부가세 별도/포함 정정 등 월 청구 금액 변경",
   };
+  const KIND_NOTE = {
+    EXPENSE: "100만 원 미만 결재 불필요 · 100만~1,000만 미만 1단계 · 1,000만 원 이상 2단계 결재 (지출은 임대인 화면 '지출경비'에서 입력하면 자동 연동됩니다)",
+    DEPOSIT_REFUND: "금액과 무관하게 항상 1단계 결재 필요 · 결의 기준액 이상 시 지배구조 탭의 주주총회 결의서(증빙 포함) 필수 · 반환 후 '보증금' 탭에 출금 기록",
+    CONTRACT_SIGN: "금액과 무관하게 임원 또는 대표의 1단계 승인 필요 · 체결 전 등기부·임차인 정보 확인 권장",
+    CONTRACT_TERMINATE: "금액과 무관하게 임원 또는 대표의 1단계 승인 필요 · 보증금 반환이 함께 발생하면 '보증금 반환' 결재와 정산 내역도 확인",
+    CHARGE_CANCEL: "임원 또는 대표의 1단계 승인 필요 · 이미 홈택스 세금계산서를 발행한 건이면 수정세금계산서(취소) 발행 필요",
+    CHARGE_CORRECT: "임원 또는 대표의 1단계 승인 필요 · 발행 완료된 세금계산서 금액이 달라지면 수정세금계산서 발행 필요",
+  };
+  const renderApKindHelp = (k) => "<div><b>📋 적용 내역:</b> " + esc(KIND_SCOPE[k] || "") + "</div>"
+    + "<div style='margin-top:2px'><b>⚠️ 주의 사항:</b> " + esc(KIND_NOTE[k] || "") + "</div>";
   window.r3ApKindNote = () => {
     const sel = document.getElementById("ak");
     const box = document.getElementById("akNote");
-    if (sel && box) box.textContent = KIND_NOTE[sel.value] || "";
+    if (sel && box) box.innerHTML = renderApKindHelp(sel.value);
   };
   SCREENS["결재"] = async () => {
     const rows = await api("/api/approvals");
@@ -176,7 +186,7 @@
       + "<input id=at placeholder='제목' style='width:200px'> "
       + "<input id=aa type=number placeholder='금액(원)' style='width:130px'> "
       + "<button class=act onclick='newAp()'>작성</button></div>"
-      + "<div id=akNote class=note style='margin:0 0 10px'>" + esc(KIND_NOTE.EXPENSE) + "</div>"
+      + "<div id=akNote class=note style='margin:0 0 10px;padding:8px 10px;background:#fff;border:1px solid #dde;border-radius:6px;line-height:1.55'>" + renderApKindHelp("EXPENSE") + "</div>"
       + table;
   };
 
