@@ -306,6 +306,10 @@
   window.r3GovDelResFile = (fileId) => { if (confirm("이 첨부 파일을 삭제할까요?")) govCall("/resolutions/file/" + fileId, "DELETE"); };
   window.r3GovDelRes = (id) => { if (confirm("이 결의서를 삭제할까요?")) govCall("/resolutions/" + id, "DELETE"); };
   const MINUTES_PRESETS = {
+    WRITTEN_1P: {
+      meeting_type: "WRITTEN", kind: "OTHER", title: "임원 보수 한도 및 사업연도 결산 승인의 건 (주주 전원 서면결의)",
+      body: "당 회사는 자본금 10억 원 미만의 소규모 법인으로서 상법 제363조 제4항에 따라 주주총회 소집을 생략하고 주주 전원의 서면 동의로 아래 안건을 결의한다.\n\n1. 당해 사업연도 대표이사(이사) 보수 한도: 연 금 ○○,○○○,○○○원 이내\n2. 직전 사업연도 재무제표 및 결산 보고서 승인\n3. 세부 집행은 대표이사에게 위임한다.\n\n주주 전원이 위 안건에 이의 없이 서면 동의하여 원안대로 가결한다.",
+    },
     SALARY: {
       meeting_type: "AGM", kind: "OTHER", title: "임원 보수 한도 승인의 건",
       body: "의장은 당해 사업연도 이사 및 감사의 보수 한도를 아래와 같이 제안하고 심의를 구하였다.\n\n1. 이사 보수 한도: 연 금 ○○,○○○,○○○원 이내\n2. 감사 보수 한도: 연 금 ○,○○○,○○○원 이내\n3. 지급 시기 및 세부 배분은 이사회(또는 대표이사)에 위임한다.\n\n출석 주주 전원이 이에 찬성하여 원안대로 가결되었다.",
@@ -436,18 +440,32 @@
 
     const defaultAtt = (totalShares ? "발행주식총수 " + totalShares.toLocaleString() + "주 중 출석 주주 " + g.shareholders.length + "명(" + totalShares.toLocaleString() + "주, 100%)" : "")
       + (g.directors.length ? (totalShares ? " / " : "") + "출석 임원: " + g.directors.map((d) => (DIR_ROLE[d.role] || d.role) + " " + d.name).join(", ") : "");
-    const defaultSign = g.directors.length
+    const defaultDirSign = g.directors.length
       ? g.directors.map((d) => (d.role === "REP" ? "의장 대표이사 " : (DIR_ROLE[d.role] || d.role) + " ") + d.name).join(", ")
       : "의장 대표이사";
+    const defaultShSign = g.shareholders.length
+      ? g.shareholders.map((s) => "주주 " + s.name + " (" + Number(s.shares).toLocaleString() + "주)").join(", ")
+      : defaultDirSign;
+    const isSmallCorp = g.directors.length <= 2 || Number(g.entity.capital || 0) < 1000000000;
+    const defaultSign = isSmallCorp ? defaultShSign : defaultDirSign;
+    window.r3GovTypeChanged = () => {
+      const t = document.getElementById("mnType");
+      const sg = document.getElementById("mnSign");
+      if (!t || !sg) return;
+      if (t.value === "WRITTEN" && sg.value === defaultDirSign) sg.value = defaultShSign;
+      else if (t.value !== "WRITTEN" && sg.value === defaultShSign) sg.value = defaultDirSign;
+    };
     const minutesComposer = isRep
       ? "<details style='margin:8px 0;padding:10px 12px;background:#fff;border:1px solid #cbd5e1;border-radius:8px'>"
-        + "<summary style='cursor:pointer;font-weight:700'>📝 회의록(의사록) 직접 작성 · A4 PDF 자동 생성</summary>"
+        + "<summary style='cursor:pointer;font-weight:700'>📝 회의록(의사록 · 서면결의서) 직접 작성 · A4 PDF 자동 생성</summary>"
         + "<div style='margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center'>"
-        + "<select id=mnPreset onchange='r3GovApplyPreset()'><option value=''>-- 상용 양식 불러오기 (선택) --</option>"
+        + "<select id=mnPreset onchange='r3GovApplyPreset();r3GovTypeChanged()'><option value=''>-- 상용 양식 불러오기 (선택) --</option>"
+        + "<option value=WRITTEN_1P>주주 전원 서면결의서 (1인·소규모 법인 추천)</option>"
         + "<option value=SALARY>임원 보수 한도 승인 (정기주총)</option><option value=AGM_CLOSE>결산 재무제표 승인 (정기주총)</option>"
         + "<option value=PROPERTY>건물 주요 공사·부동산 승인 (이사회)</option><option value=DEPOSIT>임대보증금 반환 결의 (임시주총)</option>"
         + "<option value=DIRECTOR>임원 중임·선임 (임시주총)</option></select>"
-        + "<select id=mnType><option value=BOARD>이사회 의사록</option><option value=AGM>정기주주총회 의사록</option><option value=EGM>임시주주총회 의사록</option></select>"
+        + "<select id=mnType onchange='r3GovTypeChanged()'><option value=WRITTEN" + (isSmallCorp ? " selected" : "") + ">주주 전원 서면결의서 (자본금 10억 미만)</option>"
+        + "<option value=AGM>정기주주총회 의사록</option><option value=EGM>임시주주총회 의사록</option><option value=BOARD" + (!isSmallCorp ? " selected" : "") + ">이사회 의사록</option></select>"
         + "<select id=mnKind>" + resOpts + "</select>"
         + "<input id=mnNo placeholder='문서번호 (예: 제2026-01호)' style='width:165px'>"
         + "</div>"

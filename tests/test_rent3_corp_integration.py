@@ -649,6 +649,20 @@ class TestRent3CorpIntegration(unittest.TestCase):
         self.assertTrue(r_mndl.content.startswith(b"%PDF-"))
         self.assertGreater(len(r_mndl.content), 1000)
 
+        # 소규모·1인 법인 주주 전원 서면결의서(WRITTEN) PDF 생성 검증
+        r_wr = self.c.post("/api/rent3_corp/governance/resolutions/compose", headers=self.h, json={
+            "meeting_type": "WRITTEN", "kind": "OTHER", "resolved_on": "2026-03-26",
+            "doc_no": "서면-2026-01호", "title": "1인 주주 서면결의(임원 보수 승인)",
+            "attendance": "발행주식총수 10,000주 중 10,000주 전원 서면 동의",
+            "body": "상법 제363조 제4항에 따라 주주 전원 서면 동의로 가결한다.",
+            "signers": "주주 김종심 (10,000주)",
+        })
+        self.assertEqual(r_wr.status_code, 200, r_wr.text)
+        self.assertIn("주주_전원_서면결의서", r_wr.json()["filename"])
+        r_wrdl = self.c.get(f"/api/rent3_corp/governance/resolutions/file/{r_wr.json()['file_id']}", headers=h_acc)
+        self.assertEqual(r_wrdl.status_code, 200)
+        self.assertTrue(r_wrdl.content.startswith(b"%PDF-"))
+
         # 8) Feature 8: 법인 세무·지배구조 D-day 캘린더 + 감사로그 무결성 + UI 훅 검증
         cal = self.c.get("/api/rent3_corp/tax-calendar", headers=self.h).json()
         self.assertGreater(len(cal["items"]), 0)
@@ -657,7 +671,7 @@ class TestRent3CorpIntegration(unittest.TestCase):
 
         with open(os.path.join(self.corp.web_dir, "index.html"), encoding="utf-8") as f:
             html = f.read()
-        for needle in ("기타매출", "보증금", "법인 필수 세무 · 지배구조 일정", "세무사 전달 전 마감 체크리스트", "월별 마감 잠금 상태", "r3DlFullPkg", "r3OpenExpReceipt", "r3GovComposeMinutes", "회의록(의사록) 직접 작성"):
+        for needle in ("기타매출", "보증금", "법인 필수 세무 · 지배구조 일정", "세무사 전달 전 마감 체크리스트", "월별 마감 잠금 상태", "r3DlFullPkg", "r3OpenExpReceipt", "r3GovComposeMinutes", "주주 전원 서면결의서"):
             self.assertIn(needle, html, needle)
 
 

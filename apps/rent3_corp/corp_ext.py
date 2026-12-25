@@ -792,6 +792,7 @@ def tax_calendar(store, entity_id: str, today: date) -> Dict[str, Any]:
 
 # ---------- 9) 이사회 · 주주총회 회의록(의사록) 직접 작성 → A4 PDF 자동 생성 ----------
 MEETING_TYPES = {
+    "WRITTEN": "주주 전원 서면결의서",
     "AGM": "정기주주총회 의사록",
     "EGM": "임시주주총회 의사록",
     "BOARD": "이사회 의사록",
@@ -829,6 +830,7 @@ def generate_minutes_pdf(entity: Dict[str, Any], payload: Dict[str, Any]) -> byt
     st_foot = ParagraphStyle("mFoot", fontName=reg_font, fontSize=8.5, leading=12, textColor=colors.HexColor("#64748b"))
 
     meeting_type = str(payload.get("meeting_type") or "BOARD").upper()
+    is_written = meeting_type == "WRITTEN"
     doc_heading = MEETING_TYPES.get(meeting_type, "이사회 의사록")
     doc_no = str(payload.get("doc_no") or "").strip()
     ent_name = str(entity.get("name") or "법인")
@@ -843,27 +845,33 @@ def generate_minutes_pdf(entity: Dict[str, Any], payload: Dict[str, Any]) -> byt
     signers = [s.strip() for s in re.split(r"[\n,;]+", signers_raw) if s.strip()]
     if not signers:
         rep = str(entity.get("rep_name") or "대표이사").strip()
-        signers = [f"의장 대표이사 {rep}"]
+        signers = [f"주주(대표이사) {rep}" if is_written else f"의장 대표이사 {rep}"]
 
     dt_display = resolved_on
     if re.fullmatch(r"\d{4}-\d{2}-\d{2}", resolved_on):
         y, m, d = resolved_on.split("-")
         dt_display = f"{int(y)}년 {int(m)}월 {int(d)}일"
-    if meeting_time:
+    if meeting_time and not is_written:
         dt_display = f"{dt_display} {meeting_time}"
 
+    sub_parts = [ent_name]
+    if doc_no:
+        sub_parts.append(f"문서번호 {doc_no}")
+    if is_written:
+        sub_parts.append("상법 제363조 제4항 · 자본금 10억 원 미만 소규모 법인 특례")
     story: List[Any] = [
         Paragraph(xml_escape(doc_heading), st_title),
-        Paragraph(xml_escape(f"{ent_name}" + (f" · 문서번호 {doc_no}" if doc_no else "")), st_sub),
+        Paragraph(xml_escape(" · ".join(sub_parts)), st_sub),
     ]
 
     info_rows = [
         [Paragraph("법인명", st_cell_k), Paragraph(xml_escape(ent_name), st_cell_v)],
-        [Paragraph("일 시", st_cell_k), Paragraph(xml_escape(dt_display), st_cell_v)],
-        [Paragraph("장 소", st_cell_k), Paragraph(xml_escape(location), st_cell_v)],
+        [Paragraph("결의일" if is_written else "일 시", st_cell_k), Paragraph(xml_escape(dt_display), st_cell_v)],
     ]
+    if not is_written:
+        info_rows.append([Paragraph("장 소", st_cell_k), Paragraph(xml_escape(location), st_cell_v)])
     if attendance:
-        info_rows.append([Paragraph("출석 현황", st_cell_k), Paragraph(xml_escape(attendance).replace("\n", "<br/>"), st_cell_v)])
+        info_rows.append([Paragraph("동의 주주" if is_written else "출석 현황", st_cell_k), Paragraph(xml_escape(attendance).replace("\n", "<br/>"), st_cell_v)])
     if amount > 0:
         info_rows.append([Paragraph("결의 금액", st_cell_k), Paragraph(f"{amount:,}원", st_cell_v)])
 
@@ -880,11 +888,12 @@ def generate_minutes_pdf(entity: Dict[str, Any], payload: Dict[str, Any]) -> byt
     story.append(t_info)
     story.append(Spacer(1, 8 * mm))
 
-    story.append(Paragraph("1. 부의 안건", st_h))
+    story.append(Paragraph("1. 결의 안건" if is_written else "1. 부의 안건", st_h))
     story.append(Paragraph(xml_escape(agenda_title), st_body))
 
-    story.append(Paragraph("2. 의안 심의 경과 및 결의 내용", st_h))
-    for para in (body_text or "출석자 전원 찬성으로 원안대로 가결하다.").split("\n"):
+    story.append(Paragraph("2. 서면 결의 내용" if is_written else "2. 의안 심의 경과 및 결의 내용", st_h))
+    default_body = "상법 제363조 제4항에 따라 주주 전원 서면 동의로 원안대로 가결하다." if is_written else "출석자 전원 찬성으로 원안대로 가결하다."
+    for para in (body_text or default_body).split("\n"):
         line = para.strip()
         if line:
             story.append(Paragraph(xml_escape(line), st_body))
@@ -892,8 +901,12 @@ def generate_minutes_pdf(entity: Dict[str, Any], payload: Dict[str, Any]) -> byt
             story.append(Spacer(1, 3 * mm))
 
     story.append(Spacer(1, 8 * mm))
-    closing_who = "의장과 출석한 이사" if meeting_type != "BOARD" else "출석한 이사와 감사"
-    story.append(Paragraph(f"위 결의를 명확히 하기 위하여 이 의사록을 작성하고 {closing_who}가 아래에 기명날인한다.", st_body))
+    if is_written:
+        closing_line = "위 안건에 대하여 상법 제363조 제4항에 따라 주주 전원이 서면으로 동의하였음을 증명하기 위하여 이 서면결의서를 작성하고 아래에 기명날인한다."
+    else:
+        closing_who = "의장과 출석한 이사" if meeting_type != "BOARD" else "출석한 이사와 감사"
+        closing_line = f"위 결의를 명확히 하기 위하여 이 의사록을 작성하고 {closing_who}가 아래에 기명날인한다."
+    story.append(Paragraph(closing_line, st_body))
     story.append(Spacer(1, 4 * mm))
 
     date_only = dt_display.split(" ")[0] if "년" not in dt_display else re.sub(r"\s+\d.*$", "", dt_display)
