@@ -1570,7 +1570,7 @@ class TestRent3SmartContractUpgrade(unittest.TestCase):
             "openUploadFileRestoreModal",
             "RENT3_BACKUP_KEY",
             "data-bk-more",
-            "☁️ 복원 - Coolify 서버",
+            "☁️ 복원 - 운영 서버",
             "🧪 복원 - Test용 서버 (로컬 8080)",
             "🗑️ 삭제",
             "restore-coolify",
@@ -1717,7 +1717,7 @@ class TestRent3SmartContractUpgrade(unittest.TestCase):
                 "target_url": "https://saas.34.31.10.12.sslip.io",
                 "backup": {"name": snap["name"], "size": 1024, "created_at": "2026-11-29T07:35:00"},
                 "verify": {"ok": True, "files": 10, "problems": []},
-                "message": "Coolify 현재 상태를 백업했습니다.",
+                "message": "운영 서버 현재 상태를 백업했습니다.",
             },
         ) as m_pull:
             r_pull_ok = self.client.post(

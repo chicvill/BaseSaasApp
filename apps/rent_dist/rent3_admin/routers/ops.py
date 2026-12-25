@@ -67,16 +67,16 @@ def _require_backup_access(request: Request) -> None:
         if not expected:
             raise Unauthorized(
                 "원격 서버 컨테이너에 RENT3_BACKUP_KEY가 아직 적용되지 않았습니다.",
-                hint="Coolify에서 'Restart'가 아니라 'Redeploy'(또는 Force Rebuild)를 실행한 뒤 다시 시도해 주세요.",
+                hint="서버를 단순 재시작하지 말고 다시 배포한 뒤 다시 시도해 주세요.",
             )
         if len(expected) < 16:
             raise Unauthorized(
                 "원격 서버의 RENT3_BACKUP_KEY가 16자 미만입니다.",
-                hint="16자 이상으로 설정한 뒤 Redeploy해 주세요.",
+                hint="16자 이상으로 설정한 뒤 다시 배포해 주세요.",
             )
         raise Unauthorized(
             "전용 백업 키(RENT3_BACKUP_KEY)가 원격 서버 설정값과 일치하지 않습니다.",
-            hint=f"전송 {len(provided)}자 / 서버 {len(expected)}자 — Coolify 환경변수와 내 PC coolify.env 값이 같은지 확인해 주세요.",
+            hint=f"전송 {len(provided)}자 / 서버 {len(expected)}자 — 운영 서버 환경변수와 내 PC coolify.env 값이 같은지 확인해 주세요.",
         )
     not_revoked(request)
     user = current_user(auth_hdr)
@@ -194,9 +194,9 @@ def run_backup():
 
 @router.post("/backups/pull-coolify", dependencies=ADMIN_ONLY)
 def pull_backup_from_coolify(req: RemoteCoolifyPullReq, request: Request):
-    """로컬 테스트 서버에서 Coolify 운영 서버의 현재 상태를 읽기 전용 백업(.tar.gz)으로 가져와 목록에 추가한다."""
+    """로컬 테스트 서버에서 운영 서버의 현재 상태를 읽기 전용 백업(.tar.gz)으로 가져와 목록에 추가한다."""
     if not is_local_request(request):
-        raise Forbidden("원격 Coolify 백업 가져오기는 로컬 테스트 서버에서만 사용할 수 있습니다.")
+        raise Forbidden("원격 운영 서버 백업 가져오기는 로컬 테스트 서버에서만 사용할 수 있습니다.")
     try:
         res = bk.pull_backup_from_remote(
             target_url=req.target_url,
@@ -236,7 +236,7 @@ def delete_backup_item(name: str):
 @router.post("/backups/{name}/restore", dependencies=ADMIN_ONLY)
 def restore_backup_by_name(name: str, req: BackupRestoreByNameReq, request: Request):
     """현재 서버에 보관된 백업(.tar.gz)으로 현재 서버 Data Pool을 복원한다.
-    운영 서버(Coolify)는 기본으로 복원 직전 자동 안전 백업을 생성하고, 로컬 테스트 서버는 불필요한 중복 백업을 만들지 않는다(옵션으로 선택 가능)."""
+    운영 서버는 기본으로 복원 직전 자동 안전 백업을 생성하고, 로컬 테스트 서버는 불필요한 중복 백업을 만들지 않는다(옵션으로 선택 가능)."""
     if not req.confirm:
         raise DomainError("복원 확인(confirm=true)이 필요합니다.")
     make_pre = (not is_local_request(request)) if req.create_pre_backup is None else bool(req.create_pre_backup)
@@ -257,9 +257,9 @@ def restore_backup_by_name(name: str, req: BackupRestoreByNameReq, request: Requ
 
 @router.post("/backups/{name}/restore-coolify", dependencies=ADMIN_ONLY)
 def restore_backup_to_coolify(name: str, req: RemoteCoolifyRestoreReq, request: Request):
-    """로컬 테스트 서버에서 선택한 백업(.tar.gz)을 원격 Coolify 운영 서버로 전송해 안전 복원한다."""
+    """로컬 테스트 서버에서 선택한 백업(.tar.gz)을 원격 운영 서버로 전송해 안전 복원한다."""
     if not is_local_request(request):
-        raise Forbidden("원격 Coolify 복원 전송은 로컬 테스트 서버에서만 사용할 수 있습니다.")
+        raise Forbidden("원격 운영 서버 복원 전송은 로컬 테스트 서버에서만 사용할 수 있습니다.")
     if not req.confirm:
         raise DomainError("복원 확인(confirm=true)이 필요합니다.")
     try:

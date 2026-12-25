@@ -104,7 +104,7 @@ DEFAULT_COOLIFY_URL = "https://rent3.chicvill.store"
 
 
 def read_local_coolify_env() -> Dict[str, str]:
-    """로컬 전용 설정(data/private/coolify.env)에서 Coolify URL·계정 기본값을 읽는다(비밀번호는 외부 응답에 절대 노출 금지)."""
+    """로컬 전용 설정(data/private/coolify.env)에서 운영 서버 URL·계정 기본값을 읽는다(비밀번호는 외부 응답에 절대 노출 금지)."""
     env_path = os.path.join(ROOT_DIR, "data", "private", "coolify.env")
     out: Dict[str, str] = {}
     if not os.path.isfile(env_path):
@@ -132,7 +132,7 @@ def save_local_coolify_env(
     password: str = "",
     backup_key: str = "",
 ) -> None:
-    """로컬 전용(git 제외) data/private/coolify.env 에 Coolify 접속 정보를 안전하게 저장(기존 MASTER_CRYPTO_KEY 등은 보존)."""
+    """로컬 전용(git 제외) data/private/coolify.env 에 운영 서버 접속 정보를 안전하게 저장(기존 MASTER_CRYPTO_KEY 등은 보존)."""
     env_path = os.path.join(ROOT_DIR, "data", "private", "coolify.env")
     os.makedirs(os.path.dirname(env_path), exist_ok=True)
     updates: Dict[str, str] = {}
@@ -260,7 +260,7 @@ def _resolve_remote_base_url(target_url: str, cfg: Dict[str, str]) -> str:
     parsed = urllib.parse.urlparse(base_url)
     host = (parsed.hostname or "").lower()
     if not host or host in ("localhost", "127.0.0.1", "0.0.0.0", "::1"):
-        raise ValueError("원격 Coolify 서버 주소가 올바르지 않습니다(로컬 주소는 지정할 수 없습니다).")
+        raise ValueError("원격 운영 서버 주소가 올바르지 않습니다(로컬 주소는 지정할 수 없습니다).")
     return base_url
 
 
@@ -276,7 +276,7 @@ def _remote_auth_coolify(
     mfa_ticket: str = "",
     mfa_code: str = "",
 ) -> Tuple[str, Optional[str], Optional[Dict[str, Any]]]:
-    """Coolify 관리인 인증. 성공 시 (base_url, token, None), MFA 필요 시 (base_url, None, mfa_payload) 반환."""
+    """운영 서버 관리인 인증. 성공 시 (base_url, token, None), MFA 필요 시 (base_url, None, mfa_payload) 반환."""
     cfg = read_local_coolify_env()
     base_url = _resolve_remote_base_url(target_url, cfg)
 
@@ -290,7 +290,7 @@ def _remote_auth_coolify(
         uid = (admin_id or cfg.get("COOLIFY_ADMIN_ID") or "admin").strip()
         pw = (password or cfg.get("COOLIFY_ADMIN_PASSWORD") or "").strip()
         if not pw:
-            raise ValueError("Coolify 관리인 비밀번호 또는 전용 백업 키(RENT3_BACKUP_KEY)를 입력해 주세요.")
+            raise ValueError("운영 서버 관리인 비밀번호 또는 전용 백업 키(RENT3_BACKUP_KEY)를 입력해 주세요.")
         auth_res = _remote_json(
             base_url,
             "/api/rent3/pool/auth/login",
@@ -301,13 +301,13 @@ def _remote_auth_coolify(
                 "mfa_required": True,
                 "mfa_ticket": str(auth_res.get("mfa_ticket") or ""),
                 "target_url": base_url,
-                "message": "Coolify 2단계 인증(OTP) 코드를 입력해 주세요.",
+                "message": "운영 서버 2단계 인증(OTP) 코드를 입력해 주세요.",
             }
 
     role = str((auth_res.get("user") or {}).get("role") or auth_res.get("role") or "").lower()
     token = str(auth_res.get("token") or "")
     if not token or role not in ("admin", "superadmin"):
-        raise ValueError("Coolify 관리인(admin) 계정 인증에 실패했습니다.")
+        raise ValueError("운영 서버 관리인(admin) 계정 인증에 실패했습니다.")
     return base_url, token, None
 
 
@@ -321,7 +321,7 @@ def pull_backup_from_remote(
     mfa_code: str = "",
     save_creds: bool = False,
 ) -> Dict[str, Any]:
-    """Coolify 운영 서버의 현재 상태를 실시간 백업(읽기 전용)해 로컬 백업 목록(_backups)에 저장한다.
+    """운영 서버의 현재 상태를 실시간 백업(읽기 전용)해 로컬 백업 목록(_backups)에 저장한다.
     전용 백업 키(RENT3_BACKUP_KEY)가 있으면 로그인·OTP·잠금 없이 즉시 1클릭 백업한다."""
     cfg = read_local_coolify_env()
     bkey = _resolve_backup_key(backup_key, cfg)
@@ -345,7 +345,7 @@ def pull_backup_from_remote(
     run_res = _remote_json(base_url, "/api/rent3_admin/backups/run", {}, token=token, backup_key=bkey, timeout=120)
     server_name = str((run_res.get("backup") or {}).get("name") or "")
     if not NAME_RE.match(server_name):
-        raise ValueError("Coolify 서버가 올바른 백업 파일명을 반환하지 않았습니다.")
+        raise ValueError("운영 서버가 올바른 백업 파일명을 반환하지 않았습니다.")
 
     dest_path = os.path.join(backup_dir(), server_name)
     _remote_download_file(base_url, server_name, dest_path, token=token, backup_key=bkey)
@@ -355,7 +355,7 @@ def pull_backup_from_remote(
             os.remove(dest_path)
         except OSError:
             pass
-        raise ValueError("내려받은 Coolify 백업 검증에 실패했습니다: " + "; ".join(v["problems"]))
+        raise ValueError("내려받은 운영 서버 백업 검증에 실패했습니다: " + "; ".join(v["problems"]))
     prune()
     if save_creds:
         save_local_coolify_env(base_url, admin_id or "admin", password, backup_key=bkey)
@@ -365,7 +365,7 @@ def pull_backup_from_remote(
         "backup": _info(dest_path),
         "verify": v,
         "auth_mode": "backup_key" if bkey else "password",
-        "message": f"Coolify 현재 상태를 백업했습니다({server_name}).",
+        "message": f"운영 서버 현재 상태를 백업했습니다({server_name}).",
     }
 
 
@@ -432,8 +432,8 @@ def _remote_upload_restore(
         raw = resp.read()
         if resp.status == 404:
             raise ValueError(
-                "Coolify 서버에 복원 API(/api/rent3_admin/backups/restore)가 아직 배포되지 않았습니다. "
-                "최신 코드를 푸시하고 Coolify에서 재배포한 뒤 다시 시도해 주세요."
+                "운영 서버에 복원 API(/api/rent3_admin/backups/restore)가 아직 배포되지 않았습니다. "
+                "최신 코드를 푸시하고 운영 서버에서 재배포한 뒤 다시 시도해 주세요."
             )
         if resp.status >= 400:
             raise ValueError(_remote_err(raw, resp.status))
@@ -454,7 +454,7 @@ def push_restore_to_remote(
     mfa_ticket: str = "",
     mfa_code: str = "",
 ) -> Dict[str, Any]:
-    """로컬 서버의 백업 파일을 원격 Coolify 서버로 인증 업로드해 안전 복원한다(2_Coolify에_복원.bat 과 동일 절차)."""
+    """로컬 서버의 백업 파일을 원격 운영 서버로 인증 업로드해 안전 복원한다(2_Coolify에_복원.bat 과 동일 절차)."""
     src_path = path_for(name)
     v = verify(src_path)
     if not v["ok"]:
@@ -488,7 +488,7 @@ def push_restore_to_remote(
         "collections": res.get("collections") or {},
         "files": int(res.get("files") or v["files"]),
         "auth_mode": "backup_key" if bkey else "password",
-        "message": str(res.get("message") or f"Coolify 서버({base_url})에 {name} 백업을 복원했습니다."),
+        "message": str(res.get("message") or f"운영 서버({base_url})에 {name} 백업을 복원했습니다."),
     }
 
 

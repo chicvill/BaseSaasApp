@@ -106,11 +106,11 @@
     const E = Bass.escapeHtml;
     const isLocal = Boolean(bkMeta && bkMeta.is_local);
     if (!isLocal) {
-      // 이미 Coolify 운영 서버에 접속 중: 서버 내부 백업으로 즉시 안전 복원
-      const body = R3.openModal("☁️ 복원 - Coolify 서버", `
+      // 이미 운영 서버에 접속 중: 서버 내부 백업으로 즉시 안전 복원
+      const body = R3.openModal("☁️ 복원 - 운영 서버", `
         <div style="font-size:13.5px;line-height:1.65;color:#1e293b;">
           <div style="padding:10px 12px;border-radius:10px;background:#fffbeb;border:1px solid #fcd34d;color:#78350f;margin-bottom:10px;">
-            <strong>대상 서버:</strong> Coolify 운영 서버 (<code>${E(window.location.host)}</code>)<br>
+            <strong>대상 서버:</strong> 운영 서버 (<code>${E(window.location.host)}</code>)<br>
             <strong>복원 백업:</strong> <code>${E(name)}</code><br>
             복원 직전 현재 운영 데이터는 서버에 <strong>자동 안전 백업</strong>됩니다.
           </div>
@@ -118,7 +118,7 @@
           <input id="bkCoolYes" class="bass-input" placeholder="YES" autocomplete="off" style="width:100%;min-height:44px;">
           <div id="bkModalMsg" style="margin-top:8px;font-size:13px;color:var(--err);"></div>
           <div class="bass-row" style="gap:8px;margin-top:12px;">
-            <button id="btnExecCoolRestore" class="bass-btn bass-btn--primary" type="button" style="flex:1;min-height:46px;">☁️ Coolify 서버에 복원</button>
+            <button id="btnExecCoolRestore" class="bass-btn bass-btn--primary" type="button" style="flex:1;min-height:46px;">☁️ 운영 서버에 복원</button>
             <button id="btnCancelBkModal" class="bass-btn" type="button" style="min-height:46px;">취소</button>
           </div>
         </div>`);
@@ -137,27 +137,27 @@
           Bass.updateAppAlert("success", r.message, summary);
           if (A.refresh) await A.refresh();
           else await renderOpsTab();
-          showBackupResult(true, "Coolify 서버 복원 완료", `${E(summary)}${r.pre_backup ? `<br>직전 안전 백업: <code>${E(r.pre_backup)}</code>` : ""}`);
-        }, "Coolify 복원 중... ⏳");
+          showBackupResult(true, "운영 서버 복원 완료", `${E(summary)}${r.pre_backup ? `<br>직전 안전 백업: <code>${E(r.pre_backup)}</code>` : ""}`);
+        }, "운영 서버 복원 중... ⏳");
       });
       return;
     }
 
-    // 로컬 Test 서버(8080)에 접속 중: 2_Coolify에_복원.bat 와 동일하게 원격 Coolify 서버로 인증 업로드 복원
+    // 로컬 Test 서버(8080)에 접속 중: 2_Coolify에_복원.bat 와 동일하게 원격 운영 서버로 인증 업로드 복원
     let pendingMfaTicket = "";
     const defUrl = (bkMeta && bkMeta.default_coolify_url) || "https://saas.34.31.10.12.sslip.io";
     const defId = (bkMeta && bkMeta.default_coolify_admin_id) || "admin";
     const hasSavedPw = Boolean(bkMeta && bkMeta.has_saved_coolify_pw);
     const hasBackupKey = Boolean(bkMeta && bkMeta.has_saved_backup_key);
-    const body = R3.openModal("☁️ 복원 - Coolify 서버", `
+    const body = R3.openModal("☁️ 복원 - 운영 서버", `
       <div style="font-size:13.5px;line-height:1.6;color:#1e293b;">
         <div style="padding:10px 12px;border-radius:10px;background:#fffbeb;border:1px solid #fcd34d;color:#78350f;margin-bottom:10px;">
-          선택한 백업(<code>${E(name)}</code>)을 원격 <strong>Coolify 운영 서버</strong>에 전송해 복원합니다.<br>
-          복원 직전 Coolify 서버에 자동 안전 백업이 먼저 생성됩니다.
+          선택한 백업(<code>${E(name)}</code>)을 원격 <strong>운영 서버</strong>에 전송해 복원합니다.<br>
+          복원 직전 운영 서버에 자동 안전 백업이 먼저 생성됩니다.
         </div>
         <div style="display:grid;gap:8px;">
           <div>
-            <label for="bkCoolUrl" style="display:block;font-weight:700;font-size:12.5px;margin-bottom:3px;">Coolify 서버 주소</label>
+            <label for="bkCoolUrl" style="display:block;font-weight:700;font-size:12.5px;margin-bottom:3px;">운영 서버 주소</label>
             <input id="bkCoolUrl" class="bass-input" value="${E(defUrl)}" style="width:100%;min-height:44px;">
           </div>
           ${hasBackupKey
@@ -176,7 +176,7 @@
                 </div>
               </div>`}
           <div id="bkCoolMfaWrap" style="display:none;">
-            <label for="bkCoolMfa" style="display:block;font-weight:700;font-size:12.5px;margin-bottom:3px;color:#1d4ed8;">🔐 Coolify 2단계 인증(OTP) 6자리 코드</label>
+            <label for="bkCoolMfa" style="display:block;font-weight:700;font-size:12.5px;margin-bottom:3px;color:#1d4ed8;">🔐 운영 서버 2단계 인증(OTP) 6자리 코드</label>
             <input id="bkCoolMfa" class="bass-input" inputmode="numeric" placeholder="인증 앱 6자리 숫자" style="width:100%;min-height:44px;">
           </div>
           <div>
@@ -186,7 +186,7 @@
         </div>
         <div id="bkModalMsg" style="margin-top:8px;font-size:13px;color:var(--err);"></div>
         <div class="bass-row" style="gap:8px;margin-top:12px;">
-          <button id="btnExecCoolPush" class="bass-btn bass-btn--primary" type="button" style="flex:1;min-height:46px;">☁️ Coolify 서버에 복원</button>
+          <button id="btnExecCoolPush" class="bass-btn bass-btn--primary" type="button" style="flex:1;min-height:46px;">☁️ 운영 서버에 복원</button>
           <button id="btnCancelBkModal" class="bass-btn" type="button" style="min-height:46px;">취소</button>
         </div>
       </div>`);
@@ -221,13 +221,13 @@
         }
         R3.closeModal();
         const summary = formatCollectionSummary(r.collections);
-        Bass.updateAppAlert("success", r.message || "Coolify 서버에 복원했습니다.", summary);
+        Bass.updateAppAlert("success", r.message || "운영 서버에 복원했습니다.", summary);
         showBackupResult(
           true,
-          `Coolify 서버(${r.target_url || payload.target_url}) 복원 완료`,
-          `${E(summary)}${r.pre_backup ? `<br>Coolify 직전 안전 백업: <code>${E(r.pre_backup)}</code>` : ""}`
+          `운영 서버(${r.target_url || payload.target_url}) 복원 완료`,
+          `${E(summary)}${r.pre_backup ? `<br>운영 서버 직전 안전 백업: <code>${E(r.pre_backup)}</code>` : ""}`
         );
-      }, "Coolify 전송 · 복원 중... ⏳");
+      }, "운영 서버 전송 · 복원 중... ⏳");
     });
   }
 
@@ -275,7 +275,7 @@
       return;
     }
 
-    // Coolify 운영 서버에 접속 중: 실행 중인 로컬 8080 서버로 직접 전송 복원 (꺼져 있으면 Downloads에 자동 저장 + .bat 안내)
+    // 운영 서버에 접속 중: 실행 중인 로컬 8080 서버로 직접 전송 복원 (꺼져 있으면 Downloads에 자동 저장 + .bat 안내)
     const defTestUrl = (bkMeta && bkMeta.local_test_url) || "http://localhost:8080";
     const body = R3.openModal("🧪 복원 - Test용 서버 (로컬 8080)", `
       <div style="font-size:13.5px;line-height:1.6;color:#1e293b;">
@@ -385,7 +385,7 @@
     mn.setAttribute("role", "menu");
     mn.innerHTML = `
       <div class="bk-ctx-head">📦 ${Bass.escapeHtml(name)}</div>
-      <button type="button" class="bk-ctx-item" role="menuitem" data-bk-act="restore-coolify">☁️ 복원 - Coolify 서버</button>
+      <button type="button" class="bk-ctx-item" role="menuitem" data-bk-act="restore-coolify">☁️ 복원 - 운영 서버</button>
       <button type="button" class="bk-ctx-item" role="menuitem" data-bk-act="restore-test">🧪 복원 - Test용 서버 (로컬 8080)</button>
       <button type="button" class="bk-ctx-item" role="menuitem" data-bk-act="download">⬇️ PC로 내려받기</button>
       <div class="bk-ctx-sep"></div>
@@ -433,7 +433,7 @@
               Bass.updateAppAlert(
                 "warning",
                 "서버에 새 백업 삭제·복원 API가 아직 반영되지 않았습니다.",
-                "로컬 8080 서버 창에서 Ctrl+C로 종료 후 다시 실행해 주세요. (Coolify 서버는 푸시 후 재배포 필요)"
+                "로컬 8080 서버 창에서 Ctrl+C로 종료 후 다시 실행해 주세요. (운영 서버는 푸시 후 재배포 필요)"
               );
               return;
             }
@@ -558,9 +558,9 @@
     const body = R3.openModal("🚑 깨어진 서버 데이터 복구 (외부 백업 파일)", `
       <div style="font-size:13.5px;line-height:1.6;color:#1e293b;">
         <div style="padding:10px 12px;border-radius:10px;background:${isLocal ? "#eff6ff" : "#fffbeb"};border:1px solid ${isLocal ? "#bfdbfe" : "#fcd34d"};color:${isLocal ? "#1e3a8a" : "#78350f"};margin-bottom:10px;">
-          <strong>대상 서버:</strong> ${isLocal ? `🧪 Test용 서버 (${E(window.location.host)} · Coolify 원본 격리)` : `☁️ Coolify 운영 서버 (${E(window.location.host)})`}<br>
+          <strong>대상 서버:</strong> ${isLocal ? `🧪 Test용 서버 (${E(window.location.host)} · 운영 원본 격리)` : `☁️ 운영 서버 (${E(window.location.host)})`}<br>
           서버 장애·초기화 등으로 내부 백업 목록이 깨졌을 때, PC(<code>Downloads</code>·USB 등)에 따로 보관해 둔 <code>.tar.gz</code> 파일로 <strong>서버를 끄지 않고 긴급 복구</strong>합니다.<br>
-          <span style="font-size:12px;">※ 평소 Coolify ↔ PC 동기화는 아래 백업 목록의 <strong>[복원 - Test용 서버 / Coolify 서버]</strong> 버튼을 사용하세요.</span>
+          <span style="font-size:12px;">※ 평소 운영 서버 ↔ PC 동기화는 아래 백업 목록의 <strong>[복원 - Test용 서버 / 운영 서버]</strong> 버튼을 사용하세요.</span>
         </div>
         <div style="display:grid;gap:10px;">
           <div>
@@ -647,19 +647,19 @@
     const defId = (bkMeta && bkMeta.default_coolify_admin_id) || "admin";
     const hasSavedPw = Boolean(bkMeta && bkMeta.has_saved_coolify_pw);
     const hasBackupKey = Boolean(bkMeta && bkMeta.has_saved_backup_key);
-    const body = R3.openModal("☁️ Coolify 현재 상태 백업하기", `
+    const body = R3.openModal("☁️ 운영 서버 현재 상태 백업하기", `
       <div style="font-size:13.5px;line-height:1.6;color:#1e293b;">
         <div style="padding:10px 12px;border-radius:10px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;margin-bottom:10px;">
-          <strong>Coolify 운영 서버</strong>의 현재 데이터를 읽기 전용으로 백업(<code>.tar.gz</code>)해 목록에 추가합니다. (원본 데이터 변경 없음)
+          <strong>운영 서버</strong>의 현재 데이터를 읽기 전용으로 백업(<code>.tar.gz</code>)해 목록에 추가합니다. (원본 데이터 변경 없음)
         </div>
         <div style="display:grid;gap:8px;">
           <div>
-            <label for="bkPullUrl" style="display:block;font-weight:700;font-size:12.5px;margin-bottom:3px;">Coolify 서버 주소</label>
+            <label for="bkPullUrl" style="display:block;font-weight:700;font-size:12.5px;margin-bottom:3px;">운영 서버 주소</label>
             <input id="bkPullUrl" class="bass-input" value="${E(defUrl)}" style="width:100%;min-height:44px;">
           </div>
           <div>
             <label for="bkPullKey" style="display:block;font-weight:700;font-size:12.5px;margin-bottom:3px;">🔑 전용 백업 키 (<code>RENT3_BACKUP_KEY</code> · 권장, 비밀번호 불필요)</label>
-            <input id="bkPullKey" name="r3_pull_bkey" class="bass-input" type="text" autocomplete="off" spellcheck="false" placeholder="${hasBackupKey ? "coolify.env에 저장된 키 사용" : "Coolify 환경변수 RENT3_BACKUP_KEY 값 입력"}" style="width:100%;min-height:44px;">
+            <input id="bkPullKey" name="r3_pull_bkey" class="bass-input" type="text" autocomplete="off" spellcheck="false" placeholder="${hasBackupKey ? "coolify.env에 저장된 키 사용" : "운영 서버 환경변수 RENT3_BACKUP_KEY 값 입력"}" style="width:100%;min-height:44px;">
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
             <div>
@@ -675,7 +675,7 @@
             </div>
           </div>
           <div id="bkPullMfaWrap" style="display:${pendingMfaTicket ? "block" : "none"};">
-            <label for="bkPullMfa" style="display:block;font-weight:700;font-size:12.5px;margin-bottom:3px;color:#1d4ed8;">🔐 Coolify 2단계 인증(OTP) 6자리 코드</label>
+            <label for="bkPullMfa" style="display:block;font-weight:700;font-size:12.5px;margin-bottom:3px;color:#1d4ed8;">🔐 운영 서버 2단계 인증(OTP) 6자리 코드</label>
             <input id="bkPullMfa" class="bass-input" inputmode="numeric" placeholder="인증 앱 6자리 숫자" style="width:100%;min-height:44px;">
           </div>
           <label style="display:flex;align-items:center;gap:8px;min-height:40px;font-size:12.5px;color:#334155;">
@@ -685,7 +685,7 @@
         </div>
         <div id="bkModalMsg" style="margin-top:8px;font-size:13px;color:${pendingMfaTicket ? "#1d4ed8" : "var(--err)"};">${E((preMfa && preMfa.message) || "")}</div>
         <div class="bass-row" style="gap:8px;margin-top:12px;">
-          <button id="btnExecPullCoolify" class="bass-btn bass-btn--primary" type="button" style="flex:1;min-height:46px;">💾 Coolify 백업 만들기</button>
+          <button id="btnExecPullCoolify" class="bass-btn bass-btn--primary" type="button" style="flex:1;min-height:46px;">💾 운영 서버 백업 만들기</button>
           <button id="btnCancelBkModal" class="bass-btn" type="button" style="min-height:46px;">취소</button>
         </div>
       </div>`);
@@ -717,10 +717,10 @@
         }
         R3.closeModal();
         const createdName = (r.backup && r.backup.name) || "";
-        Bass.updateAppAlert("success", r.message || "Coolify 백업을 만들었습니다.");
+        Bass.updateAppAlert("success", r.message || "운영 서버 백업을 만들었습니다.");
         const freshMeta = await renderOpsTab(createdName);
-        showBackupResult(true, "Coolify 현재 상태 백업 완료", `생성 파일: <code>${E(createdName)}</code>`, createdName, freshMeta || bkMeta);
-      }, "Coolify 백업 가져오는 중... ⏳");
+        showBackupResult(true, "운영 서버 현재 상태 백업 완료", `생성 파일: <code>${E(createdName)}</code>`, createdName, freshMeta || bkMeta);
+      }, "운영 서버 백업 가져오는 중... ⏳");
     });
   }
 
@@ -730,7 +730,7 @@
       btnUpRestore.addEventListener("click", () => openUploadFileRestoreModal(bkMeta));
     }
     document.getElementById("btnBkRun").addEventListener("click", function () {
-      // 로컬 8080에서도 '백업하기'는 항상 Coolify 운영 서버 현재 상태를 백업(.tar.gz)한다
+      // 로컬 8080에서도 '백업하기'는 항상 운영 서버 현재 상태를 백업(.tar.gz)한다
       if (bkMeta && bkMeta.is_local) {
         if (!bkMeta.has_saved_backup_key && !bkMeta.has_saved_coolify_pw) {
           openPullCoolifyBackupModal(bkMeta, null);
@@ -744,9 +744,9 @@
               return;
             }
             const createdName = (r.backup && r.backup.name) || "";
-            Bass.updateAppAlert("success", r.message || "Coolify 백업을 만들었습니다.");
+            Bass.updateAppAlert("success", r.message || "운영 서버 백업을 만들었습니다.");
             const freshMeta = await renderOpsTab(createdName);
-            showBackupResult(true, "Coolify 현재 상태 백업 완료", `생성 파일: <code>${Bass.escapeHtml(createdName)}</code>`, createdName, freshMeta || bkMeta);
+            showBackupResult(true, "운영 서버 현재 상태 백업 완료", `생성 파일: <code>${Bass.escapeHtml(createdName)}</code>`, createdName, freshMeta || bkMeta);
           } catch (err) {
             if (err && /비밀번호|인증|로그인|키/.test(err.message || "")) {
               const fullMsg = err.hint ? `${err.message} (${err.hint})` : err.message;
@@ -758,7 +758,7 @@
             }
             throw err;
           }
-        }, "Coolify 백업 가져오는 중... ⏳");
+        }, "운영 서버 백업 가져오는 중... ⏳");
         return;
       }
       Bass.withLock(this, async () => {
@@ -767,9 +767,9 @@
         Bass.updateAppAlert(r.verify.ok ? "success" : "warning", r.message);
         const freshMeta = await renderOpsTab(createdName);
         if (createdName) {
-          showBackupResult(true, "Coolify 백업 완료", `생성 파일: <code>${Bass.escapeHtml(createdName)}</code>`, createdName, freshMeta || bkMeta);
+          showBackupResult(true, "운영 서버 백업 완료", `생성 파일: <code>${Bass.escapeHtml(createdName)}</code>`, createdName, freshMeta || bkMeta);
         }
-      }, "Coolify 백업 생성 중... ⏳");
+      }, "운영 서버 백업 생성 중... ⏳");
     });
     elTabContent.querySelectorAll("[data-bk-more]").forEach((btn) => {
       btn.addEventListener("click", (e) => {
@@ -977,14 +977,14 @@
           <div>
             <h3 style="margin:0;">🛟 Data Pool 백업 · 복원</h3>
             <div class="bass-muted" style="font-size:12.5px;margin-top:4px;line-height:1.5;">
-              현재 서버: <strong>${bk.is_local ? `🧪 Test용 서버 (로컬 8080 · ${Bass.escapeHtml(bk.pool_folder || "coolify_live")} · Coolify 원본 격리)` : "☁️ Coolify 운영 서버"}</strong>
-              ${!bk.is_local ? (bk.server_backup_key_configured ? ' · <span style="color:#065f46;font-weight:700;">🔑 전용 키 적용됨</span>' : ' · <span style="color:#b45309;font-weight:700;">⚠️ 전용 키 미적용 (Redeploy 필요)</span>') : ""}
+              현재 서버: <strong>${bk.is_local ? `🧪 Test용 서버 (로컬 8080 · ${Bass.escapeHtml(bk.pool_folder || "coolify_live")} · 운영 원본 격리)` : "☁️ 운영 서버"}</strong>
+              ${!bk.is_local ? (bk.server_backup_key_configured ? ' · <span style="color:#065f46;font-weight:700;">🔑 전용 키 적용됨</span>' : ' · <span style="color:#b45309;font-weight:700;">⚠️ 전용 키 미적용 (서버 설정 필요)</span>') : ""}
               ${bk.pool_revision ? ` · Pool <strong>v${Bass.escapeHtml(bk.pool_revision)}</strong>` : ""}
               · 최근 ${bk.keep}개 보관 · 각 항목의 <strong>⋯</strong>에서 복원·삭제
             </div>
           </div>
           <div class="bass-row" style="gap:8px;flex-wrap:wrap;">
-            <button id="btnBkRun" class="bass-btn bass-btn--primary" type="button" style="min-height:44px;padding:0 18px;font-weight:800;">💾 Coolify 백업하기</button>
+            <button id="btnBkRun" class="bass-btn bass-btn--primary" type="button" style="min-height:44px;padding:0 18px;font-weight:800;">💾 운영 서버 백업하기</button>
             <button id="btnBkUploadRestore" class="bass-btn" type="button" style="min-height:44px;padding:0 14px;font-weight:700;">🚑 깨어진 서버 데이터 복구</button>
           </div>
         </div>
