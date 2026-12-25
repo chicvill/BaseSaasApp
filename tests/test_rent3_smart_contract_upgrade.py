@@ -1905,8 +1905,8 @@ class TestRent3SmartContractUpgrade(unittest.TestCase):
             "/ai-query?branch=",
         ):
             self.assertIn(needle, ledger_js, needle)
-        self.assertLess(ledger_js.index('id="bankSmsGo"'), ledger_js.index('id="lessorAiCard"'))
-        self.assertLess(ledger_js.index('id="lessorAiCard"'), ledger_js.index('id="roomListFold"'))
+        # AI 조회는 첫 화면이 아니라 퀵 메뉴에서 여는 창에 있다
+        self.assertGreater(ledger_js.index('id="lessorAiCard"'), ledger_js.index("function showLessorAiModal"))
 
     def test_17_web_push_vapid_encryption_subscription_and_triggers(self):
         """RFC 8291/8292 웹 푸시 암호화·VAPID 서명·구독 API 및 계약 요청/입금 이체 알림/1:1 채팅 푸시 트리거를 검증한다."""

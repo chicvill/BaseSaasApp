@@ -22,6 +22,7 @@
     { title: "기본 업무", items: [
       { label: "💰 수납 현황 · 입금 문자 처리", tab: "ledger" },
       { label: "💸 지출경비 입력", id: "btnExpenseInput" },
+      { label: "🤖 AI 자연어 조회", id: "btnAiQuery" },
       { label: "💬 임차인 채팅 모아보기", tab: "messages" },
     ] },
     { title: "계약", items: [
