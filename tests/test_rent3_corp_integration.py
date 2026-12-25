@@ -618,13 +618,24 @@ class TestRent3CorpIntegration(unittest.TestCase):
         self.assertEqual(self.c.post("/api/rent3_corp/closing/unlock", headers=h_acc, json={"ym": "2026-09", "reason": "수정"}).status_code, 403)
         self.assertEqual(self.c.post("/api/rent3_corp/closing/unlock", headers=self.h, json={"ym": "2026-09", "reason": "누락 영수증 추가"}).status_code, 200)
 
+        # 자산 1건 등록(감가상각 대상) → 04_감가상각.csv와 04b_보증금원장.csv에 실제 데이터 행이 담겨야 한다
+        r_ast = self.c.post("/api/rent3_corp/assets", headers=self.h, json={
+            "name": "시험 본관 건물", "kind": "BUILDING", "acquired_on": "2020-01", "cost": 400_000_000, "life_years": 40,
+        })
+        self.assertEqual(r_ast.status_code, 200, r_ast.text)
+
         # 영수증 포함 세무사 패키지 ZIP 검증
         r_pkg = self.c.get("/api/rent3_corp/package-full?start=2026-01&end=2026-12", headers=self.h)
         self.assertEqual(r_pkg.status_code, 200, r_pkg.text)
         with zipfile.ZipFile(io.BytesIO(r_pkg.content), "r") as zf:
             names = zf.namelist()
-            for req_name in ("02b_임대외매출.csv", "04b_보증금원장.csv", "05b_간주임대료_추정.json", "08_마감체크리스트.json", "MANIFEST_sha256.json"):
+            for req_name in ("02b_임대외매출.csv", "04_감가상각.csv", "04b_보증금원장.csv", "04c_보증금_거래이력.csv", "05b_간주임대료_추정.json", "05c_분기부가세_요약.json", "08_마감체크리스트.json", "MANIFEST_sha256.json"):
                 self.assertIn(req_name, names)
+            dep_csv = zf.read("04_감가상각.csv").decode("utf-8-sig")
+            self.assertIn("시험 본관 건물", dep_csv)
+            self.assertIn("10000000", dep_csv)  # 연 1,000만 원 상각
+            dep_ledger_csv = zf.read("04b_보증금원장.csv").decode("utf-8-sig")
+            self.assertGreaterEqual(len([ln for ln in dep_ledger_csv.splitlines() if ln.strip()]), 2)
             receipt_entries = [n for n in names if n.startswith("receipts/") and n.endswith(".pdf")]
             self.assertGreaterEqual(len(receipt_entries), 1, names)
 

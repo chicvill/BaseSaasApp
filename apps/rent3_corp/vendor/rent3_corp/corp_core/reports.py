@@ -146,6 +146,8 @@ def pnl(store, entity_id: str, start_ym: str, end_ym: str, rules) -> Dict[str, A
         a = account_of(x["category"], amap)
         exp[a["name"]] = exp.get(a["name"], 0) + x["amount"]
         if a["review"]: review.add(a["name"])
+    if store.rows("assets", entity_id):
+        assets.generate_depreciation(store, entity_id, f"{end_ym[:4]}-12")
     dep = sum(d["amount"] for d in store.rows("depreciation", entity_id) if start_ym <= d["fy_end"] <= end_ym)
     other_rev = 0
     if store.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='other_revenues'").fetchone():
@@ -215,7 +217,18 @@ def accountant_package(store, entity_id: str, start_ym: str, end_ym: str, as_of:
     charges = [dict(c) for c in store.rows("charges", entity_id) if start_ym <= c["ym"] <= end_ym]
     pays = [dict(p) for p in store.rows("payments", entity_id) if start_ym <= (p["billing_month"] or "")[:7] <= end_ym]
     exps = [dict(x) for x in store.rows("expenses", entity_id) if start_ym <= x["expense_date"][:7] <= end_ym]
-    deps = [dict(d) for d in store.rows("depreciation", entity_id) if start_ym <= d["fy_end"] <= end_ym]
+    if store.rows("assets", entity_id):
+        assets.generate_depreciation(store, entity_id, f"{end_ym[:4]}-12")
+    asset_info = {a["source_id"]: dict(a) for a in store.rows("assets", entity_id)}
+    deps = [
+        {
+            **dict(d),
+            "asset_name": (asset_info.get(d["asset_source_id"]) or {}).get("name", ""),
+            "kind": (asset_info.get(d["asset_source_id"]) or {}).get("kind", ""),
+        }
+        for d in store.rows("depreciation", entity_id)
+        if start_ym[:4] <= str(d["fy_end"])[:4] <= end_ym[:4]
+    ]
     split_charges = _split_included_vat(store, entity_id, charges, rules)
     ratio = vat.taxable_ratio_from_charges(split_charges, start_ym, end_ym)
     vs = vat.period_summary(
@@ -229,7 +242,7 @@ def accountant_package(store, entity_id: str, start_ym: str, end_ym: str, as_of:
     put("01_청구.csv", _csv(charges, ["contract_source_id", "ym", "rent", "maintenance", "vat", "due", "rule_state", "due_date"]))
     put("02_수납.csv", _csv(pays, ["contract_source_id", "unit_no", "billing_month", "paid_date", "rent_amount", "maintenance_amount", "vat_amount", "total_amount", "kind"]))
     put("03_지출.csv", _csv(exps, ["expense_date", "building_source_id", "unit_no", "category", "title", "amount", "vendor", "evidence_type", "reference_only"]))
-    put("04_감가상각.csv", _csv(deps, ["asset_source_id", "fy_end", "months", "amount", "accumulated", "book_value"]))
+    put("04_감가상각.csv", _csv(deps, ["asset_source_id", "asset_name", "kind", "fy_end", "months", "amount", "accumulated", "book_value"]))
     files["05_부가세_초안.json"] = json.dumps(vs, ensure_ascii=False, indent=2).encode()
     files["06_손익.json"] = json.dumps(pnl(store, entity_id, start_ym, end_ym, rules), ensure_ascii=False, indent=2).encode()
     files["07_미수금연령.json"] = json.dumps(aging(store, entity_id, as_of, rules), ensure_ascii=False, indent=2).encode()

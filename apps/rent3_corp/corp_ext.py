@@ -677,15 +677,25 @@ def build_enhanced_package(
         ["revenue_date", "category", "title", "customer", "supply_amount", "vat_amount", "total_amount", "tax_type", "evidence_type", "memo"],
     )
 
-    # 보증금 원장 CSV & 간주임대료 추정 JSON
+    # 보증금 원장(계약별 잔액표 + 건별 거래이력) CSV & 간주임대료 추정 JSON
     yr = int(start_ym[:4])
     dep_data = deposit_summary(store, entity_id, yr)
     put_csv(
         "04b_보증금원장.csv",
+        dep_data["balances"],
+        ["unit_no", "tenant_name", "status", "vat_target", "start_date", "end_date", "contract_deposit", "received", "refunded", "adjusted", "balance", "unrecorded"],
+    )
+    put_csv(
+        "04c_보증금_거래이력.csv",
         dep_data["events"],
         ["event_date", "unit_no", "tenant_name", "event_type", "amount", "bank_account", "memo"],
     )
     extra["05b_간주임대료_추정.json"] = json.dumps(dep_data["deemed_rent"], ensure_ascii=False, indent=2).encode("utf-8")
+    extra["05c_분기부가세_요약.json"] = json.dumps(
+        quarterly_vat_report(store, entity_id, yr, rules),
+        ensure_ascii=False,
+        indent=2,
+    ).encode("utf-8")
     extra["08_마감체크리스트.json"] = json.dumps(
         closing_checklist(store, entity_id, start_ym, end_ym, pool_dir=pool_dir),
         ensure_ascii=False,
