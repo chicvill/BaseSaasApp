@@ -495,7 +495,7 @@
     const body = openModal("💸 지출경비 입력", `
         <div class="r3-grid">
           <label class="r3-fld">지출일<input id="outDate" class="bass-input" type="date" value="${Bass.escapeHtml(S.dash.today || "")}"></label>
-          <label class="r3-fld">분류<select id="outCat" class="bass-select">${Object.entries(cats).map(([k, v]) => `<option value="${k}">${Bass.escapeHtml(v)}</option>`).join("")}</select></label>
+          <label class="r3-fld">분류<select id="outCat" class="bass-select">${Object.entries(cats).map(([k, v]) => `<option value="${k}"${k === "repair_maint" ? " selected" : ""}>${Bass.escapeHtml(v)}</option>`).join("")}</select></label>
           <label class="r3-fld">적요<input id="outTitle" class="bass-input" placeholder="예: 202호 보일러 수리"></label>
           <label class="r3-fld">금액(원)<input id="outAmt" type="number" inputmode="numeric" min="1" class="bass-input" placeholder="0"></label>
           <label class="r3-fld">증빙유형

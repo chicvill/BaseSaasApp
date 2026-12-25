@@ -2,6 +2,7 @@
 apps/rent_dist/_rent3_core/backup.py — Data Pool 일일 백업 · 검증 · 복구.
 
  - 풀 폴더 전체(JSON, `_events.jsonl`, `uploads/`, 폐기 토큰 목록)를 `.tar.gz` 하나로 묶는다. 백업 폴더 자체는 제외.
+ - 법인 임대 관리 DB(corp.db)와 첨부는 `_corp/` 로 함께 담는다(DB 는 sqlite 백업 API 로 일관된 사본).
  - 저장 위치: `RENT3_BACKUP_DIR`(기본 풀 폴더 안 `_backups`). **풀과 다른 디스크(볼륨)에 두는 것을 권장**한다.
  - 하루 한 번(로그인 때 지연 실행, 스케줄러 없음), 최근 `RENT3_BACKUP_KEEP`(기본 14)개만 남긴다. `RENT3_BACKUP_DAILY=0` 이면 자동 실행을 끈다.
  - 필드 암호화(`MASTER_CRYPTO_KEY`/`RENT3_CRYPTO_KEY`)가 켜져 있으면 백업 안의 파일도 암호화된 그대로다 — **복구하려면 같은 키가 필요하다**.
@@ -14,6 +15,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import ssl
 import tarfile
 import threading
@@ -490,6 +492,56 @@ def push_restore_to_remote(
     }
 
 
+CORP_PREFIX = "_corp"
+
+
+def corp_dir() -> str:
+    """법인 DB·첨부 폴더. 지정값 → 이미 쓰던 data/rent3_corp → 풀 안 `_corp`(풀과 같이 배포 후에도 남는다)."""
+    env = os.getenv("RENT3_CORP_DATA", "").strip()
+    if env:
+        return os.path.abspath(env)
+    legacy = os.path.join(ROOT_DIR, "data", "rent3_corp")
+    if os.path.isfile(os.path.join(legacy, "corp.db")):
+        return legacy
+    return os.path.join(pool().pool_dir, CORP_PREFIX)
+
+
+def _add_corp(tf: tarfile.TarFile, work: str) -> int:
+    """법인 DB 의 일관된 사본과 첨부를 `_corp/` 로 담는다. 법인 DB 가 없으면 아무것도 하지 않는다."""
+    src = os.path.join(corp_dir(), "corp.db")
+    if not os.path.isfile(src):
+        return 0
+    copy = work + ".corp.tmp"
+    a, b = sqlite3.connect(src), sqlite3.connect(copy)
+    try:
+        with b:
+            a.backup(b)
+    finally:
+        a.close()
+        b.close()
+    tf.add(copy, arcname=f"{CORP_PREFIX}/corp.db")
+    os.remove(copy)
+    n = 1
+    att = os.path.join(corp_dir(), "attachments")
+    for cur, _dirs, files in os.walk(att):
+        for f in files:
+            if not f.endswith(".tmp"):
+                full = os.path.join(cur, f)
+                tf.add(full, arcname=f"{CORP_PREFIX}/attachments/" + os.path.relpath(full, att).replace(os.sep, "/"))
+                n += 1
+    return n
+
+
+def _restore_corp(staged: str) -> None:
+    """복원한 `_corp` 는 법인 DB 가 아직 없을 때만 옮긴다(있는 법인 장부는 덮어쓰지 않는다)."""
+    if not os.path.isdir(staged):
+        return
+    dest = corp_dir()
+    if not os.path.isfile(os.path.join(dest, "corp.db")):
+        shutil.copytree(staged, dest, dirs_exist_ok=True)
+    shutil.rmtree(staged, ignore_errors=True)
+
+
 def create() -> Dict[str, Any]:
     # 백업 직전 만료된 체험(demo_*) 데이터 및 잔여 PDF 파일 정리 (백업 크기 누적 방지)
     try:
@@ -503,7 +555,7 @@ def create() -> Dict[str, Any]:
     # 풀 안의 `_backups`(이전 백업 보관함)는 어디에 백업을 저장하든 새 백업에 넣지 않는다.
     # 넣으면 백업이 이전 백업을 품고 계속 불어난다. (복원은 이미 `_backups` 를 무시한다.)
     internal = os.path.abspath(os.path.join(root, "_backups"))
-    skip_dirs = {os.path.abspath(dest), internal}
+    skip_dirs = {os.path.abspath(dest), internal, os.path.abspath(os.path.join(root, CORP_PREFIX)), corp_dir()}
     n_files = 0
     with tarfile.open(tmp, "w:gz") as tf:
         for cur, dirs, files in os.walk(root):
@@ -521,6 +573,7 @@ def create() -> Dict[str, Any]:
                 full = os.path.join(cur, f)
                 tf.add(full, arcname=os.path.relpath(full, root).replace(os.sep, "/"))
                 n_files += 1
+        n_files += _add_corp(tf, final)
     os.replace(tmp, final)
     pruned = prune()
     return {**_info(final), "files": n_files, "pruned": pruned}
@@ -631,6 +684,7 @@ def restore_live(path: str, *, create_pre_backup: bool = True, source_name: str 
 
     try:
         restore(path, staging_dir)
+        _restore_corp(os.path.join(staging_dir, CORP_PREFIX))
         # 혹시 백업 안에 _backups 또는 임시 폴더가 들어 있다면 무시한다
         for skip_name in list(os.listdir(staging_dir)):
             if skip_name == "_backups" or skip_name.startswith(RESTORE_TEMP_PREFIXES):
@@ -654,7 +708,7 @@ def restore_live(path: str, *, create_pre_backup: bool = True, source_name: str 
             try:
                 for name in list(os.listdir(root)):
                     full = os.path.abspath(os.path.join(root, name))
-                    if full in preserve_paths or name.startswith(RESTORE_TEMP_PREFIXES):
+                    if full in preserve_paths or name == CORP_PREFIX or name.startswith(RESTORE_TEMP_PREFIXES):
                         continue
                     shutil.move(full, os.path.join(prev_dir, name))
                     moved_old.append(name)

@@ -4,7 +4,7 @@ apps/rent3_corp/app.py — 법인 임대 관리 (Rent3 Corp) 결합 어댑터 (`
 법인 앱 코드는 별도 저장소(rent3_corp)에 있고, 이미지에는 빌드 시 복사본(vendor/rent3_corp)을 넣는다.
   복사: rent3_corp 저장소에서 `python tools/pack_for_gateway.py` (Dockerfile 의 `COPY . .` 가 vendor 를 함께 가져간다)
   RENT3_CORP_HOME  법인 앱 코드 경로. 없으면 apps/rent3_corp/vendor/rent3_corp, 그것도 없으면 이 저장소 옆의 ../rent3_corp (개발용)
-  RENT3_CORP_DATA  법인 DB·첨부 저장 폴더. 기본 <저장소>/data/rent3_corp — data/ 는 운영에서 이미지 밖에 보존하는 폴더여야 한다(git·docker 제외)
+  RENT3_CORP_DATA  법인 DB·첨부 저장 폴더. 기본은 기존 data/rent3_corp, 없으면 Rent3 풀 안 `_corp`. Rent3 백업에 함께 담긴다
 - 법인 DB 는 Rent3 JSON 풀과 분리된 자체 SQLite(corp.db). Rent3 에 쓰는 것은 승인된 지출 요청의 '지급 완료' 때 지출경비 한 건뿐이다.
 - Rent3 데이터가 바뀌면 법인 화면을 열 때 자동으로 가져온다. 지점이 연결된 법인은 수납·지출을 Rent3 에서만 입력한다
   (법인에서 직접 넣었던 수납의 취소만 법인 화면에서 한다).
@@ -50,6 +50,7 @@ if str(CORP_HOME) not in sys.path:
 
 from adapters.sqlite_store import SqliteStore      # noqa: E402
 from api.app import create_router                  # noqa: E402
+from apps.rent_dist._rent3_core.backup import corp_dir   # noqa: E402
 from corp_core import approvals as ap, audit, auth, entry, rent3_sync  # noqa: E402
 from corp_core import expenses as corp_expenses    # noqa: E402
 from corp_core.expenses import approval_steps       # noqa: E402
@@ -110,7 +111,7 @@ class Rent3CorpApp(BaseSaaSApp):
 
     def __init__(self, base_dir=None):
         super().__init__(base_dir)
-        self.data_dir = os.getenv("RENT3_CORP_DATA") or str(HERE.parents[1] / "data" / "rent3_corp")
+        self.data_dir = corp_dir()
         self.web_dir = os.path.join(self.data_dir, "frontend")
         self.store = None
         self._synced = {}                       # 법인ID → 마지막으로 가져온 Rent3 파일 상태

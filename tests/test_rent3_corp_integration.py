@@ -4,6 +4,7 @@ import os
 import shutil
 import sys
 import tempfile
+from unittest import mock
 import unittest
 
 from fastapi import FastAPI
@@ -245,6 +246,19 @@ class TestRent3CorpIntegration(unittest.TestCase):
         policy = self.c.get("/api/rent3_corp/expense-policy", headers={"Authorization": f"Bearer {token}"}).json()
         self.assertEqual((policy["registered"], policy["threshold"]), (True, 1_000_000))
         self.assertEqual(self.c.get("/api/rent3_corp/expense-policy").status_code, 403)
+
+    def test_z11_rent3_backup_carries_the_corp_db(self):
+        import sqlite3, tarfile
+        from apps.rent_dist._rent3_core import backup
+        with mock.patch.dict(os.environ, {"RENT3_CORP_DATA": self.corp.data_dir, "RENT3_BACKUP_DIR": tempfile.mkdtemp()}):
+            made = backup.create()
+            path = backup.path_for(made["name"])
+            self.assertTrue(backup.verify(path)["ok"])
+            out = tempfile.mkdtemp()
+            backup.restore(path, out)
+        db = sqlite3.connect(os.path.join(out, "_corp", "corp.db"))
+        self.assertGreater(db.execute("SELECT COUNT(*) FROM users").fetchone()[0], 0)
+        db.close()
 
 
 if __name__ == "__main__":
