@@ -165,6 +165,7 @@
     bind("btnTaxVat", () => L.goTaxView("vat"));
     bind("btnTaxIncome", () => L.goTaxView("income"));
     bind("btnTaxExpense", () => L.goTaxView("expense"));
+    bind("btnExpenseInput", () => L.showExpenseModal().catch(Bass.showError));
     bind("btnMgmtFee", () => L.showMgmtFeeModal().catch(Bass.showError));
     bind("btnFeeEvidence", () => L.showFeeEvidenceModal().catch(Bass.showError));
     bind("btnBizRegModal", () => L.showBizRegModal().catch(Bass.showError));
