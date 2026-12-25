@@ -267,6 +267,7 @@
   async function runCorpTask(t) {
     if (t.type === "expense") {
       await L.showExpenseModal();
+      S.corpApprovalId = t.approval_id || 0;
       const put = (id, v) => { const el = document.getElementById(id); if (el && v) el.value = v; };
       const cat = document.getElementById("outCat");
       if (cat && [...cat.options].some((o) => o.value === t.category)) cat.value = t.category;

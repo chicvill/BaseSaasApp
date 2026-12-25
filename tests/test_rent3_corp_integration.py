@@ -67,8 +67,8 @@ class TestRent3CorpIntegration(unittest.TestCase):
             r = self.c.post(url + path, headers=self.h, json=body)
             self.assertEqual(r.status_code, 409, path)
             self.assertIn("임대인 화면", r.json()["detail"])
-        # 결재를 거친 지출은 법인 화면에서 넣는다(입력값 검사는 법인 앱이 한다)
-        self.assertNotEqual(self.c.post(url + "/expenses", headers=self.h, json={"approval_id": 1}).status_code, 409)
+        # 결재 번호가 있어도 지출은 임대인 화면에서 넣고, 결재는 나중에 연결한다
+        self.assertEqual(self.c.post(url + "/expenses", headers=self.h, json={"approval_id": 1}).status_code, 409)
         self.assertEqual(self.c.post(url + "/payments", json={}).status_code, 401)   # 로그인 전에는 법인 앱의 인증이 먼저
 
     def test_3_screen_hides_product_name_and_hands_off_input(self):
@@ -78,6 +78,24 @@ class TestRent3CorpIntegration(unittest.TestCase):
         self.assertNotIn("Rent3에", html)
         self.assertIn("r3_corp_task", html)
         self.assertIn("'자료 가져오기'", html)
+
+    def test_4_spend_first_then_request_approval(self):
+        url = "/api/rent3_corp/expense-approvals"
+        big = Outlay(branch="main", title="옥상 방수", amount=1_500_000, expense_date="2026-10-02", category="repair_maint").save(action="t", app_source="test")
+        small = Outlay(branch="main", title="전구", amount=9000, expense_date="2026-10-02", category="other").save(action="t", app_source="test")
+        d = self.c.get(url, headers=self.h).json()
+        items = {i["expense_id"]: i for i in d["items"]}
+        self.assertEqual(d["threshold"], 1_000_000)
+        self.assertEqual(items[big.id]["status"], "NONE")
+        self.assertNotIn(small.id, items)
+        r = self.c.post(url, headers=self.h, json={"expense_id": big.id})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual({i["expense_id"]: i["status"] for i in self.c.get(url, headers=self.h).json()["items"]}[big.id], "REQUESTED")
+        self.assertEqual(self.c.post(url, headers=self.h, json={"expense_id": big.id}).status_code, 409)
+        big.amount = 1_600_000
+        big.save(action="t", app_source="test")
+        self.assertEqual({i["expense_id"]: i["status"] for i in self.c.get(url, headers=self.h).json()["items"]}[big.id], "AMOUNT_CHANGED")
+        self.assertEqual(self.c.get(url).status_code, 401)
 
 
 if __name__ == "__main__":

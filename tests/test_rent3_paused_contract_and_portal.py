@@ -63,7 +63,7 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertIn("contracts.js?v=20261224a", rl.text)
         self.assertIn("r3_notify.js?v=20261216a", rl.text)
         self.assertIn("r3_chat_hub.js?v=20261216e", rl.text)
-        self.assertIn("app.js?v=20261225f", rl.text)
+        self.assertIn("app.js?v=20261225g", rl.text)
 
         rt = self.client.get("/rent3_tenant/")
         self.assertEqual(rt.status_code, 200)

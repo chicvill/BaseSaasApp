@@ -469,6 +469,17 @@
       const o = (d.outlays || []).find((x) => x.id === row.dataset.id);
       if (o) showOutlayModal(o, cats);
     }));
+    if (S.CORP_ON && elTabContent.querySelector(".outlay-row")) markApprovals().catch(() => {});
+  }
+
+  // 법인 건물: 결재 기준 금액 이상인 지출에 결재 상태를 붙인다
+  async function markApprovals() {
+    const d = await corpApprovals();
+    const label = { NONE: "결재 필요", DRAFT: "결재 작성 중", REQUESTED: "결재 대기", APPROVED: "승인(확정 전)", CONFIRMED: "결재 완료", REJECTED: "결재 반려", CANCELLED: "결재 취소", AMOUNT_CHANGED: "금액 변경 · 다시 결재" };
+    elTabContent.querySelectorAll(".outlay-row").forEach((row) => {
+      const item = d.items.find((i) => i.expense_id === row.dataset.id);
+      if (item && !row.querySelector(".ap-badge")) row.children[1].insertAdjacentHTML("beforeend", `<br><span class="ap-badge bass-badge bass-badge--info">${label[item.status] || Bass.escapeHtml(item.status)}</span>`);
+    });
   }
 
   // 💸 지출경비 입력 창: 하단바와 세무 ▸ 경비·면세에서 함께 쓴다
@@ -540,10 +551,39 @@
         });
         Bass.updateAppAlert("success", res.message);
         S.taxCache = null;
-        closeModal();
+        const eid = res.outlay && res.outlay.id;
+        const pre = Number(S.corpApprovalId || 0);
+        S.corpApprovalId = 0;
+        if (S.CORP_ON && eid && pre) window.sessionStorage.setItem("r3_corp_link", JSON.stringify({ expense_id: eid, approval_id: pre }));
+        const limit = S.CORP_ON && eid && !pre ? (await corpApprovals()).threshold : null;
+        if (limit && amount >= limit) askApproval(eid, amount);
+        else closeModal();
         await L.refresh();
       });
     });
+  }
+
+  // 법인 건물의 결재 기준 금액과 지출별 결재 상태. 법인 앱에 로그인할 수 없으면 기준 금액만 기본값(100만 원)으로 쓴다
+  async function corpApprovals() {
+    try {
+      const sso = await (await fetch("/api/rent3_corp/sso/exchange", { method: "POST", headers: { Authorization: `Bearer ${window.localStorage.getItem("bass_token")}` } })).json();
+      if (!sso.token) throw new Error("법인 앱에 연결되지 않은 계정");   // 토큰 없이 조회하면 401 이 임대인 화면까지 로그아웃시킨다
+      const res = await fetch("/api/rent3_corp/expense-approvals", { headers: { Authorization: `Bearer ${sso.token}` } });
+      if (res.ok) return await res.json();
+    } catch (_) {}
+    return { threshold: 1000000, items: [] };
+  }
+
+  function askApproval(expenseId, amount) {
+    const body = openModal("📝 결재가 필요한 지출", `
+        <p style="font-size:15px;line-height:1.7;"><strong>지출은 저장됐습니다.</strong><br>${fmtWon(amount)}은 결재가 필요한 금액입니다.</p>
+        <button id="btnGoApproval" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:48px;">결재 올리기</button>
+        <button id="btnLaterApproval" class="bass-btn" type="button" style="width:100%;min-height:48px;margin-top:8px;">나중에</button>`);
+    body.querySelector("#btnGoApproval").addEventListener("click", () => {
+      window.sessionStorage.setItem("r3_corp_link", JSON.stringify({ expense_id: expenseId }));
+      window.location.assign("/rent3_corp/");
+    });
+    body.querySelector("#btnLaterApproval").addEventListener("click", closeModal);
   }
 
   // 건물 ▸ 부가세 · 소득세 대상 호실 설정 (설정 화면은 이곳 한 곳에만 둔다)

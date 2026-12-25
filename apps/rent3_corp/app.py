@@ -7,17 +7,20 @@ apps/rent3_corp/app.py — 법인 임대 관리 (Rent3 Corp) 결합 어댑터 (`
   RENT3_CORP_DATA  법인 DB·첨부 저장 폴더. 기본 <저장소>/data/rent3_corp — data/ 는 운영에서 이미지 밖에 보존하는 폴더여야 한다(git·docker 제외)
 - 법인 DB 는 Rent3 JSON 풀과 분리된 자체 SQLite(corp.db). Rent3 데이터는 건드리지 않는다.
 - Rent3 데이터가 바뀌면 법인 화면을 열 때 자동으로 가져온다. 지점이 연결된 법인은 수납·지출을 Rent3 에서만 입력한다
-  (결재를 거친 지출과 법인에서 직접 넣었던 수납의 취소는 법인 화면에서 한다).
+  (법인에서 직접 넣었던 수납의 취소만 법인 화면에서 한다).
+- 지출은 먼저 쓰고 결재를 올릴 수 있다(선지출). 결재 기준 금액 이상인 지출은 결재 건과 연결해 상태를 보여 준다.
 - 로그인: Rent3 토큰을 `core.auth.verify_token` 으로 검증하고, 대표가 연결해 둔 법인 사용자로만 들어온다(권한은 법인 역할).
 - 법인 앱 코드를 찾지 못하거나 import 에 실패하면 이 앱만 격리(503)되고 나머지 앱은 정상이다.
 """
+import json
 import logging
 import os
 import sys
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from pydantic import BaseModel
 
 from core import BaseSaaSApp
 from core.auth import verify_token
@@ -38,7 +41,8 @@ if str(CORP_HOME) not in sys.path:
 
 from adapters.sqlite_store import SqliteStore      # noqa: E402
 from api.app import create_router                  # noqa: E402
-from corp_core import rent3_sync                     # noqa: E402
+from corp_core import approvals as ap, audit, auth, rent3_sync  # noqa: E402
+from corp_core.expenses import approval_steps       # noqa: E402
 
 API_BASE = "/api/rent3_corp"
 # 가져오기에 쓰는 Rent3 파일. 하나라도 바뀌면 다시 가져온다.
@@ -47,6 +51,11 @@ ENTER_IN_RENT3 = "수납·지출은 임대인 화면에서 입력해 주세요. 
 # 사용자는 'Rent3' 라는 이름을 모른다. 법인 화면의 문구를 바꾼다(순서대로 적용).
 SCREEN_WORDS = (("Rent3 Corp", "법인 임대 관리"), ("Rent3 가져오기", "자료 가져오기"), ("Rent3", "임대 관리"))
 log = logging.getLogger("rent3_corp")
+
+
+class ExpenseApprovalIn(BaseModel):
+    expense_id: str
+    approval_id: int | None = None             # 미리 받은 결재 건을 연결할 때. 없으면 새로 만들어 요청한다
 
 
 class Rent3CorpApp(BaseSaaSApp):
@@ -118,16 +127,72 @@ class Rent3CorpApp(BaseSaaSApp):
         if not rows or not all((e["source_ref"] or "").strip() for e in rows):
             return
         path = request.url.path[len(API_BASE):] if request.url.path.startswith(API_BASE) else request.url.path
-        blocked = path == "/payments"
+        blocked = path in ("/payments", "/expenses")
         if path == "/payments/void":
             blocked = not request.query_params.get("sid", "").startswith("manual:")
-        elif path == "/expenses":
-            try:
-                blocked = not (await request.json()).get("approval_id")
-            except (ValueError, AttributeError):
-                blocked = False                # 형식 오류는 법인 앱이 알려 준다
         if blocked:
             raise HTTPException(409, ENTER_IN_RENT3)
+
+    def expense_approvals(self, user) -> dict:
+        """결재 기준 금액 이상인 지출과 연결된 결재의 상태."""
+        eid = user["entity_id"]
+        links = {r["ref_source_id"]: r["approval_id"] for r in self.store.db.execute(
+            "SELECT ref_source_id, approval_id FROM manual_links WHERE entity_id=? AND ref_table='expenses' ORDER BY approval_id", (eid,))}
+        see = ap.can(user["role"], "view_amount")
+        items = []
+        for x in self.store.rows("expenses", eid):
+            steps = 0 if x["reference_only"] else approval_steps(x["amount"])["steps"]
+            if not steps:
+                continue
+            aid = links.get(x["source_id"])
+            a = self.store.db.execute("SELECT status, amount FROM approvals WHERE id=?", (aid,)).fetchone() if aid else None
+            status = "NONE" if a is None else "AMOUNT_CHANGED" if a["amount"] != x["amount"] else a["status"]
+            items.append({"expense_id": x["source_id"], "expense_date": x["expense_date"], "title": x["title"],
+                          "amount": x["amount"] if see else None, "steps": steps, "approval_id": aid, "status": status})
+        items.sort(key=lambda i: i["expense_date"], reverse=True)
+        threshold = next((t["min"] for t in self._tiers() if t["steps"]), None)
+        return {"threshold": threshold, "items": items}
+
+    def _tiers(self):
+        return json.loads((CORP_HOME / "config" / "approval_rules.json").read_text(encoding="utf-8"))["expense_tiers"]
+
+    def link_expense_approval(self, user, expense_id: str, approval_id=None) -> dict:
+        eid, name, role = user["entity_id"], user["username"], user["role"]
+        now = datetime.now().isoformat(timespec="seconds")
+        item = next((i for i in self.expense_approvals(user)["items"] if i["expense_id"] == expense_id), None)
+        if item is None:
+            raise HTTPException(404, "결재가 필요한 지출을 찾지 못했습니다.")
+        if item["status"] not in ("NONE", "REJECTED", "CANCELLED", "AMOUNT_CHANGED"):
+            raise HTTPException(409, "이미 결재가 연결된 지출입니다.")
+        if not ap.can(role, "draft"):
+            raise HTTPException(403, f"{role} 은(는) 결재를 올릴 수 없습니다.")
+        amount = next(x["amount"] for x in self.store.rows("expenses", eid) if x["source_id"] == expense_id)
+        try:
+            if approval_id is None:
+                approval_id = ap.create(self.store, eid, "EXPENSE", item["title"], amount, name, role, now,
+                                        ref_table="expenses", ref_source_id=expense_id)
+                ap.request(self.store, approval_id, name, role, now)
+            else:
+                a = self.store.db.execute("SELECT * FROM approvals WHERE id=? AND entity_id=?", (approval_id, eid)).fetchone()
+                if a is None or a["kind"] != "EXPENSE" or a["status"] in ("REJECTED", "CANCELLED") or a["amount"] != amount:
+                    raise HTTPException(400, "같은 금액의 지출 결재 건 번호를 입력하세요.")
+                if self.store.db.execute("SELECT 1 FROM manual_links WHERE approval_id=?", (approval_id,)).fetchone():
+                    raise HTTPException(409, "이미 다른 지출에 사용된 결재 건입니다.")
+        except ap.ApprovalError as e:
+            raise HTTPException(400, str(e))
+        self.store.db.execute("INSERT INTO manual_links (approval_id,entity_id,ref_table,ref_source_id) VALUES (?,?,?,?)",
+                              (approval_id, eid, "expenses", expense_id))
+        audit.append(self.store, eid, now, name, "EXPENSE_APPROVAL_LINK", f"expenses:{expense_id}", None, {"approval_id": approval_id})
+        return {"approval_id": approval_id}
+
+    def _user(self, authorization: str = Header(default="")):
+        token = authorization[7:] if authorization.startswith("Bearer ") else ""
+        u = auth.whoami(self.store, token, datetime.now().isoformat(timespec="seconds"))
+        if not u:
+            raise HTTPException(401, "로그인이 필요합니다.")
+        if u["must_change"]:
+            raise HTTPException(403, "임시 비밀번호입니다. 먼저 비밀번호를 바꿔 주세요.")
+        return u
 
     def get_router(self) -> APIRouter:
         if self.store is None:                 # 로더는 라우터를 on_startup 보다 먼저 요청한다
@@ -139,6 +204,16 @@ class Rent3CorpApp(BaseSaaSApp):
             token_verifier=verify_token,
             rent3_pool=self._rent3_pool_dir(),
         ), dependencies=[Depends(self._rent3_gate)])
+
+        @router.get("/expense-approvals", dependencies=[Depends(self._rent3_gate)])
+        async def list_expense_approvals(u=Depends(self._user)):
+            return self.expense_approvals(u)
+
+        @router.post("/expense-approvals")
+        async def add_expense_approval(b: ExpenseApprovalIn, u=Depends(self._user)):
+            self.auto_sync()
+            return self.link_expense_approval(u, b.expense_id, b.approval_id)
+
         return router
 
     def get_static_dir(self):
