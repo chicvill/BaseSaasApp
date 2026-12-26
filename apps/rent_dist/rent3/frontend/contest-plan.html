@@ -117,13 +117,13 @@
       </div>
       <div class="psst-box">
         <strong>S · Solution (개인 · 등록임대 · 법인 올인원 프로덕트)</strong>
-        ① <strong>1~13단계 사기차단 직거래:</strong> 채팅 개입·4방향 표준계약서·등기부 AI 분석·SHA-256/QR 봉인·잔금 전 3차 재열람·영수 PDF 자동 갱신·전출 후 연말정산 보관<br>
+        ① <strong>1~13단계 사기차단 직거래:</strong> 채팅 개입·4방향 표준계약서·등기부 AI 분석·위변조 방지 지문(SHA-256)·QR 진위 확인·잔금 전 3차 재열람·영수 PDF 자동 갱신·전출 후 연말정산 보관<br>
         ② <strong>지자체 등록 주택임대사업자 (1~3단계):</strong> 국토부 별지 제24호 표준임대차계약서 PDF 자동 생성, 5% 증액 상한 계산기, 보증보험·3개월 변경신고 기한 D-day 자동 추적<br>
         ③ <strong>법인 임대·세무 통합 (<code>rent3_corp</code>):</strong> SSO 단일 로그인·5역할 선결재·감사로그, <strong>주주 전원 서면결의서 A4 PDF</strong>, AI 영수증 OCR·법인카드/은행 CSV 일괄 등록, 23종 경비·임대외매출·보증금/간주임대료·감가상각·4분기 부가세·월 마감 잠금·<strong>세무사 원클릭 ZIP</strong>·D-day 일정 절차 가이드
       </div>
       <div class="psst-box">
         <strong>S · Scale-up (전 계층 수익화 · 플랫폼 확장성)</strong>
-        · <strong>트랙 A (주력):</strong> 개인 임대인 → <strong>지자체 등록 주택임대사업자</strong> → <strong>법인 임대사업자·세무사 협업</strong>으로 ARPU 단계 확장 + <code>BaseSaasApp</code>(29개 앱 검증 SaaS 팩토리)로 건설장비 B2B 월대(<code>apps/equip_rent</code>) 수평 확장<br>
+        · <strong>트랙 A (주력):</strong> 개인 임대인 → <strong>지자체 등록 주택임대사업자</strong> → <strong>법인 임대사업자·세무사 협업</strong>으로 고객당 매출(ARPU)을 단계적으로 확장 + <code>BaseSaasApp</code>(29개 앱 검증 SaaS 팩토리)로 건설장비 B2B 월대(<code>apps/equip_rent</code>) 수평 확장<br>
         · <strong>트랙 B (SW·AI 대회):</strong> <code>BaseSaasApp</code>(Skill-First AI 거버넌스 + 불변 코어) 메인 출품 + Rent3 1호 상용 실증 레퍼런스
       </div>
       <div class="psst-box">
@@ -235,7 +235,7 @@
           </tr>
           <tr style="background:#f0fdf4;">
             <td><strong>2026.12월 2~4주</strong><br><span class="tag tag--done">완료</span></td>
-            <td>등록임대 · 법인(`rent3_corp`) · AI 경비 · 홍보 허브 완성</td>
+            <td>등록임대 · 법인(<code>rent3_corp</code>) · AI 경비 · 홍보 허브 완성</td>
             <td>✅ <strong>지자체 등록 주택임대사업자 1~3단계</strong>(별지 제24호 표준계약서 PDF·5% 상한·보증보험·3개월 신고 D-day)<br>✅ <strong>법인 임대·세무 통합(<code>rent3_corp</code>)</strong>: SSO·5역할 선결재·주주 전원 서면결의서 A4 PDF·23종 경비·AI 영수증 OCR/CSV·임대외매출·보증금/간주임대료·감가상각·4분기 부가세·월 마감 잠금·세무사 원클릭 ZIP·D-day 절차 가이드<br>✅ <strong>(주)시크테스트</strong> 법인 실증 환경·세무사 읽기전용 계정(<code>ct_tax</code>)·세무사 상담자료 및 <strong>홍보 허브(<code>rent3_promo</code>)</strong> 구축 완료</td>
           </tr>
           <tr>
@@ -355,7 +355,7 @@
     </div>
     <div class="qa-item">
       <div class="qa-item__q">Q2. 전자계약서의 법적 효력과 확정일자는 어떻게 되나요?</div>
-      <div class="qa-item__a">「전자문서 및 전자거래 기본법」 및 「민법」상 사인 간 전자계약으로 효력이 있으며 SHA-256 해시·QR 진위 확인으로 위변조를 차단합니다. 확정일자는 서비스가 대체하지 않음을 명확히 고지하고 입주 당일 주민센터·등기소에서 A4 인쇄본으로 즉시 받도록 안내합니다.</div>
+      <div class="qa-item__a">「전자문서 및 전자거래 기본법」 및 「민법」상 사인 간 전자계약으로 효력이 있으며 위변조 방지 디지털 지문(SHA-256)·QR 진위 확인으로 원본 훼손을 차단합니다. 확정일자는 서비스가 대체하지 않음을 명확히 고지하고 입주 당일 주민센터·등기소에서 A4 인쇄본으로 즉시 받도록 안내합니다.</div>
     </div>
     <div class="qa-item">
       <div class="qa-item__q">Q3. AI(Gemini)가 등기부등본을 잘못 읽으면 책임은 어떻게 되나요?</div>
@@ -379,7 +379,7 @@
     </div>
     <div class="qa-item">
       <div class="qa-item__q">Q8. 법인 임대사업자 관리(<code>rent3_corp</code>)는 기존 회계·ERP 프로그램과 무엇이 다른가요?</div>
-      <div class="qa-item__a">일반 ERP는 회계 지식이 없는 소규모·가족 임대법인이 쓰기 어렵고 임대차 현장 데이터와 단절되어 있습니다. <code>rent3_corp</code>는 Rent3의 계약·수납·지출을 <strong>단일 입력·자동 연동</strong>하면서 5역할 권한·금액별 선결재·<strong>주주 전원 서면결의서 A4 PDF</strong>·AI 영수증 OCR·감가상각·보증금/간주임대료·4분기 부가세·월 마감 잠금·<strong>세무사 읽기전용 계정 &amp; 원클릭 ZIP(SHA-256)</strong>을 한 화면에 통합했습니다.</div>
+      <div class="qa-item__a">일반 ERP는 회계 지식이 없는 소규모·가족 임대법인이 쓰기 어렵고 임대차 현장 데이터와 단절되어 있습니다. <code>rent3_corp</code>는 Rent3의 계약·수납·지출을 <strong>단일 입력·자동 연동</strong>하면서 5역할 권한·금액별 선결재·<strong>주주 전원 서면결의서 A4 PDF</strong>·AI 영수증 OCR·감가상각·보증금/간주임대료·4분기 부가세·월 마감 잠금·<strong>세무사 읽기전용 계정 &amp; 위변조 검증(SHA-256) 원클릭 ZIP</strong>을 한 화면에 통합했습니다.</div>
     </div>
 
     <div class="note-box" style="margin-top:12px;">
