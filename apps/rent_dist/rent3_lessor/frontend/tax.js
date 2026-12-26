@@ -542,6 +542,21 @@
     "cleaning", "elevator", "safety_fire", "insurance", "internet_tv",
     "depreciation", "platform_fee",
   ]);
+  const CAT_HINTS = {
+    repair_maint: "💡 단순 수리·개별 보일러 교체·도배는 일반경비(수선비). 승강기·중앙보일러 전면교체 등 대규모 설비는 법인 '자산' 탭(감가상각)에 등록하세요.",
+    salary: "💡 급여·상여·4대보험은 부가세 자동 불공제이며, 법인 임원 보수는 주총·서면결의서 한도 내에서 경비 인정됩니다.",
+    welfare: "💡 임직원 식대·회식·건강검진 등 복리후생비. 건당 3만 원 초과는 법인카드·세금계산서 등 적격증빙이 필요합니다.",
+    congrat_condol: "💡 업무추진비(접대비)·경조사비는 부가세 자동 불공제. 접대비 3만 원 초과는 법인카드 필수, 경조사비는 청첩장·부고장 보관(20만 원 한도).",
+    interest_expense: "💡 대출 이자비용은 금융 면세로 부가세 자동 불공제이며, 법인세·종소세 필요경비로 반영됩니다.",
+    taxes_dues: "💡 재산세·종부세 등 세금과공과는 부가세 자동 불공제입니다(법인세 자체·과태료·가산세는 경비 불인정).",
+    tax_accounting: "💡 세무기장·법무·임대 중개수수료. 상가 임대는 과세전용, 주택 임대는 면세전용 선택(건물 매입 중개비는 '자산' 취득원가 합산).",
+    vehicle: "💡 일반 승용차는 '임직원 전용 자동차보험' 가입 필수(부가세 불공제). 경차·9인승 승합·화물차는 전용보험 면제 및 부가세 공제 가능.",
+    it_software: "💡 서버·클라우드·도메인·SW 구독료. 사업용 카드·세금계산서 수취 시 부가세 공제 가능(과세사업 전용이면 과세전용 선택).",
+    goods_cost: "💡 판매용 PC·부품·장비 매입원가. 세금계산서·법인카드 수취 후 과세전용 선택 시 부가세 100% 매입공제.",
+    insurance: "💡 건물 화재·배상책임보험은 면세로 부가세 자동 불공제이며, 법인세·종소세 경비로 반영됩니다.",
+    depreciation: "💡 법인 건물은 '법인 임대 관리 ▸ 자산' 탭에서 감가상각이 자동 계산되므로 중복 입력하지 마세요.",
+  };
+  const DEFAULT_CAT_HINT = "💡 건당 3만 원 초과 지출은 세금계산서·법인카드·지출증빙 현금영수증 등 적격증빙을 보관하고 영수증 파일을 첨부해 두세요.";
   const renderCatOptions = (cats, selected) => {
     const entries = Object.entries(cats || {});
     const bldg = entries.filter(([k]) => BLDG_CATS.has(k));
@@ -574,6 +589,7 @@
             </select>
           </label>
         </div>
+        <div id="outCatHint" class="bass-muted" style="font-size:12.5px;margin-top:6px;padding:7px 10px;border-radius:8px;background:rgba(37,99,235,0.06);border:1px solid rgba(37,99,235,0.18);line-height:1.5;">${Bass.escapeHtml(CAT_HINTS.repair_maint)}</div>
         <details style="margin-top:8px;">
           <summary style="cursor:pointer;min-height:44px;line-height:44px;font-weight:700;font-size:13px;">거래처 · 부가세 상세 (선택)</summary>
           <div class="r3-grid">
@@ -605,6 +621,13 @@
           <button id="btnOutlayGoAi" class="bass-btn" type="button" style="min-height:48px;">🤖 영수증 AI</button>
           <button id="btnOutlayGoCsv" class="bass-btn" type="button" style="min-height:48px;">📂 CSV/엑셀</button>
         </div>`);
+    const outCatSel = body.querySelector("#outCat");
+    const outCatHint = body.querySelector("#outCatHint");
+    if (outCatSel && outCatHint) {
+      outCatSel.addEventListener("change", () => {
+        outCatHint.textContent = CAT_HINTS[outCatSel.value] || DEFAULT_CAT_HINT;
+      });
+    }
     body.querySelector("#btnOutlayGoAi").addEventListener("click", () => showExpenseImportModal("ocr", cats).catch(Bass.showError));
     body.querySelector("#btnOutlayGoCsv").addEventListener("click", () => showExpenseImportModal("csv", cats).catch(Bass.showError));
     body.querySelector("#btnAddOutlay").addEventListener("click", function () {

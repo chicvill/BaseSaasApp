@@ -726,6 +726,36 @@ class TestRent3CorpIntegration(unittest.TestCase):
             bldg.save(action="test_restore_rooms", app_source="test")
             self.c.get("/api/rent3_corp/ledger", headers=self.h)
 
+    def test_z17_usability_polish_and_contest_plan_sync(self):
+        """법인·임대인 UX 개선(한글화·절차가이드·자산등록·부가세미리보기·지출힌트)과 공모전 계획서 동기화를 검증한다."""
+        with open(os.path.join(self.corp.web_dir, "index.html"), encoding="utf-8") as f:
+            corp_html = f.read()
+        for needle in (
+            "r3GoLessor",
+            "임대인 화면",
+            "r3ToggleCalStep",
+            "CAL_PROCEDURES",
+            "r3AddAsset",
+            "r3PreviewOtherRev",
+            "EVID_KO",
+            "INV_ST_KO",
+            "ASSET_KIND_KO",
+        ):
+            self.assertIn(needle, corp_html, needle)
+
+        with open("apps/rent_dist/rent3_lessor/frontend/tax.js", encoding="utf-8") as f:
+            tax_js = f.read()
+        for needle in ("outCatHint", "CAT_HINTS", "DEFAULT_CAT_HINT"):
+            self.assertIn(needle, tax_js, needle)
+
+        with open("docs/공모전/rent3_공모전출품계획.md", encoding="utf-8") as f:
+            md = f.read()
+        with open("apps/rent_dist/rent3/frontend/contest-plan.html", encoding="utf-8") as f:
+            c_html = f.read()
+        for needle in ("2026-12-26", "rent3_corp", "주택임대사업자", "주주 전원 서면결의서"):
+            self.assertIn(needle, md, f"md missing {needle}")
+            self.assertIn(needle, c_html, f"contest-plan.html missing {needle}")
+
 
 if __name__ == "__main__":
     unittest.main()

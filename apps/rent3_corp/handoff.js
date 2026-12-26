@@ -56,6 +56,27 @@
     if (!w) { const a = document.createElement("a"); a.href = url; a.download = filename || "receipt"; a.click(); }
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   };
+  // 모바일·가독성 보강 스타일 & 헤더 '임대인 화면' 복귀 버튼 주입
+  const st = document.createElement("style");
+  st.textContent = "nav button,button.act,input,select,textarea{font-size:13.5px}button.act{min-height:34px;border:1px solid #cbd5e1;background:#fff;border-radius:6px}button.act:hover{background:#f1f5f9}.r3-tbl-wrap{overflow-x:auto;margin:6px 0}.r3-guide{background:#f8fafc;border:1px solid #cbd5e1;border-left:4px solid #1f3a5f;border-radius:6px;padding:8px 12px;margin:6px 0 10px;font-size:13px;line-height:1.6}.r3-cal-detail{background:#f8fafc;font-size:13px;line-height:1.65;padding:10px 12px}";
+  document.head.appendChild(st);
+  const hdrSpan = document.querySelector("header span");
+  if (hdrSpan && !document.getElementById("r3GoLessor")) {
+    const backBtn = document.createElement("button");
+    backBtn.id = "r3GoLessor";
+    backBtn.textContent = "🏢 임대인 화면";
+    backBtn.style.cssText = "margin-right:8px;padding:4px 10px;border-radius:6px;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.15);color:#fff;cursor:pointer;font-size:13px";
+    backBtn.onclick = async () => {
+      try {
+        const l = await api("/api/rent3");
+        location.href = l && l.branch ? "/rent3_lessor/?branch=" + encodeURIComponent(l.branch) : "/rent3_lessor/";
+      } catch (_) { location.href = "/rent3_lessor/"; }
+    };
+    hdrSpan.prepend(backBtn);
+  }
+  const EVID_KO = { TAX_INVOICE: "전자세금계산서", INVOICE: "계산서(면세)", CARD: "사업용카드", CASH_RECEIPT: "현금영수증", SIMPLE_RECEIPT: "간이·계좌이체", RECEIPT: "영수증", EXEMPT: "면세·경조사", EXEMPT_RECEIPT: "면세·간이", NONE: "증빙 없음" };
+  const INV_ST_KO = { READY: "발급 대상", ISSUED: "발행 완료", HOLD: "보류(정보 확인)", MODIFIED: "수정 발행", CANCELLED: "발행 취소" };
+  const ASSET_KIND_KO = { BUILDING: "건물", LAND: "토지", EQUIPMENT: "설비·기계", STRUCTURE: "구축물" };
   const EXP_CAT_KO = {
     depreciation: "감가상각비", electric_common: "공동 전기료", water_common: "공동 수도료",
     utility_common: "공용 전기·수도·가스", cleaning: "정기 청소비", elevator: "승강기 유지",
@@ -76,18 +97,70 @@
     const rows = d.items.map((i) => "<tr><td>" + esc(i.expense_date) + "</td><td>" + esc(i.title) + "</td><td class=n>" + won(i.amount) + "</td><td>"
       + esc(LABEL[i.status] || i.status) + (i.approval_id ? " <button class=act onclick=\"r3Review(" + i.approval_id + ")\">#" + i.approval_id + " 보기</button>" : "") + "</td><td>"
       + (OPEN.includes(i.status) ? "<button class=act data-eid=\"" + esc(i.expense_id) + "\" onclick=\"r3Approve(this.dataset.eid)\">결재 올리기</button>" : "") + "</td></tr>").join("");
-    const head = rows ? "<h4>결재 대상 지출</h4><table><tr><th>일자</th><th>내용</th><th>금액</th><th>결재</th><th></th></tr>" + rows + "</table><h4>전체 지출</h4>" : "";
+    const head = rows ? "<h4>결재 대상 지출</h4><div class=r3-tbl-wrap><table><tr><th>일자</th><th>내용</th><th>금액</th><th>결재</th><th></th></tr>" + rows + "</table></div><h4>전체 지출</h4>" : "";
     const recCell = (sid) => {
       const fs = rmap[sid] || [];
       if (!fs.length) return "<span class=note>-</span>";
       return fs.map((f) => "<button class=act onclick=\"r3OpenExpReceipt('" + esc(f.source) + "','" + esc(f.outlay_id || sid) + "','" + esc(f.id) + "','" + esc(f.filename).replace(/'/g, "") + "')\">📎 " + esc(f.filename) + "</button>").join(" ");
     };
     const allTbl = exps.length
-      ? "<table><tr><th>일자</th><th>분류</th><th>내용</th><th>금액</th><th>거래처</th><th>증빙</th><th>첨부 파일</th></tr>"
+      ? "<div class=r3-tbl-wrap><table><tr><th>일자</th><th>분류</th><th>내용</th><th>금액</th><th>거래처</th><th>증빙</th><th>첨부 파일</th></tr>"
         + exps.map((x) => "<tr><td>" + esc(x.expense_date) + "</td><td>" + esc(EXP_CAT_KO[x.category] || x.category) + "</td><td>" + esc(x.title) + "</td><td class=n>"
-          + won(x.amount) + "</td><td>" + esc(x.vendor || "-") + "</td><td>" + esc(x.evidence_type) + "</td><td>" + recCell(x.source_id) + "</td></tr>").join("") + "</table>"
-      : "<p class=note>등록된 지출이 없습니다.</p>";
+          + won(x.amount) + "</td><td>" + esc(x.vendor || "-") + "</td><td>" + esc(EVID_KO[x.evidence_type] || x.evidence_type) + "</td><td>" + recCell(x.source_id) + "</td></tr>").join("") + "</table></div>"
+      : "<p class=note>등록된 지출이 없습니다. 임대인 화면 ▸ 💸 지출경비에서 입력하면 자동으로 들어옵니다.</p>";
     return head + allTbl;
+  };
+  SCREENS["세금계산서"] = async () => {
+    const rows = await api("/api/invoices");
+    return "<div class=r3-guide>💡 전자세금계산서 실제 발행은 <b>홈택스</b>(또는 임대인 화면 ▸ 세무 ▸ 홈택스 일괄발급 CSV)에서 진행하며, 이 화면은 발급 대상·보류 사유·발행 완료 현황 확인용입니다.</div>"
+      + (rows.length
+        ? "<div class=r3-tbl-wrap><table><tr><th>귀속월</th><th>거래처</th><th>공급가액</th><th>세액</th><th>상태</th><th>사유 / 안내</th></tr>"
+          + rows.map((r) => "<tr><td>" + esc(r.ym) + "</td><td>" + esc(r.buyer_name || r.contract_source_id) + "</td><td class=n>"
+            + won(r.supply_amount) + "</td><td class=n>" + won(r.tax_amount) + "</td><td><b class=" + (r.status === "ISSUED" ? "ok" : r.status === "HOLD" ? "warn" : "") + ">"
+            + esc(INV_ST_KO[r.status] || r.status) + "</b></td><td class=note>" + esc((JSON.parse(r.reasons_json || "[]")).map((x) => x.msg || x.code).join(" / ") || "-") + "</td></tr>").join("") + "</table></div>"
+        : "<p class=note>세금계산서 대상 내역이 없습니다.</p>");
+  };
+  window.r3AddAsset = async () => {
+    const box = document.getElementById("asMsg");
+    try {
+      await api("/api/assets", {
+        method: "POST",
+        body: JSON.stringify({
+          name: document.getElementById("asName").value,
+          kind: document.getElementById("asKind").value,
+          acquired_on: document.getElementById("asAcq").value,
+          cost: Number(document.getElementById("asCost").value || 0),
+          life_years: Number(document.getElementById("asLife").value || 0) || null,
+        }),
+      });
+      await open("자산");
+      const m = document.getElementById("asMsg");
+      if (m) m.innerHTML = "<p class=ok>자산을 등록했습니다. 손익계산서와 세무사 자료 ZIP 감가상각표에 자동 반영됩니다.</p>";
+    } catch (e) { if (box) box.innerHTML = "<p class=bad>" + esc(e) + "</p>"; }
+  };
+  SCREENS["자산"] = async () => {
+    const a = await api("/api/assets");
+    const canEnter = Boolean(ME && ME.can && ME.can.enter);
+    const guide = "<div class=r3-guide><b>💡 자산 등록 vs 일반 수선비 구분:</b> 건물·토지 취득이나 <b>승강기·중앙보일러 전면 교체</b> 같은 대규모 자본적 지출은 여기 등록해 감가상각합니다. 호실별 보일러 수리·개별 1대 교체·도배 등 일반 수선은 임대인 화면 <b>💸 지출경비(수선비)</b>로 바로 비용 처리하세요.</div>";
+    const form = canEnter
+      ? "<div style='margin:6px 0 10px;display:flex;flex-wrap:wrap;gap:4px;align-items:center'>"
+        + "<input id=asName placeholder='자산명 (예: 본관 건물, 승강기 교체)' style='width:210px'>"
+        + "<select id=asKind><option value=BUILDING>건물 (기본 40년)</option><option value=LAND>토지 (비상각)</option><option value=EQUIPMENT>설비·기계 (예: 10년)</option><option value=STRUCTURE>구축물</option></select>"
+        + "<input id=asAcq placeholder='취득월 2026-01' style='width:115px'>"
+        + "<input id=asCost type=number min=1 placeholder='취득가(원)' style='width:130px'>"
+        + "<input id=asLife type=number min=1 placeholder='내용연수(비우면 기본)' style='width:140px'>"
+        + "<button class=act onclick='r3AddAsset()'>자산 등록</button></div><div id=asMsg></div>"
+      : "<div id=asMsg></div>";
+    const list = a.length
+      ? "<div class=r3-tbl-wrap><table><tr><th>자산명</th><th>구분</th><th>취득월</th><th>내용연수</th><th>취득가</th><th>상각누계</th><th>장부가</th></tr>"
+        + a.map((r) => {
+          const last = r.schedule && r.schedule.length ? r.schedule[r.schedule.length - 1] : null;
+          return "<tr><td><b>" + esc(r.name) + "</b></td><td>" + esc(ASSET_KIND_KO[r.kind] || r.kind) + "</td><td>" + esc(r.acquired_on) + "</td><td>"
+            + (r.kind === "LAND" ? "비상각" : (r.life_years ? r.life_years + "년" : "-")) + "</td><td class=n>" + won(r.cost) + "</td><td class=n>"
+            + won(last ? last.accumulated : 0) + "</td><td class=n><b>" + won(last ? last.book_value : r.cost) + "</b></td></tr>";
+        }).join("") + "</table></div>"
+      : "<p class=note>등록된 자산이 없습니다.</p>";
+    return guide + form + list;
   };
   // 결재 확인: 내용과 증빙을 보고 비밀번호를 다시 넣어 승인하거나 반려한다
   async function reviewScreen(id) {
@@ -500,7 +573,20 @@
     return (m.missing.length ? "<p class=warn>아직 계정이 없는 구성원: <b>" + esc(m.missing.join(", ")) + "</b> — 아래 '새 사용자'에서 만들어 초대해 주세요.</p>" : "") + box.innerHTML;
   };
 
-  // ---- 8) 대시보드 강화: 세무·지배구조 D-day 캘린더 + 보증금·임대외매출 요약 ----
+  // ---- 8) 대시보드 강화: 세무·지배구조 D-day 캘린더(절차 안내 펼침 포함) + 보증금·임대외매출 요약 ----
+  const CAL_PROCEDURES = {
+    "원천세": { steps: "① 매월 급여·인건비 지급 내역을 세무사에게 전달(지급액 0원이면 신고 없음)<br>② 세무사가 홈택스 신고 후 보내준 원천세+지방소득세 납부서를 다음 달 10일까지 법인통장에서 납부<br>③ 앱: 임대인 화면 <b>지출경비 ▸ 급여·상여·4대보험</b>에 기록", tab: "지출" },
+    "부가세": { steps: "① 신고월 10일까지 과세 호실 전자세금계산서 홈택스 발행 완료<br>② 신고월 15일경 <b>보고 탭</b>에서 분기 선택 → 체크리스트 확인 → <b>세무사 자료 ZIP</b> 전달<br>③ 신고월 25일까지 납부서 금액 입금 후 해당 분기 <b>마감 잠금</b> (직전 매출 1.5억 미만 소규모 법인은 예정고지 가능)", tab: "보고" },
+    "면세신고": { steps: "① 법인은 개인처럼 2/10 별도 사업장현황신고 의무는 없고 3월 법인세에 합산됩니다.<br>② 참고용으로 임대인 화면 <b>세무 ▸ 경비·면세</b>에서 주택임대 수입금액 검토표 CSV를 내려받아 3월 결산 시 세무사에게 함께 전달하세요.", tab: "보고" },
+    "임원임기": { steps: "① 임기 만료 전 <b>지배구조 탭 ▸ 회의록(서면결의서) 직접 작성</b>에서 중임/선임 서면결의서 PDF 생성·인감 날인<br>② <b>만료 후 2주 이내</b> 법무사(또는 인터넷등기소)에서 임원 중임·변경 등기 완료 (지연 시 과태료 발생)<br>③ 등기 후 지배구조 탭 임기 갱신", tab: "지배구조" },
+    "지배구조": { steps: "① 3월 중순경 세무사가 작성한 전년도 결산 재무제표 확인<br>② <b>지배구조 탭 ▸ 회의록(서면결의서) 직접 작성</b>에서 <b>결산 승인 + 올해 임원 보수 한도</b> 서면결의서(또는 정기주총 의사록) PDF 생성·날인<br>③ 회사 보관 및 세무사 사본 전달 (임원 급여 경비 인정 필수 근거)", tab: "지배구조" },
+    "법인세": { steps: "① 2월 말~3월 초 <b>보고 탭</b>에서 전년도 연간 <b>세무사 자료 ZIP</b> + 12/31 통장 잔액증명서 + 주총/서면결의서 사본을 세무사에게 전달<br>② 3/31까지 세무사가 보내준 법인세 납부서 입금 후 전년도 <b>마감 잠금</b>", tab: "보고" },
+    "지방세": { steps: "① 3월 법인세 신고 완료 후 세무사가 위택스(지자체)에 법인지방소득세(법인세의 10%) 신고<br>② 4/30까지 전달받은 지방세 납부서 금액을 법인통장에서 납부", tab: "보고" },
+  };
+  window.r3ToggleCalStep = (idx) => {
+    const el = document.getElementById("calStep_" + idx);
+    if (el) el.style.display = el.style.display === "none" ? "" : "none";
+  };
   const baseDash = SCREENS["대시보드"];
   SCREENS["대시보드"] = async () => {
     const yr = new Date().getFullYear();
@@ -516,16 +602,33 @@
       + (orev ? "<div class=card>" + yr + " 임대 외 매출<br><b>" + won(orev.summary.total_supply) + "</b><br><span class=note>" + orev.summary.count + "건</span></div>" : "");
     const uCls = (u) => u === "OVERDUE" || u === "URGENT" ? "bad" : u === "SOON" ? "warn" : "ok";
     const calItems = (cal && cal.items) || [];
-    const calHtml = "<h4>📅 법인 필수 세무 · 지배구조 일정 (D-day)</h4>"
+    const calHtml = "<h4>📅 법인 필수 세무 · 지배구조 일정 (D-day) <span class=note>· 각 일정의 '절차 보기'를 누르면 실행 단계가 펼쳐집니다</span></h4>"
       + (calItems.length
-        ? "<table><tr><th>기한</th><th>D-day</th><th>구분</th><th>일정</th><th>안내</th></tr>"
-          + calItems.slice(0, 12).map((it) => "<tr><td>" + esc(it.due_date) + "</td><td><b class=" + uCls(it.urgency) + ">" + esc(it.dday_label) + "</b></td><td>"
-            + esc(it.category) + "</td><td><b>" + esc(it.title) + "</b></td><td class=note>" + esc(it.detail) + "</td></tr>").join("") + "</table>"
+        ? "<div class=r3-tbl-wrap><table><tr><th>기한</th><th>D-day</th><th>구분</th><th>일정</th><th>안내</th><th>절차</th></tr>"
+          + calItems.slice(0, 12).map((it, idx) => {
+            const proc = CAL_PROCEDURES[it.category];
+            return "<tr><td>" + esc(it.due_date) + "</td><td><b class=" + uCls(it.urgency) + ">" + esc(it.dday_label) + "</b></td><td>"
+              + esc(it.category) + "</td><td><b>" + esc(it.title) + "</b></td><td class=note>" + esc(it.detail) + "</td><td>"
+              + (proc ? "<button class=act onclick='r3ToggleCalStep(" + idx + ")'>절차 ▾</button>" : "-") + "</td></tr>"
+              + (proc ? "<tr id='calStep_" + idx + "' style='display:none'><td colspan=6 class=r3-cal-detail>" + proc.steps
+                + (canAmt ? " <button class=act style='margin-left:8px' onclick=\"show('" + proc.tab + "')\">→ " + proc.tab + " 탭 이동</button>" : "")
+                + "</td></tr>" : "");
+          }).join("") + "</table></div>"
         : "<p class=note>다가오는 세무·지배구조 일정이 없습니다.</p>");
     return baseHtml + (extraCards ? "<div style='margin-top:4px'>" + extraCards + "</div>" : "") + calHtml;
   };
 
   // ---- 4) 기타매출 (SW · PC 판매 · 용역 등 임대 외 매출) ----
+  window.r3PreviewOtherRev = () => {
+    const pv = document.getElementById("orPreview");
+    if (!pv) return;
+    const sup = Number((document.getElementById("orSup") || {}).value || 0);
+    const tx = (document.getElementById("orTax") || {}).value || "TAXABLE";
+    const vRaw = ((document.getElementById("orVat") || {}).value || "").trim();
+    if (!(sup > 0)) { pv.textContent = ""; return; }
+    const vatAmt = tx === "EXEMPT" ? 0 : (vRaw === "" ? Math.round(sup * 0.1) : Number(vRaw));
+    pv.textContent = "💡 자동 계산 미리보기: 공급가액 " + won(sup) + " + 부가세 " + won(vatAmt) + " = 합계 " + won(sup + vatAmt);
+  };
   window.r3AddOtherRev = async () => {
     const box = document.getElementById("orMsg");
     try {
@@ -570,14 +673,14 @@
       ? "<h4>임대 외 매출 등록 (SW · PC 판매 · 용역)</h4><div style='display:flex;flex-wrap:wrap;gap:4px;align-items:center'>"
         + "<input id=orDate type=date value='" + today + "'>"
         + "<select id=orCat>" + catOpts + "</select>"
-        + "<select id=orTax><option value=TAXABLE>과세(부가세 10%)</option><option value=EXEMPT>면세(0%)</option></select>"
+        + "<select id=orTax onchange='r3PreviewOtherRev()'><option value=TAXABLE>과세(부가세 10%)</option><option value=EXEMPT>면세(0%)</option></select>"
         + "<input id=orTitle placeholder='내용 (예: PC 납품 2대)' style='width:190px'>"
         + "<input id=orCust placeholder='거래처' style='width:120px'>"
-        + "<input id=orSup type=number min=1 placeholder='공급가액(원)' style='width:120px'>"
-        + "<input id=orVat type=number min=0 placeholder='부가세(비우면 10%)' style='width:130px'>"
+        + "<input id=orSup type=number min=1 placeholder='공급가액(원)' oninput='r3PreviewOtherRev()' style='width:120px'>"
+        + "<input id=orVat type=number min=0 placeholder='부가세(비우면 10%)' oninput='r3PreviewOtherRev()' style='width:130px'>"
         + "<select id=orEvid><option value=TAX_INVOICE>전자세금계산서</option><option value=CARD>카드매출</option><option value=CASH_RECEIPT>현금영수증</option><option value=OTHER>기타</option></select>"
         + "<input id=orMemo placeholder='메모' style='width:120px'>"
-        + "<button class=act onclick='r3AddOtherRev()'>등록</button></div><div id=orMsg></div>"
+        + "<button class=act onclick='r3AddOtherRev()'>등록</button></div><div id=orPreview class=note style='margin:4px 0'></div><div id=orMsg></div>"
       : "<div id=orMsg></div>";
     const list = d.items.length
       ? "<table><tr><th>일자</th><th>분류</th><th>내용</th><th>거래처</th><th>구분</th><th>공급가액</th><th>부가세</th><th>합계</th>" + (canEnter ? "<th></th>" : "") + "</tr>"
