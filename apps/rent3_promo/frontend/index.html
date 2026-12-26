@@ -784,7 +784,7 @@
           </div>
         </div>
         <div class="top-actions">
-          <button type="button" id="btnAudioGuide" class="btn-chip" aria-pressed="false">🔇 음성안내</button>
+          <button type="button" id="btnAudioGuide" class="btn-chip btn-chip--audio-on" aria-pressed="true">🔊 음성안내 ON</button>
           <button type="button" id="btnInstallPwa" class="btn-chip btn-chip--accent">📲 앱 설치</button>
           <button type="button" id="btnShareHub" class="btn-chip btn-chip--share">🔗 SNS 공유</button>
           <button type="button" id="btnOpenFeedbackHub" class="btn-chip">💡 댓글·개선</button>
@@ -797,14 +797,14 @@
   <main class="shell">
     <div id="app-alert"></div>
     <div id="audioGuideBar" class="audio-guide-bar" role="region" aria-label="음성 및 배경음 안내">
-      <div id="audioGuideInvite" class="audio-guide-row">
+      <div id="audioGuideInvite" class="audio-guide-row" style="display:none;">
         <span>🎧 <strong>잔잔한 배경음</strong>과 하단 메뉴별 <strong>음성 안내</strong>를 켜시겠어요?</span>
         <div class="audio-guide-btns">
           <button type="button" id="btnAudioGuideStart" class="audio-mini-btn audio-mini-btn--pri">🔊 안내 켜기</button>
           <button type="button" id="btnAudioGuideDismiss" class="audio-mini-btn audio-mini-btn--ghost" aria-label="안내 닫기">✕</button>
         </div>
       </div>
-      <div id="audioGuideActive" class="audio-guide-row" style="display:none;">
+      <div id="audioGuideActive" class="audio-guide-row">
         <div class="audio-guide-caption">🔊 <span id="audioGuideCaption"></span></div>
         <div class="audio-guide-btns">
           <button type="button" id="btnAudioReplay" class="audio-mini-btn">🔁 다시 듣기</button>
@@ -1366,7 +1366,7 @@
       });
     })();
   </script>
-  <script src="/rent3_promo/audio_guide.js?v=1"></script>
+  <script src="/rent3_promo/audio_guide.js?v=20261226a"></script>
   <script src="/rent3_promo/app.js?v=8"></script>
 </body>
 </html>

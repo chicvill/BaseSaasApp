@@ -2,13 +2,15 @@
  *
  * 특징:
  *   - 외부 음원/저작권 부담 0: Web Audio API로 잔잔한 로파이 피아노·패드 코드 진행을 실시간 합성한다.
- *   - 브라우저 자동재생(Autoplay) 정책 준수: 기본 OFF 상태이며 사용자가 1회 터치해 켜면 즉시 재생된다.
+ *   - 기본 ON 상태: 처음 방문 시 음성안내가 켜져 있으며, 사용자가 직접 끄면 localStorage에 OFF를 기억한다.
+ *   - 브라우저 자동재생(Autoplay) 정책 대응: 즉시 재생을 시도하고, 브라우저가 첫 제스처 전 소리를 막은 경우 화면의 첫 터치·클릭 즉시 자연스럽게 음성과 배경음을 시작한다.
  *   - 오토 덕킹(Auto-Ducking): 음성 안내가 재생될 때 배경음 볼륨을 부드럽게 낮추고, 끝나면 복원한다.
  *   - 백그라운드 자동 일시정지: 다른 앱/탭으로 전환 시 소리·음성을 즉시 멈춘다.
  */
 (function () {
   "use strict";
 
+  const PREF_ON_KEY = "rent3_promo_audio_on_v1";
   const PREF_DISMISS_KEY = "rent3_promo_audio_banner_dismissed_v1";
 
   const TAB_SCRIPTS = {
@@ -50,7 +52,7 @@
   const NORMAL_GAIN = 0.085;
   const DUCKED_GAIN = 0.028;
 
-  let enabled = false;
+  let enabled = true;
   let bgmMuted = false;
   let currentTab = "registry";
   let audioCtx = null;
@@ -59,6 +61,8 @@
   let chordStep = 0;
   let koVoice = null;
   let speaking = false;
+  let hasSpokenInitial = false;
+  let gestureBound = false;
 
   function pickKoreanVoice() {
     if (!("speechSynthesis" in window)) return null;
@@ -194,6 +198,7 @@
 
     utter.onstart = () => {
       speaking = true;
+      hasSpokenInitial = true;
       if (enabled && !bgmMuted) setTargetGain(DUCKED_GAIN, 0.25);
     };
     const restore = () => {
@@ -259,6 +264,7 @@
   function enable(tabName) {
     if (tabName) currentTab = tabName;
     enabled = true;
+    try { localStorage.setItem(PREF_ON_KEY, "1"); } catch (_) {}
     startBgm();
     renderUi();
     speakForTab(currentTab);
@@ -266,9 +272,39 @@
 
   function disable() {
     enabled = false;
+    try { localStorage.setItem(PREF_ON_KEY, "0"); } catch (_) {}
     stopSpeech();
     stopBgm();
     renderUi();
+  }
+
+  function bindAutoplayUnlock() {
+    if (gestureBound) return;
+    gestureBound = true;
+    const unlock = (ev) => {
+      if (!enabled) {
+        cleanup();
+        return;
+      }
+      const target = ev && ev.target;
+      if (target && target.closest && target.closest("#btnAudioGuide, #btnAudioGuideOff")) {
+        cleanup();
+        return;
+      }
+      cleanup();
+      startBgm();
+      // 탭 버튼 클릭이면 onTabChange가 즉시 해당 탭 음성을 읽으므로 중복 재생 방지
+      const isTabClick = Boolean(target && target.closest && target.closest(".bottom-nav button, [data-tab]"));
+      if (!hasSpokenInitial && !isTabClick) {
+        speakForTab(currentTab);
+      }
+    };
+    const cleanup = () => {
+      document.removeEventListener("pointerdown", unlock, true);
+      document.removeEventListener("keydown", unlock, true);
+    };
+    document.addEventListener("pointerdown", unlock, true);
+    document.addEventListener("keydown", unlock, true);
   }
 
   function toggle() {
@@ -288,6 +324,11 @@
 
   function init(initialTab) {
     if (initialTab && TAB_SCRIPTS[initialTab]) currentTab = initialTab;
+    try {
+      enabled = localStorage.getItem(PREF_ON_KEY) !== "0";
+    } catch (_) {
+      enabled = true;
+    }
     if ("speechSynthesis" in window) {
       koVoice = pickKoreanVoice();
       window.speechSynthesis.addEventListener("voiceschanged", () => {
@@ -335,6 +376,14 @@
     });
 
     renderUi();
+    if (enabled) {
+      // 브라우저 자동재생이 허용된 환경에서는 즉시 시작하고, 차단된 환경에서는 첫 터치/클릭 시 자연스럽게 개시한다.
+      bindAutoplayUnlock();
+      try {
+        startBgm();
+        speakForTab(currentTab);
+      } catch (_) {}
+    }
   }
 
   window.Rent3PromoAudio = {
