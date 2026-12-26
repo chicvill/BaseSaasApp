@@ -14,6 +14,28 @@ class TestRent3PublicData(unittest.TestCase):
         self.assertEqual(codes["ji"], "0045")
         self.assertEqual(codes["umdNm"], "역삼동")
 
+    def test_01b_resolve_incheon_and_admin_dong_normalization(self):
+        # 시크빌(인천 서해구 석남동 507-34) — 법정동코드 28260 + 11000
+        c1 = public_data.resolve_address_codes("인천 서해구 석남동 507-34")
+        self.assertEqual(c1["sigunguCd"], "28260")
+        self.assertEqual(c1["bjdongCd"], "11000")
+        self.assertEqual(c1["bun"], "0507")
+        self.assertEqual(c1["ji"], "0034")
+
+        # 행정동(석남1동) 입력 시 법정동(석남동)으로 자동 정규화
+        c2 = public_data.resolve_address_codes("인천광역시 서해구 석남1동 507-34")
+        self.assertEqual(c2["sigunguCd"], "28260")
+        self.assertEqual(c2["bjdongCd"], "11000")
+        self.assertEqual(c2["umdNm"], "석남동")
+        self.assertEqual(c2["bun"], "0507")
+        self.assertEqual(c2["ji"], "0034")
+
+        # 신비주택(인천 계양구 작전동 868-1) & 선호아트빌(인천 남동구 서창동 734-6)
+        c3 = public_data.resolve_address_codes("인천 계양구 작전동 868-1")
+        self.assertEqual((c3["sigunguCd"], c3["bjdongCd"], c3["bun"], c3["ji"]), ("28245", "10300", "0868", "0001"))
+        c4 = public_data.resolve_address_codes("인천 남동구 서창동 734-6")
+        self.assertEqual((c4["sigunguCd"], c4["bjdongCd"], c4["bun"], c4["ji"]), ("28200", "10500", "0734", "0006"))
+
     def test_02_demo_branch_returns_sample_insight(self):
         res = public_data.listing_public_insight(
             address="서울 강남구 역삼동 123-45",
