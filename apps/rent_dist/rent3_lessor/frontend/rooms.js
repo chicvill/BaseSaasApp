@@ -1290,7 +1290,7 @@
           const qs = new URLSearchParams({
             room_id: picked ? picked.id : "",
             room_no: roomNo,
-            branch: S.branch || "",
+            branch: S.currentBranch || S.branch || "",
           });
           const res = await Bass.api(APP_ID, `/public-data/building-ledger?${qs.toString()}`);
           const bl = (res && res.ledger) || {};
