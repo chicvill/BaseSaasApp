@@ -18,6 +18,11 @@
     ".r3-fb-x{width:32px;height:32px;border-radius:999px;border:1px solid rgba(255,255,255,.38);background:rgba(255,255,255,.16);color:#fff;font-size:15px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex:none}",
     ".r3-fb-body{flex:1 1 auto;overflow-y:auto;padding:12px;background:#f8fafc;display:flex;flex-direction:column;gap:10px}",
     ".r3-fb-card{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:12px;box-shadow:0 2px 8px rgba(15,23,42,.04)}",
+    ".r3-fb-fld{display:grid;gap:4px;flex:1;min-width:120px}",
+    ".r3-fb-lbl{font-size:12px;font-weight:800;color:#475569}",
+    ".r3-fb-sec{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px;padding-top:10px;border-top:1px solid #e2e8f0}",
+    ".r3-fb-sec__title{font-size:13.5px;font-weight:900;color:#334155}",
+    ".r3-fb-empty{text-align:center;color:#64748b;font-size:13px;padding:18px 12px;border:1.5px dashed #cbd5e1;border-radius:12px;background:transparent}",
     ".r3-fb-tabs{display:flex;gap:6px;flex-wrap:wrap;align-items:center}",
     ".r3-fb-pill{border:1px solid #cbd5e1;background:#fff;color:#334155;border-radius:999px;padding:5px 11px;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer;white-space:nowrap}",
     ".r3-fb-pill.is-on{background:#1d4ed8;color:#fff;border-color:#1d4ed8}",
@@ -60,6 +65,9 @@
     sourceApp: "rent3",
     category: "전체",
     writeOpen: true,
+    draftCat: CATEGORIES[0],
+    draftNick: null,
+    draftText: "",
     expandedReplies: {},
     data: null
   };
@@ -145,26 +153,39 @@
     var body = modal.querySelector("#r3FbBody");
     if (!body) return;
 
-    var tabHtml = ["전체"].concat(CATEGORIES).map(function (c) {
-      return '<button type="button" class="r3-fb-pill' + (st.category === c ? " is-on" : "") + '" data-fbcat="' + esc(c) + '">' + esc(c) + "</button>";
-    }).join("");
+    var counts = { "전체": items.length };
+    CATEGORIES.forEach(function (c) { counts[c] = 0; });
+    items.forEach(function (it) { if (counts[it.category] != null) counts[it.category]++; });
+
+    var tabHtml = items.length ? ('<div class="r3-fb-tabs">' + ["전체"].concat(CATEGORIES).map(function (c) {
+      var cnt = counts[c] || 0;
+      return '<button type="button" class="r3-fb-pill' + (st.category === c ? " is-on" : "") + '" data-fbcat="' + esc(c) + '">' + esc(c) + (cnt ? " " + cnt : "") + "</button>";
+    }).join("") + "</div>") : "";
 
     var isVisitor = viewer.role === "visitor";
+    var nickVal = st.draftNick != null ? st.draftNick : (isVisitor ? "" : viewer.name);
+    var showForm = items.length === 0 || st.writeOpen;
     var writeHtml =
       '<div class="r3-fb-card">' +
-        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:' + (st.writeOpen ? "8px" : "0") + ';">' +
-          '<strong style="font-size:14px;color:#0f172a;">✍️ 의견 · 개선 사항 남기기</strong>' +
-          '<button type="button" id="r3FbToggleWrite" class="r3-fb-abtn">' + (st.writeOpen ? "▲ 접기" : "▼ 작성하기") + "</button>" +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:' + (showForm ? "10px" : "0") + ';">' +
+          '<strong style="font-size:14px;color:#0f172a;">✍️ 새 의견 · 개선 사항 남기기</strong>' +
+          (items.length > 0 ? '<button type="button" id="r3FbToggleWrite" class="r3-fb-abtn">' + (st.writeOpen ? "▲ 접기" : "▼ 작성하기") + "</button>" : "") +
         "</div>" +
-        (st.writeOpen ? (
+        (showForm ? (
           '<form id="r3FbForm" class="r3-fb-form">' +
             '<div class="r3-fb-row">' +
-              '<select id="r3FbCat" class="r3-fb-sel" style="flex:1;min-width:120px;">' +
-                CATEGORIES.map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + "</option>"; }).join("") +
-              "</select>" +
-              '<input id="r3FbNick" class="r3-fb-inp" style="flex:1;min-width:120px;" maxlength="24" placeholder="' + (isVisitor ? "닉네임 (선택)" : "작성자 표시명") + '" value="' + esc(isVisitor ? "" : viewer.name) + '"' + (viewer.is_admin ? " readonly" : "") + ">" +
+              '<label class="r3-fb-fld"><span class="r3-fb-lbl">작성 분류</span>' +
+                '<select id="r3FbCat" class="r3-fb-sel">' +
+                  CATEGORIES.map(function (c) { return '<option value="' + esc(c) + '"' + (st.draftCat === c ? " selected" : "") + '>' + esc(c) + "</option>"; }).join("") +
+                "</select>" +
+              "</label>" +
+              '<label class="r3-fb-fld"><span class="r3-fb-lbl">' + (isVisitor ? "닉네임 (선택)" : "작성자 표시명") + "</span>" +
+                '<input id="r3FbNick" class="r3-fb-inp" maxlength="24" placeholder="' + (isVisitor ? "비워두면 '방문자'" : "작성자 표시명") + '" value="' + esc(nickVal) + '"' + (viewer.is_admin ? " readonly" : "") + ">" +
+              "</label>" +
             "</div>" +
-            '<textarea id="r3FbText" class="r3-fb-ta" maxlength="1000" placeholder="불편했던 점, 추가되었으면 하는 기능, 응원 댓글 등을 편하게 남겨 주세요. (개인 전화번호·비밀번호는 적지 마세요)"></textarea>' +
+            '<label class="r3-fb-fld"><span class="r3-fb-lbl">의견 내용</span>' +
+              '<textarea id="r3FbText" class="r3-fb-ta" maxlength="1000" placeholder="불편했던 점, 추가되었으면 하는 기능, 응원 댓글 등을 편하게 남겨 주세요. (개인 전화번호·비밀번호는 적지 마세요)">' + esc(st.draftText || "") + "</textarea>" +
+            "</label>" +
             '<div id="r3FbNotice" class="r3-fb-msg"></div>' +
             '<button type="submit" id="r3FbSubmit" class="r3-fb-submit">등록하기</button>' +
           "</form>"
@@ -224,9 +245,17 @@
             repliesHtml +
           "</article>";
         }).join("")
-      : '<div class="r3-fb-card" style="text-align:center;color:#64748b;font-size:13.5px;padding:26px 12px;">아직 등록된 글이 없습니다. 첫 의견을 남겨 주세요!</div>';
+      : '<div class="r3-fb-empty">' + (items.length === 0 ? "💬 아직 등록된 의견이 없습니다. 위 입력창에서 첫 의견을 남겨 주세요!" : "💬 '" + esc(st.category) + "' 분류에 등록된 글이 없습니다.") + "</div>";
 
-    body.innerHTML = writeHtml + '<div class="r3-fb-tabs">' + tabHtml + "</div>" + listHtml;
+    var listHeaderHtml = '<div class="r3-fb-sec"><span class="r3-fb-sec__title">📋 등록된 의견 목록 (' + filtered.length + '건)</span></div>';
+    body.innerHTML = writeHtml + listHeaderHtml + tabHtml + listHtml;
+
+    var catEl = body.querySelector("#r3FbCat");
+    var nickEl = body.querySelector("#r3FbNick");
+    var textEl = body.querySelector("#r3FbText");
+    if (catEl) catEl.addEventListener("change", function () { st.draftCat = catEl.value; });
+    if (nickEl) nickEl.addEventListener("input", function () { st.draftNick = nickEl.value; });
+    if (textEl) textEl.addEventListener("input", function () { st.draftText = textEl.value; });
 
     var toggleBtn = body.querySelector("#r3FbToggleWrite");
     if (toggleBtn) {
@@ -261,6 +290,7 @@
           body: { category: cat, body: text, author_name: nick, source_app: st.sourceApp }
         }).then(function () {
           st.category = "전체";
+          st.draftText = "";
           return reload("소중한 의견이 등록되었습니다.");
         }).catch(function (err) {
           submitBtn.disabled = false;

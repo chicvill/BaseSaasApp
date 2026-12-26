@@ -213,7 +213,7 @@
     if (fbScriptLoading) return;
     fbScriptLoading = true;
     var sc = document.createElement("script");
-    sc.src = "/shared/ui/r3_feedback.js?v=20261216a";
+    sc.src = "/shared/ui/r3_feedback.js?v=20261226a";
     sc.onload = function () {
       fbScriptLoading = false;
       if (global.R3Feedback && typeof global.R3Feedback.open === "function") {
