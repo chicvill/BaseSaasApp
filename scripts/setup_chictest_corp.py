@@ -30,6 +30,7 @@ CORP_USERS = [
     ("ct_boss", "대표", "ChicBoss2026!"),
     ("ct_dir", "임원", "ChicDir2026!"),
     ("ct_acc", "경리", "ChicAcc2026!"),
+    ("ct_tax", "세무사", "ChicTax2026!"),
 ]
 
 
