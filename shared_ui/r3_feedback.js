@@ -38,6 +38,9 @@
     ".r3-fb-msg.is-err{display:block;background:#fef2f2;color:#991b1b;border:1px solid #fecaca}",
     ".r3-fb-post{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:12px;display:grid;gap:8px}",
     ".r3-fb-meta{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:12px;color:#64748b}",
+    ".r3-fb-meta__r{display:inline-flex;align-items:center;gap:6px;flex:none}",
+    ".r3-fb-delx{width:26px;height:26px;border-radius:999px;border:1px solid #fecaca;background:#fff5f5;color:#b91c1c;font:inherit;font-size:13px;font-weight:900;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;flex:none}",
+    ".r3-fb-delx:hover{background:#fee2e2;border-color:#f87171}",
     ".r3-fb-badges{display:flex;align-items:center;gap:5px;flex-wrap:wrap}",
     ".r3-fb-tag{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:800;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe}",
     ".r3-fb-st{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:800}",
@@ -200,8 +203,8 @@
                 STATUSES.map(function (s) { return '<option value="' + esc(s) + '"' + (p.status === s ? " selected" : "") + ">" + esc(s) + "</option>"; }).join("") +
               "</select>"
             : "";
-          var delHtml = p.can_delete
-            ? '<button type="button" class="r3-fb-abtn r3-fb-abtn--del" data-fbdel="' + esc(p.id) + '">🗑️ 삭제</button>'
+          var delTopHtml = p.can_delete
+            ? '<button type="button" class="r3-fb-delx" data-fbdel="' + esc(p.id) + '" title="이 글 삭제" aria-label="이 글 삭제">✕</button>'
             : "";
           var repliesHtml = rpOpen
             ? '<div class="r3-fb-replies">' +
@@ -229,7 +232,7 @@
                 statusBadge(p.status) +
                 roleBadge(p.author_role, p.author_name) +
               "</div>" +
-              "<span>" + esc(p.display_at || "") + "</span>" +
+              '<div class="r3-fb-meta__r"><span>' + esc(p.display_at || "") + "</span>" + delTopHtml + "</div>" +
             "</div>" +
             (p.title ? '<div style="font-weight:900;font-size:14.5px;color:#0f172a;">' + esc(p.title) + "</div>" : "") +
             '<div class="r3-fb-text">' + esc(p.body) + "</div>" +
@@ -239,7 +242,7 @@
                 '<button type="button" class="r3-fb-abtn" data-fbrtoggle="' + esc(p.id) + '">💬 댓글 ' + Number(p.reply_count || 0) + "</button>" +
               "</div>" +
               '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
-                adminStatusHtml + delHtml +
+                adminStatusHtml +
               "</div>" +
             "</div>" +
             repliesHtml +
@@ -374,6 +377,9 @@
     return apiReq("").then(function (d) {
       st.data = d;
       render();
+      try {
+        global.dispatchEvent(new CustomEvent("r3:feedback-changed", { detail: { total: Number(d && d.total || 0) } }));
+      } catch (_) {}
       if (successMsg) {
         var modal = document.getElementById("r3FeedbackModal");
         showNotice(modal, true, successMsg);

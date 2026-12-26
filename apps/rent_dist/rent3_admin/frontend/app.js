@@ -63,6 +63,31 @@
     });
   }
 
+  const btnAdminFeedback = document.getElementById("btnAdminFeedback");
+  async function syncFeedbackBadge() {
+    if (!btnAdminFeedback) return;
+    try {
+      const tok = (window.Bass && Bass.token) ? Bass.token() : "";
+      const res = await fetch("/api/rent3/feedback", { headers: tok ? { Authorization: `Bearer ${tok}` } : {} });
+      if (!res.ok) return;
+      const d = await res.json();
+      const cnt = Number(d && d.total || 0);
+      btnAdminFeedback.textContent = cnt > 0 ? `💡 소통함 (${cnt})` : "💡 소통함";
+    } catch (_) {}
+  }
+  if (btnAdminFeedback) {
+    btnAdminFeedback.addEventListener("click", () => {
+      if (window.R3Feedback && typeof window.R3Feedback.open === "function") {
+        window.R3Feedback.open({ sourceApp: "rent3_admin" });
+      }
+    });
+    window.addEventListener("r3:feedback-changed", (e) => {
+      const cnt = Number(e && e.detail && e.detail.total || 0);
+      btnAdminFeedback.textContent = cnt > 0 ? `💡 소통함 (${cnt})` : "💡 소통함";
+    });
+    syncFeedbackBadge();
+  }
+
   const btnAdminAi = document.getElementById("btnAdminAiQuery");
   if (btnAdminAi) {
     btnAdminAi.addEventListener("click", () => {
