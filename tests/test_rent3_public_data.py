@@ -15,17 +15,17 @@ class TestRent3PublicData(unittest.TestCase):
         self.assertEqual(codes["umdNm"], "역삼동")
 
     def test_01b_resolve_incheon_and_admin_dong_normalization(self):
-        # 시크빌(인천 서해구 석남동 507-34) — 2026-07 개편 법정동코드 28275 + 11000
+        # 시크빌(인천 서해구 석남동 507-34) — 2026-07 개편 법정동코드 28275 + 10800
         c1 = public_data.resolve_address_codes("인천 서해구 석남동 507-34")
         self.assertEqual(c1["sigunguCd"], "28275")
-        self.assertEqual(c1["bjdongCd"], "11000")
+        self.assertEqual(c1["bjdongCd"], "10800")
         self.assertEqual(c1["bun"], "0507")
         self.assertEqual(c1["ji"], "0034")
 
         # 행정동(석남1동) 입력 시 법정동(석남동)으로 자동 정규화
         c2 = public_data.resolve_address_codes("인천광역시 서해구 석남1동 507-34")
         self.assertEqual(c2["sigunguCd"], "28275")
-        self.assertEqual(c2["bjdongCd"], "11000")
+        self.assertEqual(c2["bjdongCd"], "10800")
         self.assertEqual(c2["umdNm"], "석남동")
         self.assertEqual(c2["bun"], "0507")
         self.assertEqual(c2["ji"], "0034")
