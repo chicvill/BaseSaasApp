@@ -838,6 +838,7 @@
                 ${l.status !== "ACTIVE" ? `<button class="bass-btn bass-btn--sm bass-btn--primary btn-decide" data-id="${l.id}" data-d="approve" type="button">✅ 가맹 승인</button>` : ""}
                 ${l.status === "PENDING_APPROVAL" ? `<button class="bass-btn bass-btn--sm btn-decide" data-id="${l.id}" data-d="reject" type="button">반려</button>` : ""}
                 ${l.status === "ACTIVE" ? `<button class="bass-btn bass-btn--sm btn-decide" data-id="${l.id}" data-d="suspend" type="button">⛔ 정지</button>` : ""}
+                <button class="bass-btn bass-btn--sm btn-edit-bldg-prof" data-id="${l.id}" type="button">⚙️ 건물·계좌·과세 수정</button>
                 <button class="bass-btn bass-btn--sm btn-limit" data-id="${l.id}" data-limit="${l.room_limit}" type="button">호실 한도</button>
                 <span class="bass-badge ${l.app_fee_status === "PAID" ? "bass-badge--ok" : "bass-badge--warn"}">사용료 ${l.app_fee_status}</span>
                 ${l.app_fee_status !== "PAID" ? `<span class="bass-muted" style="font-size:12px;">납부 등록은 위 💳 가맹비 청구에서</span>` : ""}
@@ -950,6 +951,12 @@
       });
     });
 
+    elTabContent.querySelectorAll(".btn-edit-bldg-prof").forEach((btn) => {
+      btn.addEventListener("click", function () {
+        Bass.withLock(this, () => openAdminBuildingProfileModal(btn.dataset.id));
+      });
+    });
+
     elTabContent.querySelectorAll(".btn-limit").forEach((btn) => {
       btn.addEventListener("click", function () {
         Bass.withLock(this, async () => {
@@ -959,6 +966,168 @@
           Bass.updateAppAlert("success", res.message);
           await A.refresh();
         });
+      });
+    });
+  }
+
+  async function openAdminBuildingProfileModal(lessorId) {
+    const res = await Bass.api(APP_ID, `/lessors/${encodeURIComponent(lessorId)}/building-profile`);
+    const lsr = res.lessor || {};
+    const b = res.building || {};
+    const op = b.operating_profile || {};
+    const own = Array.isArray(op.ownership_options) ? op.ownership_options : [];
+    const prp = Array.isArray(op.property_types) ? op.property_types : [];
+    const ctr = Array.isArray(op.contract_modes) ? op.contract_modes : [];
+    const E = Bass.escapeHtml;
+    const tp = b.taxpayer_type || "UNREGISTERED";
+    const body = R3.openModal(`⚙️ 건물·계좌·과세·임대유형 수정 — ${E(b.building_name || lsr.branch)}`, `
+      <div class="bass-muted" style="font-size:12.5px;margin-bottom:8px;line-height:1.5;">
+        임대인 화면에서 비활성화된 기준 항목을 관리인이 협의 후 안전하게 수정합니다.
+      </div>
+      <div class="field-grid">
+        <label class="r3-fld">건물명 *<input id="abName" class="bass-input" value="${E(b.building_name || "")}"></label>
+        <label class="r3-fld">부동산 종류
+          <select id="abType" class="bass-select">
+            <option value="">자동/미지정</option>
+            <option value="MULTIFAMILY" ${b.building_type === "MULTIFAMILY" ? "selected" : ""}>다가구주택(단일등기)</option>
+            <option value="ROW_VILLA" ${b.building_type === "ROW_VILLA" ? "selected" : ""}>다세대·연립(구분등기)</option>
+            <option value="OFFICETEL" ${b.building_type === "OFFICETEL" ? "selected" : ""}>오피스텔(구분등기)</option>
+            <option value="APARTMENT" ${b.building_type === "APARTMENT" ? "selected" : ""}>아파트(구분등기)</option>
+            <option value="MIXED" ${b.building_type === "MIXED" ? "selected" : ""}>상가주택·복합</option>
+            <option value="COMMERCIAL" ${b.building_type === "COMMERCIAL" ? "selected" : ""}>상가·사무실 전용</option>
+            <option value="DETACHED" ${b.building_type === "DETACHED" ? "selected" : ""}>단독주택</option>
+          </select>
+        </label>
+        <label class="r3-fld">건물주 성명 *<input id="abOwner" class="bass-input" value="${E(lsr.name || "")}"></label>
+        <label class="r3-fld">연락처<input id="abPhone" class="bass-input" value="${E(lsr.phone || "")}"></label>
+        <label class="r3-fld">임대료 수납 계좌<input id="abAccount" class="bass-input" value="${E(lsr.account_number || "")}" placeholder="예: 국민 123-45-678901"></label>
+        <label class="r3-fld">이메일<input id="abEmail" class="bass-input" value="${E(lsr.email || "")}"></label>
+      </div>
+      <label class="r3-fld" style="margin-top:6px;">소재지 주소<input id="abAddr" class="bass-input" value="${E(b.address || "")}"></label>
+      <label style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:13px;cursor:pointer;">
+        <input id="abMulti" type="checkbox" ${b.is_multifamily ? "checked" : ""}> 🏠 단일 등기부 건물 (다가구·단독)
+      </label>
+
+      <div style="margin-top:10px;padding:10px;border:1px solid var(--border);border-radius:10px;background:#f8fafc;">
+        <div style="font-weight:800;font-size:13px;margin-bottom:6px;">세무서 사업자 구분 · 사업자등록정보</div>
+        <div class="field-grid">
+          <label class="r3-fld">사업자 유형
+            <select id="abTaxpayer" class="bass-select">
+              <option value="UNREGISTERED" ${tp === "UNREGISTERED" ? "selected" : ""}>개인(비사업자)</option>
+              <option value="INDIVIDUAL_EXEMPT" ${tp === "INDIVIDUAL_EXEMPT" ? "selected" : ""}>개인 면세사업자(주택임대)</option>
+              <option value="INDIVIDUAL_TAXABLE" ${tp === "INDIVIDUAL_TAXABLE" ? "selected" : ""}>개인 과세·겸영사업자</option>
+              <option value="CORPORATION" ${tp === "CORPORATION" ? "selected" : ""}>법인 임대사업자</option>
+              <option value="NONPROFIT_CLAN" ${tp === "NONPROFIT_CLAN" ? "selected" : ""}>종중·종교단체·비영리법인</option>
+            </select>
+          </label>
+          <label class="r3-fld">사업자등록번호<input id="abBizNo" class="bass-input" value="${E(lsr.business_number || "")}"></label>
+          <label class="r3-fld">상호/법인명<input id="abBizComp" class="bass-input" value="${E(b.biz_company_name || "")}"></label>
+          <label class="r3-fld">업태<input id="abBizType" class="bass-input" value="${E(b.biz_type || "")}"></label>
+          <label class="r3-fld">종목<input id="abBizItem" class="bass-input" value="${E(b.biz_item || "")}"></label>
+        </div>
+      </div>
+
+      <div style="margin-top:10px;padding:10px;border:1px solid #93c5fd;border-radius:10px;background:#eff6ff;">
+        <label style="display:flex;align-items:center;gap:6px;font-weight:800;font-size:13px;cursor:pointer;color:#1e3a8a;">
+          <input id="abReg" type="checkbox" ${b.is_registered_rental ? "checked" : ""}> 🏛️ 지자체 등록 주택임대사업자 (렌트홈)
+        </label>
+        <div class="field-grid" style="margin-top:6px;">
+          <label class="r3-fld">등록 유형
+            <select id="abRegType" class="bass-select">
+              <option value="SHORT_6Y" ${(b.rental_reg_type || "") === "SHORT_6Y" ? "selected" : ""}>6년 단기</option>
+              <option value="LONG_10Y" ${(b.rental_reg_type || "LONG_10Y") === "LONG_10Y" ? "selected" : ""}>10년 장기</option>
+            </select>
+          </label>
+          <label class="r3-fld">등록번호<input id="abRegNo" class="bass-input" value="${E(b.rental_reg_number || "")}"></label>
+          <label class="r3-fld">의무기간 시작<input id="abRegStart" type="date" class="bass-input" value="${E(b.rental_obligation_start || "")}"></label>
+          <label class="r3-fld">의무기간 만료<input id="abRegEnd" type="date" class="bass-input" value="${E(b.rental_obligation_end || "")}"></label>
+        </div>
+        <label class="r3-fld" style="margin-top:6px;">등록 대상 호실 (쉼표 구분 · 비우면 전체)<input id="abRegRooms" class="bass-input" value="${E((b.registered_rental_rooms || []).join(", "))}"></label>
+      </div>
+
+      <div style="margin-top:10px;padding:10px;border:1px solid var(--border);border-radius:10px;">
+        <div style="font-weight:800;font-size:13px;margin-bottom:6px;">과세 대상 호실 (부가세 · 소득세/법인세)</div>
+        <label class="r3-fld">부가세 납부 대상 호실 (쉼표 구분)
+          <input id="abVatRooms" class="bass-input" value="${E((b.vat_rooms || []).join(", "))}" placeholder="예: 201, 202, 301">
+        </label>
+        <label class="r3-fld" style="margin-top:6px;">종합소득세/법인세 신고 대상 호실 (쉼표 구분 · 비우면 전체)
+          <input id="abIncRooms" class="bass-input" value="${E((b.income_tax_rooms || []).join(", "))}" placeholder="예: 101, 102, 201...">
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12.5px;cursor:pointer;">
+          <input id="abSyncCt" type="checkbox" checked> 입주 중인 계약의 부가세 자동 규칙도 함께 동기화
+        </label>
+      </div>
+
+      <div style="margin-top:10px;padding:10px;border:1px solid var(--border);border-radius:10px;background:#f8fafc;">
+        <div style="font-weight:800;font-size:13px;margin-bottom:6px;">🌐 확장 임대 유형 ON/OFF (7종)</div>
+        <div style="display:grid;gap:4px;font-size:13px;">
+          ${[
+            ["own", "co_ownership", "👫 공동명의 (부부·가족 지분별 종소세 분배)", own.includes("co_ownership")],
+            ["own", "entrusted_mgmt", "🤝 위탁관리 · 대리 운영 (소유자 월 정산서)", own.includes("entrusted_mgmt")],
+            ["prop", "commercial_law_pro", "🏪 상가임대차 특화 (3기 연체·10년 갱신·권리금·계량기)", prp.includes("commercial_law_pro")],
+            ["prop", "short_term_goshiwon", "🏨 단기임대 · 고시원 · 원룸텔", prp.includes("short_term_goshiwon")],
+            ["prop", "special_nonres", "🅿️ 비주거 특수자산 (주차장·창고·지산·토지)", prp.includes("special_nonres")],
+            ["ctr", "sublease", "🔁 전대차 · 서브리스", ctr.includes("sublease")],
+            ["ctr", "public_three_party", "🏛️ 공공지원 3자 계약 (LH·SH)", ctr.includes("public_three_party")],
+          ].map(([grp, val, lbl, on]) =>
+            `<label style="display:flex;align-items:center;gap:6px;min-height:32px;cursor:pointer;"><input type="checkbox" class="ab-ext" data-grp="${grp}" value="${val}" ${on ? "checked" : ""}><span>${lbl}</span></label>`
+          ).join("")}
+        </div>
+      </div>
+
+      <button id="abSave" type="button" class="bass-btn bass-btn--primary" style="width:100%;min-height:46px;margin-top:12px;">💾 관리인 권한으로 저장</button>
+    `);
+
+    const $q = (id) => body.querySelector("#" + id);
+    $q("abSave").addEventListener("click", function () {
+      Bass.withLock(this, async () => {
+        const nextOwn = new Set((op.ownership_options || []).filter((x) => !["co_ownership", "entrusted_mgmt"].includes(x)));
+        const nextPrp = new Set((op.property_types || ["residential_housing"]).filter((x) => !["commercial_law_pro", "short_term_goshiwon", "special_nonres"].includes(x)));
+        const nextCtr = new Set((op.contract_modes || ["direct_two_party"]).filter((x) => !["sublease", "public_three_party"].includes(x)));
+        body.querySelectorAll(".ab-ext:checked").forEach((el) => {
+          if (el.dataset.grp === "own") nextOwn.add(el.value);
+          else if (el.dataset.grp === "prop") nextPrp.add(el.value);
+          else if (el.dataset.grp === "ctr") nextCtr.add(el.value);
+        });
+        const out = await Bass.api(APP_ID, `/lessors/${encodeURIComponent(lessorId)}/building-profile`, {
+          method: "POST",
+          body: {
+            building_name: $q("abName").value,
+            address: $q("abAddr").value,
+            building_type: $q("abType").value,
+            is_multifamily: Boolean($q("abMulti").checked),
+            taxpayer_type: $q("abTaxpayer").value,
+            corp_roles: b.corp_roles || [],
+            owner_name: $q("abOwner").value,
+            owner_phone: $q("abPhone").value,
+            owner_account: $q("abAccount").value,
+            owner_email: $q("abEmail").value,
+            owner_business_number: $q("abBizNo").value,
+            biz_company_name: $q("abBizComp").value,
+            biz_type: $q("abBizType").value,
+            biz_item: $q("abBizItem").value,
+            is_registered_rental: Boolean($q("abReg").checked),
+            rental_reg_type: $q("abRegType").value,
+            rental_reg_number: $q("abRegNo").value,
+            rental_obligation_start: $q("abRegStart").value,
+            rental_obligation_end: $q("abRegEnd").value,
+            registered_rental_rooms: $q("abRegRooms").value,
+            rental_region: b.rental_region || "",
+            rental_boki_registered: b.rental_boki_registered || "",
+            vat_rooms: $q("abVatRooms").value,
+            income_tax_rooms: $q("abIncRooms").value,
+            sync_contracts: Boolean($q("abSyncCt").checked),
+            operating_profile: {
+              ...op,
+              ownership_options: [...nextOwn],
+              property_types: [...nextPrp],
+              contract_modes: [...nextCtr],
+            },
+          },
+        });
+        Bass.updateAppAlert("success", out.message);
+        R3.closeModal();
+        await A.refresh();
       });
     });
   }

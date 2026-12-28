@@ -562,21 +562,33 @@
 
     const secStyle = "margin-top:10px;padding:12px;border-radius:12px;border:1px solid #cbd5e1;background:#ffffff;";
     const secHeadStyle = "font-size:13.5px;font-weight:800;color:#0f172a;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;";
+    const adminLocked = !L.ME_ADMIN;
+    const dis = adminLocked ? "disabled" : "";
+    const lockedBadge = adminLocked ? `<span class="bass-badge" style="font-size:11.5px;background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;">관리인 협의 항목</span>` : "";
 
     openModal("🏢 건물 정보 통합 관리", `
+      ${adminLocked ? `
+      <div id="bdAdminConsultNotice" style="margin-bottom:10px;padding:11px 13px;border-radius:12px;border:1.5px solid #93c5fd;background:#eff6ff;color:#1e3a8a;font-size:12.5px;line-height:1.65;">
+        <strong>ℹ️ 안내 — 비활성화(회색) 항목은 관리인과 협의 후 변경합니다</strong><br>
+        건물 기본정보 · 소유자 성명 · <strong>임대료 수납 계좌</strong> · 사업자 유형/번호 · 지자체 등록임대 · <strong>과세 대상 호실(부가세·소득세)</strong> · 확장 임대 유형은 등기부·홈택스·세무 기준과 연동되어 비활성화되어 있습니다.<br>
+        변경이 필요하시면 관리인과 협의해 주세요. (연락처 · 이메일 · 업무 모듈 · 공동현관/도어락/Wi-Fi는 직접 수정할 수 있습니다.)
+        <div style="margin-top:8px;">
+          <button id="bdConsultAdminBtn" type="button" class="bass-btn bass-btn--sm bass-btn--primary" style="min-height:40px;">💬 관리인과 협의하기 (채팅 열기)</button>
+        </div>
+      </div>` : ""}
       <div style="${secStyle}margin-top:0;">
-        <div style="${secHeadStyle}"><span>① 건물 기본 · 부동산 종류</span></div>
+        <div style="${secHeadStyle}"><span>① 건물 기본 · 부동산 종류</span>${lockedBadge}</div>
         <div class="r3-grid">
-          <label class="r3-fld">건물 이름 *<input id="bdName" class="bass-input" value="${E(b.building_name || "")}" placeholder="예: 시크빌"></label>
+          <label class="r3-fld">건물 이름 *<input id="bdName" class="bass-input" value="${E(b.building_name || "")}" placeholder="예: 시크빌" ${dis}></label>
           <label class="r3-fld">부동산 종류
-            <select id="bdBuildingType" class="bass-select">
+            <select id="bdBuildingType" class="bass-select" ${dis}>
               ${BLDG_TYPE_OPTS.map(([code, lbl]) => `<option value="${code}" ${inferredBldgType === code ? "selected" : ""}>${E(lbl)}</option>`).join("")}
             </select>
           </label>
         </div>
-        <label class="r3-fld" style="margin-top:8px;">소재지 주소<input id="bdAddr" class="bass-input" value="${E(b.address || "")}" placeholder="예: 인천광역시 서구 ..."></label>
-        <label style="display:flex;align-items:flex-start;gap:8px;margin-top:8px;padding:8px 10px;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;cursor:pointer;font-size:12.5px;line-height:1.5;">
-          <input id="bdMultifamily" type="checkbox" ${b.is_multifamily ? "checked" : ""} style="margin-top:2px;width:17px;height:17px;flex:none;">
+        <label class="r3-fld" style="margin-top:8px;">소재지 주소<input id="bdAddr" class="bass-input" value="${E(b.address || "")}" placeholder="예: 인천광역시 서구 ..." ${dis}></label>
+        <label style="display:flex;align-items:flex-start;gap:8px;margin-top:8px;padding:8px 10px;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;cursor:${adminLocked ? "not-allowed" : "pointer"};opacity:${adminLocked ? "0.72" : "1"};font-size:12.5px;line-height:1.5;">
+          <input id="bdMultifamily" type="checkbox" ${b.is_multifamily ? "checked" : ""} ${dis} style="margin-top:2px;width:17px;height:17px;flex:none;">
           <span>
             <strong>🏠 단일 등기부 건물 (다가구·단독 등)</strong>
             <span id="bdMfModeHint" class="bass-muted" style="margin-left:4px;"></span><br>
@@ -591,26 +603,26 @@
           <button id="bdOpenBizReg" type="button" class="bass-btn bass-btn--sm" style="font-size:12px;">📷 사업자등록증 촬영·확인</button>
         </div>
         <div class="r3-grid">
-          <label class="r3-fld">건물주(임대인) 성명<input id="bdOwnerName" class="bass-input" value="${E(lsr.name || "")}" placeholder="예: 홍길동"></label>
+          <label class="r3-fld">건물주(임대인) 성명<input id="bdOwnerName" class="bass-input" value="${E(lsr.name || "")}" placeholder="예: 홍길동" ${dis}></label>
           <label class="r3-fld">연락처<input id="bdOwnerPhone" class="bass-input" type="tel" value="${E(lsr.phone || "")}" placeholder="010-0000-0000"></label>
-          <label class="r3-fld">임대료 수납 계좌<input id="bdOwnerAccount" class="bass-input" value="${E(lsr.account_number || "")}" placeholder="예: 국민 123-45-678901"></label>
+          <label class="r3-fld">임대료 수납 계좌 ${adminLocked ? "<small class='bass-muted'>(관리인 협의)</small>" : ""}<input id="bdOwnerAccount" class="bass-input" value="${E(lsr.account_number || "")}" placeholder="예: 국민 123-45-678901" ${dis}></label>
           <label class="r3-fld">이메일 (세금계산서·안내)<input id="bdOwnerEmail" class="bass-input" type="email" value="${E(lsr.email || "")}" placeholder="example@domain.com"></label>
         </div>
-        <div style="margin-top:10px;padding-top:8px;border-top:1px dashed #e2e8f0;">
-          <div style="font-size:12.5px;font-weight:800;color:#334155;margin-bottom:6px;">세무서 사업자 유형 (택 1)</div>
+        <div style="margin-top:10px;padding-top:8px;border-top:1px dashed #e2e8f0;${adminLocked ? "opacity:.72;" : ""}">
+          <div style="font-size:12.5px;font-weight:800;color:#334155;margin-bottom:6px;">세무서 사업자 유형 (택 1) ${lockedBadge}</div>
           <div style="display:grid;gap:5px;">
             ${TAXPAYER_OPTS.map(([code, lbl, sub]) => `
-              <label style="display:flex;align-items:flex-start;gap:7px;padding:6px 9px;border-radius:8px;border:1px solid #e2e8f0;background:#f8fafc;cursor:pointer;font-size:12.5px;line-height:1.4;">
-                <input type="radio" name="bdTaxpayerType" value="${code}" ${inferredTaxpayer === code ? "checked" : ""} style="margin-top:2px;flex:none;">
+              <label style="display:flex;align-items:flex-start;gap:7px;padding:6px 9px;border-radius:8px;border:1px solid #e2e8f0;background:#f8fafc;cursor:${adminLocked ? "not-allowed" : "pointer"};font-size:12.5px;line-height:1.4;">
+                <input type="radio" name="bdTaxpayerType" value="${code}" ${inferredTaxpayer === code ? "checked" : ""} ${dis} style="margin-top:2px;flex:none;">
                 <span><strong>${E(lbl)}</strong> <span class="bass-muted">· ${E(sub)}</span></span>
               </label>`).join("")}
           </div>
         </div>
-        <div id="bdCorpRoles" style="display:none;margin-top:8px;padding:10px;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;font-size:13px;">
+        <div id="bdCorpRoles" style="display:none;margin-top:8px;padding:10px;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;font-size:13px;${adminLocked ? "opacity:.72;" : ""}">
           <strong>법인 구성원 (있는 사람을 체크)</strong>
           <div style="display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px;">
             <label style="min-height:40px;display:flex;align-items:center;gap:6px;"><input type="checkbox" checked disabled>임대인(건물주)</label>
-            ${["대표", "임원", "경리", "현장 관리인", "세무사"].map((role) => `<label style="min-height:40px;display:flex;align-items:center;gap:6px;"><input type="checkbox" class="bd-corp-role" value="${role}" ${role === "대표" ? "checked disabled" : (b.corp_roles || []).includes(role) ? "checked" : ""}>${role}</label>`).join("")}
+            ${["대표", "임원", "경리", "현장 관리인", "세무사"].map((role) => `<label style="min-height:40px;display:flex;align-items:center;gap:6px;"><input type="checkbox" class="bd-corp-role" value="${role}" ${role === "대표" ? "checked disabled" : ((b.corp_roles || []).includes(role) ? "checked" : "")} ${adminLocked && role !== "대표" ? "disabled" : ""}>${role}</label>`).join("")}
           </div>
           <small class="bass-muted">체크한 역할로 결재 단계를 정하고, 법인 화면에서는 체크한 역할의 계정만 만들 수 있습니다. 임대인 계정은 이 중 한 역할에 연결합니다.</small>
         </div>
@@ -618,17 +630,17 @@
           🏢 <strong>법인 임대사업자</strong>로 설정되어 있습니다. 퀵 메뉴의 <strong>[🏢 법인 임대 관리 (/rent3_corp/)]</strong>에서 법인 세무·결산·임원 보수 기능을 함께 이용할 수 있습니다.
         </div>
         <div id="bdBizDetailWrap" class="r3-grid" style="display:${inferredTaxpayer === "UNREGISTERED" ? "none" : "grid"};margin-top:8px;">
-          <label class="r3-fld">사업자등록번호<input id="bdBizNo" class="bass-input" value="${E(lsr.business_number || "")}" placeholder="예: 123-45-67890"></label>
-          <label class="r3-fld">상호 / 법인명<input id="bdBizComp" class="bass-input" value="${E(b.biz_company_name || "")}" placeholder="미입력 시 건물명 사용"></label>
-          <label class="r3-fld">업태<input id="bdBizType" class="bass-input" value="${E(b.biz_type || "부동산업")}" placeholder="예: 부동산업"></label>
-          <label class="r3-fld">종목<input id="bdBizItem" class="bass-input" value="${E(b.biz_item || "비주거용 건물 임대업")}" placeholder="예: 비주거용 건물 임대업"></label>
+          <label class="r3-fld">사업자등록번호<input id="bdBizNo" class="bass-input" value="${E(lsr.business_number || "")}" placeholder="예: 123-45-67890" ${dis}></label>
+          <label class="r3-fld">상호 / 법인명<input id="bdBizComp" class="bass-input" value="${E(b.biz_company_name || "")}" placeholder="미입력 시 건물명 사용" ${dis}></label>
+          <label class="r3-fld">업태<input id="bdBizType" class="bass-input" value="${E(b.biz_type || "부동산업")}" placeholder="예: 부동산업" ${dis}></label>
+          <label class="r3-fld">종목<input id="bdBizItem" class="bass-input" value="${E(b.biz_item || "비주거용 건물 임대업")}" placeholder="예: 비주거용 건물 임대업" ${dis}></label>
         </div>
       </div>
 
-      <div style="margin-top:10px;padding:12px;border-radius:12px;border:1.5px solid #93c5fd;background:#eff6ff;">
-        <div style="${secHeadStyle}color:#1e3a8a;"><span>③ 지자체 등록 주택임대사업자 (렌트홈 · 민간임대주택)</span></div>
-        <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-size:13px;line-height:1.5;color:#1e3a8a;">
-          <input id="bdRegRental" type="checkbox" ${isReg ? "checked" : ""} style="margin-top:3px;width:18px;height:18px;flex:none;">
+      <div style="margin-top:10px;padding:12px;border-radius:12px;border:1.5px solid #93c5fd;background:#eff6ff;${adminLocked ? "opacity:.78;" : ""}">
+        <div style="${secHeadStyle}color:#1e3a8a;"><span>③ 지자체 등록 주택임대사업자 (렌트홈 · 민간임대주택)</span>${lockedBadge}</div>
+        <label style="display:flex;align-items:flex-start;gap:8px;cursor:${adminLocked ? "not-allowed" : "pointer"};font-size:13px;line-height:1.5;color:#1e3a8a;">
+          <input id="bdRegRental" type="checkbox" ${isReg ? "checked" : ""} ${dis} style="margin-top:3px;width:18px;height:18px;flex:none;">
           <span>
             <strong>🏛️ 지자체(렌트홈) 등록 민간임대주택 사업자 해당</strong><br>
             <small style="color:#334155;">※ 세무서 주택임대등록과 별개입니다. 체크 시 <strong>5% 인상 상한 자동 검증 · 3개월 렌트홈 신고 D-Day · 보증보험/미가입동의 · 별지 제24호 표준계약서</strong>가 활성화됩니다.</small>
@@ -637,33 +649,33 @@
         <div id="bdRegRentalBox" style="display:${isReg ? "grid" : "none"};gap:8px;margin-top:10px;padding-top:10px;border-top:1px dashed #93c5fd;">
           <div class="r3-grid">
             <label class="r3-fld">임대 등록 유형
-              <select id="bdRegType" class="bass-select">
+              <select id="bdRegType" class="bass-select" ${dis}>
                 <option value="SHORT_6Y" ${regType === "SHORT_6Y" ? "selected" : ""}>6년 단기 민간임대 (비아파트)</option>
                 <option value="LONG_10Y" ${regType === "LONG_10Y" ? "selected" : ""}>10년 장기 일반민간임대</option>
               </select>
             </label>
             <label class="r3-fld">지자체 임대사업자 등록번호
-              <input id="bdRegNumber" class="bass-input" value="${E(b.rental_reg_number || "")}" placeholder="예: 제2026-인천서구-0123호">
+              <input id="bdRegNumber" class="bass-input" value="${E(b.rental_reg_number || "")}" placeholder="예: 제2026-인천서구-0123호" ${dis}>
             </label>
             <label class="r3-fld">임대의무기간 시작일
-              <input id="bdRegStart" class="bass-input" type="date" value="${E(b.rental_obligation_start || "")}">
+              <input id="bdRegStart" class="bass-input" type="date" value="${E(b.rental_obligation_start || "")}" ${dis}>
             </label>
             <label class="r3-fld">임대의무기간 만료일
-              <input id="bdRegEnd" class="bass-input" type="date" value="${E(b.rental_obligation_end || "")}">
+              <input id="bdRegEnd" class="bass-input" type="date" value="${E(b.rental_obligation_end || "")}" ${dis}>
             </label>
           </div>
           <label class="r3-fld">등록 대상 호실 (쉼표 구분 · 비우면 건물 전체 호실 적용)
-            <input id="bdRegRooms" class="bass-input" value="${E(regRoomsStr)}" placeholder="예: 401, 402, 501 (비워두면 전 호실 적용)">
+            <input id="bdRegRooms" class="bass-input" value="${E(regRoomsStr)}" placeholder="예: 401, 402, 501 (비워두면 전 호실 적용)" ${dis}>
           </label>
           <div class="r3-grid">
             <label class="r3-fld">보증 면제 판정 지역 (최우선변제금 기준)
-              <select id="bdRegRegion" class="bass-select">
+              <select id="bdRegRegion" class="bass-select" ${dis}>
                 <option value="" ${regRegion === "" ? "selected" : ""}>주소로 자동 추정 (확정 권장)</option>
                 ${grRegions.map((g) => `<option value="${E(g.code)}" ${regRegion === g.code ? "selected" : ""}>${E(g.label)} · ${Math.round(g.limit / 10000).toLocaleString()}만 원 이하</option>`).join("")}
               </select>
             </label>
             <label class="r3-fld">임대사업자 부기등기
-              <select id="bdRegBoki" class="bass-select">
+              <select id="bdRegBoki" class="bass-select" ${dis}>
                 <option value="" ${regBoki === "" ? "selected" : ""}>미확인</option>
                 <option value="Y" ${regBoki === "Y" ? "selected" : ""}>부기등기 완료</option>
                 <option value="N" ${regBoki === "N" ? "selected" : ""}>부기등기 미완료</option>
@@ -675,24 +687,24 @@
       </div>
 
       <div style="${secStyle}">
-        <div style="${secHeadStyle}"><span>④ 과세 대상 호실 (부가세 · 소득세) &amp; 공용 운영정보</span></div>
+        <div style="${secHeadStyle}"><span>④ 과세 대상 호실 (부가세 · 소득세) &amp; 공용 운영정보</span>${lockedBadge}</div>
         <label class="r3-fld">부가가치세 납부 대상 호실 (사무실·상가 비주거용, 쉼표 구분)
-          <input id="bdVatRooms" class="bass-input" value="${E(vatStr)}" placeholder="예: 201, 202, 203, 301, 302, 303">
-          <small class="bass-muted">선택된 비주거 호실은 기본 <strong>부가세 포함</strong>, 미선택 주거용 호실은 <strong>부가세 없음(면세)</strong>으로 모든 계약에 자동 적용됩니다. (세금계산서 요청 시 10% 별도 자동 전환)</small>
+          <input id="bdVatRooms" class="bass-input" value="${E(vatStr)}" placeholder="예: 201, 202, 203, 301, 302, 303" ${dis}>
+          <small class="bass-muted">${adminLocked ? "과세 호실 변경은 세무 신고 기준과 직결되므로 관리인과 협의해 주세요." : "선택된 비주거 호실은 기본 <strong>부가세 포함</strong>, 미선택 주거용 호실은 <strong>부가세 없음(면세)</strong>으로 모든 계약에 자동 적용됩니다. (세금계산서 요청 시 10% 별도 자동 전환)"}</small>
         </label>
         ${sortedRoomNos.length ? `
-          <div style="margin-top:6px;">
-            <div class="bass-muted" style="font-size:11.5px;margin-bottom:4px;">💡 호실을 클릭해 부가세 대상 여부를 바로 켜고 끌 수 있습니다:</div>
+          <div style="margin-top:6px;${adminLocked ? "opacity:.72;" : ""}">
+            <div class="bass-muted" style="font-size:11.5px;margin-bottom:4px;">${adminLocked ? "🔒 과세 대상 호실 현황 (변경 시 관리인 협의):" : "💡 호실을 클릭해 부가세 대상 여부를 바로 켜고 끌 수 있습니다:"}</div>
             <div id="bdVatChips" style="display:flex;flex-wrap:wrap;gap:5px;">
-              ${sortedRoomNos.map((rn) => `<button type="button" class="js-bd-vat-chip" data-rn="${E(rn)}" style="padding:4px 9px;border-radius:999px;font-size:12px;font-weight:700;cursor:pointer;border:1px solid #cbd5e1;background:#f8fafc;color:#475569;">${E(rn)}호</button>`).join("")}
+              ${sortedRoomNos.map((rn) => `<button type="button" class="js-bd-vat-chip" data-rn="${E(rn)}" ${dis} style="padding:4px 9px;border-radius:999px;font-size:12px;font-weight:700;cursor:${adminLocked ? "not-allowed" : "pointer"};border:1px solid #cbd5e1;background:#f8fafc;color:#475569;">${E(rn)}호</button>`).join("")}
             </div>
           </div>` : ""}
         <label class="r3-fld" style="margin-top:10px;">
           <span id="bdIncLabel">${inferredTaxpayer === "CORPORATION" ? "법인세 임대수입 신고 대상 호실 (쉼표 구분 · 비우면 전체)" : "종합소득세 신고 대상 호실 (쉼표 구분 · 비우면 전체)"}</span>
-          <input id="bdIncRooms" class="bass-input" value="${E(incStr)}" placeholder="예: 201, 202, 203, 301, 302, 303, 401, 402...">
+          <input id="bdIncRooms" class="bass-input" value="${E(incStr)}" placeholder="예: 201, 202, 203, 301, 302, 303, 401, 402..." ${dis}>
         </label>
-        <details style="margin-top:10px;padding:8px 10px;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;">
-          <summary style="cursor:pointer;font-size:12.5px;font-weight:800;color:#334155;">🌐 확장 임대 유형 ON/OFF (공동명의 · 상가특화 · 위탁 · 단기 · 특수자산 · 공공3자 ▾)</summary>
+        <details style="margin-top:10px;padding:8px 10px;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;${adminLocked ? "opacity:.75;" : ""}">
+          <summary style="cursor:pointer;font-size:12.5px;font-weight:800;color:#334155;">🌐 확장 임대 유형 ON/OFF (공동명의 · 상가특화 · 위탁 · 단기 · 특수자산 · 공공3자 ▾) ${adminLocked ? "· 관리인 협의" : ""}</summary>
           <div style="display:grid;gap:4px;margin-top:8px;font-size:13px;">
             ${(() => {
               const op = b.operating_profile || {};
@@ -708,7 +720,7 @@
                 ["ctr", "sublease", "🔁 전대차 · 서브리스 (원임대인 전대 동의서)", ctr.includes("sublease")],
                 ["ctr", "public_three_party", "🏛️ 공공지원 3자 계약 (LH·SH 보증금 분리 원장)", ctr.includes("public_three_party")],
               ].map(([grp, val, lbl, on]) =>
-                `<label style="display:flex;align-items:center;gap:8px;min-height:36px;cursor:pointer;"><input type="checkbox" class="bd-op-ext" data-grp="${grp}" value="${val}" ${on ? "checked" : ""}><span>${lbl}</span></label>`
+                `<label style="display:flex;align-items:center;gap:8px;min-height:36px;cursor:${adminLocked ? "not-allowed" : "pointer"};"><input type="checkbox" class="bd-op-ext" data-grp="${grp}" value="${val}" ${on ? "checked" : ""} ${dis}><span>${lbl}</span></label>`
               ).join("");
             })()}
           </div>
@@ -757,8 +769,8 @@
         mf.disabled = true;
         if (hint) hint.textContent = "(구분등기 자동 해제)";
       } else {
-        mf.disabled = false;
-        if (hint) hint.textContent = "(직접 선택 가능)";
+        mf.disabled = adminLocked;
+        if (hint) hint.textContent = adminLocked ? "(관리인 협의 항목)" : "(직접 선택 가능)";
       }
     };
     const taxpayerVal = () => {
@@ -803,6 +815,7 @@
     $m("bdVatRooms").addEventListener("input", paintVatChips);
     document.querySelectorAll(".js-bd-vat-chip").forEach((btn) => {
       btn.addEventListener("click", () => {
+        if (adminLocked) return;
         const rn = cleanTok(btn.dataset.rn);
         const set = parseVatSet();
         if (set.has(rn)) set.delete(rn);
@@ -812,6 +825,13 @@
         paintVatChips();
       });
     });
+    if ($m("bdConsultAdminBtn")) {
+      $m("bdConsultAdminBtn").addEventListener("click", () => {
+        closeModal();
+        if (window.R3ChatHub) R3ChatHub.open({ tid: "support:me" });
+        else if (window.R3Shell && R3Shell.openSupportChat) R3Shell.openSupportChat();
+      });
+    }
     if ($m("bdOpenBizReg")) {
       $m("bdOpenBizReg").addEventListener("click", () => {
         closeModal();
@@ -824,48 +844,62 @@
 
     $m("bdSave").addEventListener("click", function () {
       Bass.withLock(this, async () => {
+        const bodyPayload = adminLocked
+          ? {
+              branch: S.currentBranch,
+              building_name: b.building_name || $m("bdName").value,
+              address: b.address || "",
+              owner_phone: $m("bdOwnerPhone") ? $m("bdOwnerPhone").value : undefined,
+              owner_email: $m("bdOwnerEmail") ? $m("bdOwnerEmail").value : undefined,
+              common_entrance_pwd: $m("bdCommonPwd") ? $m("bdCommonPwd").value : undefined,
+              default_doorlock_pwd: $m("bdDoorlockPwd") ? $m("bdDoorlockPwd").value : undefined,
+              wifi_info: $m("bdWifi") ? $m("bdWifi").value : undefined,
+              manager_phone: $m("bdManagerPhone") ? $m("bdManagerPhone").value : undefined,
+              operating_modules: [...document.querySelectorAll(".bd-op-mod:checked")].map((x) => x.value),
+            }
+          : {
+              branch: S.currentBranch,
+              building_name: $m("bdName").value,
+              address: $m("bdAddr").value,
+              building_type: $m("bdBuildingType").value,
+              is_multifamily: Boolean($m("bdMultifamily") && $m("bdMultifamily").checked),
+              taxpayer_type: taxpayerVal(),
+              corp_roles: taxpayerVal() === "CORPORATION" ? [...document.querySelectorAll(".bd-corp-role:checked")].map((x) => x.value) : undefined,
+              owner_name: $m("bdOwnerName") ? $m("bdOwnerName").value : undefined,
+              owner_phone: $m("bdOwnerPhone") ? $m("bdOwnerPhone").value : undefined,
+              owner_account: $m("bdOwnerAccount") ? $m("bdOwnerAccount").value : undefined,
+              owner_email: $m("bdOwnerEmail") ? $m("bdOwnerEmail").value : undefined,
+              owner_business_number: $m("bdBizNo") ? $m("bdBizNo").value : undefined,
+              biz_company_name: $m("bdBizComp") ? $m("bdBizComp").value : undefined,
+              biz_type: $m("bdBizType") ? $m("bdBizType").value : undefined,
+              biz_item: $m("bdBizItem") ? $m("bdBizItem").value : undefined,
+              is_registered_rental: Boolean($m("bdRegRental") && $m("bdRegRental").checked),
+              rental_reg_type: $m("bdRegType") ? $m("bdRegType").value : "",
+              rental_reg_number: $m("bdRegNumber") ? $m("bdRegNumber").value : "",
+              rental_obligation_start: $m("bdRegStart") ? $m("bdRegStart").value : "",
+              rental_obligation_end: $m("bdRegEnd") ? $m("bdRegEnd").value : "",
+              registered_rental_rooms: $m("bdRegRooms") ? $m("bdRegRooms").value : "",
+              rental_region: $m("bdRegRegion") ? $m("bdRegRegion").value : "",
+              rental_boki_registered: $m("bdRegBoki") ? $m("bdRegBoki").value : "",
+              vat_rooms: $m("bdVatRooms").value,
+              income_tax_rooms: $m("bdIncRooms").value,
+              common_entrance_pwd: $m("bdCommonPwd") ? $m("bdCommonPwd").value : undefined,
+              default_doorlock_pwd: $m("bdDoorlockPwd") ? $m("bdDoorlockPwd").value : undefined,
+              wifi_info: $m("bdWifi") ? $m("bdWifi").value : undefined,
+              manager_phone: $m("bdManagerPhone") ? $m("bdManagerPhone").value : undefined,
+              operating_modules: [...document.querySelectorAll(".bd-op-mod:checked")].map((x) => x.value),
+              operating_profile: (() => {
+                const cur = b.operating_profile || {};
+                const ext = [...document.querySelectorAll(".bd-op-ext:checked")];
+                const own = ext.filter((x) => x.dataset.grp === "own").map((x) => x.value);
+                const prp = Array.from(new Set(["residential_housing", ...(b.is_multifamily ? ["multifamily_single_reg"] : []), ...ext.filter((x) => x.dataset.grp === "prop").map((x) => x.value)]));
+                const ctr = Array.from(new Set(["direct_two_party", ...ext.filter((x) => x.dataset.grp === "ctr").map((x) => x.value)]));
+                return { ...cur, ownership_options: own, property_types: prp, contract_modes: ctr };
+              })(),
+            };
         const res = await Bass.api(APP_ID, "/building/edit", {
           method: "POST",
-          body: {
-            branch: S.currentBranch,
-            building_name: $m("bdName").value,
-            address: $m("bdAddr").value,
-            building_type: $m("bdBuildingType").value,
-            is_multifamily: Boolean($m("bdMultifamily") && $m("bdMultifamily").checked),
-            taxpayer_type: taxpayerVal(),
-            corp_roles: taxpayerVal() === "CORPORATION" ? [...document.querySelectorAll(".bd-corp-role:checked")].map((x) => x.value) : undefined,
-            owner_name: $m("bdOwnerName") ? $m("bdOwnerName").value : undefined,
-            owner_phone: $m("bdOwnerPhone") ? $m("bdOwnerPhone").value : undefined,
-            owner_account: $m("bdOwnerAccount") ? $m("bdOwnerAccount").value : undefined,
-            owner_email: $m("bdOwnerEmail") ? $m("bdOwnerEmail").value : undefined,
-            owner_business_number: $m("bdBizNo") ? $m("bdBizNo").value : undefined,
-            biz_company_name: $m("bdBizComp") ? $m("bdBizComp").value : undefined,
-            biz_type: $m("bdBizType") ? $m("bdBizType").value : undefined,
-            biz_item: $m("bdBizItem") ? $m("bdBizItem").value : undefined,
-            is_registered_rental: Boolean($m("bdRegRental") && $m("bdRegRental").checked),
-            rental_reg_type: $m("bdRegType") ? $m("bdRegType").value : "",
-            rental_reg_number: $m("bdRegNumber") ? $m("bdRegNumber").value : "",
-            rental_obligation_start: $m("bdRegStart") ? $m("bdRegStart").value : "",
-            rental_obligation_end: $m("bdRegEnd") ? $m("bdRegEnd").value : "",
-            registered_rental_rooms: $m("bdRegRooms") ? $m("bdRegRooms").value : "",
-            rental_region: $m("bdRegRegion") ? $m("bdRegRegion").value : "",
-            rental_boki_registered: $m("bdRegBoki") ? $m("bdRegBoki").value : "",
-            vat_rooms: $m("bdVatRooms").value,
-            income_tax_rooms: $m("bdIncRooms").value,
-            common_entrance_pwd: $m("bdCommonPwd") ? $m("bdCommonPwd").value : undefined,
-            default_doorlock_pwd: $m("bdDoorlockPwd") ? $m("bdDoorlockPwd").value : undefined,
-            wifi_info: $m("bdWifi") ? $m("bdWifi").value : undefined,
-            manager_phone: $m("bdManagerPhone") ? $m("bdManagerPhone").value : undefined,
-            operating_modules: [...document.querySelectorAll(".bd-op-mod:checked")].map((x) => x.value),
-            operating_profile: (() => {
-              const cur = b.operating_profile || {};
-              const ext = [...document.querySelectorAll(".bd-op-ext:checked")];
-              const own = ext.filter((x) => x.dataset.grp === "own").map((x) => x.value);
-              const prp = Array.from(new Set(["residential_housing", ...(b.is_multifamily ? ["multifamily_single_reg"] : []), ...ext.filter((x) => x.dataset.grp === "prop").map((x) => x.value)]));
-              const ctr = Array.from(new Set(["direct_two_party", ...ext.filter((x) => x.dataset.grp === "ctr").map((x) => x.value)]));
-              return { ...cur, ownership_options: own, property_types: prp, contract_modes: ctr };
-            })(),
-          },
+          body: bodyPayload,
         });
         Bass.updateAppAlert("success", res.message);
         closeModal();

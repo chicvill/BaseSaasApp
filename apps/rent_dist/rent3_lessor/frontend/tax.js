@@ -985,22 +985,32 @@
     const bCfg = d.building_tax_config || {};
     const vatRoomsList = bCfg.vat_rooms || fin.vat_rooms || [];
     const incRoomsList = bCfg.income_tax_rooms || fin.income_tax_rooms || [];
+    const adminLocked = !L.ME_ADMIN;
+    const dis = adminLocked ? "disabled" : "";
     elTabContent.innerHTML = `
       <div class="bass-card" style="margin-bottom:12px;">
         <h3 style="margin:0 0 6px;">🏢 건물 부가세 · 종합소득세 대상 호실 설정</h3>
+        ${adminLocked ? `
+          <div id="txAdminConsultNotice" style="margin-bottom:10px;padding:10px 12px;border-radius:10px;border:1.5px solid #93c5fd;background:#eff6ff;color:#1e3a8a;font-size:12.5px;line-height:1.6;">
+            <strong>ℹ️ 안내 — 과세 대상 호실은 관리인과 협의 후 변경합니다</strong><br>
+            부가세·종합소득세 대상 호실은 세무 신고 및 계약 과세 기준과 직결되어 비활성화되어 있습니다. 변경이 필요하시면 관리인과 협의해 주세요.
+            <div style="margin-top:8px;">
+              <button id="btnTxConsultAdmin" type="button" class="bass-btn bass-btn--sm bass-btn--primary" style="min-height:40px;">💬 관리인과 협의하기 (채팅 열기)</button>
+            </div>
+          </div>` : ""}
         <div class="r3-grid">
           <label class="r3-fld">부가세 납부 대상 호실 (사무실·상가)
-            <input id="txVatRooms" class="bass-input" value="${Bass.escapeHtml(vatRoomsList.join(", "))}" placeholder="예: 201, 202, 203, 301, 302, 303">
+            <input id="txVatRooms" class="bass-input" value="${Bass.escapeHtml(vatRoomsList.join(", "))}" placeholder="예: 201, 202, 203, 301, 302, 303" ${dis}>
           </label>
           <label class="r3-fld">종합소득세 신고 대상 호실
-            <input id="txIncRooms" class="bass-input" value="${Bass.escapeHtml(incRoomsList.join(", "))}" placeholder="예: 201, 202, 203, 301, 302, 303, 401~703">
+            <input id="txIncRooms" class="bass-input" value="${Bass.escapeHtml(incRoomsList.join(", "))}" placeholder="예: 201, 202, 203, 301, 302, 303, 401~703" ${dis}>
           </label>
         </div>
         <div class="bass-row" style="gap:10px;align-items:center;margin-top:8px;flex-wrap:wrap;">
-          <label style="font-size:13px;display:flex;align-items:center;gap:6px;cursor:pointer;">
-            <input id="txSyncContracts" type="checkbox"> 현재 입주 계약에도 과세 여부 즉시 동기화
+          <label style="font-size:13px;display:flex;align-items:center;gap:6px;cursor:${adminLocked ? "not-allowed" : "pointer"};opacity:${adminLocked ? "0.7" : "1"};">
+            <input id="txSyncContracts" type="checkbox" ${dis}> 현재 입주 계약에도 과세 여부 즉시 동기화
           </label>
-          <button id="btnSaveTaxRooms" class="bass-btn bass-btn--sm bass-btn--primary" type="button">💾 대상 호실 저장</button>
+          <button id="btnSaveTaxRooms" class="bass-btn bass-btn--sm bass-btn--primary" type="button" ${dis}>💾 대상 호실 저장</button>
         </div>
         <div class="bass-muted" style="font-size:12px;margin-top:6px;">
           현재 설정: 부가세 대상 <strong>${vatRoomsList.length}개 호실</strong> (${Bass.escapeHtml(vatRoomsList.join(", ") || "없음")}) ·
@@ -1008,7 +1018,15 @@
         </div>
       </div>
     `;
-    document.getElementById("btnSaveTaxRooms").addEventListener("click", function () {
+    const btnConsult = document.getElementById("btnTxConsultAdmin");
+    if (btnConsult) {
+      btnConsult.addEventListener("click", () => {
+        if (window.R3ChatHub) R3ChatHub.open({ tid: "support:me" });
+        else if (window.R3Shell && R3Shell.openSupportChat) R3Shell.openSupportChat();
+      });
+    }
+    const saveBtn = document.getElementById("btnSaveTaxRooms");
+    if (saveBtn && !adminLocked) saveBtn.addEventListener("click", function () {
       Bass.withLock(this, async () => {
         const res = await Bass.api(APP_ID, "/building/tax-rooms", {
           method: "POST",

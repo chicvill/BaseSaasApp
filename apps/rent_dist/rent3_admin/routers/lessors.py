@@ -63,6 +63,35 @@ class AiLimitReq(BaseModel):
     ai_monthly_limit: int
 
 
+class AdminBuildingProfileEditReq(BaseModel):
+    building_name: str = ""
+    address: str = ""
+    building_type: str = ""
+    is_multifamily: bool = False
+    taxpayer_type: str = ""
+    corp_roles: List[str] = Field(default_factory=list)
+    owner_name: str = ""
+    owner_phone: str = ""
+    owner_account: str = ""
+    owner_email: str = ""
+    owner_business_number: str = ""
+    biz_company_name: str = ""
+    biz_type: str = ""
+    biz_item: str = ""
+    is_registered_rental: bool = False
+    rental_reg_type: str = ""
+    rental_reg_number: str = ""
+    rental_obligation_start: str = ""
+    rental_obligation_end: str = ""
+    registered_rental_rooms: Any = None
+    rental_region: str = ""
+    rental_boki_registered: str = ""
+    vat_rooms: Any = None
+    income_tax_rooms: Any = None
+    operating_profile: Dict[str, Any] = Field(default_factory=dict)
+    sync_contracts: bool = True
+
+
 class LessorRegisterReq(BaseModel):
     username: str
     password: str = ""
@@ -680,5 +709,154 @@ def settle_lessor_fee(lessor_id: str):
     return {
         "success": True,
         "message": f"임대인 '{lessor.name}' 월 SaaS 이용료({lessor.app_fee:,}원) 완납 정산이 users.json에 반영되었습니다.",
+        "lessor": lessor.safe_dump(),
+    }
+
+
+def _parse_room_tokens(raw: Any) -> List[str]:
+    if raw is None:
+        return []
+    if isinstance(raw, list):
+        toks = [str(x).strip().replace("호", "") for x in raw]
+    else:
+        toks = [t.strip().replace("호", "") for t in re.split(r"[,，、\s]+", str(raw))]
+    out: List[str] = []
+    for t in toks:
+        if t and t not in out:
+            out.append(t)
+    return out
+
+
+@router.get("/lessors/{lessor_id}/building-profile", dependencies=ADMIN_ONLY)
+def get_admin_building_profile(lessor_id: str):
+    """관리인 전용: 임대인·건물 기본·계좌·사업자·과세 호실·확장 임대 유형 일괄 조회."""
+    ensure_pool_seeded()
+    lessor = Lessor.require(lessor_id)
+    b = Building.first(branch=lessor.branch)
+    if not b:
+        raise DomainError("해당 임대인의 건물 정보를 찾을 수 없습니다.")
+    rooms = sorted([r.room_no for r in Room.find(branch=b.branch)])
+    return {
+        "success": True,
+        "lessor": lessor.safe_dump(),
+        "building": b.model_dump(),
+        "room_nos": rooms,
+    }
+
+
+@router.post("/lessors/{lessor_id}/building-profile", dependencies=ADMIN_ONLY)
+def update_admin_building_profile(lessor_id: str, req: AdminBuildingProfileEditReq):
+    """관리인 전용: 임대인 화면에서 비활성화된 건물 기본·수납계좌·사업자·등록임대·과세 호실·확장 임대 유형을 수정한다."""
+    ensure_pool_seeded()
+    from apps.rent_dist._rent3_core import registered_rental as _rr_mod
+    from apps.rent_dist._rent3_core.domains.models_property import (
+        BUILDING_TYPES,
+        SINGLE_REGISTRY_BUILDING_TYPES,
+        TAXPAYER_TYPES,
+        UNIT_REGISTRY_BUILDING_TYPES,
+        resolve_auto_vat,
+    )
+
+    lessor = Lessor.require(lessor_id)
+    b = Building.first(branch=lessor.branch)
+    if not b:
+        raise DomainError("해당 임대인의 건물 정보를 찾을 수 없습니다.")
+
+    bname = req.building_name.strip()
+    if not bname:
+        raise DomainError("건물 이름을 입력해 주세요.")
+    b.building_name = bname[:80]
+    b.address = req.address.strip()[:200]
+
+    bt = req.building_type.strip().upper()
+    if bt and bt not in BUILDING_TYPES:
+        raise DomainError("부동산 종류 값이 올바르지 않습니다.")
+    b.building_type = bt
+    if bt in SINGLE_REGISTRY_BUILDING_TYPES:
+        b.is_multifamily = True
+    elif bt in UNIT_REGISTRY_BUILDING_TYPES:
+        b.is_multifamily = False
+    else:
+        b.is_multifamily = bool(req.is_multifamily)
+
+    tp = req.taxpayer_type.strip().upper()
+    if tp and tp not in TAXPAYER_TYPES:
+        raise DomainError("세무서 사업자 유형 값이 올바르지 않습니다.")
+    if tp:
+        b.taxpayer_type = tp
+    if tp == "CORPORATION":
+        allowed = ("대표", "임원", "경리", "현장 관리인", "세무사")
+        b.corp_roles = [r for r in allowed if r == "대표" or r in (req.corp_roles or [])]
+    b.biz_company_name = req.biz_company_name.strip()[:80]
+    b.biz_type = req.biz_type.strip()[:60]
+    b.biz_item = req.biz_item.strip()[:80]
+
+    b.is_registered_rental = bool(req.is_registered_rental)
+    b.rental_reg_type = _rr_mod.normalize_reg_type(req.rental_reg_type) if b.is_registered_rental else ""
+    b.rental_reg_number = req.rental_reg_number.strip()[:60]
+    b.rental_obligation_start = req.rental_obligation_start.strip()[:10]
+    b.rental_obligation_end = req.rental_obligation_end.strip()[:10]
+    if req.registered_rental_rooms is not None:
+        b.registered_rental_rooms = _parse_room_tokens(req.registered_rental_rooms)
+    rg = req.rental_region.strip().upper()
+    if rg and rg not in _rr_mod.GUARANTEE_REGIONS:
+        raise DomainError("보증 판정 지역 값이 올바르지 않습니다.")
+    b.rental_region = rg
+    bk = req.rental_boki_registered.strip().upper()
+    if bk not in ("", "Y", "N"):
+        raise DomainError("부기등기 여부 값이 올바르지 않습니다.")
+    b.rental_boki_registered = bk
+
+    if req.vat_rooms is not None:
+        b.vat_rooms = _parse_room_tokens(req.vat_rooms)
+    if req.income_tax_rooms is not None:
+        b.income_tax_rooms = _parse_room_tokens(req.income_tax_rooms)
+
+    cur_prof = {**(b.operating_profile or {}), **(req.operating_profile or {})}
+    cur_prof["taxpayer_type"] = b.taxpayer_type or cur_prof.get("taxpayer_type") or "UNREGISTERED"
+    own_list = list(cur_prof.get("ownership_options") or [])
+    if b.is_registered_rental:
+        if "registered_rental" not in own_list:
+            own_list.append("registered_rental")
+        cur_prof["rental_reg_type"] = b.rental_reg_type or cur_prof.get("rental_reg_type") or "LONG_10Y"
+    else:
+        own_list = [x for x in own_list if x != "registered_rental"]
+    cur_prof["ownership_options"] = own_list
+    if b.corp_roles:
+        cur_prof["corp_roles"] = list(b.corp_roles)
+    b.operating_profile = normalize_operating_profile(cur_prof)
+    b.save(action="admin_building_profile_edited", app_source=APP_SRC)
+
+    if req.owner_name.strip():
+        lessor.name = req.owner_name.strip()[:60]
+    lessor.phone = req.owner_phone.strip()[:40]
+    lessor.account_number = req.owner_account.strip()[:80]
+    lessor.email = req.owner_email.strip()[:120]
+    lessor.business_number = req.owner_business_number.strip()[:40]
+    lessor.save(action="admin_lessor_profile_edited", app_source=APP_SRC)
+
+    if req.vat_rooms is not None:
+        for rm in Room.find(branch=b.branch):
+            is_vr = b.is_vat_room(rm.room_no)
+            if bool(rm.vat_applicable) != is_vr:
+                rm.vat_applicable = is_vr
+                rm.save(action="room_vat_synced_by_admin", app_source=APP_SRC)
+        if req.sync_contracts:
+            for ct_cur in Contract.find(branch=b.branch):
+                if ct_cur.status not in ("ACTIVE", "SCHEDULED"):
+                    continue
+                is_vr = b.is_vat_room(ct_cur.room_no)
+                req_inv = bool(ct_cur.tax_invoice_requested or ct_cur.tenant_business_number)
+                vt, vs = resolve_auto_vat(is_vr, req_inv)
+                if ct_cur.vat_target != vt or ct_cur.vat_separate != vs:
+                    ct_cur.vat_target = vt
+                    ct_cur.vat_separate = vs
+                    ct_cur.vat = ct_cur.compute_vat()
+                    ct_cur.save(action="contract_vat_synced_by_admin", app_source=APP_SRC)
+
+    return {
+        "success": True,
+        "message": f"관리인 권한으로 '{b.building_name}'({lessor.name}) 건물·계좌·과세·임대유형 설정을 저장했습니다.",
+        "building": b.model_dump(),
         "lessor": lessor.safe_dump(),
     }

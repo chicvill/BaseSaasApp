@@ -1060,6 +1060,77 @@ class TestRent3CorpIntegration(unittest.TestCase):
         self.assertIn("nonprofit_accounting", rd("tax.js"))
         self.assertIn("NONPROFIT_CLAN", rd("rooms.js"))
 
+    def test_z21_lessor_disabled_admin_fields_and_admin_edit_api(self):
+        """임대인 화면에서 건물기본·수납계좌·과세호실·임대유형이 비활성화+관리인 협의 안내로 잠기고, 관리인 앱에서 수정 API가 동작함을 검증한다."""
+        from apps.rent_dist._rent3_core import Building, Lessor
+        from apps.rent_dist.rent3_admin.routers import lessors as admin_lessors
+        from apps.rent_dist._rent3_core.authz import issue_claims_token
+        from core.auth import User, current_user
+
+        aapp = FastAPI()
+        aapp.include_router(admin_lessors.router, prefix="/api/rent3_admin")
+        aapp.dependency_overrides[current_user] = lambda: User(username="admin", name="관리인", role="superadmin")
+        ac = TestClient(aapp)
+        ah = {"Authorization": f"Bearer {issue_claims_token('admin', 'superadmin', None)}"}
+
+        lsr = Lessor.first(branch="main")
+        bldg = Building.first(branch="main")
+        assert lsr is not None and bldg is not None
+        orig_acc = lsr.account_number
+        orig_vat = list(bldg.vat_rooms or [])
+        orig_inc = list(bldg.income_tax_rooms or [])
+        orig_prof = dict(bldg.operating_profile or {})
+        try:
+            r_get = ac.get(f"/api/rent3_admin/lessors/{lsr.id}/building-profile", headers=ah)
+            self.assertEqual(r_get.status_code, 200, r_get.text)
+            self.assertEqual(r_get.json()["building"]["branch"], "main")
+
+            r_post = ac.post(f"/api/rent3_admin/lessors/{lsr.id}/building-profile", headers=ah, json={
+                "building_name": bldg.building_name or "시크빌",
+                "address": bldg.address or "",
+                "building_type": bldg.building_type or "",
+                "is_multifamily": bool(bldg.is_multifamily),
+                "taxpayer_type": bldg.taxpayer_type or "INDIVIDUAL_TAXABLE",
+                "owner_name": lsr.name,
+                "owner_phone": lsr.phone,
+                "owner_account": "국민 999-88-777666",
+                "owner_email": lsr.email,
+                "owner_business_number": lsr.business_number,
+                "vat_rooms": "201, 202",
+                "income_tax_rooms": "101, 102, 201, 202",
+                "sync_contracts": False,
+                "operating_profile": {**orig_prof, "ownership_options": ["co_ownership"]},
+            })
+            self.assertEqual(r_post.status_code, 200, r_post.text)
+            self.assertEqual(r_post.json()["lessor"]["account_number"], "국민 999-88-777666")
+            self.assertEqual(r_post.json()["building"]["vat_rooms"], ["201", "202"])
+            self.assertEqual(r_post.json()["building"]["income_tax_rooms"], ["101", "102", "201", "202"])
+        finally:
+            lsr2 = Lessor.get(lsr.id)
+            if lsr2 is not None:
+                lsr2.account_number = orig_acc
+                lsr2.save(action="test_restore_acc", app_source="test")
+            bldg2 = Building.first(branch="main")
+            if bldg2 is not None:
+                bldg2.vat_rooms = orig_vat
+                bldg2.income_tax_rooms = orig_inc
+                bldg2.operating_profile = orig_prof
+                bldg2.save(action="test_restore_bldg_adm", app_source="test")
+
+        with open("apps/rent_dist/rent3_lessor/frontend/rooms.js", encoding="utf-8") as f:
+            rjs = f.read()
+        with open("apps/rent_dist/rent3_lessor/frontend/tax.js", encoding="utf-8") as f:
+            tjs = f.read()
+        with open("apps/rent_dist/rent3_admin/frontend/lessors.js", encoding="utf-8") as f:
+            aljs = f.read()
+
+        for needle in ("bdAdminConsultNotice", "bdConsultAdminBtn", "관리인과 협의", "adminLocked"):
+            self.assertIn(needle, rjs, needle)
+        for needle in ("txAdminConsultNotice", "btnTxConsultAdmin", "관리인과 협의"):
+            self.assertIn(needle, tjs, needle)
+        for needle in ("btn-edit-bldg-prof", "openAdminBuildingProfileModal", "/building-profile"):
+            self.assertIn(needle, aljs, needle)
+
 
 if __name__ == "__main__":
     unittest.main()
