@@ -238,14 +238,8 @@
     return `<div style="margin:3px 0;">${tags.map((t) => `<span class="op-chip">${Bass.escapeHtml(t)}</span>`).join("")}</div>`;
   }
 
-  function renderLessorsTab() {
-    const lessors = (S.ov && S.ov.lessors) || [];
+  function renderOnboardTab() {
     elTabContent.innerHTML = `
-      <div class="bass-card" style="margin-bottom:14px;">
-        <h3>💳 가맹비 징수 · 납부 등록 · 세금계산서</h3>
-        <div class="bass-muted" style="font-size:12.5px;line-height:1.7;margin-bottom:6px;">매달 가맹 임대인에게 <strong>자동으로 청구·통보</strong>됩니다. 입금을 확인하면 <strong>납부 등록</strong>, 홈택스에서 전자세금계산서를 발행한 뒤 <strong>승인번호를 기록</strong>하면 임대인 장부의 경비로 자동 등록되어 종합소득세 증빙이 됩니다. (앱이 국세청에 직접 발행하지는 않습니다.)</div>
-        <div id="feeBox" class="bass-muted">불러오는 중...</div>
-      </div>
       <div class="bass-card" style="margin-bottom:14px;">
         <h3>➕ 1단계: 신규 임대인(로그인 계정) 및 건물 등록</h3>
         <div class="bass-muted" style="font-size:12.5px;margin-bottom:8px;">관리인이 임대인 로그인 계정과 건물을 먼저 생성하고, 아래 2단계에서 호실을 일괄 생성하면 <strong>임대인이 로그인 후 사진·방향·임대조건을 수정·보완</strong>할 수 있습니다.</div>
@@ -405,36 +399,7 @@
           <button id="btnUploadRoomExcel" type="button" class="bass-btn bass-btn--primary">📤 엑셀 파일로 호실 일괄 생성</button>
         </div>
       </div>
-
-      <div class="bass-card">
-        <h3>👑 가맹 임대인 목록 & 월 SaaS 솔루션 이용료 정산</h3>
-        <div class="bass-muted" style="font-size:12.5px;margin-top:4px;">건물 전체 임대차관리를 맡기는 <strong>승인된 가맹점만</strong> 매물을 공개하고 직거래 계약을 할 수 있습니다. 가입 직후는 "심사 중"입니다.</div>
-        ${lessors.slice().sort((a, b) => (a.status === "PENDING_APPROVAL" ? 0 : 1) - (b.status === "PENDING_APPROVAL" ? 0 : 1)).map((l) => `
-          <div class="item-card" style="margin-top:10px;">
-            <div class="bass-row" style="justify-content:space-between;">
-              <div>
-                <strong>${Bass.escapeHtml(l.name)}</strong> (지점: <code>${Bass.escapeHtml(l.branch)}</code> · 연락처: ${Bass.escapeHtml(l.phone)})
-                <div class="bass-muted" style="font-size:12.5px;">사업자: ${Bass.escapeHtml(l.business_number || "-")} · 계좌: ${Bass.escapeHtml(l.account_number || "-")} · 월 사용료: ${fmtWon(l.app_fee)}</div>
-                ${profileBadgeHtml(l.building_profile)}
-                ${l.status === "PENDING_APPROVAL" || l.status === "REJECTED" ? appSummaryHtml(l) : ""}
-                <div class="bass-muted" style="font-size:12.5px;">호실 ${l.room_count}/${l.room_limit}실 등록 · 공개 ${l.published_count}실${l.status_note ? ` · 사유: ${Bass.escapeHtml(l.status_note)}` : ""}</div>
-              </div>
-              <div class="bass-row" style="flex-wrap:wrap;">
-                <span class="bass-badge ${FR_BADGE[l.status] || ""}">${FR_LABEL[l.status] || Bass.escapeHtml(l.status)}</span>
-                ${l.status !== "ACTIVE" ? `<button class="bass-btn bass-btn--sm bass-btn--primary btn-decide" data-id="${l.id}" data-d="approve" type="button">✅ 가맹 승인</button>` : ""}
-                ${l.status === "PENDING_APPROVAL" ? `<button class="bass-btn bass-btn--sm btn-decide" data-id="${l.id}" data-d="reject" type="button">반려</button>` : ""}
-                ${l.status === "ACTIVE" ? `<button class="bass-btn bass-btn--sm btn-decide" data-id="${l.id}" data-d="suspend" type="button">⛔ 정지</button>` : ""}
-                <button class="bass-btn bass-btn--sm btn-limit" data-id="${l.id}" data-limit="${l.room_limit}" type="button">호실 한도</button>
-                <span class="bass-badge ${l.app_fee_status === "PAID" ? "bass-badge--ok" : "bass-badge--warn"}">사용료 ${l.app_fee_status}</span>
-                ${l.app_fee_status !== "PAID" ? `<span class="bass-muted" style="font-size:12px;">납부 등록은 위 💳 가맹비 청구에서</span>` : ""}
-              </div>
-            </div>
-          </div>
-        `).join("")}
-      </div>
     `;
-
-    loadFeeBox().catch(Bass.showError);
 
     const OP_TP_LABEL = {
       UNREGISTERED: "개인(비사업자)",
@@ -720,6 +685,51 @@
         });
       });
     }
+  }
+
+  function renderLessorsTab() {
+    const lessors = (S.ov && S.ov.lessors) || [];
+    elTabContent.innerHTML = `
+      <div class="bass-card" style="margin-bottom:14px;">
+        <h3>💳 가맹비 징수 · 납부 등록 · 세금계산서</h3>
+        <div class="bass-muted" style="font-size:12.5px;line-height:1.7;margin-bottom:6px;">매달 가맹 임대인에게 <strong>자동으로 청구·통보</strong>됩니다. 입금을 확인하면 <strong>납부 등록</strong>, 홈택스에서 전자세금계산서를 발행한 뒤 <strong>승인번호를 기록</strong>하면 임대인 장부의 경비로 자동 등록되어 종합소득세 증빙이 됩니다. (앱이 국세청에 직접 발행하지는 않습니다.)</div>
+        <div id="feeBox" class="bass-muted">불러오는 중...</div>
+      </div>
+
+      <div class="bass-card">
+        <div class="bass-row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <h3 style="margin:0;">👑 가맹 임대인 목록 &amp; 월 SaaS 솔루션 이용료 정산</h3>
+          <button id="btnGoOnboardTab" type="button" class="bass-btn bass-btn--sm bass-btn--primary">➕ 신규 가맹점 등록</button>
+        </div>
+        <div class="bass-muted" style="font-size:12.5px;margin-top:4px;">건물 전체 임대차관리를 맡기는 <strong>승인된 가맹점만</strong> 매물을 공개하고 직거래 계약을 할 수 있습니다. 가입 직후는 "심사 중"입니다.</div>
+        ${lessors.slice().sort((a, b) => (a.status === "PENDING_APPROVAL" ? 0 : 1) - (b.status === "PENDING_APPROVAL" ? 0 : 1)).map((l) => `
+          <div class="item-card" style="margin-top:10px;">
+            <div class="bass-row" style="justify-content:space-between;">
+              <div>
+                <strong>${Bass.escapeHtml(l.name)}</strong> (지점: <code>${Bass.escapeHtml(l.branch)}</code> · 연락처: ${Bass.escapeHtml(l.phone)})
+                <div class="bass-muted" style="font-size:12.5px;">사업자: ${Bass.escapeHtml(l.business_number || "-")} · 계좌: ${Bass.escapeHtml(l.account_number || "-")} · 월 사용료: ${fmtWon(l.app_fee)}</div>
+                ${profileBadgeHtml(l.building_profile)}
+                ${l.status === "PENDING_APPROVAL" || l.status === "REJECTED" ? appSummaryHtml(l) : ""}
+                <div class="bass-muted" style="font-size:12.5px;">호실 ${l.room_count}/${l.room_limit}실 등록 · 공개 ${l.published_count}실${l.status_note ? ` · 사유: ${Bass.escapeHtml(l.status_note)}` : ""}</div>
+              </div>
+              <div class="bass-row" style="flex-wrap:wrap;">
+                <span class="bass-badge ${FR_BADGE[l.status] || ""}">${FR_LABEL[l.status] || Bass.escapeHtml(l.status)}</span>
+                ${l.status !== "ACTIVE" ? `<button class="bass-btn bass-btn--sm bass-btn--primary btn-decide" data-id="${l.id}" data-d="approve" type="button">✅ 가맹 승인</button>` : ""}
+                ${l.status === "PENDING_APPROVAL" ? `<button class="bass-btn bass-btn--sm btn-decide" data-id="${l.id}" data-d="reject" type="button">반려</button>` : ""}
+                ${l.status === "ACTIVE" ? `<button class="bass-btn bass-btn--sm btn-decide" data-id="${l.id}" data-d="suspend" type="button">⛔ 정지</button>` : ""}
+                <button class="bass-btn bass-btn--sm btn-limit" data-id="${l.id}" data-limit="${l.room_limit}" type="button">호실 한도</button>
+                <span class="bass-badge ${l.app_fee_status === "PAID" ? "bass-badge--ok" : "bass-badge--warn"}">사용료 ${l.app_fee_status}</span>
+                ${l.app_fee_status !== "PAID" ? `<span class="bass-muted" style="font-size:12px;">납부 등록은 위 💳 가맹비 청구에서</span>` : ""}
+              </div>
+            </div>
+          </div>
+        `).join("")}
+      </div>
+    `;
+
+    loadFeeBox().catch(Bass.showError);
+    const goOnb = document.getElementById("btnGoOnboardTab");
+    if (goOnb) goOnb.addEventListener("click", () => { if (A.switchAdminTab) A.switchAdminTab("onboard"); });
 
     elTabContent.querySelectorAll(".btn-decide").forEach((btn) => {
       btn.addEventListener("click", function () {
@@ -880,5 +890,5 @@
     });
   }
 
-  Object.assign(A, { loadFeeBox, renderLessorsTab, renderPortfolioTab });
+  Object.assign(A, { loadFeeBox, renderLessorsTab, renderOnboardTab, renderPortfolioTab });
 })();
