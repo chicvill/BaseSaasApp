@@ -32,6 +32,15 @@
       { label: "🏛️ 임대의무기간 트래커", id: "btnObligation", registeredOnly: true },
       { label: "🏛️ 법인 임대 관리", href: "/rent3_corp/", corpOnly: true },
     ] },
+    { title: "맞춤 임대 관리", items: [
+      { label: "👫 공동명의 지분 세무", id: "btnModeCoOwner", modeFlag: "co_ownership" },
+      { label: "🏪 상가임대차 · 권리금 · 계량기", id: "btnModeCommercial", modeFlag: "commercial_law_pro" },
+      { label: "🤝 위탁관리 정산 · 전대", id: "btnModeEntrusted", modeFlag: "entrusted_or_sublease" },
+      { label: "🏨 단기 · 고시원 입퇴실 현황", id: "btnModeShortTerm", modeFlag: "short_term_goshiwon" },
+      { label: "🅿️ 주차장 · 창고 · 토지 대장", id: "btnModeSpecial", modeFlag: "special_nonres" },
+      { label: "🏛️ LH · SH 공공 3자 계약", id: "btnModePublic3", modeFlag: "public_three_party" },
+      { label: "⛪ 비영리 · 종중 수익사업 회계", id: "btnModeNonprofit", modeFlag: "nonprofit_clan" },
+    ] },
     { title: "세무", items: [
       { label: "🧾 세금계산서 · 현금영수증 발행", id: "btnTaxInvoice" },
       { label: "💸 지출경비 · 면세 신고", id: "btnTaxExpense", module: "expenses_ai" },
@@ -88,6 +97,7 @@
     REG_ON: false,              // 지자체 등록 주택임대사업자 여부 (건물 정보 연동)
     CORP_ON: false,             // 법인 임대사업자 건물 여부 (건물 정보 ▸ 사업자 유형)
     MODULES: null,              // 축 ③ 업무 모듈 목록 (null/빈 배열이면 기존 호환 전체 ON)
+    MODE_FLAGS: {},             // 7가지 확장 임대 유형 활성 맵
     MENU_KEY: "",               // 퀵 메뉴 동적 재렌더링 키
     hdrName: "",
     selRoomNo: params.get("room") || "",   // 관리인 원격 지원 카드가 호실을 지정해서 들어온다
@@ -114,6 +124,7 @@
       (i.tab !== "mail" || state.MAIL_ON) &&
       (!i.registeredOnly || state.REG_ON) &&
       (!i.corpOnly || state.CORP_ON) &&
+      (!i.modeFlag || Boolean(state.MODE_FLAGS && state.MODE_FLAGS[i.modeFlag])) &&
       (!i.module || modOn(i.module)) &&
       (ME_ADMIN ? (!i.userOnly && (!i.adminOnly || adminLinkOk(i))) : !i.adminOnly) &&
       (VIA_PIN ? pinOk(i) : !i.pinOnly)

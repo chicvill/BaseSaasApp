@@ -57,15 +57,28 @@
     // 사업자 유형을 저장하지 않은 건물은 상호로 판단한다(건물 정보 창과 같은 기준)
     const corpOn = bld.taxpayer_type ? String(bld.taxpayer_type).toUpperCase() === "CORPORATION"
       : /(\(주\)|주식회사|㈜|유한회사)/.test(String(bld.biz_company_name || ""));
-    const profMods = bld.operating_profile && Array.isArray(bld.operating_profile.modules) && bld.operating_profile.modules.length
-      ? bld.operating_profile.modules
-      : null;
-    const nextMenuKey = `${mailOn ? 1 : 0}:${regOn ? 1 : 0}:${corpOn ? 1 : 0}:${profMods ? profMods.join(",") : "*"}`;
+    const prof = bld.operating_profile || {};
+    const profMods = Array.isArray(prof.modules) && prof.modules.length ? prof.modules : null;
+    const ownArr = Array.isArray(prof.ownership_options) ? prof.ownership_options : [];
+    const propArr = Array.isArray(prof.property_types) ? prof.property_types : [];
+    const ctrArr = Array.isArray(prof.contract_modes) ? prof.contract_modes : [];
+    const modeFlags = {
+      co_ownership: ownArr.includes("co_ownership"),
+      commercial_law_pro: propArr.includes("commercial_law_pro"),
+      entrusted_or_sublease: ownArr.includes("entrusted_mgmt") || ctrArr.includes("sublease"),
+      short_term_goshiwon: propArr.includes("short_term_goshiwon"),
+      special_nonres: propArr.includes("special_nonres"),
+      public_three_party: ctrArr.includes("public_three_party"),
+      nonprofit_clan: String(bld.taxpayer_type || "").toUpperCase() === "NONPROFIT_CLAN",
+    };
+    const modeSig = Object.keys(modeFlags).filter((k) => modeFlags[k]).join(",");
+    const nextMenuKey = `${mailOn ? 1 : 0}:${regOn ? 1 : 0}:${corpOn ? 1 : 0}:${profMods ? profMods.join(",") : "*"}:${modeSig}`;
     if (nextMenuKey !== S.MENU_KEY) {
       S.MAIL_ON = mailOn;
       S.REG_ON = regOn;
       S.CORP_ON = corpOn;
       S.MODULES = profMods;
+      S.MODE_FLAGS = modeFlags;
       S.MENU_KEY = nextMenuKey;
       R3Shell.renderMenu(document.querySelector("[data-r3-drawer]"), buildMenu());
       bindDrawerActions();
@@ -186,6 +199,13 @@
     bind("btnEditBuilding", () => L.showBuildingModal());
     bind("btnRegContracts", () => L.showRegisteredContractsModal());
     bind("btnObligation", () => L.showObligationModal());
+    bind("btnModeCoOwner", () => L.showCoOwnerModal && L.showCoOwnerModal().catch(Bass.showError));
+    bind("btnModeCommercial", () => L.showCommercialModal && L.showCommercialModal().catch(Bass.showError));
+    bind("btnModeEntrusted", () => L.showEntrustedModal && L.showEntrustedModal().catch(Bass.showError));
+    bind("btnModeShortTerm", () => L.showShortTermModal && L.showShortTermModal().catch(Bass.showError));
+    bind("btnModeSpecial", () => L.showSpecialAssetsModal && L.showSpecialAssetsModal().catch(Bass.showError));
+    bind("btnModePublic3", () => L.showPublicThreePartyModal && L.showPublicThreePartyModal().catch(Bass.showError));
+    bind("btnModeNonprofit", () => L.showNonprofitModal && L.showNonprofitModal().catch(Bass.showError));
     bind("btnLedgerCsv", () => L.showLedgerCsvModal());
     bind("btnTaxInvoice", () => L.goTaxView("invoice"));
     bind("btnTaxVat", () => L.goTaxView("vat"));

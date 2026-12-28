@@ -757,10 +757,10 @@ class TestRent3CorpIntegration(unittest.TestCase):
             self.assertIn(needle, c_html, f"contest-plan.html missing {needle}")
 
     def test_z18_admin_operating_profile_3axis_selector_and_sanitizer(self):
-        """관리인 신규 임대인 등록의 3축 유형 선택 UI(미완성 비활성)와 operating_profile 정규화·저장을 검증한다."""
+        """관리인 신규 임대인 등록의 3축 유형 선택 UI(7가지 확장 유형 전원 활성)와 operating_profile 정규화·저장을 검증한다."""
         from apps.rent_dist._rent3_core.domains.models_property import normalize_operating_profile
 
-        # 미완성 7종 확장 항목은 서버에서도 무시되고, 활성 항목만 정확히 저장된다
+        # 7가지 확장 유형 모두 정상 수용·정규화된다
         prof = normalize_operating_profile({
             "preset": "corporation",
             "taxpayer_type": "CORPORATION",
@@ -770,23 +770,36 @@ class TestRent3CorpIntegration(unittest.TestCase):
             "contract_modes": ["direct_two_party", "sublease", "public_three_party"],
             "modules": ["tenant_chat", "direct_contract", "non_rental_sales"],
             "corp_roles": ["임원", "경리", "세무사"],
+            "co_owners": [{"name": "홍길동", "share_pct": 60, "is_representative": True}, {"name": "김영희", "share_pct": 40}],
+            "entrust_config": {"fee_rate_pct": 6.5, "owner_name": "원소유자", "owner_account": "국민 123-45"},
+            "short_term_config": {"billing_unit": "WEEKLY", "default_deposit": 100000, "default_cleaning_fee": 40000},
+            "special_asset_kind": "STORAGE",
         })
         self.assertEqual(prof["taxpayer_type"], "CORPORATION")
-        self.assertEqual(prof["ownership_options"], ["registered_rental"])
+        self.assertEqual(prof["ownership_options"], ["registered_rental", "co_ownership", "entrusted_mgmt"])
         self.assertEqual(prof["rental_reg_type"], "SHORT_6Y")
-        self.assertEqual(prof["property_types"], ["residential_housing", "multifamily_single_reg", "commercial_basic"])
-        self.assertEqual(prof["contract_modes"], ["direct_two_party"])
+        self.assertEqual(
+            prof["property_types"],
+            ["residential_housing", "multifamily_single_reg", "commercial_basic", "commercial_law_pro", "short_term_goshiwon", "special_nonres"],
+        )
+        self.assertEqual(prof["contract_modes"], ["direct_two_party", "sublease", "public_three_party"])
         self.assertIn("ledger_billing", prof["modules"])
         self.assertIn("non_rental_sales", prof["modules"])
         self.assertIn("대표", prof["corp_roles"])
+        self.assertEqual(len(prof["co_owners"]), 2)
+        self.assertEqual(prof["entrust_config"]["fee_rate_pct"], 6.5)
+        self.assertEqual(prof["short_term_config"]["billing_unit"], "WEEKLY")
+        self.assertEqual(prof["special_asset_kind"], "STORAGE")
 
-        # 비법인(미완성 NONPROFIT_CLAN 포함) 시 개인 비사업자로 폴백되고 법인 겸업매출은 제외된다
+        # NONPROFIT_CLAN(종중·비영리법인)이 정상 과세유형으로 인정되며 비법인 전용 겸업매출은 제외된다
         prof2 = normalize_operating_profile({
             "taxpayer_type": "NONPROFIT_CLAN",
             "modules": ["ledger_billing", "non_rental_sales"],
+            "nonprofit_config": {"unique_no": "123-82-00001", "profit_biz_started": True, "reserve_rate_pct": 50},
         })
-        self.assertEqual(prof2["taxpayer_type"], "UNREGISTERED")
+        self.assertEqual(prof2["taxpayer_type"], "NONPROFIT_CLAN")
         self.assertNotIn("non_rental_sales", prof2["modules"])
+        self.assertEqual(prof2["nonprofit_config"]["unique_no"], "123-82-00001")
 
         with open("apps/rent_dist/rent3_admin/frontend/lessors.js", encoding="utf-8") as f:
             ljs = f.read()
@@ -794,6 +807,21 @@ class TestRent3CorpIntegration(unittest.TestCase):
             "nlProfilePanel",
             "nlPresets",
             "nlProfilePreview",
+            'value="co_ownership"',
+            'value="entrusted_mgmt"',
+            'value="commercial_law_pro"',
+            'value="short_term_goshiwon"',
+            'value="special_nonres"',
+            'value="sublease"',
+            'value="public_three_party"',
+            'value="NONPROFIT_CLAN"',
+            "nlCoOwnerBox",
+            "nlEntrustBox",
+            "nlNonprofitBox",
+            "operating_profile",
+        ):
+            self.assertIn(needle, ljs, needle)
+        for bad in (
             'value="co_ownership" disabled',
             'value="entrusted_mgmt" disabled',
             'value="commercial_law_pro" disabled',
@@ -802,9 +830,8 @@ class TestRent3CorpIntegration(unittest.TestCase):
             'value="sublease" disabled',
             'value="public_three_party" disabled',
             'value="NONPROFIT_CLAN" disabled',
-            "operating_profile",
         ):
-            self.assertIn(needle, ljs, needle)
+            self.assertNotIn(bad, ljs, bad)
 
     def test_z19_lessor_operating_modules_edit_and_ui_gating(self):
         """축 ③ 업무 모듈 ON/OFF가 임대인 건물 수정 API(/building/edit)와 프론트 메뉴·하단바·SMS·관리비에 정상 연결됐는지 검증한다."""
@@ -837,7 +864,10 @@ class TestRent3CorpIntegration(unittest.TestCase):
                 bldg2.save(action="test_restore_prof", app_source="test")
 
         fe = os.path.join("apps", "rent_dist", "rent3_lessor", "frontend")
-        rd = lambda n: open(os.path.join(fe, n), encoding="utf-8").read()
+
+        def rd(n: str) -> str:
+            with open(os.path.join(fe, n), encoding="utf-8") as f:
+                return f.read()
         self.assertIn("modOn", rd("core.js"))
         self.assertIn('module: "expenses_ai"', rd("core.js"))
         self.assertIn('module: "tenant_chat"', rd("core.js"))
@@ -848,6 +878,187 @@ class TestRent3CorpIntegration(unittest.TestCase):
         self.assertIn('L.modOn("mgmt_fee_basis")', rd("tax.js"))
         self.assertIn("operating_modules", rd("rooms.js"))
         self.assertIn("bd-op-mod", rd("rooms.js"))
+
+    def test_z20_all_7_rental_modes_end_to_end(self):
+        """7가지 확장 임대·관리 유형 계산 엔진, REST API(/modes/*, /tax/summary) 및 임대인 전용 모달 UI를 종합 검증한다."""
+        from datetime import date
+        from apps.rent_dist._rent3_core import Building, rental_modes as rm
+        from apps.rent_dist.rent3_lessor.routers import modes as lessor_modes, tax as lessor_tax
+
+        # 1) 공동명의 종소세 안분 (단독 대비 누진세 절세 확인)
+        co = rm.calc_co_owner_tax_split(
+            gross_revenue=100_000_000,
+            total_expense=20_000_000,
+            co_owners=[
+                {"name": "남편", "share_pct": 50, "is_representative": True},
+                {"name": "아내", "share_pct": 50},
+            ],
+        )
+        self.assertTrue(co["share_valid"])
+        self.assertEqual(len(co["owners"]), 2)
+        self.assertGreater(co["sole_tax_estimate"], co["split_tax_total"])
+        self.assertGreater(co["estimated_tax_saving"], 0)
+
+        # 2) 상가임대차보호법 (3기 연체 · 환산보증금 · 5% 상한 · 10년 갱신권 · 권리금 · 계량기)
+        cm = rm.calc_commercial_lease_rules(
+            deposit=50_000_000,
+            monthly_rent=2_000_000,
+            unpaid_amount=6_000_000,
+            move_in_date="2024-01-01",
+            contract_end_date="2026-12-31",
+            address="인천광역시 서구 석남동",
+            today=date(2026, 9, 1),
+        )
+        self.assertEqual(cm["conversion_deposit"], 250_000_000)
+        self.assertTrue(cm["within_conversion_limit"])
+        self.assertTrue(cm["cap_5pct_applies"])
+        self.assertTrue(cm["can_terminate_3terms"])
+        self.assertEqual(cm["renewal_10y_limit"], "2034-01-01")
+        self.assertTrue(cm["premium_window_active"])
+
+        mt = rm.calc_meter_settlement([
+            {"kind": "전기", "prev_reading": 100, "curr_reading": 250, "unit_price": 200, "base_fee": 5000},
+            {"kind": "수도", "prev_reading": 10, "curr_reading": 20, "unit_price": 1200, "base_fee": 0},
+        ])
+        self.assertEqual(mt["total_amount"], 47_000)
+
+        # 3) 위탁관리 월 정산서
+        es = rm.calc_entrusted_statement(
+            ym="2026-12",
+            collected_total=10_000_000,
+            expense_total=500_000,
+            fee_rate_pct=5.0,
+            fee_vat_included=False,
+            owner_name="건물주",
+            owner_account="신한 110-123",
+        )
+        self.assertEqual(es["fee_supply"], 500_000)
+        self.assertEqual(es["fee_vat"], 50_000)
+        self.assertEqual(es["fee_total"], 550_000)
+        self.assertEqual(es["owner_payout"], 8_950_000)
+
+        # 4) 단기임대·고시원 선불 요금 계산
+        sq = rm.calc_short_term_quote("2026-12-01", "2026-12-15", 210_000, "WEEKLY", 100_000, 30_000)
+        self.assertEqual(sq["stay_days"], 14)
+        self.assertEqual(sq["rent_total"], 420_000)
+        self.assertEqual(sq["total_upfront"], 550_000)
+
+        # 7) 비영리·종중 수익사업 회계 분리
+        np_s = rm.calc_nonprofit_accounting(60_000_000, 10_000_000, unique_no="101-82-12345", reserve_rate_pct=50.0)
+        self.assertEqual(np_s["profit_income"], 50_000_000)
+        self.assertEqual(np_s["reserve_estimate"], 25_000_000)
+        self.assertEqual(np_s["taxable_base_estimate"], 25_000_000)
+        self.assertGreater(np_s["corp_tax_estimate"], 0)
+
+        # REST API 엔드포인트 통합 검증 (/modes/* + /tax/summary)
+        lapp = FastAPI()
+        lapp.include_router(lessor_modes.router, prefix="/api/rent3_lessor")
+        lapp.include_router(lessor_tax.router, prefix="/api/rent3_lessor")
+        lc = TestClient(lapp)
+
+        bldg = Building.first(branch="main")
+        assert bldg is not None
+        orig_prof = dict(bldg.operating_profile or {})
+        orig_tp = bldg.taxpayer_type
+        try:
+            r_cfg = lc.post("/api/rent3_lessor/modes/profile-config", json={
+                "branch": "main",
+                "operating_profile": {
+                    "taxpayer_type": "NONPROFIT_CLAN",
+                    "ownership_options": ["co_ownership", "entrusted_mgmt"],
+                    "property_types": ["residential_housing", "commercial_law_pro", "short_term_goshiwon", "special_nonres"],
+                    "contract_modes": ["direct_two_party", "sublease", "public_three_party"],
+                    "co_owners": [{"name": "갑", "share_pct": 60}, {"name": "을", "share_pct": 40}],
+                    "entrust_config": {"fee_rate_pct": 7.0, "owner_name": "갑", "sublease_consent_note": "서면동의 완료"},
+                    "nonprofit_config": {"unique_no": "123-82-99999", "profit_biz_started": True, "reserve_rate_pct": 50},
+                },
+            })
+            self.assertEqual(r_cfg.status_code, 200, r_cfg.text)
+
+            # 5) 특수자산 등록·조회·삭제
+            r_sa = lc.post("/api/rent3_lessor/modes/special-assets", json={
+                "branch": "main",
+                "slot_code": "P-01",
+                "asset_kind": "PARKING",
+                "tenant_name": "박주차",
+                "vehicle_or_detail": "12가 3456",
+                "monthly_fee": 150_000,
+            })
+            self.assertEqual(r_sa.status_code, 200, r_sa.text)
+            sa_id = r_sa.json()["items"][-1]["id"]
+
+            # 6) 공공 3자 계약 등록·조회·삭제
+            r_pl = lc.post("/api/rent3_lessor/modes/public-leases", json={
+                "branch": "main",
+                "room_no": "201",
+                "agency": "LH",
+                "tenant_name": "이공공",
+                "agency_deposit": 80_000_000,
+                "tenant_deposit": 5_000_000,
+                "tenant_monthly_rent": 150_000,
+                "support_end_date": "2028-12-31",
+            })
+            self.assertEqual(r_pl.status_code, 200, r_pl.text)
+            self.assertEqual(r_pl.json()["summary"]["total_deposit"], 85_000_000)
+            pl_id = r_pl.json()["summary"]["items"][-1]["id"]
+
+            # 계량기·단기견적 API
+            r_mt = lc.post("/api/rent3_lessor/modes/meter-calc", json={"items": [{"kind": "전기", "prev_reading": 10, "curr_reading": 60, "unit_price": 100}]})
+            self.assertEqual(r_mt.status_code, 200)
+            self.assertEqual(r_mt.json()["total_amount"], 5000)
+
+            r_sq = lc.post("/api/rent3_lessor/modes/short-term-quote", json={"check_in": "2026-12-01", "check_out": "2026-12-11", "rate_amount": 30_000, "billing_unit": "DAILY"})
+            self.assertEqual(r_sq.status_code, 200)
+            self.assertEqual(r_sq.json()["total_upfront"], 300_000)
+
+            # overview & tax/summary 검증
+            r_ov = lc.get("/api/rent3_lessor/modes/overview?branch=main")
+            self.assertEqual(r_ov.status_code, 200, r_ov.text)
+            ov = r_ov.json()
+            self.assertEqual(ov["special_assets"]["monthly_total"], 150_000)
+            self.assertEqual(ov["public_three_party"]["agency_deposit_total"], 80_000_000)
+            self.assertEqual(ov["nonprofit"]["unique_no"], "123-82-99999")
+            self.assertEqual(ov["entrusted"]["sublease_consent_note"], "서면동의 완료")
+
+            r_tx = lc.get("/api/rent3_lessor/tax/summary?branch=main")
+            self.assertEqual(r_tx.status_code, 200, r_tx.text)
+            tx = r_tx.json()
+            self.assertIsNotNone(tx.get("co_owner_tax_split"))
+            self.assertIsNotNone(tx.get("nonprofit_accounting"))
+
+            # 삭제 정리
+            self.assertEqual(lc.delete(f"/api/rent3_lessor/modes/special-assets/{sa_id}?branch=main").status_code, 200)
+            self.assertEqual(lc.delete(f"/api/rent3_lessor/modes/public-leases/{pl_id}?branch=main").status_code, 200)
+        finally:
+            bldg2 = Building.first(branch="main")
+            if bldg2 is not None:
+                bldg2.operating_profile = orig_prof
+                bldg2.taxpayer_type = orig_tp
+                bldg2.save(action="test_restore_modes", app_source="test")
+
+        # 프론트엔드 7개 전용 모달·퀵메뉴 훅 확인
+        fe = os.path.join("apps", "rent_dist", "rent3_lessor", "frontend")
+
+        def rd(n: str) -> str:
+            with open(os.path.join(fe, n), encoding="utf-8") as f:
+                return f.read()
+        rm_ui = rd("rental_modes_ui.js")
+        for fn in (
+            "showCoOwnerModal",
+            "showCommercialModal",
+            "showEntrustedModal",
+            "showShortTermModal",
+            "showSpecialAssetsModal",
+            "showPublicThreePartyModal",
+            "showNonprofitModal",
+        ):
+            self.assertIn(fn, rm_ui, fn)
+        self.assertIn("modeFlag", rd("core.js"))
+        self.assertIn("MODE_FLAGS", rd("core.js"))
+        self.assertIn("맞춤 임대 관리", rd("core.js"))
+        self.assertIn("co_owner_tax_split", rd("tax.js"))
+        self.assertIn("nonprofit_accounting", rd("tax.js"))
+        self.assertIn("NONPROFIT_CLAN", rd("rooms.js"))
 
 
 if __name__ == "__main__":

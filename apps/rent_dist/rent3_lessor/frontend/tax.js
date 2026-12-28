@@ -183,6 +183,15 @@
           return `<div style="font-size:13.5px;line-height:1.8;">
             • 연간 총수입금액(부가세 제외 공급가액) <strong>${fmtWon(fin.gross_revenue)}</strong>
               <span class="bass-muted" style="font-size:12px;">(부가세 포함 총수납액 ${fmtWon(fin.gross_receipts_inc_vat ?? fin.gross_revenue)} 중 부가세 예수금 ${fmtWon(fin.vat_collected || 0)} 제외 · 수납 ${fin.payment_count || 0}건)</span><br>
+            ${d.co_owner_tax_split ? `<div style="margin:6px 0;padding:8px 10px;border-radius:10px;background:#eff6ff;border:1px solid #93c5fd;font-size:12.5px;">
+              <strong>👫 공동명의 지분별 종합소득세 분배 (${(d.co_owner_tax_split.owners || []).map((o) => `${Bass.escapeHtml(o.name)} ${o.share_pct}%`).join(" · ")})</strong><br>
+              ${(d.co_owner_tax_split.owners || []).map((o) => `• ${Bass.escapeHtml(o.name)} (${o.share_pct}%): 순소득 ${fmtWon(o.noi)} → 예상 종소세 <strong>${fmtWon(o.estimated_tax)}</strong> (${Bass.escapeHtml(o.bracket_label)})`).join("<br>")}
+              <br>단독 합산 대비 예상 절세액: <strong style="color:#15803d;">${fmtWon(d.co_owner_tax_split.estimated_tax_saving || 0)}</strong>
+            </div>` : ""}
+            ${d.nonprofit_accounting ? `<div style="margin:6px 0;padding:8px 10px;border-radius:10px;background:#f8fafc;border:1px solid #cbd5e1;font-size:12.5px;">
+              <strong>⛪ 비영리 · 종중 수익사업 회계 분리 (고유번호증 ${Bass.escapeHtml(d.nonprofit_accounting.unique_no || "미입력")})</strong><br>
+              • 임대 수익사업 소득 <strong>${fmtWon(d.nonprofit_accounting.profit_income)}</strong> − 고유목적사업준비금(${d.nonprofit_accounting.reserve_rate_pct}% 참고) <strong>${fmtWon(d.nonprofit_accounting.reserve_estimate)}</strong> → 과세표준 <strong>${fmtWon(d.nonprofit_accounting.taxable_base_estimate)}</strong> · 예상 법인세 <strong>${fmtWon(d.nonprofit_accounting.corp_tax_estimate)}</strong>
+            </div>` : ""}
             ${fin.carryover_excluded_amount ? `• <span style="color:var(--warn, #f59e0b);font-size:12.5px;">장부이관 과거 누적 이월 수납분(<strong>${fmtWon(fin.carryover_excluded_amount)}</strong>, ${fin.carryover_excluded_count || 0}건)은 연간 수입 왜곡 방지를 위해 당해 수입에서 자동 제외되었습니다.</span><br>` : ""}
             • <strong>① 주택임대 수입 (주거용 면세 호실)</strong>: <strong>${fmtWon(fin.housing_revenue || 0)}</strong>
               ${fin.housing_separate_eligible

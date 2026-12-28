@@ -138,6 +138,7 @@ class BuildingEditReq(BaseModel):
     rental_region: Optional[str] = None
     rental_boki_registered: Optional[str] = None
     operating_modules: Optional[list[str]] = None
+    operating_profile: Optional[Dict[str, Any]] = None
 
 
 @router.get("/dashboard")
@@ -933,17 +934,21 @@ def edit_building(req: BuildingEditReq):
         if bk not in ("", "Y", "N"):
             raise DomainError("부기등기 여부 값이 올바르지 않습니다.")
         b.rental_boki_registered = bk
-    if req.operating_modules is not None:
-        cur_prof = dict(b.operating_profile or {})
+    if req.operating_profile is not None or req.operating_modules is not None:
+        cur_prof = {**(b.operating_profile or {}), **(req.operating_profile or {})}
         cur_prof["taxpayer_type"] = b.taxpayer_type or cur_prof.get("taxpayer_type") or "UNREGISTERED"
+        own_list = list(cur_prof.get("ownership_options") or [])
         if b.is_registered_rental:
-            cur_prof["ownership_options"] = ["registered_rental"]
+            if "registered_rental" not in own_list:
+                own_list.append("registered_rental")
             cur_prof["rental_reg_type"] = b.rental_reg_type or cur_prof.get("rental_reg_type") or "LONG_10Y"
         else:
-            cur_prof["ownership_options"] = []
+            own_list = [x for x in own_list if x != "registered_rental"]
+        cur_prof["ownership_options"] = own_list
         if b.corp_roles:
             cur_prof["corp_roles"] = list(b.corp_roles)
-        cur_prof["modules"] = list(req.operating_modules)
+        if req.operating_modules is not None:
+            cur_prof["modules"] = list(req.operating_modules)
         b.operating_profile = normalize_operating_profile(cur_prof)
     b.save(action="building_edited", app_source=APP_SRC)
 

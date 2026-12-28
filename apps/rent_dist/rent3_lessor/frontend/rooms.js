@@ -557,6 +557,7 @@
       ["INDIVIDUAL_EXEMPT", "개인 면세사업자", "세무서 주택임대사업자 등록 (2월 현황신고)"],
       ["INDIVIDUAL_TAXABLE", "개인 과세·겸영사업자", "일반·간이 (상가·사무실 포함, 부가세·종소세)"],
       ["CORPORATION", "법인 임대사업자", "법인세·부가세 · 법인 임대 관리 연동"],
+      ["NONPROFIT_CLAN", "종중 · 종교단체 · 비영리법인", "고유번호증 수익사업 · 고유목적사업 회계 분리"],
     ];
 
     const secStyle = "margin-top:10px;padding:12px;border-radius:12px;border:1px solid #cbd5e1;background:#ffffff;";
@@ -690,6 +691,28 @@
           <span id="bdIncLabel">${inferredTaxpayer === "CORPORATION" ? "법인세 임대수입 신고 대상 호실 (쉼표 구분 · 비우면 전체)" : "종합소득세 신고 대상 호실 (쉼표 구분 · 비우면 전체)"}</span>
           <input id="bdIncRooms" class="bass-input" value="${E(incStr)}" placeholder="예: 201, 202, 203, 301, 302, 303, 401, 402...">
         </label>
+        <details style="margin-top:10px;padding:8px 10px;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;">
+          <summary style="cursor:pointer;font-size:12.5px;font-weight:800;color:#334155;">🌐 확장 임대 유형 ON/OFF (공동명의 · 상가특화 · 위탁 · 단기 · 특수자산 · 공공3자 ▾)</summary>
+          <div style="display:grid;gap:4px;margin-top:8px;font-size:13px;">
+            ${(() => {
+              const op = b.operating_profile || {};
+              const own = Array.isArray(op.ownership_options) ? op.ownership_options : [];
+              const prp = Array.isArray(op.property_types) ? op.property_types : [];
+              const ctr = Array.isArray(op.contract_modes) ? op.contract_modes : [];
+              return [
+                ["own", "co_ownership", "👫 공동명의 (부부·가족 지분별 종소세 분배)", own.includes("co_ownership")],
+                ["own", "entrusted_mgmt", "🤝 위탁관리 · 대리 운영 (소유자 월 정산서)", own.includes("entrusted_mgmt")],
+                ["prop", "commercial_law_pro", "🏪 상가임대차 특화 (3기 연체·10년 갱신·권리금·계량기 검침)", prp.includes("commercial_law_pro")],
+                ["prop", "short_term_goshiwon", "🏨 단기임대 · 고시원 · 원룸텔 (입퇴실 현황·선불 계산)", prp.includes("short_term_goshiwon")],
+                ["prop", "special_nonres", "🅿️ 비주거 특수자산 (월정기 주차장·창고·지산·토지 대장)", prp.includes("special_nonres")],
+                ["ctr", "sublease", "🔁 전대차 · 서브리스 (원임대인 전대 동의서)", ctr.includes("sublease")],
+                ["ctr", "public_three_party", "🏛️ 공공지원 3자 계약 (LH·SH 보증금 분리 원장)", ctr.includes("public_three_party")],
+              ].map(([grp, val, lbl, on]) =>
+                `<label style="display:flex;align-items:center;gap:8px;min-height:36px;cursor:pointer;"><input type="checkbox" class="bd-op-ext" data-grp="${grp}" value="${val}" ${on ? "checked" : ""}><span>${lbl}</span></label>`
+              ).join("");
+            })()}
+          </div>
+        </details>
         <details style="margin-top:10px;padding:8px 10px;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;">
           <summary style="cursor:pointer;font-size:12.5px;font-weight:800;color:#334155;">🧩 사용할 업무 모듈 ON/OFF (끄면 화면에서만 숨김 · 데이터 보존 ▾)</summary>
           <div style="display:grid;gap:4px;margin-top:8px;font-size:13px;">
@@ -834,6 +857,14 @@
             wifi_info: $m("bdWifi") ? $m("bdWifi").value : undefined,
             manager_phone: $m("bdManagerPhone") ? $m("bdManagerPhone").value : undefined,
             operating_modules: [...document.querySelectorAll(".bd-op-mod:checked")].map((x) => x.value),
+            operating_profile: (() => {
+              const cur = b.operating_profile || {};
+              const ext = [...document.querySelectorAll(".bd-op-ext:checked")];
+              const own = ext.filter((x) => x.dataset.grp === "own").map((x) => x.value);
+              const prp = Array.from(new Set(["residential_housing", ...(b.is_multifamily ? ["multifamily_single_reg"] : []), ...ext.filter((x) => x.dataset.grp === "prop").map((x) => x.value)]));
+              const ctr = Array.from(new Set(["direct_two_party", ...ext.filter((x) => x.dataset.grp === "ctr").map((x) => x.value)]));
+              return { ...cur, ownership_options: own, property_types: prp, contract_modes: ctr };
+            })(),
           },
         });
         Bass.updateAppAlert("success", res.message);

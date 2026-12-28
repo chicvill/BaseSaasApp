@@ -33,12 +33,20 @@ TAXPAYER_TYPES: Dict[str, str] = {
     "INDIVIDUAL_EXEMPT": "개인 면세사업자 (세무서 주택임대)",
     "INDIVIDUAL_TAXABLE": "개인 과세·겸영사업자 (일반·간이)",
     "CORPORATION": "법인 임대사업자",
+    "NONPROFIT_CLAN": "종중 · 종교단체 · 비영리법인 (고유번호증)",
 }
 
-# 3축 임대·관리 유형 체크 프로필 — 현재 활성화된 항목만 저장 허용(미완성 7종 확장 항목은 비활성 차단)
-ACTIVE_OWNERSHIP_OPTIONS = ("registered_rental",)
-ACTIVE_PROPERTY_TYPES = ("residential_housing", "multifamily_single_reg", "commercial_basic")
-ACTIVE_CONTRACT_MODES = ("direct_two_party",)
+# 3축 임대·관리 유형 체크 프로필 — 7가지 확장 유형 전체 활성화
+ACTIVE_OWNERSHIP_OPTIONS = ("registered_rental", "co_ownership", "entrusted_mgmt")
+ACTIVE_PROPERTY_TYPES = (
+    "residential_housing",
+    "multifamily_single_reg",
+    "commercial_basic",
+    "commercial_law_pro",
+    "short_term_goshiwon",
+    "special_nonres",
+)
+ACTIVE_CONTRACT_MODES = ("direct_two_party", "sublease", "public_three_party")
 ACTIVE_WORK_MODULES = (
     "ledger_billing",
     "tenant_chat",
@@ -52,9 +60,11 @@ VALID_CORP_ROLES = ("대표", "임원", "경리", "현장 관리인", "세무사
 
 
 def normalize_operating_profile(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-    """3축 임대·관리 유형 체크 데이터를 정규화한다. 미완성(비활성) 항목은 무시한다."""
+    """3축 임대·관리 유형 체크 데이터(7가지 확장 유형 전체 포함)를 정규화한다."""
     if not isinstance(raw, dict) or not raw:
         return {}
+    from .. import rental_modes as rm
+
     tp = str(raw.get("taxpayer_type") or "").strip().upper()
     if tp not in TAXPAYER_TYPES:
         tp = "UNREGISTERED"
@@ -93,6 +103,37 @@ def normalize_operating_profile(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]
         if "대표" not in corp_roles:
             corp_roles.insert(0, "대표")
 
+    co_owners = rm.normalize_co_owners(raw.get("co_owners")) if "co_ownership" in ownership else []
+    ec_raw = raw.get("entrust_config") if isinstance(raw.get("entrust_config"), dict) else {}
+    entrust_config = {
+        "owner_name": str(ec_raw.get("owner_name") or "").strip()[:40],
+        "owner_account": str(ec_raw.get("owner_account") or "").strip()[:80],
+        "fee_rate_pct": max(0.0, min(50.0, float(ec_raw.get("fee_rate_pct") if ec_raw.get("fee_rate_pct") not in (None, "") else 5.0))),
+        "fee_vat_included": bool(ec_raw.get("fee_vat_included")),
+        "sublease_consent_note": str(ec_raw.get("sublease_consent_note") or "").strip()[:120],
+    } if ("entrusted_mgmt" in ownership or "sublease" in contracts) else {}
+
+    st_raw = raw.get("short_term_config") if isinstance(raw.get("short_term_config"), dict) else {}
+    st_unit = str(st_raw.get("billing_unit") or "MONTHLY").strip().upper()
+    if st_unit not in ("DAILY", "WEEKLY", "MONTHLY"):
+        st_unit = "MONTHLY"
+    short_term_config = {
+        "billing_unit": st_unit,
+        "default_deposit": max(0, int(st_raw.get("default_deposit") or 0)),
+        "default_cleaning_fee": max(0, int(st_raw.get("default_cleaning_fee") or 50000)),
+    } if "short_term_goshiwon" in properties else {}
+
+    np_raw = raw.get("nonprofit_config") if isinstance(raw.get("nonprofit_config"), dict) else {}
+    nonprofit_config = {
+        "unique_no": str(np_raw.get("unique_no") or "").strip()[:30],
+        "profit_biz_started": bool(np_raw.get("profit_biz_started", True)),
+        "reserve_rate_pct": max(0.0, min(100.0, float(np_raw.get("reserve_rate_pct") if np_raw.get("reserve_rate_pct") not in (None, "") else 50.0))),
+    } if tp == "NONPROFIT_CLAN" else {}
+
+    special_asset_kind = str(raw.get("special_asset_kind") or "PARKING").strip().upper()
+    if special_asset_kind not in rm.SPECIAL_ASSET_KINDS:
+        special_asset_kind = "PARKING"
+
     return {
         "preset": str(raw.get("preset") or "").strip()[:40],
         "taxpayer_type": tp,
@@ -102,6 +143,13 @@ def normalize_operating_profile(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]
         "contract_modes": contracts,
         "modules": modules,
         "corp_roles": corp_roles,
+        "co_owners": co_owners,
+        "entrust_config": entrust_config,
+        "short_term_config": short_term_config,
+        "nonprofit_config": nonprofit_config,
+        "special_asset_kind": special_asset_kind if "special_nonres" in properties else "",
+        "special_assets": rm.normalize_special_assets(raw.get("special_assets")) if "special_nonres" in properties else [],
+        "public_leases": rm.normalize_public_three_party(raw.get("public_leases")) if "public_three_party" in contracts else [],
     }
 
 SINGLE_REGISTRY_BUILDING_TYPES = {"MULTIFAMILY", "DETACHED"}

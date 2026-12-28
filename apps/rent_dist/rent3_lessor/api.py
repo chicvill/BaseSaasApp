@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends
 
 from apps.rent_dist._rent3_core.authz import api_headers, lessor_scope
 from .routers._deps import APP_SRC, FRANCHISE_AI_MAX_CALLS
-from .routers import comms, contracts, franchise, payments, rooms, tax
+from .routers import comms, contracts, franchise, modes, payments, rooms, tax
 
 router = APIRouter(dependencies=[Depends(api_headers), Depends(lessor_scope)])
 
@@ -19,6 +19,7 @@ for _sub in (
     contracts.router,
     tax.router,
     comms.router,
+    modes.router,
 ):
     router.include_router(_sub)
 

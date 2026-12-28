@@ -564,12 +564,32 @@ def tax_summary(branch: str = "main", year: Optional[int] = None, month: Optiona
     deemed_rent_summary = compute_deemed_rent_for_year(deemed_contracts, yr)
     invoice_reg = TaxAndCertificateService.build_tax_invoice_register(b_id, year=yr, month=month)
     exempt_report = TaxAndCertificateService.build_exempt_housing_report(b_id, year=yr)
+    from apps.rent_dist._rent3_core import rental_modes as _rm
+    b_prof = (bldg.operating_profile if bldg else None) or {}
+    co_owner_tax_split = (
+        _rm.calc_co_owner_tax_split(fin.get("gross_revenue", 0), fin.get("total_operating_expense", 0), b_prof.get("co_owners") or [])
+        if "co_ownership" in (b_prof.get("ownership_options") or [])
+        else None
+    )
+    nonprofit_accounting = (
+        _rm.calc_nonprofit_accounting(
+            fin.get("gross_revenue", 0),
+            fin.get("total_operating_expense", 0),
+            unique_no=str((b_prof.get("nonprofit_config") or {}).get("unique_no") or ""),
+            profit_biz_started=bool((b_prof.get("nonprofit_config") or {}).get("profit_biz_started", True)),
+            reserve_rate_pct=float((b_prof.get("nonprofit_config") or {}).get("reserve_rate_pct") or 50.0),
+        )
+        if bldg and str(bldg.taxpayer_type or "").upper() == "NONPROFIT_CLAN"
+        else None
+    )
     return {
         "success": True,
         "year": yr,
         "month": month,
         "tax_disclaimer": TaxAndCertificateService.TAX_DISCLAIMER,
         "summary": fin,
+        "co_owner_tax_split": co_owner_tax_split,
+        "nonprofit_accounting": nonprofit_accounting,
         "building_tax_config": {
             "building_name": bldg.building_name if bldg else b_id,
             "taxpayer_type": bldg.taxpayer_type if bldg else "INDIVIDUAL",
