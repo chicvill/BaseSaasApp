@@ -16,19 +16,32 @@
   const { APP_ID, state: S, fmtWon, openModal, closeModal } = L;
   const E = (s) => Bass.escapeHtml(s == null ? "" : String(s));
 
-  async function fetchModesOverview(ym) {
+  async function fetchModesOverview(mode, ym) {
     const q = new URLSearchParams({ branch: S.currentBranch });
+    if (mode) q.set("mode", mode);
     if (ym) q.set("ym", ym);
     return Bass.api(APP_ID, `/modes/overview?${q.toString()}`);
   }
 
-  // ── 1) 공동명의 지분별 종합소득세 분배 & 지분 설정 ─────────────────────────────
+  function addDaysIso(baseIso, days) {
+    const d = new Date(`${String(baseIso || "").slice(0, 10) || new Date().toISOString().slice(0, 10)}T00:00:00`);
+    if (Number.isNaN(d.getTime())) return baseIso;
+    d.setDate(d.getDate() + Number(days || 0));
+    return d.toISOString().slice(0, 10);
+  }
+
+  // ── 1) 공동명의 지분별 종합소득세 분배 & 지분 설정 (N명 동적 편집 지원) ──────────
   async function showCoOwnerModal() {
-    const d = await fetchModesOverview();
+    const d = await fetchModesOverview("co_ownership");
     const co = d.co_ownership || {};
-    const owners = co.owners || [];
-    const o1 = owners[0] || { name: "대표 소유자", share_pct: 50 };
-    const o2 = owners[1] || { name: "공동 소유자", share_pct: 50 };
+    const owners = (co.owners && co.owners.length)
+      ? co.owners
+      : [{ name: "대표 소유자", share_pct: 50, is_representative: true }, { name: "공동 소유자", share_pct: 50, is_representative: false }];
+    const rowHtml = (o, idx) => `<div class="co-edit-row" style="display:grid;grid-template-columns:1fr 90px 44px;gap:6px;margin-bottom:6px;align-items:center;">
+      <input class="bass-input co-name" placeholder="${idx === 0 ? "대표 소유자명" : "공동 소유자명"}" value="${E(o.name || "")}">
+      <input type="number" step="0.1" min="0.1" max="100" class="bass-input co-pct" placeholder="%" value="${o.share_pct ?? ""}">
+      <button type="button" class="bass-btn bass-btn--sm co-rm" ${idx === 0 ? "disabled" : ""} style="min-height:40px;">✕</button>
+    </div>`;
     const body = openModal("👫 공동명의(부부·가족) 지분별 종합소득세 분배", `
       <div class="bass-card" style="padding:10px 12px;margin-bottom:10px;background:#eff6ff;border:1px solid #93c5fd;font-size:13px;line-height:1.65;">
         <div>단독 신고 추정세액: <strong>${fmtWon(co.sole_tax_estimate || 0)}</strong> → 공동명의 합산: <strong style="color:#1d4ed8;">${fmtWon(co.split_tax_total || 0)}</strong></div>
@@ -47,22 +60,45 @@
         </table>
       </div>
       <div class="bass-card" style="padding:10px 12px;">
-        <strong style="font-size:13px;">✏️ 공동소유자 지분 수정 (합계 100%)</strong>
-        <div class="r3-grid" style="margin-top:8px;">
-          <label class="r3-fld">대표 소유자명<input id="co1Name" class="bass-input" value="${E(o1.name)}"></label>
-          <label class="r3-fld">지분율(%)<input id="co1Pct" type="number" step="0.1" class="bass-input" value="${o1.share_pct}"></label>
-          <label class="r3-fld">공동 소유자명<input id="co2Name" class="bass-input" value="${E(o2.name)}"></label>
-          <label class="r3-fld">지분율(%)<input id="co2Pct" type="number" step="0.1" class="bass-input" value="${o2.share_pct}"></label>
+        <div class="bass-row" style="justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <strong style="font-size:13px;">✏️ 공동소유자 지분 수정 (합계 100% · 2인 이상)</strong>
+          <button id="btnCoAdd" type="button" class="bass-btn bass-btn--sm" style="min-height:36px;">+ 소유자 추가</button>
         </div>
-        <button id="btnCoSave" type="button" class="bass-btn bass-btn--primary" style="width:100%;min-height:44px;margin-top:8px;">💾 공동명의 지분 저장</button>
+        <div id="coRows">${owners.map((o, i) => rowHtml(o, i)).join("")}</div>
+        <div id="coSumHint" class="bass-muted" style="font-size:12px;margin-bottom:6px;"></div>
+        <button id="btnCoSave" type="button" class="bass-btn bass-btn--primary" style="width:100%;min-height:44px;">💾 공동명의 지분 저장</button>
       </div>
       <div class="bass-muted" style="font-size:12px;margin-top:8px;">${E(co.note || "")}</div>`);
+    const rowsWrap = body.querySelector("#coRows");
+    const sumHint = body.querySelector("#coSumHint");
+    const updateSum = () => {
+      const total = [...rowsWrap.querySelectorAll(".co-pct")].reduce((s, el) => s + Number(el.value || 0), 0);
+      const ok = Math.abs(total - 100) <= 0.05;
+      sumHint.innerHTML = `현재 지분 합계: <strong style="color:${ok ? "#15803d" : "#b45309"};">${Math.round(total * 100) / 100}%</strong> ${ok ? "✅" : "(100%에 맞춰 주세요)"}`;
+    };
+    const bindRow = (el) => {
+      el.querySelector(".co-pct").addEventListener("input", updateSum);
+      const rmBtn = el.querySelector(".co-rm");
+      if (rmBtn) rmBtn.addEventListener("click", () => { if (!rmBtn.disabled) { el.remove(); updateSum(); } });
+    };
+    rowsWrap.querySelectorAll(".co-edit-row").forEach(bindRow);
+    updateSum();
+    body.querySelector("#btnCoAdd").addEventListener("click", () => {
+      const tmp = document.createElement("div");
+      tmp.innerHTML = rowHtml({ name: "", share_pct: 0 }, rowsWrap.children.length);
+      const node = tmp.firstElementChild;
+      rowsWrap.appendChild(node);
+      bindRow(node);
+      updateSum();
+    });
     body.querySelector("#btnCoSave").addEventListener("click", function () {
       Bass.withLock(this, async () => {
-        const list = [
-          { name: body.querySelector("#co1Name").value.trim(), share_pct: Number(body.querySelector("#co1Pct").value || 0), is_representative: true },
-          { name: body.querySelector("#co2Name").value.trim(), share_pct: Number(body.querySelector("#co2Pct").value || 0), is_representative: false },
-        ].filter((x) => x.name && x.share_pct > 0);
+        const list = [...rowsWrap.querySelectorAll(".co-edit-row")].map((row, idx) => ({
+          name: row.querySelector(".co-name").value.trim(),
+          share_pct: Number(row.querySelector(".co-pct").value || 0),
+          is_representative: idx === 0,
+        })).filter((x) => x.name && x.share_pct > 0);
+        if (!list.length) { Bass.updateAppAlert("warning", "최소 1명 이상의 소유자와 지분율을 입력해 주세요."); return; }
         const cur = d.operating_profile || {};
         const own = Array.from(new Set([...(cur.ownership_options || []), "co_ownership"]));
         await Bass.api(APP_ID, "/modes/profile-config", {
@@ -79,7 +115,7 @@
 
   // ── 2) 상가임대차 보호법 관제 + 계량기 검침 정산 ───────────────────────────────
   async function showCommercialModal() {
-    const d = await fetchModesOverview();
+    const d = await fetchModesOverview("commercial");
     const cm = d.commercial || {};
     const rows = cm.rooms || [];
     const body = openModal("🏪 상가임대차 보호법 관제 · 계량기 검침 정산", `
@@ -137,7 +173,7 @@
 
   // ── 3) 위탁관리 소유자 월 정산서 + 전대차 동의서 ───────────────────────────────
   async function showEntrustedModal(ymArg) {
-    const d = await fetchModesOverview(ymArg);
+    const d = await fetchModesOverview("entrusted", ymArg);
     const en = d.entrusted || {};
     const body = openModal("🤝 위탁관리 소유자 월 정산서 · 전대차 관리", `
       <div class="bass-row" style="gap:8px;align-items:center;margin-bottom:8px;">
@@ -192,11 +228,13 @@
 
   // ── 4) 단기임대 · 고시원 입퇴실 현황판 + 선불 계산기 ────────────────────────────
   async function showShortTermModal() {
-    const d = await fetchModesOverview();
+    const d = await fetchModesOverview("short_term");
     const st = d.short_term || {};
     const cfg = st.config || {};
     const rooms = st.rooms || [];
     const todayStr = (S.dash && S.dash.today) || new Date().toISOString().slice(0, 10);
+    const defaultDays = cfg.billing_unit === "DAILY" ? 1 : (cfg.billing_unit === "WEEKLY" ? 7 : 30);
+    const outStr = addDaysIso(todayStr, defaultDays);
     const body = openModal("🏨 단기임대 · 고시원 입퇴실 현황 & 선불 계산기", `
       <div class="bass-card" style="padding:10px 12px;margin-bottom:10px;background:#eff6ff;border:1px solid #93c5fd;font-size:13px;">
         즉시 입실 가능(공실) <strong>${st.vacant_count || 0}실</strong> · 7일 내 퇴실 임박 <strong style="color:#b45309;">${st.ending_soon_count || 0}실</strong> · 전체 ${rooms.length}실
@@ -217,7 +255,7 @@
         <strong style="font-size:13.5px;">🧮 단기 · 고시원 선불 요금 계산기</strong>
         <div class="r3-grid" style="margin-top:8px;">
           <label class="r3-fld">입실일<input id="stIn" type="date" class="bass-input" value="${E(todayStr)}"></label>
-          <label class="r3-fld">퇴실일<input id="stOut" type="date" class="bass-input" value="${E(todayStr)}"></label>
+          <label class="r3-fld">퇴실일<input id="stOut" type="date" class="bass-input" value="${E(outStr)}"></label>
           <label class="r3-fld">과금 단위<select id="stUnit" class="bass-select">
             <option value="MONTHLY" ${cfg.billing_unit === "MONTHLY" ? "selected" : ""}>월 단위(30일 일할)</option>
             <option value="WEEKLY" ${cfg.billing_unit === "WEEKLY" ? "selected" : ""}>주 단위(7일)</option>
@@ -252,7 +290,7 @@
 
   // ── 5) 비주거 특수자산(주차장·창고·지산·토지) 대장 ──────────────────────────────
   async function showSpecialAssetsModal() {
-    const d = await fetchModesOverview();
+    const d = await fetchModesOverview("special_assets");
     const sa = d.special_assets || {};
     const items = sa.items || [];
     const kinds = sa.kinds || { PARKING: "월정기 주차장", STORAGE: "공유창고", KNOWLEDGE_CENTER: "지식산업센터", LAND: "토지" };
@@ -319,7 +357,7 @@
 
   // ── 6) 공공지원 3자 계약 (LH·SH 전세임대 / 사회주택) 원장 ───────────────────────
   async function showPublicThreePartyModal() {
-    const d = await fetchModesOverview();
+    const d = await fetchModesOverview("public_three_party");
     const p3 = d.public_three_party || {};
     const items = p3.items || [];
     const body = openModal("🏛️ LH · SH 공공지원 3자 계약 원장 (보증금 분리)", `
@@ -388,7 +426,7 @@
 
   // ── 7) 종중 · 종교단체 · 비영리법인 수익사업 회계 분리 ─────────────────────────
   async function showNonprofitModal() {
-    const d = await fetchModesOverview();
+    const d = await fetchModesOverview("nonprofit");
     const np = d.nonprofit || {};
     const body = openModal("⛪ 종중 · 종교단체 · 비영리법인 수익사업 회계 분리", `
       <div class="bass-card" style="padding:12px;margin-bottom:10px;background:#f8fafc;border:1px solid #cbd5e1;font-size:13.5px;line-height:1.8;">

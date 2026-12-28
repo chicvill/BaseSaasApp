@@ -219,35 +219,8 @@
     });
   }
 
-  const TP_BADGE_LBL = {
-    UNREGISTERED: "개인(비사업자)",
-    INDIVIDUAL_EXEMPT: "개인 면세(주택임대)",
-    INDIVIDUAL_TAXABLE: "개인 과세·겸영",
-    CORPORATION: "법인 임대사업자",
-    NONPROFIT_CLAN: "종중·비영리",
-  };
-
   function profileBadgeHtml(bp) {
-    if (!bp) return "";
-    const tags = [];
-    const op = bp.operating_profile || {};
-    const own = Array.isArray(op.ownership_options) ? op.ownership_options : [];
-    const props = Array.isArray(op.property_types) ? op.property_types : [];
-    const ctrs = Array.isArray(op.contract_modes) ? op.contract_modes : [];
-    if (bp.taxpayer_type && TP_BADGE_LBL[bp.taxpayer_type]) tags.push(TP_BADGE_LBL[bp.taxpayer_type]);
-    if (bp.is_registered_rental) tags.push("🏛️ 등록임대");
-    if (own.includes("co_ownership")) tags.push("👫 공동명의");
-    if (own.includes("entrusted_mgmt")) tags.push("🤝 위탁관리");
-    if (bp.is_multifamily) tags.push("다가구");
-    if (props.includes("commercial_law_pro")) tags.push("🏪 상가특화");
-    if (props.includes("short_term_goshiwon")) tags.push("🏨 단기·고시원");
-    if (props.includes("special_nonres")) tags.push("🅿️ 특수자산");
-    if (ctrs.includes("sublease")) tags.push("전대차");
-    if (ctrs.includes("public_three_party")) tags.push("LH·SH 3자");
-    const mods = Array.isArray(op.modules) ? op.modules : [];
-    if (mods.length) tags.push(`모듈 ${mods.length}개`);
-    if (!tags.length) return "";
-    return `<div style="margin:3px 0;">${tags.map((t) => `<span class="op-chip">${Bass.escapeHtml(t)}</span>`).join("")}</div>`;
+    return window.R3ModesMeta ? window.R3ModesMeta.renderProfileBadges(bp) : "";
   }
 
   function renderOnboardTab() {
@@ -975,10 +948,8 @@
     const lsr = res.lessor || {};
     const b = res.building || {};
     const op = b.operating_profile || {};
-    const own = Array.isArray(op.ownership_options) ? op.ownership_options : [];
-    const prp = Array.isArray(op.property_types) ? op.property_types : [];
-    const ctr = Array.isArray(op.contract_modes) ? op.contract_modes : [];
     const E = Bass.escapeHtml;
+    const M = window.R3ModesMeta;
     const tp = b.taxpayer_type || "UNREGISTERED";
     const body = R3.openModal(`⚙️ 건물·계좌·과세·임대유형 수정 — ${E(b.building_name || lsr.branch)}`, `
       <div class="bass-muted" style="font-size:12.5px;margin-bottom:8px;line-height:1.5;">
@@ -988,14 +959,7 @@
         <label class="r3-fld">건물명 *<input id="abName" class="bass-input" value="${E(b.building_name || "")}"></label>
         <label class="r3-fld">부동산 종류
           <select id="abType" class="bass-select">
-            <option value="">자동/미지정</option>
-            <option value="MULTIFAMILY" ${b.building_type === "MULTIFAMILY" ? "selected" : ""}>다가구주택(단일등기)</option>
-            <option value="ROW_VILLA" ${b.building_type === "ROW_VILLA" ? "selected" : ""}>다세대·연립(구분등기)</option>
-            <option value="OFFICETEL" ${b.building_type === "OFFICETEL" ? "selected" : ""}>오피스텔(구분등기)</option>
-            <option value="APARTMENT" ${b.building_type === "APARTMENT" ? "selected" : ""}>아파트(구분등기)</option>
-            <option value="MIXED" ${b.building_type === "MIXED" ? "selected" : ""}>상가주택·복합</option>
-            <option value="COMMERCIAL" ${b.building_type === "COMMERCIAL" ? "selected" : ""}>상가·사무실 전용</option>
-            <option value="DETACHED" ${b.building_type === "DETACHED" ? "selected" : ""}>단독주택</option>
+            ${M ? M.renderBuildingTypeOptions(b.building_type || "") : '<option value="">자동/미지정</option>'}
           </select>
         </label>
         <label class="r3-fld">건물주 성명 *<input id="abOwner" class="bass-input" value="${E(lsr.name || "")}"></label>
@@ -1013,11 +977,7 @@
         <div class="field-grid">
           <label class="r3-fld">사업자 유형
             <select id="abTaxpayer" class="bass-select">
-              <option value="UNREGISTERED" ${tp === "UNREGISTERED" ? "selected" : ""}>개인(비사업자)</option>
-              <option value="INDIVIDUAL_EXEMPT" ${tp === "INDIVIDUAL_EXEMPT" ? "selected" : ""}>개인 면세사업자(주택임대)</option>
-              <option value="INDIVIDUAL_TAXABLE" ${tp === "INDIVIDUAL_TAXABLE" ? "selected" : ""}>개인 과세·겸영사업자</option>
-              <option value="CORPORATION" ${tp === "CORPORATION" ? "selected" : ""}>법인 임대사업자</option>
-              <option value="NONPROFIT_CLAN" ${tp === "NONPROFIT_CLAN" ? "selected" : ""}>종중·종교단체·비영리법인</option>
+              ${(M ? M.TAXPAYER_TYPES : []).map(([code, lbl]) => `<option value="${code}" ${tp === code ? "selected" : ""}>${E(lbl)}</option>`).join("")}
             </select>
           </label>
           <label class="r3-fld">사업자등록번호<input id="abBizNo" class="bass-input" value="${E(lsr.business_number || "")}"></label>
@@ -1061,17 +1021,7 @@
       <div style="margin-top:10px;padding:10px;border:1px solid var(--border);border-radius:10px;background:#f8fafc;">
         <div style="font-weight:800;font-size:13px;margin-bottom:6px;">🌐 확장 임대 유형 ON/OFF (7종)</div>
         <div style="display:grid;gap:4px;font-size:13px;">
-          ${[
-            ["own", "co_ownership", "👫 공동명의 (부부·가족 지분별 종소세 분배)", own.includes("co_ownership")],
-            ["own", "entrusted_mgmt", "🤝 위탁관리 · 대리 운영 (소유자 월 정산서)", own.includes("entrusted_mgmt")],
-            ["prop", "commercial_law_pro", "🏪 상가임대차 특화 (3기 연체·10년 갱신·권리금·계량기)", prp.includes("commercial_law_pro")],
-            ["prop", "short_term_goshiwon", "🏨 단기임대 · 고시원 · 원룸텔", prp.includes("short_term_goshiwon")],
-            ["prop", "special_nonres", "🅿️ 비주거 특수자산 (주차장·창고·지산·토지)", prp.includes("special_nonres")],
-            ["ctr", "sublease", "🔁 전대차 · 서브리스", ctr.includes("sublease")],
-            ["ctr", "public_three_party", "🏛️ 공공지원 3자 계약 (LH·SH)", ctr.includes("public_three_party")],
-          ].map(([grp, val, lbl, on]) =>
-            `<label style="display:flex;align-items:center;gap:6px;min-height:32px;cursor:pointer;"><input type="checkbox" class="ab-ext" data-grp="${grp}" value="${val}" ${on ? "checked" : ""}><span>${lbl}</span></label>`
-          ).join("")}
+          ${M ? M.renderExtendedModeCheckboxes(op, { cls: "ab-ext", minHeight: 32 }) : ""}
         </div>
       </div>
 
@@ -1081,14 +1031,7 @@
     const $q = (id) => body.querySelector("#" + id);
     $q("abSave").addEventListener("click", function () {
       Bass.withLock(this, async () => {
-        const nextOwn = new Set((op.ownership_options || []).filter((x) => !["co_ownership", "entrusted_mgmt"].includes(x)));
-        const nextPrp = new Set((op.property_types || ["residential_housing"]).filter((x) => !["commercial_law_pro", "short_term_goshiwon", "special_nonres"].includes(x)));
-        const nextCtr = new Set((op.contract_modes || ["direct_two_party"]).filter((x) => !["sublease", "public_three_party"].includes(x)));
-        body.querySelectorAll(".ab-ext:checked").forEach((el) => {
-          if (el.dataset.grp === "own") nextOwn.add(el.value);
-          else if (el.dataset.grp === "prop") nextPrp.add(el.value);
-          else if (el.dataset.grp === "ctr") nextCtr.add(el.value);
-        });
+        const nextOp = M ? M.collectExtendedProfile(op, body, "ab-ext") : op;
         const out = await Bass.api(APP_ID, `/lessors/${encodeURIComponent(lessorId)}/building-profile`, {
           method: "POST",
           body: {
@@ -1117,12 +1060,7 @@
             vat_rooms: $q("abVatRooms").value,
             income_tax_rooms: $q("abIncRooms").value,
             sync_contracts: Boolean($q("abSyncCt").checked),
-            operating_profile: {
-              ...op,
-              ownership_options: [...nextOwn],
-              property_types: [...nextPrp],
-              contract_modes: [...nextCtr],
-            },
+            operating_profile: nextOp,
           },
         });
         Bass.updateAppAlert("success", out.message);

@@ -177,32 +177,13 @@ def update_building_tax_rooms(req: BuildingTaxRoomsReq):
         bldg.biz_item = req.biz_item.strip()
     bldg.save(action="building_tax_rooms_updated", app_source=APP_SRC)
 
-    vat_set = set(bldg.vat_rooms or [])
-    for r in Room.find(branch=b_id):
-        should_vat = r.room_no in vat_set
-        changed = False
-        if r.vat_applicable != should_vat:
-            r.vat_applicable = should_vat
-            changed = True
-        if should_vat and r.room_category == "주거용 원룸":
-            r.room_category = "상가/사무실"
-            changed = True
-        if changed:
-            r.save(action="room_vat_synced_from_building", app_source=APP_SRC)
-
-    if req.sync_contracts:
-        from apps.rent_dist._rent3_core.models import resolve_auto_vat
-        for ct in Contract.find(branch=b_id):
-            if ct.status not in ("ACTIVE", "SCHEDULED"):
-                continue
-            is_vr = bldg.is_vat_room(ct.room_no)
-            req_inv = bool(ct.tax_invoice_requested or ct.tenant_business_number)
-            vt, vs = resolve_auto_vat(is_vr, req_inv)
-            if ct.vat_target != vt or ct.vat_separate != vs:
-                ct.vat_target = vt
-                ct.vat_separate = vs
-                ct.vat = ct.compute_vat()
-                ct.save(action="contract_vat_synced_from_building", app_source=APP_SRC)
+    from apps.rent_dist._rent3_core.operating_profile import sync_building_vat_targets
+    sync_building_vat_targets(
+        bldg,
+        app_source=APP_SRC,
+        sync_contracts=bool(req.sync_contracts),
+        sync_room_category=True,
+    )
 
     return {
         "success": True,

@@ -543,7 +543,8 @@
       return "UNREGISTERED";
     })();
 
-    const BLDG_TYPE_OPTS = [
+    const M = window.R3ModesMeta;
+    const BLDG_TYPE_OPTS = (M && M.BUILDING_TYPES ? M.BUILDING_TYPES.filter(([c]) => Boolean(c)) : [
       ["MIXED", "상가주택 · 복합건물 (근생 + 주택)"],
       ["MULTIFAMILY", "다가구주택 (건물 전체 단일등기)"],
       ["DETACHED", "단독주택 (단일등기)"],
@@ -551,8 +552,8 @@
       ["APARTMENT", "아파트 (구분등기)"],
       ["OFFICETEL", "오피스텔 (구분등기)"],
       ["COMMERCIAL", "상가 · 사무실 (근린생활시설)"],
-    ];
-    const TAXPAYER_OPTS = [
+    ]);
+    const TAXPAYER_OPTS = (M && M.TAXPAYER_TYPES) || [
       ["UNREGISTERED", "개인 (사업자 미등록)", "비사업자"],
       ["INDIVIDUAL_EXEMPT", "개인 면세사업자", "세무서 주택임대사업자 등록 (2월 현황신고)"],
       ["INDIVIDUAL_TAXABLE", "개인 과세·겸영사업자", "일반·간이 (상가·사무실 포함, 부가세·종소세)"],
@@ -706,36 +707,20 @@
         <details style="margin-top:10px;padding:8px 10px;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;${adminLocked ? "opacity:.75;" : ""}">
           <summary style="cursor:pointer;font-size:12.5px;font-weight:800;color:#334155;">🌐 확장 임대 유형 ON/OFF (공동명의 · 상가특화 · 위탁 · 단기 · 특수자산 · 공공3자 ▾) ${adminLocked ? "· 관리인 협의" : ""}</summary>
           <div style="display:grid;gap:4px;margin-top:8px;font-size:13px;">
-            ${(() => {
-              const op = b.operating_profile || {};
-              const own = Array.isArray(op.ownership_options) ? op.ownership_options : [];
-              const prp = Array.isArray(op.property_types) ? op.property_types : [];
-              const ctr = Array.isArray(op.contract_modes) ? op.contract_modes : [];
-              return [
-                ["own", "co_ownership", "👫 공동명의 (부부·가족 지분별 종소세 분배)", own.includes("co_ownership")],
-                ["own", "entrusted_mgmt", "🤝 위탁관리 · 대리 운영 (소유자 월 정산서)", own.includes("entrusted_mgmt")],
-                ["prop", "commercial_law_pro", "🏪 상가임대차 특화 (3기 연체·10년 갱신·권리금·계량기 검침)", prp.includes("commercial_law_pro")],
-                ["prop", "short_term_goshiwon", "🏨 단기임대 · 고시원 · 원룸텔 (입퇴실 현황·선불 계산)", prp.includes("short_term_goshiwon")],
-                ["prop", "special_nonres", "🅿️ 비주거 특수자산 (월정기 주차장·창고·지산·토지 대장)", prp.includes("special_nonres")],
-                ["ctr", "sublease", "🔁 전대차 · 서브리스 (원임대인 전대 동의서)", ctr.includes("sublease")],
-                ["ctr", "public_three_party", "🏛️ 공공지원 3자 계약 (LH·SH 보증금 분리 원장)", ctr.includes("public_three_party")],
-              ].map(([grp, val, lbl, on]) =>
-                `<label style="display:flex;align-items:center;gap:8px;min-height:36px;cursor:${adminLocked ? "not-allowed" : "pointer"};"><input type="checkbox" class="bd-op-ext" data-grp="${grp}" value="${val}" ${on ? "checked" : ""} ${dis}><span>${lbl}</span></label>`
-              ).join("");
-            })()}
+            ${M ? M.renderExtendedModeCheckboxes(b.operating_profile, { cls: "bd-op-ext", disabled: adminLocked, minHeight: 36 }) : ""}
           </div>
         </details>
         <details style="margin-top:10px;padding:8px 10px;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;">
           <summary style="cursor:pointer;font-size:12.5px;font-weight:800;color:#334155;">🧩 사용할 업무 모듈 ON/OFF (끄면 화면에서만 숨김 · 데이터 보존 ▾)</summary>
           <div style="display:grid;gap:4px;margin-top:8px;font-size:13px;">
-            ${[
+            ${((M && M.WORK_MODULES) || [
               ["ledger_billing", "호실 · 수납 장부 · 연체 관리 (필수)", true],
               ["tenant_chat", "임차인 채팅 · A/S 접수", false],
               ["direct_contract", "직거래 전자계약 · 공실 포털 홍보", false],
               ["sms_auto_match", "SMS 입금 문자 자동 매칭", false],
               ["expenses_ai", "지출경비 · AI 영수증 / 카드·통장 엑셀", false],
               ["mgmt_fee_basis", "관리비 산출근거", false],
-            ].map(([mk, ml, reqMod]) => {
+            ]).map(([mk, ml, reqMod]) => {
               const curMods = b.operating_profile && Array.isArray(b.operating_profile.modules) && b.operating_profile.modules.length ? b.operating_profile.modules : null;
               const isChecked = reqMod || !curMods || curMods.includes(mk);
               return `<label style="display:flex;align-items:center;gap:8px;min-height:36px;cursor:${reqMod ? "default" : "pointer"};"><input type="checkbox" class="bd-op-mod" value="${mk}" ${isChecked ? "checked" : ""} ${reqMod ? "disabled" : ""}><span>${ml}</span></label>`;
@@ -888,14 +873,9 @@
               wifi_info: $m("bdWifi") ? $m("bdWifi").value : undefined,
               manager_phone: $m("bdManagerPhone") ? $m("bdManagerPhone").value : undefined,
               operating_modules: [...document.querySelectorAll(".bd-op-mod:checked")].map((x) => x.value),
-              operating_profile: (() => {
-                const cur = b.operating_profile || {};
-                const ext = [...document.querySelectorAll(".bd-op-ext:checked")];
-                const own = ext.filter((x) => x.dataset.grp === "own").map((x) => x.value);
-                const prp = Array.from(new Set(["residential_housing", ...(b.is_multifamily ? ["multifamily_single_reg"] : []), ...ext.filter((x) => x.dataset.grp === "prop").map((x) => x.value)]));
-                const ctr = Array.from(new Set(["direct_two_party", ...ext.filter((x) => x.dataset.grp === "ctr").map((x) => x.value)]));
-                return { ...cur, ownership_options: own, property_types: prp, contract_modes: ctr };
-              })(),
+              operating_profile: M
+                ? M.collectExtendedProfile(b.operating_profile, document, "bd-op-ext")
+                : (b.operating_profile || {}),
             };
         const res = await Bass.api(APP_ID, "/building/edit", {
           method: "POST",

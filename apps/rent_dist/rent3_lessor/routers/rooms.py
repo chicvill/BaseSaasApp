@@ -258,6 +258,7 @@ def get_dashboard(request: Request, branch: str = "main", up_to_ym: Optional[str
         "branch": b_id,
         "branches": [{"branch": b.branch, "building_name": b.building_name} for b in buildings],
         "building": bldg.model_dump() if bldg else None,
+        "operating_flags": (lambda _op: _op.resolve_operating_flags(bldg))(__import__("apps.rent_dist._rent3_core.operating_profile", fromlist=["resolve_operating_flags"])),
         "lessor": lessor.safe_dump() if lessor else None,
         "features": {"mail": mailpay.feature_enabled()},
         "target_ym": target_ym,
@@ -847,157 +848,26 @@ def update_room_vehicle(room_id: str, req: RoomVehicleReq):
 def edit_building(req: BuildingEditReq):
     """건물 기본·부동산 종류·건물주/사업자·지자체 등록 임대사업자·과세 호실·공용정보 일괄 수정."""
     ensure_pool_seeded()
-    from apps.rent_dist._rent3_core.domains.models_property import (
-        BUILDING_TYPES,
-        SINGLE_REGISTRY_BUILDING_TYPES,
-        TAXPAYER_TYPES,
-        UNIT_REGISTRY_BUILDING_TYPES,
-        normalize_operating_profile,
-        resolve_auto_vat,
-    )
-    name = req.building_name.strip()
-    if not name:
-        raise DomainError("건물 이름을 입력해 주세요.")
+    from apps.rent_dist._rent3_core.operating_profile import apply_building_profile_update
+
     b = Building.first(branch=normalize_branch_id(req.branch))
     if not b:
         raise DomainError("건물 정보를 찾을 수 없습니다.")
-    b.building_name, b.address = name, req.address.strip()
-    if req.building_type is not None:
-        bt = str(req.building_type or "").strip().upper()
-        if bt and bt not in BUILDING_TYPES:
-            raise DomainError("부동산 종류 값이 올바르지 않습니다.")
-        b.building_type = bt
-        if bt in SINGLE_REGISTRY_BUILDING_TYPES:
-            b.is_multifamily = True
-        elif bt in UNIT_REGISTRY_BUILDING_TYPES:
-            b.is_multifamily = False
-    if req.is_multifamily is not None:
-        bt_now = str(b.building_type or "").upper()
-        if bt_now in SINGLE_REGISTRY_BUILDING_TYPES:
-            b.is_multifamily = True
-        elif bt_now in UNIT_REGISTRY_BUILDING_TYPES:
-            b.is_multifamily = False
-        else:
-            b.is_multifamily = bool(req.is_multifamily)
-    if req.taxpayer_type is not None:
-        tp = str(req.taxpayer_type or "").strip().upper()
-        if tp and tp not in TAXPAYER_TYPES:
-            raise DomainError("임대인 사업자 유형 값이 올바르지 않습니다.")
-        b.taxpayer_type = tp
-    if req.corp_roles is not None:
-        allowed = ("대표", "임원", "경리", "현장 관리인", "세무사")
-        if any(r not in allowed for r in req.corp_roles):
-            raise DomainError("법인 구성원 역할 값이 올바르지 않습니다.")
-        # 대표는 법인에 반드시 있다
-        b.corp_roles = [r for r in allowed if r == "대표" or r in req.corp_roles] if req.corp_roles else []
-    if req.biz_company_name is not None:
-        b.biz_company_name = req.biz_company_name.strip()[:80]
-    if req.biz_type is not None:
-        b.biz_type = req.biz_type.strip()[:60]
-    if req.biz_item is not None:
-        b.biz_item = req.biz_item.strip()[:80]
-    if req.common_entrance_pwd is not None:
-        b.common_entrance_pwd = req.common_entrance_pwd.strip()[:40]
-    if req.default_doorlock_pwd is not None:
-        b.default_doorlock_pwd = req.default_doorlock_pwd.strip()[:40]
-    if req.wifi_info is not None:
-        b.wifi_info = req.wifi_info.strip()[:120]
-    if req.manager_phone is not None:
-        b.manager_phone = req.manager_phone.strip()[:40]
-    if req.property_value is not None and int(req.property_value) >= 0:
-        b.property_value = int(req.property_value)
-    if req.vat_rooms is not None:
-        b.vat_rooms = _parse_room_list(req.vat_rooms)
-    if req.income_tax_rooms is not None:
-        b.income_tax_rooms = _parse_room_list(req.income_tax_rooms)
-    if req.is_registered_rental is not None:
-        b.is_registered_rental = bool(req.is_registered_rental)
-    if req.rental_reg_type is not None:
-        from apps.rent_dist._rent3_core import registered_rental as _rr_mod
-        b.rental_reg_type = _rr_mod.normalize_reg_type(req.rental_reg_type)
-    if req.rental_reg_number is not None:
-        b.rental_reg_number = str(req.rental_reg_number or "").strip()[:60]
-    if req.rental_obligation_start is not None:
-        b.rental_obligation_start = str(req.rental_obligation_start or "").strip()[:10]
-    if req.rental_obligation_end is not None:
-        b.rental_obligation_end = str(req.rental_obligation_end or "").strip()[:10]
-    if req.registered_rental_rooms is not None:
-        b.registered_rental_rooms = _parse_room_list(req.registered_rental_rooms)
-    if req.rental_region is not None:
-        from apps.rent_dist._rent3_core import registered_rental as _rr_reg
-        rg = str(req.rental_region or "").strip().upper()
-        if rg and rg not in _rr_reg.GUARANTEE_REGIONS:
-            raise DomainError("보증 판정 지역 값이 올바르지 않습니다.")
-        b.rental_region = rg
-    if req.rental_boki_registered is not None:
-        bk = str(req.rental_boki_registered or "").strip().upper()
-        if bk not in ("", "Y", "N"):
-            raise DomainError("부기등기 여부 값이 올바르지 않습니다.")
-        b.rental_boki_registered = bk
-    if req.operating_profile is not None or req.operating_modules is not None:
-        cur_prof = {**(b.operating_profile or {}), **(req.operating_profile or {})}
-        cur_prof["taxpayer_type"] = b.taxpayer_type or cur_prof.get("taxpayer_type") or "UNREGISTERED"
-        own_list = list(cur_prof.get("ownership_options") or [])
-        if b.is_registered_rental:
-            if "registered_rental" not in own_list:
-                own_list.append("registered_rental")
-            cur_prof["rental_reg_type"] = b.rental_reg_type or cur_prof.get("rental_reg_type") or "LONG_10Y"
-        else:
-            own_list = [x for x in own_list if x != "registered_rental"]
-        cur_prof["ownership_options"] = own_list
-        if b.corp_roles:
-            cur_prof["corp_roles"] = list(b.corp_roles)
-        if req.operating_modules is not None:
-            cur_prof["modules"] = list(req.operating_modules)
-        b.operating_profile = normalize_operating_profile(cur_prof)
-    b.save(action="building_edited", app_source=APP_SRC)
-
     lsr = Lessor.get(b.id_lessor) if b.id_lessor else Lessor.first(branch=b.branch)
-    if lsr is not None and any(
-        x is not None for x in (req.owner_name, req.owner_phone, req.owner_account, req.owner_email, req.owner_business_number)
-    ):
-        lsr_changed = False
-        if req.owner_name is not None and req.owner_name.strip() and req.owner_name.strip() != lsr.name:
-            lsr.name = req.owner_name.strip()[:60]
-            lsr_changed = True
-        if req.owner_phone is not None and req.owner_phone.strip() != (lsr.phone or ""):
-            lsr.phone = req.owner_phone.strip()[:40]
-            lsr_changed = True
-        if req.owner_account is not None and req.owner_account.strip() != (lsr.account_number or ""):
-            lsr.account_number = req.owner_account.strip()[:80]
-            lsr_changed = True
-        if req.owner_email is not None and req.owner_email.strip() != (lsr.email or ""):
-            lsr.email = req.owner_email.strip()[:120]
-            lsr_changed = True
-        if req.owner_business_number is not None and req.owner_business_number.strip() != (lsr.business_number or ""):
-            lsr.business_number = req.owner_business_number.strip()[:40]
-            lsr_changed = True
-        if lsr_changed:
-            lsr.save(action="lessor_edited_from_building", app_source=APP_SRC)
-
-    if req.vat_rooms is not None:
-        for rm in Room.find(branch=b.branch):
-            is_vr = b.is_vat_room(rm.room_no)
-            if bool(rm.vat_applicable) != is_vr:
-                rm.vat_applicable = is_vr
-                rm.save(action="room_vat_synced_from_building", app_source=APP_SRC)
-        for ct_cur in Contract.find(branch=b.branch):
-            if ct_cur.status not in ("ACTIVE", "SCHEDULED"):
-                continue
-            is_vr = b.is_vat_room(ct_cur.room_no)
-            req_inv = bool(ct_cur.tax_invoice_requested or ct_cur.tenant_business_number)
-            vt, vs = resolve_auto_vat(is_vr, req_inv)
-            new_vat = ct_cur.compute_vat() if (ct_cur.vat_target == vt and ct_cur.vat_separate == vs) else None
-            if ct_cur.vat_target != vt or ct_cur.vat_separate != vs or (new_vat is not None and ct_cur.vat != new_vat):
-                ct_cur.vat_target = vt
-                ct_cur.vat_separate = vs
-                ct_cur.vat = ct_cur.compute_vat()
-                ct_cur.save(action="contract_vat_synced_from_building", app_source=APP_SRC)
+    res = apply_building_profile_update(
+        b,
+        lsr,
+        req.model_dump(exclude={"branch"}),
+        app_source=APP_SRC,
+        action="building_edited",
+        sync_contracts=True,
+    )
     return {
         "success": True,
-        "message": f"건물 정보를 저장했습니다 ({b.building_name}).",
-        "building": b.model_dump(),
-        "lessor": lsr.safe_dump() if lsr else None,
+        "message": f"건물 정보를 저장했습니다 ({res['building'].building_name}).",
+        "building": res["building"].model_dump(),
+        "lessor": res["lessor"].safe_dump() if res["lessor"] else None,
+        "operating_flags": res["operating_flags"],
     }
 
 

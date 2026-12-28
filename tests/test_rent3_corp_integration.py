@@ -1131,6 +1131,56 @@ class TestRent3CorpIntegration(unittest.TestCase):
         for needle in ("btn-edit-bldg-prof", "openAdminBuildingProfileModal", "/building-profile"):
             self.assertIn(needle, aljs, needle)
 
+    def test_z22_operating_profile_ssot_and_lazy_mode_overview(self):
+        """운영 유형 단일 원천(operating_profile.py · r3_modes_meta.js) 모듈화 및 /modes/overview?mode= 지연 계산 최적화를 검증한다."""
+        from apps.rent_dist._rent3_core import Building
+        from apps.rent_dist._rent3_core.operating_profile import resolve_operating_flags
+        from apps.rent_dist.rent3_lessor.routers import modes as lessor_modes
+
+        bldg = Building.first(branch="main")
+        assert bldg is not None
+        flags = resolve_operating_flags(bldg)
+        self.assertIn("mode_flags", flags)
+        self.assertEqual(
+            set(flags["mode_flags"].keys()),
+            {
+                "co_ownership",
+                "commercial_law_pro",
+                "entrusted_or_sublease",
+                "short_term_goshiwon",
+                "special_nonres",
+                "public_three_party",
+                "nonprofit_clan",
+            },
+        )
+
+        # ?mode=special_assets 지연 조회: 필요한 섹션만 계산·반환하여 I/O 최소화
+        lapp = FastAPI()
+        lapp.include_router(lessor_modes.router, prefix="/api/rent3_lessor")
+        lc = TestClient(lapp)
+
+        r_lazy = lc.get("/api/rent3_lessor/modes/overview?branch=main&mode=special_assets")
+        self.assertEqual(r_lazy.status_code, 200, r_lazy.text)
+        body = r_lazy.json()
+        self.assertIn("special_assets", body)
+        for skipped in ("co_ownership", "commercial", "entrusted", "short_term", "public_three_party", "nonprofit"):
+            self.assertNotIn(skipped, body)
+
+        r_comm = lc.get("/api/rent3_lessor/modes/overview?branch=main&mode=commercial")
+        self.assertEqual(r_comm.status_code, 200, r_comm.text)
+        self.assertIn("commercial", r_comm.json())
+        self.assertNotIn("special_assets", r_comm.json())
+
+        # 공용 JS 메타데이터 SSOT + 동적 N명 공동명의 + 단기 기본 퇴실일 검증
+        with open("apps/rent_dist/rent3/frontend/r3_modes_meta.js", encoding="utf-8") as f:
+            meta_js = f.read()
+        for needle in ("window.R3ModesMeta", "EXTENDED_MODES", "computeModeFlags", "renderExtendedModeCheckboxes", "collectExtendedProfile"):
+            self.assertIn(needle, meta_js, needle)
+        with open("apps/rent_dist/rent3_lessor/frontend/rental_modes_ui.js", encoding="utf-8") as f:
+            ui_js = f.read()
+        for needle in ('fetchModesOverview("co_ownership")', 'fetchModesOverview("commercial")', "btnCoAdd", "addDaysIso"):
+            self.assertIn(needle, ui_js, needle)
+
 
 if __name__ == "__main__":
     unittest.main()
