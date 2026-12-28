@@ -80,7 +80,6 @@ def pool_overview() -> Dict[str, Any]:
         "meta": p.overview(),
         "apps": [
             {"app_id": "rent3", "name": "직거래 포털 홈 (OpenRent)", "icon": "🏡", "url": "/rent3/"},
-            {"app_id": "rent3_pool", "name": "통합관리 Data Pool 허브", "icon": "🌐", "url": "/rent3/pool.html"},
             {"app_id": "rent3_admin", "name": "관리인 전용 앱", "icon": "👑", "url": "/rent3_admin/"},
             {"app_id": "rent3_lessor", "name": "임대인 전용 앱", "icon": "🏢", "url": "/rent3_lessor/"},
             {"app_id": "rent3_tenant", "name": "임차인 전용 앱", "icon": "🔑", "url": "/rent3_tenant/"},
@@ -217,15 +216,6 @@ def portal_landing(request: Request) -> Dict[str, Any]:
             "identifier": "admin",
             "password": "0202",
             "target_desc": "/rent3_admin/",
-        },
-        {
-            "group": "통합허브",
-            "badge": "🌐 Data Pool",
-            "label": "통합 Data Pool 관제 (admin / 0202)",
-            "identifier": "admin",
-            "password": "0202",
-            "target_hint": "pool",
-            "target_desc": "/rent3/pool.html",
         },
     ]
     for lsr in lessors[:4]:

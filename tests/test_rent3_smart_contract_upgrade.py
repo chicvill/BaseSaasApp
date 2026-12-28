@@ -1130,7 +1130,7 @@ class TestRent3SmartContractUpgrade(unittest.TestCase):
             self.assertIn(needle, c_reg, needle)
         self.assertIn("openIrosGuideModal", c_chat)
 
-        # admin 로그인 시 중간 선택창 없이 바로 총괄 관리인 앱(/rent3_admin/)으로 직행하고, 총괄 관리인 창에서 '통합 Data Pool' 버튼으로 이동한다
+        # admin 로그인 시 중간 선택창 없이 바로 총괄 관리인 앱(/rent3_admin/)으로 직행하며 통합 Data Pool 탭/링크는 제거됨
         p_idx = rd("rent3", "frontend", "index.html")
         p_auth = rd("rent3", "frontend", "auth.js")
         a_idx = rd("rent3_admin", "frontend", "index.html")
@@ -1139,8 +1139,8 @@ class TestRent3SmartContractUpgrade(unittest.TestCase):
         self.assertNotIn("adminDestChooser", p_idx)
         self.assertNotIn("showAdminDestChooser", p_auth)
         self.assertIn("function finishLoginRedirect", p_auth)
-        self.assertIn('id="btnGoDataPool"', a_idx)
-        self.assertIn('href="/rent3/pool.html"', a_idx)
+        self.assertNotIn('id="btnGoDataPool"', a_idx)
+        self.assertNotIn('href="/rent3/pool.html"', a_idx)
 
     def test_12_registry_lifecycle_listing_preview_and_balance_archive(self):
         """매물 하단 임대인 제시본 공개(민감키 비노출) → 잔금 시 임차인 직접 열람 AI 분석·임대인 확인본 비교·서버 원본 보관을 end-to-end 검증한다."""
@@ -1765,11 +1765,7 @@ class TestRent3SmartContractUpgrade(unittest.TestCase):
         ):
             self.assertIn(needle, portal_app, needle)
 
-        pool_html = rd("apps", "rent_dist", "rent3", "frontend", "pool.html")
-        self.assertIn("/shared/ui/rent3_session_guard.js", pool_html)
-        self.assertIn('href="/rent3_admin/"', pool_html)
-        for gone in ('href="/rent3_lessor/"', 'href="/rent3_tenant/"', 'href="/rent3_contract/"', 'id="eventList"', 'id="aiQueryCard"'):
-            self.assertNotIn(gone, pool_html, gone)
+        self.assertFalse(os.path.exists(os.path.join(ROOT, "apps", "rent_dist", "rent3", "frontend", "pool.html")))
 
         hb_js = rd("apps", "rent_dist", "rent3", "frontend", "hamburger.js")
         for needle in ("r3-hdr-logout", "r3-hdr-actions", "data-r3-moved-out", "/rent3/?logout=1"):
@@ -1881,13 +1877,13 @@ class TestRent3SmartContractUpgrade(unittest.TestCase):
         for needle in (
             "openAdminAiQueryModal",
             "/pool-ai-query",
-            "_events.jsonl",
             'id="btnAdmModalAiMic"',
             'id="admModalAiQuickSelect"',
             "tryAdminMenuCommand",
             "R3.bindVoiceInput",
         ):
             self.assertIn(needle, ops_js, needle)
+        self.assertNotIn("renderPoolTab", ops_js)
         for needle in (
             'id="bankSmsGo"',
             'id="lessorAiCard"',

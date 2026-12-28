@@ -61,14 +61,13 @@
     { title: "이동 (관리인)", items: [
       { label: "🔑 임차인 앱", href: "/rent3_tenant/", adminOnly: true },
       { label: "👑 관리인 앱", href: "/rent3_admin/", adminOnly: true },
-      { label: "🌐 Data Pool 관제", href: "/rent3/pool.html", adminOnly: true },
     ] },
   ];
 
   // 사용자 전용 항목(문의·원격 지원 설정)은 관리인에게, 이동 링크(다른 앱)는 일반 임대인에게 보이지 않는다
   const ME_ADMIN = R3Shell.isAdminSession();
-  // 관리인: 다른 앱으로 건너가는 링크(임대인·임차인 앱)는 입장 없이는 막히므로 숨기고, 원격 지원 입장 중일 때만 돌아갈 곳(관리인 앱·Data Pool)을 보인다
-  const adminLinkOk = (i) => R3Shell.isAdminProxy() && /^\/(rent3_admin\/|rent3\/pool)/.test(i.href || "");
+  // 관리인: 다른 앱으로 건너가는 링크(임대인·임차인 앱)는 입장 없이는 막히므로 숨기고, 원격 지원 입장 중일 때만 관리인 앱 복귀 링크를 보인다
+  const adminLinkOk = (i) => R3Shell.isAdminProxy() && /^\/rent3_admin\//.test(i.href || "");
   // 간편 비밀번호(PIN)로 들어온 화면: 서버가 허용한 일(현황 조회·채팅·시설 처리·수납[허용 기기])만 메뉴에 둔다
   const VIA_PIN = R3Shell.isViaPin();
   const PIN_TABS = ["ledger", "messages", "ops"];

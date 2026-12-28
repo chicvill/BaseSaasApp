@@ -138,11 +138,9 @@ def _admin_login_response(admin: Any, core_u: Any, target_hint: str, mfa_ok: boo
         tok = issue_token(core_u)
     if (target_hint or "").startswith("contract"):
         target_url = _build_contract_target_url("lessor", target_hint, branch="main")
-    elif target_hint == "pool":
-        target_url = "/rent3/pool.html"
     else:
         target_url = "/rent3_admin/"
-    role_lbl = "통합 Data Pool 관제" if target_hint == "pool" else "플랫폼 총괄 관리인 (rent3_admin)"
+    role_lbl = "플랫폼 총괄 관리인 (rent3_admin)"
     return {
         "success": True,
         "role": "admin",

@@ -7,7 +7,7 @@
 
   // 알림 센터 링크(?tab=lessors 등)로 들어오면 그 탭부터 연다
   const tabParam = new URLSearchParams(location.search).get("tab");
-  S.currentTab = ["support", "lessors", "onboard", "portfolio", "ops", "pool"].includes(tabParam) ? tabParam : "support";
+  S.currentTab = ["support", "lessors", "onboard", "portfolio", "ops"].includes(tabParam) ? tabParam : "support";
 
   function syncActiveNav(tab) {
     document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("is-active", b.dataset.tab === tab));
@@ -23,7 +23,7 @@
     else if (S.currentTab === "onboard") return Promise.resolve(A.renderOnboardTab());
     else if (S.currentTab === "portfolio") return Promise.resolve(A.renderPortfolioTab());
     else if (S.currentTab === "ops") return A.renderOpsTab().catch(Bass.showError);
-    else return Promise.resolve(A.renderPoolTab());
+    else return A.renderSupportTab().catch(Bass.showError);
   }
 
   function switchAdminTab(tab) {

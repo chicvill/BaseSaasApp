@@ -59,12 +59,11 @@
     { title: "이동 (관리인)", items: [
       { label: "🏢 임대인 앱", href: "/rent3_lessor/", adminOnly: true },
       { label: "👑 관리인 앱", href: "/rent3_admin/", adminOnly: true },
-      { label: "🌐 Data Pool 관제", href: "/rent3/pool.html", adminOnly: true },
     ] },
   ];
   const ME_ADMIN = R3Shell.isAdminSession();
-  // 관리인: 다른 앱으로 건너가는 링크(임대인·임차인 앱)는 입장 없이는 막히므로 숨기고, 원격 지원 입장 중일 때만 돌아갈 곳(관리인 앱·Data Pool)을 보인다
-  const adminLinkOk = (i) => R3Shell.isAdminProxy() && /^\/(rent3_admin\/|rent3\/pool)/.test(i.href || "");
+  // 관리인: 다른 앱으로 건너가는 링크(임대인·임차인 앱)는 입장 없이는 막히므로 숨기고, 원격 지원 입장 중일 때만 관리인 앱 복귀 링크를 보인다
+  const adminLinkOk = (i) => R3Shell.isAdminProxy() && /^\/rent3_admin\//.test(i.href || "");
   const MY_MENU = TENANT_MENU.map((g) => ({
     ...g,
     items: g.items.filter((i) => !i.hidden && (ME_ADMIN ? (!i.userOnly && (!i.adminOnly || adminLinkOk(i))) : !i.adminOnly)),
