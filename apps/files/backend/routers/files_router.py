@@ -311,8 +311,6 @@ async def preview_text_file(
     return await loop.run_in_executor(None, read_text_preview_sync, path, scope, uid)
 
 
-# ─── 텍스트 / 코드 파일 내용 저장 / 편집 ───
-@router.post("/save-text", response_model=OperationResponse)
 def _assert_writable_scope(scope: str) -> None:
     if (scope or "").strip().lower() in ("rent3_backup", "rent3"):
         raise HTTPException(
@@ -321,6 +319,8 @@ def _assert_writable_scope(scope: str) -> None:
         )
 
 
+# ─── 텍스트 / 코드 파일 내용 저장 / 편집 ───
+@router.post("/save-text", response_model=OperationResponse)
 async def save_text_file(
     request: Request,
     req: SaveTextRequest,
@@ -340,38 +340,75 @@ async def save_text_file(
     )
 
 
-# ─── 파일 업로드 (다중 파일 지원 & 쿼터 사전 검증) ───
+# ─── 파일 업로드 (다중 파일 지원 · 브릿지 원문 중계 · 쿼터 사전 검증) ───
 @router.post("/upload", response_model=OperationResponse)
-async def upload_files(
-    request: Request,
-    folder: str = Form(""),
-    scope: str = Form(""),
-    user_id: str = Form(""),
-    files: List[UploadFile] = File(...)
-):
-    _assert_writable_scope(scope)
+async def upload_files(request: Request):
+    # 중요: Form/File 파라미터를 시그니처에 선언하면 FastAPI가 forward_or_guard 전에
+    # multipart 본문 스트림을 먼저 소비해 request.body()가 빈 바이트(b"")가 된다.
+    # 반드시 브릿지 중계 여부를 먼저 처리한 뒤, 로컬 실행일 때만 request.form()을 파싱한다.
+    q_scope = (request.query_params.get("scope") or "").strip()
+    if q_scope:
+        _assert_writable_scope(q_scope)
     fwd = await pc_bridge.forward_or_guard(request, "upload")
     if fwd is not None:
         return fwd
+
+    form_data = await request.form()
+    folder = str(form_data.get("folder") or "")
+    scope = str(form_data.get("scope") or q_scope or "")
+    user_id = str(form_data.get("user_id") or "")
+    _assert_writable_scope(scope)
+
+    upload_list = []
+    for key in ("files", "file", "upload"):
+        items = [it for it in form_data.getlist(key) if hasattr(it, "filename") and getattr(it, "filename", None)]
+        if items:
+            upload_list.extend(items)
+            break
+    if not upload_list:
+        for _k, it in form_data.multi_items():
+            if hasattr(it, "filename") and getattr(it, "filename", None):
+                upload_list.append(it)
+    if not upload_list:
+        raise HTTPException(status_code=400, detail="업로드할 파일이 선택되지 않았습니다.")
+
     uid = user_id or _extract_user_id(request) or "demo_user"
     target_dir = safe_resolve_path(folder, scope, uid)
     if not target_dir.is_dir():
         raise HTTPException(status_code=400, detail="업로드 대상 폴더가 유효하지 않습니다.")
 
-    # 1. 파일들의 총 크기 사전 검사 (쿼터 초과 검증)
+    # 1. 파일들의 총 크기 사전 검사
     total_incoming_bytes = 0
     file_buffers = []
-    for upload in files:
+    for upload in upload_list:
         content = await upload.read()
         sz = len(content)
+        if sz > settings.MAX_UPLOAD_SIZE:
+            raise HTTPException(
+                status_code=413,
+                detail=f"'{upload.filename}' 파일 크기가 최대 허용 용량({format_size(settings.MAX_UPLOAD_SIZE)})을 초과했습니다."
+            )
         total_incoming_bytes += sz
         file_buffers.append((upload.filename, content))
 
     root = get_storage_root(scope, uid)
-    if not _is_drive_root(root):
-        quota_check = check_upload_quota(root, total_incoming_bytes, uid)
+    if settings.is_local_storage_host or _is_drive_root(root):
+        # 내 PC / 로컬 스토리지 호스트는 전체 os.walk 대신 디스크 여유 공간을 즉시 확인한다(타임아웃 방지)
+        try:
+            _tot, _used, free_bytes = shutil.disk_usage(root)
+            if free_bytes < total_incoming_bytes:
+                raise HTTPException(
+                    status_code=507,
+                    detail=f"디스크 여유 공간({format_size(free_bytes)})이 부족합니다. (업로드 크기: {format_size(total_incoming_bytes)})"
+                )
+        except HTTPException:
+            raise
+        except OSError:
+            pass
+    else:
+        loop = asyncio.get_running_loop()
+        quota_check = await loop.run_in_executor(None, check_upload_quota, root, total_incoming_bytes, uid)
         if quota_check["exceeded"]:
-            # 쿼터 초과 시 403 반환하여 클라이언트에서 유료 전환 안내 모달을 띄우도록 함
             raise HTTPException(
                 status_code=403,
                 detail={
@@ -386,7 +423,7 @@ async def upload_files(
     for fname_orig, content in file_buffers:
         fname = Path(fname_orig or "uploaded_file").name
         dest = target_dir / fname
-        
+
         counter = 1
         stem = dest.stem
         suffix = dest.suffix
@@ -396,7 +433,7 @@ async def upload_files(
 
         async with aiofiles.open(dest, "wb") as out_file:
             await out_file.write(content)
-                
+
         saved_files.append(dest.name)
 
     return OperationResponse(

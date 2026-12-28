@@ -97,7 +97,9 @@ export async function uploadFiles(folder, fileList, onProgress, scope = '', user
 
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', `${BASE()}/upload`);
+    const uploadUrl = scope ? `${BASE()}/upload?scope=${encodeURIComponent(scope)}` : `${BASE()}/upload`;
+    xhr.open('POST', uploadUrl);
+    xhr.withCredentials = true;
     const authHeaders = MQnetAuth.getAuthHeader();
     for (const [k, v] of Object.entries(authHeaders)) {
       xhr.setRequestHeader(k, v);
@@ -116,9 +118,15 @@ export async function uploadFiles(folder, fileList, onProgress, scope = '', user
       if (xhr.status >= 200 && xhr.status < 300) {
         resolve(respData);
       } else {
-        const err = new Error(respData.detail?.message || respData.detail || `업로드 실패 (${xhr.status})`);
+        const det = respData.detail;
+        let msg = `업로드 실패 (${xhr.status})`;
+        if (typeof det === 'string') msg = det;
+        else if (det && typeof det === 'object' && det.message) msg = det.message;
+        else if (Array.isArray(det) && det.length) msg = det.map((x) => x.msg || JSON.stringify(x)).join(', ');
+        else if (respData.message) msg = respData.message;
+        const err = new Error(msg);
         err.status = xhr.status;
-        err.detail = respData.detail;
+        err.detail = det;
         reject(err);
       }
     };

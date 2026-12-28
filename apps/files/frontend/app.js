@@ -4,7 +4,7 @@ import {
   fetchList, searchFiles, uploadFiles, deleteItems, copyItems, moveItems,
   getDownloadUrl, getRawUrl, openFileInDefaultApp, revealInExplorer,
   fetchSystemStatus, fetchQuota, upgradePlan
-} from './js/api.js?v=2.2';
+} from './js/api.js?v=2.3';
 import {
   renderBreadcrumbs, renderFolderGrid, renderFileGrid, renderFileList,
   showLoading, showEmpty, showToast, updateStatusBar, updateSelectionToolbar,
@@ -686,12 +686,12 @@ async function handleFileUpload(files) {
     await navigate(state.currentPath);
     await refreshQuota();
   } catch (err) {
-    // ★ 500KB 쿼터 초과(403 QUOTA_EXCEEDED) 시 즉시 유료 전환 안내 모달 팝업
-    if (err.detail?.error === 'QUOTA_EXCEEDED' || err.status === 403) {
+    // ★ 쿼터 초과(403 QUOTA_EXCEEDED) 시에만 유료 전환 안내 모달 팝업 (읽기전용/권한 403은 오류 안내)
+    if (err.detail?.error === 'QUOTA_EXCEEDED') {
       const quotaInfo = err.detail?.quota_info || state.quota;
       openUpgradeModal(quotaInfo, err.detail?.message);
     } else {
-      showToast(err.message, 'error');
+      showToast(err.message || '파일 업로드에 실패했습니다.', 'error');
     }
   }
 }
@@ -707,7 +707,9 @@ document.getElementById('toolbarUploadBtn')?.addEventListener('click', () => {
 });
 uploadFileInput?.addEventListener('change', () => {
   if (uploadFileInput.files.length) {
-    handleFileUpload(uploadFileInput.files);
+    const picked = Array.from(uploadFileInput.files);
+    uploadFileInput.value = '';
+    handleFileUpload(picked);
   }
 });
 
@@ -717,7 +719,9 @@ document.getElementById('toolbarUploadFolderBtn')?.addEventListener('click', () 
 });
 uploadFolderInput?.addEventListener('change', () => {
   if (uploadFolderInput.files.length) {
-    handleFileUpload(uploadFolderInput.files);
+    const picked = Array.from(uploadFolderInput.files);
+    uploadFolderInput.value = '';
+    handleFileUpload(picked);
   }
 });
 

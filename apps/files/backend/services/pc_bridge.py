@@ -4,6 +4,7 @@ apps/files/backend/services/pc_bridge.py
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 import urllib.error
@@ -156,8 +157,15 @@ async def forward_or_guard(request: Request, sub_path: str) -> Optional[Response
             fwd_headers["authorization"] = f"Bearer {_ck}"
 
     body = await request.body() if request.method.upper() in ("POST", "PUT", "PATCH", "DELETE") else None
-    timeout = 30.0 if request.method.upper() == "POST" else 20.0
-    try:
+    sub_clean = sub_path.lstrip("/")
+    if sub_clean.startswith("upload"):
+        timeout = 300.0
+    elif request.method.upper() == "POST":
+        timeout = 60.0
+    else:
+        timeout = 20.0
+
+    def _do_forward():
         req = urllib.request.Request(target_url, data=body, headers=fwd_headers, method=request.method.upper())
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             content = resp.read()
@@ -167,7 +175,11 @@ async def forward_or_guard(request: Request, sub_path: str) -> Optional[Response
                 rv = resp.headers.get(rk)
                 if rv:
                     out_headers[rk] = rv
-            return Response(content=content, status_code=resp.status, media_type=media_type, headers=out_headers)
+            return resp.status, content, media_type, out_headers
+
+    try:
+        status_code, content, media_type, out_headers = await asyncio.to_thread(_do_forward)
+        return Response(content=content, status_code=status_code, media_type=media_type, headers=out_headers)
     except urllib.error.HTTPError as he:
         err_body = he.read()
         return Response(
