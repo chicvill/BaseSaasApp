@@ -45,6 +45,75 @@
     ["mgmt_fee_basis", "관리비 산출근거", false],
   ];
 
+  const WORK_MODULE_SHORT_LABELS = {
+    ledger_billing: "호실·수납",
+    tenant_chat: "임차인 채팅",
+    direct_contract: "직거래 전자계약",
+    sms_auto_match: "SMS 자동매칭",
+    expenses_ai: "지출·AI 영수증",
+    mgmt_fee_basis: "관리비 산출근거",
+    non_rental_sales: "법인 겸업매출",
+  };
+
+  const PRESETS = {
+    personal_housing: {
+      taxpayer: "UNREGISTERED",
+      own: [],
+      props: ["residential_housing", "multifamily_single_reg"],
+      ctrs: ["direct_two_party"],
+      mods: ["ledger_billing", "tenant_chat", "direct_contract", "sms_auto_match", "expenses_ai"],
+      corpRoles: ["대표"],
+    },
+    co_ownership: {
+      taxpayer: "INDIVIDUAL_EXEMPT",
+      own: ["co_ownership"],
+      props: ["residential_housing", "multifamily_single_reg"],
+      ctrs: ["direct_two_party"],
+      mods: ["ledger_billing", "tenant_chat", "direct_contract", "sms_auto_match", "expenses_ai"],
+      corpRoles: ["대표"],
+    },
+    commercial_mixed: {
+      taxpayer: "INDIVIDUAL_TAXABLE",
+      own: [],
+      props: ["residential_housing", "commercial_basic", "commercial_law_pro"],
+      ctrs: ["direct_two_party"],
+      mods: ["ledger_billing", "tenant_chat", "direct_contract", "sms_auto_match", "expenses_ai", "mgmt_fee_basis"],
+      corpRoles: ["대표"],
+    },
+    registered_rental: {
+      taxpayer: "INDIVIDUAL_EXEMPT",
+      own: ["registered_rental"],
+      props: ["residential_housing"],
+      ctrs: ["direct_two_party"],
+      mods: ["ledger_billing", "tenant_chat", "direct_contract", "sms_auto_match", "expenses_ai"],
+      corpRoles: ["대표"],
+    },
+    corporation: {
+      taxpayer: "CORPORATION",
+      own: [],
+      props: ["residential_housing", "commercial_basic", "commercial_law_pro"],
+      ctrs: ["direct_two_party"],
+      mods: ["ledger_billing", "tenant_chat", "direct_contract", "sms_auto_match", "expenses_ai", "mgmt_fee_basis", "non_rental_sales"],
+      corpRoles: ["대표", "임원", "경리", "세무사"],
+    },
+    short_term_goshiwon: {
+      taxpayer: "INDIVIDUAL_TAXABLE",
+      own: [],
+      props: ["residential_housing", "short_term_goshiwon"],
+      ctrs: ["direct_two_party"],
+      mods: ["ledger_billing", "tenant_chat", "sms_auto_match", "expenses_ai"],
+      corpRoles: ["대표"],
+    },
+    entrusted_mgmt: {
+      taxpayer: "INDIVIDUAL_TAXABLE",
+      own: ["entrusted_mgmt"],
+      props: ["residential_housing", "commercial_basic"],
+      ctrs: ["direct_two_party", "sublease"],
+      mods: ["ledger_billing", "tenant_chat", "direct_contract", "sms_auto_match", "expenses_ai", "mgmt_fee_basis"],
+      corpRoles: ["대표"],
+    },
+  };
+
   // 7가지 확장 유형 중 체크박스 ON/OFF 7항목(비영리는 세무서 사업자 유형 라디오로 선택)
   const EXTENDED_MODES = [
     { grp: "own", val: "co_ownership", label: "👫 공동명의 (부부·가족 지분별 종소세 분배)", badge: "👫 공동명의" },
@@ -157,6 +226,8 @@
     TAXPAYER_BADGE_LABELS,
     CORP_ROLES,
     WORK_MODULES,
+    WORK_MODULE_SHORT_LABELS,
+    PRESETS,
     EXTENDED_MODES,
     computeModeFlags,
     renderProfileBadges,

@@ -432,80 +432,10 @@
       </div>
     `;
 
-    const OP_TP_LABEL = {
-      UNREGISTERED: "개인(비사업자)",
-      INDIVIDUAL_EXEMPT: "개인 면세(주택임대)",
-      INDIVIDUAL_TAXABLE: "개인 과세·겸영",
-      CORPORATION: "법인 임대사업자",
-      NONPROFIT_CLAN: "종중·비영리법인",
-    };
-    const OP_MOD_LABEL = {
-      ledger_billing: "호실·수납",
-      tenant_chat: "임차인 채팅",
-      direct_contract: "직거래 전자계약",
-      sms_auto_match: "SMS 자동매칭",
-      expenses_ai: "지출·AI 영수증",
-      mgmt_fee_basis: "관리비 산출근거",
-      non_rental_sales: "법인 겸업매출",
-    };
-    const OP_PRESETS = {
-      personal_housing: {
-        taxpayer: "UNREGISTERED",
-        own: [],
-        props: ["residential_housing", "multifamily_single_reg"],
-        ctrs: ["direct_two_party"],
-        mods: ["ledger_billing", "tenant_chat", "direct_contract", "sms_auto_match", "expenses_ai"],
-        corpRoles: ["대표"],
-      },
-      co_ownership: {
-        taxpayer: "INDIVIDUAL_EXEMPT",
-        own: ["co_ownership"],
-        props: ["residential_housing", "multifamily_single_reg"],
-        ctrs: ["direct_two_party"],
-        mods: ["ledger_billing", "tenant_chat", "direct_contract", "sms_auto_match", "expenses_ai"],
-        corpRoles: ["대표"],
-      },
-      commercial_mixed: {
-        taxpayer: "INDIVIDUAL_TAXABLE",
-        own: [],
-        props: ["residential_housing", "commercial_basic", "commercial_law_pro"],
-        ctrs: ["direct_two_party"],
-        mods: ["ledger_billing", "tenant_chat", "direct_contract", "sms_auto_match", "expenses_ai", "mgmt_fee_basis"],
-        corpRoles: ["대표"],
-      },
-      registered_rental: {
-        taxpayer: "INDIVIDUAL_EXEMPT",
-        own: ["registered_rental"],
-        props: ["residential_housing"],
-        ctrs: ["direct_two_party"],
-        mods: ["ledger_billing", "tenant_chat", "direct_contract", "sms_auto_match", "expenses_ai"],
-        corpRoles: ["대표"],
-      },
-      corporation: {
-        taxpayer: "CORPORATION",
-        own: [],
-        props: ["residential_housing", "commercial_basic", "commercial_law_pro"],
-        ctrs: ["direct_two_party"],
-        mods: ["ledger_billing", "tenant_chat", "direct_contract", "sms_auto_match", "expenses_ai", "mgmt_fee_basis", "non_rental_sales"],
-        corpRoles: ["대표", "임원", "경리", "세무사"],
-      },
-      short_term_goshiwon: {
-        taxpayer: "INDIVIDUAL_TAXABLE",
-        own: [],
-        props: ["residential_housing", "short_term_goshiwon"],
-        ctrs: ["direct_two_party"],
-        mods: ["ledger_billing", "tenant_chat", "sms_auto_match", "expenses_ai"],
-        corpRoles: ["대표"],
-      },
-      entrusted_mgmt: {
-        taxpayer: "INDIVIDUAL_TAXABLE",
-        own: ["entrusted_mgmt"],
-        props: ["residential_housing", "commercial_basic"],
-        ctrs: ["direct_two_party", "sublease"],
-        mods: ["ledger_billing", "tenant_chat", "direct_contract", "sms_auto_match", "expenses_ai", "mgmt_fee_basis"],
-        corpRoles: ["대표"],
-      },
-    };
+    const M = window.R3ModesMeta || {};
+    const OP_TP_LABEL = M.TAXPAYER_BADGE_LABELS || {};
+    const OP_MOD_LABEL = M.WORK_MODULE_SHORT_LABELS || {};
+    const OP_PRESETS = M.PRESETS || {};
     let activeOpPreset = "personal_housing";
 
     function readOperatingProfile() {

@@ -565,7 +565,7 @@
     const secHeadStyle = "font-size:13.5px;font-weight:800;color:#0f172a;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;";
     const adminLocked = !L.ME_ADMIN;
     const dis = adminLocked ? "disabled" : "";
-    const lockedBadge = adminLocked ? `<span class="bass-badge" style="font-size:11.5px;background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;">관리인 협의 항목</span>` : "";
+    const lockedBadge = adminLocked ? `<span class="bass-badge" style="font-size:12px;background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;">관리인 협의 항목</span>` : "";
 
     openModal("🏢 건물 정보 통합 관리", `
       ${adminLocked ? `
@@ -695,7 +695,7 @@
         </label>
         ${sortedRoomNos.length ? `
           <div style="margin-top:6px;${adminLocked ? "opacity:.72;" : ""}">
-            <div class="bass-muted" style="font-size:11.5px;margin-bottom:4px;">${adminLocked ? "🔒 과세 대상 호실 현황 (변경 시 관리인 협의):" : "💡 호실을 클릭해 부가세 대상 여부를 바로 켜고 끌 수 있습니다:"}</div>
+            <div class="bass-muted" style="font-size:12px;margin-bottom:4px;">${adminLocked ? "🔒 과세 대상 호실 현황 (변경 시 관리인 협의):" : "💡 호실을 클릭해 부가세 대상 여부를 바로 켜고 끌 수 있습니다:"}</div>
             <div id="bdVatChips" style="display:flex;flex-wrap:wrap;gap:5px;">
               ${sortedRoomNos.map((rn) => `<button type="button" class="js-bd-vat-chip" data-rn="${E(rn)}" ${dis} style="padding:4px 9px;border-radius:999px;font-size:12px;font-weight:700;cursor:${adminLocked ? "not-allowed" : "pointer"};border:1px solid #cbd5e1;background:#f8fafc;color:#475569;">${E(rn)}호</button>`).join("")}
             </div>
