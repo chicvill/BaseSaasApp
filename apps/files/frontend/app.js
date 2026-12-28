@@ -115,20 +115,20 @@ function syncStorageRootUI() {
   if (isWinDriveRoot) {
     const driveLabel = rootPath.endsWith('\\') ? rootPath : `${rootPath}\\`;
     quickGroup.innerHTML = `
-      <button type="button" class="quick-pill" data-quick-scope="files" data-quick-path="" title="${escHtml(driveLabel)} 최상위">💻 ${escHtml(driveLabel)}</button>
+      <span class="subbar-label">📂 폴더</span>
+      <button type="button" class="quick-pill ${state.scope === 'files' && !state.currentPath ? 'active' : ''}" data-quick-scope="files" data-quick-path="" title="${escHtml(driveLabel)} 최상위">💻 ${escHtml(driveLabel)}</button>
       <button type="button" class="quick-pill" data-quick-scope="files" data-quick-path="Users/USER/Desktop" title="바탕화면">🖥️ 바탕화면</button>
-      <button type="button" class="quick-pill" data-quick-scope="files" data-quick-path="Users/USER/Documents" title="문서">📄 문서</button>
-      <button type="button" class="quick-pill" data-quick-scope="files" data-quick-path="Users/USER/Pictures" title="사진">🖼️ 사진</button>
+      <button type="button" class="quick-pill" data-quick-scope="files" data-quick-path="Users/USER/Documents" title="문서 보관함">📁 문서함</button>
+      <button type="button" class="quick-pill" data-quick-scope="files" data-quick-path="Users/USER/Pictures" title="사진 보관함">🗂️ 사진함</button>
       <button type="button" class="quick-pill" data-quick-scope="files" data-quick-path="Users/USER/Downloads" title="다운로드">📥 다운로드</button>
-      <button type="button" class="quick-pill" data-quick-scope="rent3_backup" data-quick-path="" title="Rent3 자동 백업 확인 (읽기전용)">🛡️ Rent3 백업</button>`;
+      <button type="button" class="quick-pill ${state.scope === 'rent3_backup' ? 'active' : ''}" data-quick-scope="rent3_backup" data-quick-path="" title="Rent3 자동 백업 확인 (읽기전용)">🛡️ Rent3 백업</button>`;
   } else {
-    const rootIcon = state.scope === 'rent3_backup' ? '🛡️' : state.scope === 'photos' ? '🖼️' : state.scope === 'downloads' ? '📥' : (isPosix ? '🐧' : '💻');
     quickGroup.innerHTML = `
-      <button type="button" class="quick-pill" data-quick-scope="${escHtml(state.scope)}" data-quick-path="" title="${escHtml(rootPath)} 최상위">${rootIcon} ${escHtml(rootPath)}</button>
-      <button type="button" class="quick-pill" data-quick-scope="files" data-quick-path="" title="문서 보관함">📄 문서</button>
-      <button type="button" class="quick-pill" data-quick-scope="photos" data-quick-path="" title="사진 보관함">🖼️ 사진</button>
-      <button type="button" class="quick-pill" data-quick-scope="downloads" data-quick-path="" title="다운로드">📥 다운로드</button>
-      <button type="button" class="quick-pill" data-quick-scope="rent3_backup" data-quick-path="" title="Rent3 자동 백업 확인 (읽기전용)">🛡️ Rent3 백업</button>`;
+      <span class="subbar-label">📂 보관함</span>
+      <button type="button" class="quick-pill ${state.scope === 'files' ? 'active' : ''}" data-quick-scope="files" data-quick-path="" title="문서 보관함 (${escHtml(state.scope === 'files' ? rootPath : 'Documents')})">📁 문서함</button>
+      <button type="button" class="quick-pill ${state.scope === 'photos' ? 'active' : ''}" data-quick-scope="photos" data-quick-path="" title="사진 보관함">🗂️ 사진함</button>
+      <button type="button" class="quick-pill ${state.scope === 'downloads' ? 'active' : ''}" data-quick-scope="downloads" data-quick-path="" title="다운로드">📥 다운로드</button>
+      <button type="button" class="quick-pill ${state.scope === 'rent3_backup' ? 'active' : ''}" data-quick-scope="rent3_backup" data-quick-path="" title="Rent3 자동 백업 확인 (읽기전용)">🛡️ Rent3 백업</button>`;
   }
 }
 
