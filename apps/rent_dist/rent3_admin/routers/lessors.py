@@ -7,7 +7,7 @@ import re
 from typing import Any, Dict, List
 from fastapi import APIRouter, Depends, File, Query, Response, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from core.auth import require_role
 from core.errors import DomainError
@@ -27,6 +27,7 @@ from apps.rent_dist._rent3_core import (
     pool,
     support as sup,
 )
+from apps.rent_dist._rent3_core.domains.models_property import normalize_operating_profile
 from apps.rent_dist._rent3_core.authz import not_revoked
 from apps.rent_dist._rent3_core.billing import validate_kr_business_number
 from apps.rent_dist._rent3_core.pool import now_iso
@@ -74,6 +75,7 @@ class LessorRegisterReq(BaseModel):
     building_name: str
     address: str = ""
     app_fee: int = 33000
+    operating_profile: Dict[str, Any] = Field(default_factory=dict)
 
 
 class AutoGenRoomsReq(BaseModel):
@@ -158,6 +160,12 @@ def get_admin_overview():
             {
                 **{k: v for k, v in l.safe_dump().items() if k not in ("identity", "franchise_docs", "password")},
                 "application": fr.application_summary(l, Building.first(branch=l.branch)),
+                "building_profile": (lambda _b: {
+                    "taxpayer_type": (_b.taxpayer_type if _b else ""),
+                    "is_registered_rental": bool(_b.is_registered_rental) if _b else False,
+                    "is_multifamily": bool(_b.is_multifamily) if _b else False,
+                    "operating_profile": (_b.operating_profile if _b else {}),
+                })(Building.first(branch=l.branch)),
                 "room_count": Room.count(branch=l.branch),
                 "published_count": len([r for r in Room.find(branch=l.branch) if r.is_published]),
             }
@@ -196,12 +204,34 @@ def register_lessor_and_building(req: LessorRegisterReq):
 
     bldg = Building.first(branch=b_id)
     if not bldg:
+        prof = normalize_operating_profile(req.operating_profile)
+        tp = prof.get("taxpayer_type", "")
+        props = prof.get("property_types") or []
+        is_multi = "multifamily_single_reg" in props
+        has_res = "residential_housing" in props or is_multi
+        has_com = "commercial_basic" in props
+        bldg_type = ""
+        if has_res and has_com:
+            bldg_type = "MIXED"
+        elif has_com:
+            bldg_type = "COMMERCIAL"
+        elif is_multi:
+            bldg_type = "MULTIFAMILY"
+        elif has_res:
+            bldg_type = "ROW_VILLA"
         bldg = Building(
             id=f"bldg_{b_id}",
             branch=b_id,
             building_name=req.building_name.strip(),
             address=req.address.strip(),
             id_lessor=lessor.id,
+            building_type=bldg_type,
+            taxpayer_type=tp,
+            corp_roles=prof.get("corp_roles") or [],
+            is_multifamily=is_multi,
+            is_registered_rental="registered_rental" in (prof.get("ownership_options") or []),
+            rental_reg_type=prof.get("rental_reg_type", ""),
+            operating_profile=prof,
         ).save(action="building_onboarded", app_source=APP_SRC)
 
     return {

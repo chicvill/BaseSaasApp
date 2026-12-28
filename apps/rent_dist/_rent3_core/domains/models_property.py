@@ -35,6 +35,75 @@ TAXPAYER_TYPES: Dict[str, str] = {
     "CORPORATION": "법인 임대사업자",
 }
 
+# 3축 임대·관리 유형 체크 프로필 — 현재 활성화된 항목만 저장 허용(미완성 7종 확장 항목은 비활성 차단)
+ACTIVE_OWNERSHIP_OPTIONS = ("registered_rental",)
+ACTIVE_PROPERTY_TYPES = ("residential_housing", "multifamily_single_reg", "commercial_basic")
+ACTIVE_CONTRACT_MODES = ("direct_two_party",)
+ACTIVE_WORK_MODULES = (
+    "ledger_billing",
+    "tenant_chat",
+    "direct_contract",
+    "sms_auto_match",
+    "expenses_ai",
+    "mgmt_fee_basis",
+    "non_rental_sales",
+)
+VALID_CORP_ROLES = ("대표", "임원", "경리", "현장 관리인", "세무사")
+
+
+def normalize_operating_profile(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """3축 임대·관리 유형 체크 데이터를 정규화한다. 미완성(비활성) 항목은 무시한다."""
+    if not isinstance(raw, dict) or not raw:
+        return {}
+    tp = str(raw.get("taxpayer_type") or "").strip().upper()
+    if tp not in TAXPAYER_TYPES:
+        tp = "UNREGISTERED"
+
+    own_in = raw.get("ownership_options") or []
+    ownership = [str(x) for x in own_in if str(x) in ACTIVE_OWNERSHIP_OPTIONS]
+
+    reg_type = str(raw.get("rental_reg_type") or "").strip().upper()
+    if "registered_rental" in ownership:
+        if reg_type not in ("SHORT_6Y", "LONG_10Y"):
+            reg_type = "LONG_10Y"
+    else:
+        reg_type = ""
+
+    prop_in = raw.get("property_types") or []
+    properties = [str(x) for x in prop_in if str(x) in ACTIVE_PROPERTY_TYPES]
+    if not properties:
+        properties = ["residential_housing"]
+
+    contract_in = raw.get("contract_modes") or []
+    contracts = [str(x) for x in contract_in if str(x) in ACTIVE_CONTRACT_MODES]
+    if not contracts:
+        contracts = ["direct_two_party"]
+
+    mod_in = raw.get("modules") or []
+    modules = [str(x) for x in mod_in if str(x) in ACTIVE_WORK_MODULES]
+    if "ledger_billing" not in modules:
+        modules.insert(0, "ledger_billing")
+    if tp != "CORPORATION" and "non_rental_sales" in modules:
+        modules = [m for m in modules if m != "non_rental_sales"]
+
+    corp_roles: List[str] = []
+    if tp == "CORPORATION":
+        cr_in = raw.get("corp_roles") or []
+        corp_roles = [str(x) for x in cr_in if str(x) in VALID_CORP_ROLES]
+        if "대표" not in corp_roles:
+            corp_roles.insert(0, "대표")
+
+    return {
+        "preset": str(raw.get("preset") or "").strip()[:40],
+        "taxpayer_type": tp,
+        "ownership_options": ownership,
+        "rental_reg_type": reg_type,
+        "property_types": properties,
+        "contract_modes": contracts,
+        "modules": modules,
+        "corp_roles": corp_roles,
+    }
+
 SINGLE_REGISTRY_BUILDING_TYPES = {"MULTIFAMILY", "DETACHED"}
 UNIT_REGISTRY_BUILDING_TYPES = {"ROW_VILLA", "APARTMENT", "OFFICETEL"}
 
@@ -105,6 +174,7 @@ class Building(PoolObj):
     registered_rental_rooms: List[str] = Field(default_factory=list)  # 등록 대상 호실 리스트 (비우면 건물 전체 등록)
     rental_region: str = ""                  # 임대보증금 보증 면제 판정(최우선변제금) 지역: ""(주소로 추정) | SEOUL | OVERCROWDED | METRO | OTHER
     rental_boki_registered: str = ""        # 임대사업자 등록 부기등기 여부: ""(미확인) | "Y"(완료) | "N"(미완료)
+    operating_profile: Dict[str, Any] = Field(default_factory=dict)  # 3축 임대·관리 유형 체크 프로필(소유·사업자 / 물건·법령 / 계약·업무 모듈)
 
     @staticmethod
     def _clean_room_tok(x: Any) -> str:

@@ -219,6 +219,25 @@
     });
   }
 
+  const TP_BADGE_LBL = {
+    UNREGISTERED: "개인(비사업자)",
+    INDIVIDUAL_EXEMPT: "개인 면세(주택임대)",
+    INDIVIDUAL_TAXABLE: "개인 과세·겸영",
+    CORPORATION: "법인 임대사업자",
+  };
+
+  function profileBadgeHtml(bp) {
+    if (!bp) return "";
+    const tags = [];
+    if (bp.taxpayer_type && TP_BADGE_LBL[bp.taxpayer_type]) tags.push(TP_BADGE_LBL[bp.taxpayer_type]);
+    if (bp.is_registered_rental) tags.push("🏛️ 등록임대");
+    if (bp.is_multifamily) tags.push("다가구");
+    const mods = bp.operating_profile && Array.isArray(bp.operating_profile.modules) ? bp.operating_profile.modules : [];
+    if (mods.length) tags.push(`모듈 ${mods.length}개`);
+    if (!tags.length) return "";
+    return `<div style="margin:3px 0;">${tags.map((t) => `<span class="op-chip">${Bass.escapeHtml(t)}</span>`).join("")}</div>`;
+  }
+
   function renderLessorsTab() {
     const lessors = (S.ov && S.ov.lessors) || [];
     elTabContent.innerHTML = `
@@ -240,6 +259,90 @@
           <div><label class="bass-label">소재지 주소</label><input id="nlAddr" class="bass-input" placeholder="서울 강남구 역삼동 ..."></div>
           <div><label class="bass-label">월 SaaS 이용료(원)</label><input id="nlFee" type="number" class="bass-input" value="33000"></div>
         </div>
+
+        <div id="nlProfilePanel" class="op-panel">
+          <div class="op-head">
+            <strong style="font-size:14.5px;color:#0f172a;">🧩 임대 및 관리 유형 선택 (3축 맞춤 구성)</strong>
+            <span class="bass-muted" style="font-size:12px;">체크한 운영조건에 맞춰 임대인 화면을 맞춤 구성합니다. 회색 항목은 확장 예정(비활성)입니다.</span>
+          </div>
+
+          <div class="op-sub" style="margin-top:0;">0. 빠른 프리셋 (1클릭 자동 선택)</div>
+          <div class="op-presets" id="nlPresets">
+            <button type="button" class="op-preset is-on" data-op-preset="personal_housing">🏠 개인 원룸·다가구</button>
+            <button type="button" class="op-preset" data-op-preset="commercial_mixed">🏪 상가·겸영 개인</button>
+            <button type="button" class="op-preset" data-op-preset="registered_rental">🏛️ 지자체 등록 주택임대</button>
+            <button type="button" class="op-preset" data-op-preset="corporation">🏢 법인 임대사업자</button>
+            <button type="button" class="op-preset" disabled title="1단계 확장 예정">👫 부부·가족 공동명의 (예정)</button>
+            <button type="button" class="op-preset" disabled title="2단계 확장 예정">🏨 고시원·단기임대 (예정)</button>
+            <button type="button" class="op-preset" disabled title="2단계 확장 예정">🤝 위탁관리·대행 (예정)</button>
+          </div>
+
+          <div class="op-grid">
+            <div class="op-axis">
+              <div class="op-axis__title">축 ① 소유 · 사업자 구조</div>
+              <div class="op-sub">(A) 세무 · 사업자 형태 (택 1)</div>
+              <label class="op-opt"><input type="radio" name="nlTaxpayer" value="UNREGISTERED" checked><span><strong>개인 (비사업자)</strong> · 수납·계약·연말정산</span></label>
+              <label class="op-opt"><input type="radio" name="nlTaxpayer" value="INDIVIDUAL_EXEMPT"><span><strong>개인 면세사업자</strong> · 2월 주택임대 현황신고</span></label>
+              <label class="op-opt"><input type="radio" name="nlTaxpayer" value="INDIVIDUAL_TAXABLE"><span><strong>개인 과세·겸영사업자</strong> · 부가세·세금계산서</span></label>
+              <label class="op-opt"><input type="radio" name="nlTaxpayer" value="CORPORATION"><span><strong>법인 임대사업자</strong> · 결재·의사록·세무사 ZIP</span></label>
+              <label class="op-opt is-disabled"><input type="radio" name="nlTaxpayer" value="NONPROFIT_CLAN" disabled><span>종중 · 종교단체 · 비영리법인<span class="op-badge-soon">3단계 예정</span></span></label>
+
+              <div id="nlCorpRolesBox" class="op-subbox" style="display:none;">
+                <div style="font-weight:800;margin-bottom:4px;">법인 구성원 (결재선 · 계정 범위)</div>
+                <div style="display:flex;flex-wrap:wrap;gap:6px 12px;">
+                  <label style="display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" class="nl-corp-role" value="대표" checked disabled> 대표(필수)</label>
+                  <label style="display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" class="nl-corp-role" value="임원"> 임원</label>
+                  <label style="display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" class="nl-corp-role" value="경리"> 경리</label>
+                  <label style="display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" class="nl-corp-role" value="현장 관리인"> 현장 관리인</label>
+                  <label style="display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" class="nl-corp-role" value="세무사"> 세무사</label>
+                </div>
+              </div>
+
+              <div class="op-sub">(B) 소유 · 법정 의무 추가 옵션</div>
+              <label class="op-opt"><input type="checkbox" class="nl-own-opt" value="registered_rental"><span><strong>지자체 등록 주택임대사업자</strong> · 5% 상한·3개월 신고·보증보험</span></label>
+              <div id="nlRegTypeBox" class="op-subbox" style="display:none;">
+                <label style="display:inline-flex;align-items:center;gap:6px;">등록 유형:
+                  <select id="nlRegType" class="bass-select" style="width:auto;min-height:32px;padding:2px 8px;font-size:12.5px;">
+                    <option value="LONG_10Y">10년 장기 일반민간임대</option>
+                    <option value="SHORT_6Y">6년 단기 민간임대</option>
+                  </select>
+                </label>
+              </div>
+              <label class="op-opt is-disabled"><input type="checkbox" value="co_ownership" disabled><span>공동명의 (부부·가족 지분별 종소세 안분)<span class="op-badge-soon">1단계 예정</span></span></label>
+              <label class="op-opt is-disabled"><input type="checkbox" value="entrusted_mgmt" disabled><span>위탁관리 · 대리 운영 (수수료·소유자 정산서)<span class="op-badge-soon">2단계 예정</span></span></label>
+            </div>
+
+            <div class="op-axis">
+              <div class="op-axis__title">축 ② 물건 · 적용 법령 (중복 가능)</div>
+              <label class="op-opt"><input type="checkbox" class="nl-prop-opt" value="residential_housing" checked><span><strong>주거용 주택</strong> · 원룸·다세대·오피스텔(주임법 2기 연체)</span></label>
+              <label class="op-opt"><input type="checkbox" class="nl-prop-opt" value="multifamily_single_reg"><span><strong>다가구주택 (단일 등기부)</strong> · 등기부 1회 갱신 시 전 호실 반영</span></label>
+              <label class="op-opt"><input type="checkbox" class="nl-prop-opt" value="commercial_basic"><span><strong>상가 · 사무실 (기본)</strong> · 부가세 10% · 전자세금계산서</span></label>
+              <label class="op-opt is-disabled"><input type="checkbox" value="commercial_law_pro" disabled><span>상가임대차 특화 (3기 연체·10년 갱신·권리금·계량기 검침)<span class="op-badge-soon">1단계 예정</span></span></label>
+              <label class="op-opt is-disabled"><input type="checkbox" value="short_term_goshiwon" disabled><span>단기임대 · 고시원 · 원룸텔 · 기숙사 (주/월 선불·예치금)<span class="op-badge-soon">2단계 예정</span></span></label>
+              <label class="op-opt is-disabled"><input type="checkbox" value="special_nonres" disabled><span>비주거 특수자산 (월정기 주차장·창고·지산·토지)<span class="op-badge-soon">2단계 예정</span></span></label>
+            </div>
+
+            <div class="op-axis">
+              <div class="op-axis__title">축 ③ 계약 구조 &amp; 업무 모듈 ON/OFF</div>
+              <div class="op-sub">(A) 계약 당사자 구조</div>
+              <label class="op-opt"><input type="checkbox" class="nl-ctr-opt" value="direct_two_party" checked><span><strong>일반 직거래 (임대인 ↔ 임차인 2자)</strong></span></label>
+              <label class="op-opt is-disabled"><input type="checkbox" value="sublease" disabled><span>전대차 · 서브리스 (원임대인 동의서)<span class="op-badge-soon">2단계 예정</span></span></label>
+              <label class="op-opt is-disabled"><input type="checkbox" value="public_three_party" disabled><span>공공지원 3자 계약 (LH·SH 보증금 분리)<span class="op-badge-soon">3단계 예정</span></span></label>
+
+              <div class="op-sub">(B) 사용할 업무 모듈 (체크한 메뉴만 구성)</div>
+              <label class="op-opt"><input type="checkbox" class="nl-mod-opt" value="ledger_billing" checked disabled><span><strong>호실 · 수납 장부 · 연체 관리</strong> <span class="op-badge-ok">필수</span></span></label>
+              <label class="op-opt"><input type="checkbox" class="nl-mod-opt" value="tenant_chat" checked><span>임차인 채팅 · 고장/수리 요청</span></label>
+              <label class="op-opt"><input type="checkbox" class="nl-mod-opt" value="direct_contract" checked><span>직거래 전자계약 · 공실 포털 홍보</span></label>
+              <label class="op-opt"><input type="checkbox" class="nl-mod-opt" value="sms_auto_match" checked><span>SMS 입금 자동 매칭</span></label>
+              <label class="op-opt"><input type="checkbox" class="nl-mod-opt" value="expenses_ai" checked><span>지출경비 · AI 영수증 / 카드·통장 엑셀</span></label>
+              <label class="op-opt"><input type="checkbox" class="nl-mod-opt" value="mgmt_fee_basis"><span>관리비 산출근거</span></label>
+              <label class="op-opt" id="nlModNonRentalLbl"><input type="checkbox" class="nl-mod-opt" value="non_rental_sales" disabled><span>법인 외 겸업 매출 (SW · 제품 판매 등)</span></label>
+            </div>
+          </div>
+
+          <div id="nlProfilePreview" class="op-preview"></div>
+        </div>
+
         <button id="btnAddLessor" class="bass-btn bass-btn--primary" type="button">🏢 임대인(로그인 가능) 및 건물 생성</button>
         <div id="nlCreatedCreds" style="display:none;margin-top:10px;padding:10px 12px;border-radius:12px;background:#f0fdf4;border:1px solid #86efac;font-size:13px;line-height:1.6;"></div>
       </div>
@@ -312,6 +415,7 @@
               <div>
                 <strong>${Bass.escapeHtml(l.name)}</strong> (지점: <code>${Bass.escapeHtml(l.branch)}</code> · 연락처: ${Bass.escapeHtml(l.phone)})
                 <div class="bass-muted" style="font-size:12.5px;">사업자: ${Bass.escapeHtml(l.business_number || "-")} · 계좌: ${Bass.escapeHtml(l.account_number || "-")} · 월 사용료: ${fmtWon(l.app_fee)}</div>
+                ${profileBadgeHtml(l.building_profile)}
                 ${l.status === "PENDING_APPROVAL" || l.status === "REJECTED" ? appSummaryHtml(l) : ""}
                 <div class="bass-muted" style="font-size:12.5px;">호실 ${l.room_count}/${l.room_limit}실 등록 · 공개 ${l.published_count}실${l.status_note ? ` · 사유: ${Bass.escapeHtml(l.status_note)}` : ""}</div>
               </div>
@@ -331,6 +435,155 @@
     `;
 
     loadFeeBox().catch(Bass.showError);
+
+    const OP_TP_LABEL = {
+      UNREGISTERED: "개인(비사업자)",
+      INDIVIDUAL_EXEMPT: "개인 면세(주택임대)",
+      INDIVIDUAL_TAXABLE: "개인 과세·겸영",
+      CORPORATION: "법인 임대사업자",
+    };
+    const OP_MOD_LABEL = {
+      ledger_billing: "호실·수납",
+      tenant_chat: "임차인 채팅",
+      direct_contract: "직거래 전자계약",
+      sms_auto_match: "SMS 자동매칭",
+      expenses_ai: "지출·AI 영수증",
+      mgmt_fee_basis: "관리비 산출근거",
+      non_rental_sales: "법인 겸업매출",
+    };
+    const OP_PRESETS = {
+      personal_housing: {
+        taxpayer: "UNREGISTERED",
+        own: [],
+        props: ["residential_housing", "multifamily_single_reg"],
+        mods: ["ledger_billing", "tenant_chat", "direct_contract", "sms_auto_match", "expenses_ai"],
+        corpRoles: ["대표"],
+      },
+      commercial_mixed: {
+        taxpayer: "INDIVIDUAL_TAXABLE",
+        own: [],
+        props: ["residential_housing", "commercial_basic"],
+        mods: ["ledger_billing", "tenant_chat", "direct_contract", "sms_auto_match", "expenses_ai", "mgmt_fee_basis"],
+        corpRoles: ["대표"],
+      },
+      registered_rental: {
+        taxpayer: "INDIVIDUAL_EXEMPT",
+        own: ["registered_rental"],
+        props: ["residential_housing"],
+        mods: ["ledger_billing", "tenant_chat", "direct_contract", "sms_auto_match", "expenses_ai"],
+        corpRoles: ["대표"],
+      },
+      corporation: {
+        taxpayer: "CORPORATION",
+        own: [],
+        props: ["residential_housing", "commercial_basic"],
+        mods: ["ledger_billing", "tenant_chat", "direct_contract", "sms_auto_match", "expenses_ai", "mgmt_fee_basis", "non_rental_sales"],
+        corpRoles: ["대표", "임원", "경리", "세무사"],
+      },
+    };
+    let activeOpPreset = "personal_housing";
+
+    function readOperatingProfile() {
+      const tpEl = elTabContent.querySelector('input[name="nlTaxpayer"]:checked');
+      const taxpayer_type = tpEl ? tpEl.value : "UNREGISTERED";
+      const ownership_options = [...elTabContent.querySelectorAll(".nl-own-opt:checked")].map((i) => i.value);
+      const property_types = [...elTabContent.querySelectorAll(".nl-prop-opt:checked")].map((i) => i.value);
+      const contract_modes = [...elTabContent.querySelectorAll(".nl-ctr-opt:checked")].map((i) => i.value);
+      const modules = [...elTabContent.querySelectorAll(".nl-mod-opt:checked")].filter((i) => !i.disabled || i.value === "ledger_billing").map((i) => i.value);
+      const corp_roles = taxpayer_type === "CORPORATION"
+        ? [...elTabContent.querySelectorAll(".nl-corp-role:checked")].map((i) => i.value)
+        : [];
+      const regTypeEl = document.getElementById("nlRegType");
+      return {
+        preset: activeOpPreset,
+        taxpayer_type,
+        ownership_options,
+        rental_reg_type: ownership_options.includes("registered_rental") && regTypeEl ? regTypeEl.value : "",
+        property_types: property_types.length ? property_types : ["residential_housing"],
+        contract_modes: contract_modes.length ? contract_modes : ["direct_two_party"],
+        modules: modules.includes("ledger_billing") ? modules : ["ledger_billing", ...modules],
+        corp_roles,
+      };
+    }
+
+    function syncOperatingProfileUi() {
+      const tpEl = elTabContent.querySelector('input[name="nlTaxpayer"]:checked');
+      const tp = tpEl ? tpEl.value : "UNREGISTERED";
+      const isCorp = tp === "CORPORATION";
+      const corpBox = document.getElementById("nlCorpRolesBox");
+      if (corpBox) corpBox.style.display = isCorp ? "block" : "none";
+
+      const regChk = elTabContent.querySelector('.nl-own-opt[value="registered_rental"]');
+      const regBox = document.getElementById("nlRegTypeBox");
+      if (regBox) regBox.style.display = regChk && regChk.checked ? "block" : "none";
+
+      const nonRentalChk = elTabContent.querySelector('.nl-mod-opt[value="non_rental_sales"]');
+      const nonRentalLbl = document.getElementById("nlModNonRentalLbl");
+      if (nonRentalChk && nonRentalLbl) {
+        nonRentalChk.disabled = !isCorp;
+        if (!isCorp) nonRentalChk.checked = false;
+        nonRentalLbl.classList.toggle("is-disabled", !isCorp);
+      }
+
+      const p = readOperatingProfile();
+      const onList = [];
+      const offList = [];
+      onList.push(OP_TP_LABEL[p.taxpayer_type] || p.taxpayer_type);
+      if (p.ownership_options.includes("registered_rental")) onList.push(`등록임대(${p.rental_reg_type === "SHORT_6Y" ? "6년" : "10년"})`);
+      else offList.push("등록임대(5%·3개월신고)");
+      if (p.taxpayer_type === "CORPORATION") onList.push(`법인관리(${p.corp_roles.join("·")})`);
+      else offList.push("법인 결재·의사록");
+      if (p.taxpayer_type === "INDIVIDUAL_TAXABLE" || p.taxpayer_type === "CORPORATION" || p.property_types.includes("commercial_basic")) onList.push("부가세·세금계산서");
+      else offList.push("부가세·세금계산서");
+      if (p.property_types.includes("multifamily_single_reg")) onList.push("다가구 단일등기부");
+      Object.keys(OP_MOD_LABEL).forEach((k) => {
+        if (p.modules.includes(k)) onList.push(OP_MOD_LABEL[k]);
+        else if (k !== "non_rental_sales" || p.taxpayer_type === "CORPORATION") offList.push(OP_MOD_LABEL[k]);
+      });
+
+      const pv = document.getElementById("nlProfilePreview");
+      if (pv) {
+        pv.innerHTML =
+          `<div><strong>✅ 생성될 임대인 앱 활성 기능:</strong> ${onList.map((t) => `<span class="op-chip">${Bass.escapeHtml(t)}</span>`).join("")}</div>` +
+          `<div style="margin-top:4px;"><strong>🙈 숨김(간소화) 기능:</strong> ${offList.length ? offList.map((t) => `<span class="op-chip op-chip--off">${Bass.escapeHtml(t)}</span>`).join("") : '<span class="bass-muted">없음(전체 활성)</span>'}</div>`;
+      }
+    }
+
+    function applyOperatingPreset(key) {
+      const cfg = OP_PRESETS[key];
+      if (!cfg) return;
+      activeOpPreset = key;
+      elTabContent.querySelectorAll("#nlPresets [data-op-preset]").forEach((b) => {
+        b.classList.toggle("is-on", b.dataset.opPreset === key);
+      });
+      const tpRadio = elTabContent.querySelector(`input[name="nlTaxpayer"][value="${cfg.taxpayer}"]`);
+      if (tpRadio) tpRadio.checked = true;
+      elTabContent.querySelectorAll(".nl-own-opt").forEach((c) => { c.checked = cfg.own.includes(c.value); });
+      elTabContent.querySelectorAll(".nl-prop-opt").forEach((c) => { c.checked = cfg.props.includes(c.value); });
+      elTabContent.querySelectorAll(".nl-mod-opt").forEach((c) => {
+        if (c.value === "ledger_billing") { c.checked = true; return; }
+        c.checked = cfg.mods.includes(c.value);
+      });
+      elTabContent.querySelectorAll(".nl-corp-role").forEach((c) => {
+        if (c.value === "대표") { c.checked = true; return; }
+        c.checked = cfg.corpRoles.includes(c.value);
+      });
+      syncOperatingProfileUi();
+    }
+
+    elTabContent.querySelectorAll("#nlPresets [data-op-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => applyOperatingPreset(btn.dataset.opPreset));
+    });
+    const profPanel = document.getElementById("nlProfilePanel");
+    if (profPanel) {
+      profPanel.addEventListener("change", () => {
+        activeOpPreset = "custom";
+        elTabContent.querySelectorAll("#nlPresets [data-op-preset]").forEach((b) => b.classList.remove("is-on"));
+        syncOperatingProfileUi();
+      });
+    }
+    applyOperatingPreset("personal_housing");
+
     document.getElementById("btnAddLessor").addEventListener("click", function () {
       Bass.withLock(this, async () => {
         const branch = document.getElementById("nlBranch").value.trim();
@@ -340,6 +593,7 @@
           Bass.updateAppAlert("warning", "지점 코드, 건물명, 임대인 성명은 필수 항목입니다.");
           return;
         }
+        const operating_profile = readOperatingProfile();
         const res = await Bass.api(APP_ID, "/lessors", {
           method: "POST",
           body: {
@@ -351,10 +605,18 @@
             phone: document.getElementById("nlPhone").value.trim(),
             address: document.getElementById("nlAddr").value.trim(),
             app_fee: Number(document.getElementById("nlFee").value || 33000),
+            operating_profile,
           },
         });
         Bass.updateAppAlert("success", `${res.message} (초기 비밀번호: ${res.initial_password})`);
-        S.lastCreatedCreds = { login_id: res.login_id, initial_password: res.initial_password, branch: res.building && res.building.branch, building_name: bldg, name };
+        S.lastCreatedCreds = {
+          login_id: res.login_id,
+          initial_password: res.initial_password,
+          branch: res.building && res.building.branch,
+          building_name: bldg,
+          name,
+          profile_summary: `${OP_TP_LABEL[operating_profile.taxpayer_type] || operating_profile.taxpayer_type}${operating_profile.ownership_options.includes("registered_rental") ? " · 등록임대" : ""}${operating_profile.property_types.includes("multifamily_single_reg") ? " · 다가구" : ""} · 모듈 ${operating_profile.modules.length}개`,
+        };
         await A.refresh();
       });
     });
@@ -366,6 +628,7 @@
         box.style.display = "block";
         box.innerHTML = `✅ <strong>${Bass.escapeHtml(c.name)}</strong> (${Bass.escapeHtml(c.building_name)}) 임대인 로그인 계정 생성 완료<br>
           · 로그인 아이디: <code>${Bass.escapeHtml(c.login_id)}</code> · 초기 비밀번호: <code>${Bass.escapeHtml(c.initial_password)}</code><br>
+          ${c.profile_summary ? `· 적용된 임대·관리 유형: <strong>${Bass.escapeHtml(c.profile_summary)}</strong><br>` : ""}
           <span class="bass-muted">임대인에게 위 아이디·초기 비밀번호를 전달하면 로그인 후 호실 정보를 수정·보완할 수 있습니다.</span>`;
       }
       const sel = document.getElementById("rgBranch");

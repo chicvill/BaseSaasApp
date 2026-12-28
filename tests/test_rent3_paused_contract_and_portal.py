@@ -80,7 +80,7 @@ class TestRent3PausedContractAndPortal(unittest.TestCase):
         self.assertEqual(ra.status_code, 200)
         self.assertIn("r3_notify.js?v=20261216a", ra.text)
         self.assertIn("r3_chat_hub.js?v=20261216e", ra.text)
-        self.assertIn("lessors.js?v=20261216a", ra.text)
+        self.assertIn("lessors.js?v=20261228a", ra.text)
         self.assertIn("app.js?v=20261226a", ra.text)
         self.assertIn("btnAdminFeedback", ra.text)
 

@@ -756,6 +756,56 @@ class TestRent3CorpIntegration(unittest.TestCase):
             self.assertIn(needle, md, f"md missing {needle}")
             self.assertIn(needle, c_html, f"contest-plan.html missing {needle}")
 
+    def test_z18_admin_operating_profile_3axis_selector_and_sanitizer(self):
+        """관리인 신규 임대인 등록의 3축 유형 선택 UI(미완성 비활성)와 operating_profile 정규화·저장을 검증한다."""
+        from apps.rent_dist._rent3_core.domains.models_property import normalize_operating_profile
+
+        # 미완성 7종 확장 항목은 서버에서도 무시되고, 활성 항목만 정확히 저장된다
+        prof = normalize_operating_profile({
+            "preset": "corporation",
+            "taxpayer_type": "CORPORATION",
+            "ownership_options": ["registered_rental", "co_ownership", "entrusted_mgmt"],
+            "rental_reg_type": "SHORT_6Y",
+            "property_types": ["residential_housing", "multifamily_single_reg", "commercial_basic", "commercial_law_pro", "short_term_goshiwon", "special_nonres"],
+            "contract_modes": ["direct_two_party", "sublease", "public_three_party"],
+            "modules": ["tenant_chat", "direct_contract", "non_rental_sales"],
+            "corp_roles": ["임원", "경리", "세무사"],
+        })
+        self.assertEqual(prof["taxpayer_type"], "CORPORATION")
+        self.assertEqual(prof["ownership_options"], ["registered_rental"])
+        self.assertEqual(prof["rental_reg_type"], "SHORT_6Y")
+        self.assertEqual(prof["property_types"], ["residential_housing", "multifamily_single_reg", "commercial_basic"])
+        self.assertEqual(prof["contract_modes"], ["direct_two_party"])
+        self.assertIn("ledger_billing", prof["modules"])
+        self.assertIn("non_rental_sales", prof["modules"])
+        self.assertIn("대표", prof["corp_roles"])
+
+        # 비법인(미완성 NONPROFIT_CLAN 포함) 시 개인 비사업자로 폴백되고 법인 겸업매출은 제외된다
+        prof2 = normalize_operating_profile({
+            "taxpayer_type": "NONPROFIT_CLAN",
+            "modules": ["ledger_billing", "non_rental_sales"],
+        })
+        self.assertEqual(prof2["taxpayer_type"], "UNREGISTERED")
+        self.assertNotIn("non_rental_sales", prof2["modules"])
+
+        with open("apps/rent_dist/rent3_admin/frontend/lessors.js", encoding="utf-8") as f:
+            ljs = f.read()
+        for needle in (
+            "nlProfilePanel",
+            "nlPresets",
+            "nlProfilePreview",
+            'value="co_ownership" disabled',
+            'value="entrusted_mgmt" disabled',
+            'value="commercial_law_pro" disabled',
+            'value="short_term_goshiwon" disabled',
+            'value="special_nonres" disabled',
+            'value="sublease" disabled',
+            'value="public_three_party" disabled',
+            'value="NONPROFIT_CLAN" disabled',
+            "operating_profile",
+        ):
+            self.assertIn(needle, ljs, needle)
+
 
 if __name__ == "__main__":
     unittest.main()
