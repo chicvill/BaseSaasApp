@@ -21,12 +21,12 @@
   const LESSOR_MENU = [
     { title: "기본 업무", items: [
       { label: "💰 수납 현황 · 입금 문자 처리", tab: "ledger" },
-      { label: "💸 지출경비 입력", id: "btnExpenseInput" },
+      { label: "💸 지출경비 입력", id: "btnExpenseInput", module: "expenses_ai" },
       { label: "🤖 AI 자연어 조회", id: "btnAiQuery" },
-      { label: "💬 임차인 채팅 모아보기", tab: "messages" },
+      { label: "💬 임차인 채팅 모아보기", tab: "messages", module: "tenant_chat" },
     ] },
     { title: "계약", items: [
-      { label: "🤝 스마트 계약 목록", href: "/rent3_contract/?role=lessor" },
+      { label: "🤝 스마트 계약 목록", href: "/rent3_contract/?role=lessor", module: "direct_contract" },
       { label: "⚖️ 만기 도래 전체 보기", tab: "expiry" },
       { label: "🛡️ 등록 임대주택 계약 관리", id: "btnRegContracts", registeredOnly: true },
       { label: "🏛️ 임대의무기간 트래커", id: "btnObligation", registeredOnly: true },
@@ -34,13 +34,13 @@
     ] },
     { title: "세무", items: [
       { label: "🧾 세금계산서 · 현금영수증 발행", id: "btnTaxInvoice" },
-      { label: "💸 지출경비 · 면세 신고", id: "btnTaxExpense" },
+      { label: "💸 지출경비 · 면세 신고", id: "btnTaxExpense", module: "expenses_ai" },
       { label: "📑 부가세", id: "btnTaxVat" },
       { label: "🧮 종합소득세", id: "btnTaxIncome" },
       { label: "📥 납부현황 엑셀(CSV)", id: "btnLedgerCsv" },
     ] },
     { title: "운영 · 통보", items: [
-      { label: "🔧 A/S 접수 (전체)", tab: "ops" },
+      { label: "🔧 A/S 접수 (전체)", tab: "ops", module: "tenant_chat" },
       { label: "🔔 일괄 납입 통보", tab: "notice" },
       { label: "📨 임차인 앱 일괄 안내 문자", id: "btnConnectMsg" },
       { label: "📧 입금 메일 자동 정리", tab: "mail" },
@@ -87,6 +87,7 @@
     MAIL_ON: false,             // 서버 스위치(RENT3_MAIL_ENABLED)
     REG_ON: false,              // 지자체 등록 주택임대사업자 여부 (건물 정보 연동)
     CORP_ON: false,             // 법인 임대사업자 건물 여부 (건물 정보 ▸ 사업자 유형)
+    MODULES: null,              // 축 ③ 업무 모듈 목록 (null/빈 배열이면 기존 호환 전체 ON)
     MENU_KEY: "",               // 퀵 메뉴 동적 재렌더링 키
     hdrName: "",
     selRoomNo: params.get("room") || "",   // 관리인 원격 지원 카드가 호실을 지정해서 들어온다
@@ -104,6 +105,8 @@
     bizPicked: {},
   };
 
+  const modOn = (key) => !key || key === "ledger_billing" || !Array.isArray(state.MODULES) || !state.MODULES.length || state.MODULES.includes(key);
+
   const buildMenu = () => LESSOR_MENU.map((g) => ({
     ...g,
     items: g.items.filter((i) =>
@@ -111,6 +114,7 @@
       (i.tab !== "mail" || state.MAIL_ON) &&
       (!i.registeredOnly || state.REG_ON) &&
       (!i.corpOnly || state.CORP_ON) &&
+      (!i.module || modOn(i.module)) &&
       (ME_ADMIN ? (!i.userOnly && (!i.adminOnly || adminLinkOk(i))) : !i.adminOnly) &&
       (VIA_PIN ? pinOk(i) : !i.pinOnly)
     ),
@@ -359,7 +363,7 @@
   window.R3L = {
     APP_ID, params, REG_FRESH_DAYS, CHECK_STYLE,
     LESSOR_MENU, ME_ADMIN, adminLinkOk, VIA_PIN, PIN_TABS, TAB_TITLES,
-    elTabContent, state, buildMenu,
+    elTabContent, state, buildMenu, modOn,
     fmtWon, expiryStatusLabel, pinLimit, applyPinBar, fullLogin, closeDrawer,
     roomOf, shortYm, dotDate, bldgName, $m, dueSoonOf, unpaidCount,
     receiptText, unpaidText, sendReceiptSms, downloadWithAuth,

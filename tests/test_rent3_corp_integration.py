@@ -806,6 +806,49 @@ class TestRent3CorpIntegration(unittest.TestCase):
         ):
             self.assertIn(needle, ljs, needle)
 
+    def test_z19_lessor_operating_modules_edit_and_ui_gating(self):
+        """축 ③ 업무 모듈 ON/OFF가 임대인 건물 수정 API(/building/edit)와 프론트 메뉴·하단바·SMS·관리비에 정상 연결됐는지 검증한다."""
+        from apps.rent_dist._rent3_core import Building
+        from apps.rent_dist.rent3_lessor.routers import rooms as lessor_rooms
+
+        lapp = FastAPI()
+        lapp.include_router(lessor_rooms.router, prefix="/api/rent3_lessor")
+        lc = TestClient(lapp)
+
+        bldg = Building.first(branch="main")
+        assert bldg is not None
+        orig_prof = dict(bldg.operating_profile or {})
+        try:
+            r = lc.post("/api/rent3_lessor/building/edit", json={
+                "branch": "main",
+                "building_name": bldg.building_name or "본관",
+                "address": bldg.address or "",
+                "operating_modules": ["tenant_chat", "sms_auto_match"],
+            })
+            self.assertEqual(r.status_code, 200, r.text)
+            saved_mods = r.json()["building"]["operating_profile"]["modules"]
+            self.assertEqual(saved_mods, ["ledger_billing", "tenant_chat", "sms_auto_match"])
+            self.assertNotIn("expenses_ai", saved_mods)
+            self.assertNotIn("direct_contract", saved_mods)
+        finally:
+            bldg2 = Building.first(branch="main")
+            if bldg2 is not None:
+                bldg2.operating_profile = orig_prof
+                bldg2.save(action="test_restore_prof", app_source="test")
+
+        fe = os.path.join("apps", "rent_dist", "rent3_lessor", "frontend")
+        rd = lambda n: open(os.path.join(fe, n), encoding="utf-8").read()
+        self.assertIn("modOn", rd("core.js"))
+        self.assertIn('module: "expenses_ai"', rd("core.js"))
+        self.assertIn('module: "tenant_chat"', rd("core.js"))
+        self.assertIn('module: "direct_contract"', rd("core.js"))
+        self.assertIn('L.modOn("expenses_ai")', rd("app.js"))
+        self.assertIn('L.modOn("tenant_chat")', rd("app.js"))
+        self.assertIn('L.modOn("sms_auto_match")', rd("ledger.js"))
+        self.assertIn('L.modOn("mgmt_fee_basis")', rd("tax.js"))
+        self.assertIn("operating_modules", rd("rooms.js"))
+        self.assertIn("bd-op-mod", rd("rooms.js"))
+
 
 if __name__ == "__main__":
     unittest.main()

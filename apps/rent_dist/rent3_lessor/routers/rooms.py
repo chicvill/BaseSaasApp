@@ -137,6 +137,7 @@ class BuildingEditReq(BaseModel):
     registered_rental_rooms: Optional[Any] = None
     rental_region: Optional[str] = None
     rental_boki_registered: Optional[str] = None
+    operating_modules: Optional[list[str]] = None
 
 
 @router.get("/dashboard")
@@ -850,6 +851,7 @@ def edit_building(req: BuildingEditReq):
         SINGLE_REGISTRY_BUILDING_TYPES,
         TAXPAYER_TYPES,
         UNIT_REGISTRY_BUILDING_TYPES,
+        normalize_operating_profile,
         resolve_auto_vat,
     )
     name = req.building_name.strip()
@@ -931,6 +933,18 @@ def edit_building(req: BuildingEditReq):
         if bk not in ("", "Y", "N"):
             raise DomainError("부기등기 여부 값이 올바르지 않습니다.")
         b.rental_boki_registered = bk
+    if req.operating_modules is not None:
+        cur_prof = dict(b.operating_profile or {})
+        cur_prof["taxpayer_type"] = b.taxpayer_type or cur_prof.get("taxpayer_type") or "UNREGISTERED"
+        if b.is_registered_rental:
+            cur_prof["ownership_options"] = ["registered_rental"]
+            cur_prof["rental_reg_type"] = b.rental_reg_type or cur_prof.get("rental_reg_type") or "LONG_10Y"
+        else:
+            cur_prof["ownership_options"] = []
+        if b.corp_roles:
+            cur_prof["corp_roles"] = list(b.corp_roles)
+        cur_prof["modules"] = list(req.operating_modules)
+        b.operating_profile = normalize_operating_profile(cur_prof)
     b.save(action="building_edited", app_source=APP_SRC)
 
     lsr = Lessor.get(b.id_lessor) if b.id_lessor else Lessor.first(branch=b.branch)

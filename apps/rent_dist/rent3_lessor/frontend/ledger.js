@@ -980,8 +980,9 @@
     const isDemo = S.currentBranch === "demo" || String(S.currentBranch || "").startsWith("demo_");
     const isRoomsOpen = Boolean(S.roomsExpanded);
 
+    const showSmsZone = !L.modOn || L.modOn("sms_auto_match");
     elTabContent.innerHTML = `
-      <div class="bass-card r3-zone r3-zone--sms" style="padding:8px 10px;margin-bottom:8px;">
+      ${showSmsZone ? `<div class="bass-card r3-zone r3-zone--sms" style="padding:8px 10px;margin-bottom:8px;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
           <label class="r3-lbl" for="bankSms" style="margin:0;font-weight:800;">🏦 은행 입금 문자 붙여넣기 <span class="bass-muted" style="font-weight:500;">— 호실·입금자 이름으로 호실을 자동으로 찾습니다</span></label>
           ${isDemo ? `<button id="bankSmsDemoFill" class="bass-btn bass-btn--sm" type="button" style="background:#eff6ff;border:1.5px solid #93c5fd;color:#1d4ed8;font-weight:800;">📋 테스트 문자 넣기</button>` : ""}
@@ -989,7 +990,7 @@
         <textarea id="bankSms" class="bass-input" rows="3" placeholder="[은행] 11/13 201호 홍길동 440,000원 입금"></textarea>
         <button id="bankSmsGo" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:44px;margin-top:6px;">⚡ 문자 읽고 수납 처리</button>
         <div id="smsWarn"></div>
-      </div>
+      </div>` : ""}
 
       ${regBannerHtml}
       ${renthomeHtml}
@@ -1169,9 +1170,12 @@
       }
       await doneSms(res);
     }
-    document.getElementById("bankSmsGo").addEventListener("click", function () {
-      Bass.withLock(this, () => runSms(false));
-    });
+    const smsGoBtn = document.getElementById("bankSmsGo");
+    if (smsGoBtn) {
+      smsGoBtn.addEventListener("click", function () {
+        Bass.withLock(this, () => runSms(false));
+      });
+    }
     async function doneSms(res) {
       Bass.updateAppAlert(res.level || "success", res.message);
       const pay = res.payment || {};

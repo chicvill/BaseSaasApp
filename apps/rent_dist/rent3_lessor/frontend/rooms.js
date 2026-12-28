@@ -691,6 +691,23 @@
           <input id="bdIncRooms" class="bass-input" value="${E(incStr)}" placeholder="예: 201, 202, 203, 301, 302, 303, 401, 402...">
         </label>
         <details style="margin-top:10px;padding:8px 10px;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;">
+          <summary style="cursor:pointer;font-size:12.5px;font-weight:800;color:#334155;">🧩 사용할 업무 모듈 ON/OFF (끄면 화면에서만 숨김 · 데이터 보존 ▾)</summary>
+          <div style="display:grid;gap:4px;margin-top:8px;font-size:13px;">
+            ${[
+              ["ledger_billing", "호실 · 수납 장부 · 연체 관리 (필수)", true],
+              ["tenant_chat", "임차인 채팅 · A/S 접수", false],
+              ["direct_contract", "직거래 전자계약 · 공실 포털 홍보", false],
+              ["sms_auto_match", "SMS 입금 문자 자동 매칭", false],
+              ["expenses_ai", "지출경비 · AI 영수증 / 카드·통장 엑셀", false],
+              ["mgmt_fee_basis", "관리비 산출근거", false],
+            ].map(([mk, ml, reqMod]) => {
+              const curMods = b.operating_profile && Array.isArray(b.operating_profile.modules) && b.operating_profile.modules.length ? b.operating_profile.modules : null;
+              const isChecked = reqMod || !curMods || curMods.includes(mk);
+              return `<label style="display:flex;align-items:center;gap:8px;min-height:36px;cursor:${reqMod ? "default" : "pointer"};"><input type="checkbox" class="bd-op-mod" value="${mk}" ${isChecked ? "checked" : ""} ${reqMod ? "disabled" : ""}><span>${ml}</span></label>`;
+            }).join("")}
+          </div>
+        </details>
+        <details style="margin-top:10px;padding:8px 10px;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;">
           <summary style="cursor:pointer;font-size:12.5px;font-weight:800;color:#334155;">🔑 건물 공용 운영정보 (공동현관 비번 · Wi-Fi · 관리자 연락처 ▾)</summary>
           <div class="r3-grid" style="margin-top:8px;">
             <label class="r3-fld">공동현관 비밀번호<input id="bdCommonPwd" class="bass-input" value="${E(b.common_entrance_pwd || "")}" placeholder="예: #1004*"></label>
@@ -816,6 +833,7 @@
             default_doorlock_pwd: $m("bdDoorlockPwd") ? $m("bdDoorlockPwd").value : undefined,
             wifi_info: $m("bdWifi") ? $m("bdWifi").value : undefined,
             manager_phone: $m("bdManagerPhone") ? $m("bdManagerPhone").value : undefined,
+            operating_modules: [...document.querySelectorAll(".bd-op-mod:checked")].map((x) => x.value),
           },
         });
         Bass.updateAppAlert("success", res.message);
