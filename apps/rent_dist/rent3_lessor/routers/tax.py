@@ -150,6 +150,13 @@ class TaxInvoiceStatusReq(BaseModel):
     tax_amount: Optional[int] = None
 
 
+class TaxInvoiceBulkMarkReq(BaseModel):
+    branch: str = "main"
+    year: Optional[int] = None
+    up_to_date: Optional[str] = None
+    memo: str = "기존 홈택스 발행분 일괄 정리"
+
+
 class CashReceiptReq(BaseModel):
     branch: str = "main"
     room_no: str
@@ -699,6 +706,47 @@ def update_tax_invoice_status(req: TaxInvoiceStatusReq):
         "message": f"{rec.room_no}호 {rec.billing_month} 귀속 세금계산서 상태가 '{status_ko}'로 저장되었습니다.",
         "record": rec.model_dump(),
     }
+
+
+@router.post("/tax/invoices/bulk-mark-issued")
+def bulk_mark_tax_invoices_issued(req: TaxInvoiceBulkMarkReq):
+    """기준일(기본: 오늘) 이전의 기존 미발행·정보미비 세금계산서를 일괄 '발행완료(ISSUED)' 처리."""
+    ensure_pool_seeded()
+    b_id = normalize_branch_id(req.branch)
+    cutoff = (req.up_to_date or date_today().isoformat()).strip()[:10]
+    cutoff_ymd = cutoff.replace("-", "")
+    yr = req.year or int(cutoff[:4])
+    reg = TaxAndCertificateService.build_tax_invoice_register(branch=b_id, year=yr)
+    marked = 0
+    memo_txt = (req.memo or "기존 홈택스 발행분 일괄 정리").strip()
+    for inv in reg.get("invoices") or []:
+        st = str(inv.get("status") or "DRAFT").upper()
+        if st in ("ISSUED", "MODIFIED", "CANCELLED"):
+            continue
+        wd = str(inv.get("write_date") or "").replace("-", "")[:8]
+        if not wd:
+            bm = str(inv.get("billing_month") or "").replace("-", "")
+            wd = (bm + "01")[:8] if len(bm) >= 6 else ""
+        if wd and len(cutoff_ymd) == 8 and wd > cutoff_ymd:
+            continue
+        TaxAndCertificateService.update_tax_invoice_status(
+            branch=b_id,
+            room_no=inv["room_no"],
+            billing_month=inv["billing_month"],
+            status="ISSUED",
+            memo=memo_txt,
+            write_date=str(inv.get("write_date") or ""),
+            supply_amount=inv.get("supply_amount"),
+            tax_amount=inv.get("tax_amount"),
+            app_source=APP_SRC,
+        )
+        marked += 1
+    msg = (
+        f"{cutoff} 이전 미발행 세금계산서 {marked}건을 '발행완료'로 일괄 처리했습니다."
+        if marked
+        else f"{cutoff} 이전 처리할 미발행 세금계산서가 없습니다."
+    )
+    return {"success": True, "marked_count": marked, "up_to_date": cutoff, "year": yr, "message": msg}
 
 
 @router.get("/tax/export-csv")

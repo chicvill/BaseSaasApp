@@ -432,9 +432,12 @@
         </details>
       </div>`,
       invoice: monthRow + `      <div class="bass-card" style="margin-bottom:12px;">
-        <div class="bass-row" style="justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;">
+        <div class="bass-row" style="justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:6px;">
           <h3 style="margin:0;">📑 세금계산서 발급 리스트 (5줄 스크롤)</h3>
-          <button id="btnDlHometaxCsv2" class="bass-btn bass-btn--sm bass-btn--dl" type="button">📥 홈택스 일괄발급 포맷(CSV)</button>
+          <div class="bass-row" style="gap:6px;flex-wrap:wrap;">
+            ${invPendingCnt > 0 ? `<button id="btnBulkMarkIssued" class="bass-btn bass-btn--sm" type="button" style="min-height:40px;border:1.5px solid #2563eb;background:#eff6ff;color:#1d4ed8;font-weight:700;">✅ 오늘까지 일괄 발행완료 (${invPendingCnt}건)</button>` : ""}
+            <button id="btnDlHometaxCsv2" class="bass-btn bass-btn--sm bass-btn--dl" type="button">📥 홈택스 일괄발급 포맷(CSV)</button>
+          </div>
         </div>
         ${supInfo.supplier_ready === false ? `<div style="font-size:12.5px;color:var(--warn, #f59e0b);margin-bottom:6px;">⚠️ 공급자(임대인) 사업자등록번호(${Bass.escapeHtml(supInfo.business_number || "미입력")})를 확인해 주세요: ${Bass.escapeHtml((supInfo.supplier_issues || []).join(", "))}</div>` : ""}
         <div style="font-size:13.5px;margin-bottom:8px;">
@@ -585,6 +588,19 @@
     on("btnDlHometaxCsv", "click", dlHometax);
     on("btnDlHometaxCsv2", "click", dlHometax);
     on("btnQuickHometaxCsv", "click", dlHometax);
+    on("btnBulkMarkIssued", "click", function () {
+      const todayStr = (S.dash && S.dash.today) || new Date().toISOString().slice(0, 10);
+      if (!window.confirm(`${todayStr} 이전 미발행·정보미비 세금계산서를 모두 '발행완료(기존 홈택스 발행분)'로 일괄 처리할까요?\n(이후 새로 발생하는 월세부터 미발행으로 집계됩니다.)`)) return;
+      Bass.withLock(this, async () => {
+        const res = await Bass.api(APP_ID, "/tax/invoices/bulk-mark-issued", {
+          method: "POST",
+          body: { branch: S.currentBranch, year: d.year, up_to_date: todayStr },
+        });
+        S.taxCache = null;
+        Bass.updateAppAlert("success", res.message || "일괄 발행완료 처리했습니다.");
+        await L.refresh();
+      });
+    });
     const dlExempt = () => {
       downloadWithAuth(`/tax/export-exempt-csv?branch=${encodeURIComponent(S.currentBranch)}&year=${d.year}`, `exempt_housing_status_${S.currentBranch}_${d.year}.csv`);
     };
