@@ -78,6 +78,13 @@ async def analyze_face(
     ai_service = GwansangAIService(api_key=resolve_gemini_api_key(settings.GEMINI_API_KEY))
     result = await ai_service.analyze_face(body.image_data, body.user_name)
 
+    if result.get("faceDetected") is False:
+        raise HTTPException(
+            status_code=422,
+            detail=result.get("error_message")
+            or "사진에서 얼굴을 선명하게 찾을 수 없습니다. 정면 얼굴이 잘 보이도록 다시 선택해 주세요.",
+        )
+
     # DB에 결과 저장
     analysis = GwansangAnalysis(
         user_id=current_user.id if current_user else None,

@@ -137,7 +137,29 @@ class TestGeminiClientCore(unittest.TestCase):
             self.assertNotIn("gemini-2.0-flash-exp-image-generation", DEFAULT_IMAGE_MODELS)
             self.assertIn("gemini-3.1-flash-image", DEFAULT_IMAGE_MODELS)
 
+    def test_gwansang_rejects_blank_or_tiny_images(self):
+        import base64
+        import io
+        from PIL import Image
+        from apps.ai_gwansang.backend.db.gwansang_ai_service import GwansangAIService
+
+        svc = GwansangAIService(api_key="AQ.FakeKey1234567890")
+        # 1x1 tiny image must be rejected before calling Gemini
+        res_tiny = asyncio.run(svc.analyze_face(TINY_PNG_B64, "테스터"))
+        self.assertIs(res_tiny.get("faceDetected"), False)
+
+        # Pure black 200x200 image must be rejected (never hallucinate 백학상)
+        black = Image.new("RGB", (200, 200), (0, 0, 0))
+        buf = io.BytesIO()
+        black.save(buf, format="JPEG")
+        b64_black = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+        res_black = asyncio.run(svc.analyze_face(b64_black, "테스터"))
+        self.assertIs(res_black.get("faceDetected"), False)
+
     def test_live_gemini_smoke_if_key_configured(self):
+        import base64
+        import io
+        from PIL import Image, ImageDraw
         from dotenv import load_dotenv
         load_dotenv(".env", override=False)
         key = resolve_gemini_api_key()
@@ -151,10 +173,23 @@ class TestGeminiClientCore(unittest.TestCase):
         self.assertIsNone(client.last_error)
         self.assertTrue(bool(txt) and not txt.startswith("[Mock AI 응답]"))
 
+        # Valid 256x256 face drawing
+        img = Image.new("RGB", (256, 256), (245, 232, 220))
+        d = ImageDraw.Draw(img)
+        d.ellipse((48, 36, 208, 220), fill=(252, 218, 192), outline=(180, 130, 100), width=3)
+        d.ellipse((84, 96, 108, 114), fill=(40, 30, 25))
+        d.ellipse((148, 96, 172, 114), fill=(40, 30, 25))
+        d.line((128, 112, 128, 148), fill=(180, 125, 95), width=3)
+        d.arc((98, 152, 158, 186), 10, 170, fill=(195, 85, 85), width=4)
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG")
+        face_b64 = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+
         gw = GwansangAIService(api_key=key)
-        res = asyncio.run(gw.analyze_face(TINY_PNG_B64, "테스터"))
-        self.assertFalse(res.get("is_mock", True), f"Expected live analysis, got mock: {res.get('error_message')}")
-        self.assertTrue(bool(res.get("animalType")))
+        res = asyncio.run(gw.analyze_face(face_b64, "테스터"))
+        # 단순 도형 스케치는 실제 사람 얼굴이 아니므로 faceDetected=False 판정 가능 (단, Mock으로 떨어지면 안 됨)
+        self.assertFalse(res.get("is_mock", True), f"Expected live response, got mock: {res.get('error_message')}")
+        self.assertIn("faceDetected", res)
 
 
 if __name__ == "__main__":

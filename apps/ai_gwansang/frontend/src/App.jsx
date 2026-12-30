@@ -3,13 +3,16 @@ import ReactCrop from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
 import PortalHeader from './PortalHeader';
 
+const DEFAULT_CROP = { unit: '%', width: 65, height: 65, x: 17.5, y: 17.5 };
+
 export default function App() {
   const [userName, setUserName] = useState('');
   const [result, setResult] = useState(null);
   const [status, setStatus] = useState('idle');
+  const [analyzeError, setAnalyzeError] = useState('');
   const [imageBase64, setImageBase64] = useState('');
   const [cropSrc, setCropSrc] = useState('');
-  const [crop, setCrop] = useState({ unit: '%', width: 50, height: 50, x: 25, y: 25 });
+  const [crop, setCrop] = useState(DEFAULT_CROP);
   const [completedCrop, setCompletedCrop] = useState(null);
   const imgRef = useRef(null);
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
@@ -131,6 +134,8 @@ export default function App() {
       alert('먼저 얼굴 사진을 촬영하거나 업로드해주세요!');
       return;
     }
+    setAnalyzeError('');
+    setResult(null);
     setStatus('analyzing');
     try {
       const res = await fetch('/api/ai_gwansang/analyze', {
@@ -140,57 +145,104 @@ export default function App() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        const msg = data.detail || data.message || '분석에 실패했습니다.';
         setStatus('error');
-        alert(data.detail || data.message || '분석에 실패했습니다.');
+        setAnalyzeError(msg);
         return;
       }
       setResult(data.result);
       setStatus('done');
     } catch (err) {
       setStatus('error');
-      alert('분석 요청 중 오류가 발생했습니다.');
+      setAnalyzeError('분석 요청 중 네트워크 오류가 발생했습니다. 잠시 후 다시 시도해주세요.');
     }
   };
 
+  // 새 이미지 로드 시 표시 크기 기준 중앙 정사각형 크롭을 자동 초기화 (이전 사진 좌표 잔존 방지)
+  const handleImageLoad = (e) => {
+    const img = e.currentTarget;
+    const dispW = img.width || img.clientWidth;
+    const dispH = img.height || img.clientHeight;
+    if (!dispW || !dispH) return;
+    const side = Math.round(Math.min(dispW, dispH) * 0.72);
+    const initialPxCrop = {
+      unit: 'px',
+      x: Math.round((dispW - side) / 2),
+      y: Math.round((dispH - side) / 2),
+      width: side,
+      height: side,
+    };
+    setCrop(initialPxCrop);
+    setCompletedCrop(initialPxCrop);
+  };
+
   const handleCropComplete = () => {
-    if (!completedCrop || !imgRef.current) return;
+    if (!imgRef.current) return;
     const image = imgRef.current;
-    const canvas = document.createElement('canvas');
-    const scaleX = image.naturalWidth / image.width;
-    const scaleY = image.naturalHeight / image.height;
+    const dispW = image.width || image.clientWidth;
+    const dispH = image.height || image.clientHeight;
+    if (!dispW || !dispH || !image.naturalWidth || !image.naturalHeight) return;
+
+    const scaleX = image.naturalWidth / dispW;
+    const scaleY = image.naturalHeight / dispH;
+
+    // 유효한 크롭 영역이 없거나 너무 작으면 중앙 정사각형 자동 사용
+    let srcX, srcY, srcW, srcH;
+    if (completedCrop && completedCrop.width >= 20 && completedCrop.height >= 20) {
+      if (completedCrop.unit === '%') {
+        srcX = (completedCrop.x / 100) * image.naturalWidth;
+        srcY = (completedCrop.y / 100) * image.naturalHeight;
+        srcW = (completedCrop.width / 100) * image.naturalWidth;
+        srcH = (completedCrop.height / 100) * image.naturalHeight;
+      } else {
+        srcX = completedCrop.x * scaleX;
+        srcY = completedCrop.y * scaleY;
+        srcW = completedCrop.width * scaleX;
+        srcH = completedCrop.height * scaleY;
+      }
+    } else {
+      const side = Math.min(image.naturalWidth, image.naturalHeight) * 0.75;
+      srcX = (image.naturalWidth - side) / 2;
+      srcY = (image.naturalHeight - side) / 2;
+      srcW = side;
+      srcH = side;
+    }
+
+    // 원본 경계 내로 안전하게 클램핑 (검정 여백/빈 크롭 방지)
+    srcX = Math.max(0, Math.min(srcX, image.naturalWidth - 1));
+    srcY = Math.max(0, Math.min(srcY, image.naturalHeight - 1));
+    srcW = Math.max(40, Math.min(srcW, image.naturalWidth - srcX));
+    srcH = Math.max(40, Math.min(srcH, image.naturalHeight - srcY));
 
     const MAX_WIDTH = 800;
-    let targetWidth = completedCrop.width * scaleX;
-    let targetHeight = completedCrop.height * scaleY;
+    let targetWidth = Math.round(srcW);
+    let targetHeight = Math.round(srcH);
     if (targetWidth > MAX_WIDTH) {
       targetHeight = Math.round(targetHeight * (MAX_WIDTH / targetWidth));
       targetWidth = MAX_WIDTH;
     }
 
+    const canvas = document.createElement('canvas');
     canvas.width = targetWidth;
     canvas.height = targetHeight;
     const ctx = canvas.getContext('2d');
-    ctx.drawImage(
-      image,
-      completedCrop.x * scaleX,
-      completedCrop.y * scaleY,
-      completedCrop.width * scaleX,
-      completedCrop.height * scaleY,
-      0,
-      0,
-      targetWidth,
-      targetHeight
-    );
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, targetWidth, targetHeight);
+    ctx.drawImage(image, srcX, srcY, srcW, srcH, 0, 0, targetWidth, targetHeight);
 
-    setImageBase64(canvas.toDataURL('image/jpeg', 0.8));
+    setImageBase64(canvas.toDataURL('image/jpeg', 0.88));
     setCropSrc('');
+    setAnalyzeError('');
   };
 
   const reset = () => {
     stopCamera();
     setImageBase64('');
     setCropSrc('');
+    setCrop(DEFAULT_CROP);
+    setCompletedCrop(null);
     setResult(null);
+    setAnalyzeError('');
     setStatus('idle');
     setCameraError('');
   };
@@ -320,7 +372,13 @@ export default function App() {
                   onComplete={(c) => setCompletedCrop(c)}
                   aspect={1}
                 >
-                  <img ref={imgRef} src={cropSrc} alt="Crop preview" style={{ maxWidth: '100%', maxHeight: '50vh' }} />
+                  <img
+                    ref={imgRef}
+                    src={cropSrc}
+                    alt="Crop preview"
+                    onLoad={handleImageLoad}
+                    style={{ maxWidth: '100%', maxHeight: '50vh' }}
+                  />
                 </ReactCrop>
                 <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
                   <button onClick={handleCropComplete} style={{ ...primaryButton, flex: 1 }}>
@@ -339,6 +397,21 @@ export default function App() {
                 <img src={imageBase64} alt="미리보기" style={{ maxWidth: '100%', maxHeight: 220, borderRadius: 12, border: '2px solid #10b981' }} />
                 <div style={{ color: '#10b981', fontSize: '0.9rem', marginTop: 6, fontWeight: 'bold' }}>✅ 준비 완료!</div>
                 <button onClick={reset} style={{ ...secondaryButton, marginTop: 10, fontSize: '0.85rem' }}>🔄 다른 사진 찍기/선택</button>
+              </div>
+            )}
+
+            {/* 분석 오류 안내 배너 */}
+            {analyzeError && (
+              <div style={{
+                background: '#7f1d1d',
+                border: '1px solid #ef4444',
+                color: '#fecaca',
+                padding: '12px 14px',
+                borderRadius: 10,
+                fontSize: '0.92rem',
+                lineHeight: 1.5,
+              }}>
+                ⚠️ {analyzeError}
               </div>
             )}
 
@@ -384,6 +457,15 @@ export default function App() {
               <div style={{ marginTop: 16, display: 'grid', gap: 12, lineHeight: 1.6 }}>
                 <div><strong style={{ color: '#f59e0b' }}>동물상:</strong> {result.animalType} ({result.overallScore}점)</div>
                 <div><strong style={{ color: '#f59e0b' }}>인상 요약:</strong> {result.animalDescription}</div>
+                {result.observedFeatures && (
+                  <div style={{ background: '#0f172a', border: '1px solid #334155', borderRadius: 10, padding: 12, fontSize: '0.9rem', display: 'grid', gap: 6 }}>
+                    <div style={{ fontWeight: 700, color: '#38bdf8', marginBottom: 2 }}>🔍 AI가 사진에서 관찰한 이목구비 특징</div>
+                    {result.observedFeatures.eyes && <div>• <strong>눈매:</strong> {result.observedFeatures.eyes}</div>}
+                    {result.observedFeatures.eyebrowsAndForehead && <div>• <strong>눈썹·이마:</strong> {result.observedFeatures.eyebrowsAndForehead}</div>}
+                    {result.observedFeatures.noseAndCheeks && <div>• <strong>코·볼:</strong> {result.observedFeatures.noseAndCheeks}</div>}
+                    {result.observedFeatures.jawAndVibe && <div>• <strong>턱선·인상:</strong> {result.observedFeatures.jawAndVibe}</div>}
+                  </div>
+                )}
                 <div><strong style={{ color: '#f59e0b' }}>성향:</strong> {result.personality}</div>
                 <hr style={{ borderColor: '#334155', margin: '8px 0' }} />
                 <div><strong style={{ color: '#10b981' }}>💰 재물운:</strong> {result.wealthLuck}</div>
