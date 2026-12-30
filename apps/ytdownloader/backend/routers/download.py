@@ -53,13 +53,15 @@ def get_ytdl_session(
     authorization: Optional[str] = Header(None, alias="Authorization"),
 ) -> YTDownloadAuthSession:
     """클라이언트 고유 세션 객체 의존성 주입 (정회원/게스트 공통)"""
-    return resolve_session_user(
+    sess = resolve_session_user(
         request=request,
         app_id="ytdownload",
         session_cls=YTDownloadAuthSession,
         x_session_id=x_session_id,
         authorization=authorization,
     )
+    sess.download_root = settings.DOWNLOADS_DIR
+    return sess
 
 router = APIRouter(prefix="", tags=["YouTube Downloader"])
 

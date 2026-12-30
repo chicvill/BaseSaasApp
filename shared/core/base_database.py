@@ -100,7 +100,7 @@ class BaseDatabase:
             logger.info(f"DB 연결 성공: {self.database_url[:30]}...")
         except Exception as e:
             media_root = os.getenv("MEDIA_STORAGE_PATH", os.getenv("MEDIA_PATH", "/media"))
-            if os.path.exists(media_root):
+            if os.path.exists(media_root) and os.access(media_root, os.W_OK):
                 self.database_url = f"sqlite:///{os.path.join(media_root, 'integrat.db')}"
             else:
                 self.database_url = "sqlite:///./integrat.db"

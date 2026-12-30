@@ -127,7 +127,8 @@ class BaseConfig(BaseSettings):
                 target = os.path.join(media_root, self.APP_ID)
             try:
                 os.makedirs(target, exist_ok=True)
-                return target
+                if os.access(target, os.W_OK):
+                    return target
             except Exception:
                 pass
 

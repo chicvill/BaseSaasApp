@@ -15,6 +15,29 @@ from fastapi import Request, Header
 
 logger = logging.getLogger("mqnet.auth.session")
 
+_REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+
+
+def _resolve_writable_media_root(sub_dir: str = "") -> str:
+    """
+    Docker 영구 볼륨(/media 또는 MEDIA_STORAGE_PATH)이 실제로 쓰기 가능할 때만 사용하고,
+    Ubuntu 네이티브처럼 /media가 root 소유 읽기 전용이면 프로젝트 내부 media/ 폴더로 안전 폴백한다.
+    """
+    media_root = os.getenv("MEDIA_STORAGE_PATH", os.getenv("MEDIA_PATH", "/media"))
+    if media_root and os.path.isdir(media_root):
+        target = os.path.join(media_root, sub_dir) if sub_dir else media_root
+        try:
+            os.makedirs(target, exist_ok=True)
+            if os.access(target, os.W_OK):
+                return target
+        except Exception:
+            pass
+
+    local_base = os.path.join(_REPO_ROOT, "media")
+    fallback = os.path.join(local_base, sub_dir) if sub_dir else local_base
+    os.makedirs(fallback, exist_ok=True)
+    return fallback
+
 
 class BaseAuthSession(BaseModel):
     """
@@ -94,7 +117,7 @@ class PhotosAuthSession(BaseAuthSession):
     app_id: str = "photos"
     quota_limit_bytes: int = 512_000   # 무료 플랜 500KB (Pro: 10GB)
     plan_id: str = "free"
-    storage_root: str = "/media"
+    storage_root: str = Field(default_factory=lambda: _resolve_writable_media_root())
 
     @property
     def user_dir(self) -> str:
@@ -112,7 +135,7 @@ class YTDownloadAuthSession(BaseAuthSession):
     세션 종료 시 해당 세션의 임시 자료만 선별 삭제합니다.
     """
     app_id: str = "ytdownload"
-    download_root: str = "/media/downloads"
+    download_root: str = Field(default_factory=lambda: _resolve_writable_media_root("downloads"))
     daily_quota: int = 20
     cleanup_on_disconnect: bool = True
 
@@ -122,8 +145,14 @@ class YTDownloadAuthSession(BaseAuthSession):
         return os.path.join(self.download_root, "sessions", self.session_id)
 
     def ensure_session_dir(self) -> str:
-        """세션 디렉토리가 없으면 자동 생성"""
-        os.makedirs(self.session_dir, exist_ok=True)
+        """세션 디렉토리가 없으면 자동 생성 (권한 오류 시 쓰기 가능한 로컬 media/downloads로 폴백)"""
+        try:
+            os.makedirs(self.session_dir, exist_ok=True)
+            if not os.access(self.session_dir, os.W_OK):
+                raise PermissionError(f"Not writable: {self.session_dir}")
+        except PermissionError:
+            self.download_root = os.path.join(_REPO_ROOT, "media", "downloads")
+            os.makedirs(self.session_dir, exist_ok=True)
         return self.session_dir
 
     def cleanup(self) -> bool:
