@@ -1212,7 +1212,7 @@
       <div class="bass-muted" style="font-size:13px;line-height:1.6;margin-bottom:8px;">호실×월 납부일·금액 표를 엑셀로 받거나, 엑셀 장부를 올려 한꺼번에 기록합니다. 파일에는 <strong>입주자 이름</strong>이 들어 있으니 안전하게 보관하세요.</div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
         <select id="lcYear" class="bass-select" style="width:110px;min-height:44px;">${[yr + 1, yr, yr - 1, yr - 2].map((y) => `<option value="${y}" ${y === yr ? "selected" : ""}>${y}년</option>`).join("")}</select>
-        <button id="lcDown" class="bass-btn bass-btn--primary" type="button" style="min-height:44px;">⬇️ 내려받기</button>
+        <button id="lcDown" class="bass-btn bass-btn--dl" type="button" style="min-height:44px;">⬇️ 내려받기</button>
       </div>
       <div class="r3-lbl">엑셀(CSV) 올리기</div>
       <input id="lcFile" type="file" accept=".csv,text/csv" class="bass-input" style="min-height:44px;">

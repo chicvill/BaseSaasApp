@@ -108,32 +108,58 @@ body {
   transform: scale(0.97) !important;
 }
 
-/* Primary Coral 버튼 */
+/* Primary 선택·강조 붉은 버튼 (선명한 흰 글씨, 그림자 제거) */
 .bass-btn--primary,
 .tab-btn.is-active,
+.r3-drawer .tab-btn.is-active,
 .or-btn--blue,
 .or-btn--coral {
-  background: var(--ab-coral-grad) !important;
+  background: #E11D48 !important;
   color: #FFFFFF !important;
-  border: none !important;
-  box-shadow: var(--ab-shadow-glow) !important;
+  border: 1px solid #BE123C !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+
+.bass-btn--primary *,
+.tab-btn.is-active *,
+.r3-drawer .tab-btn.is-active * {
+  color: #FFFFFF !important;
+  text-shadow: none !important;
 }
 
 .bass-btn--primary:hover,
-.tab-btn.is-active:hover {
-  background: linear-gradient(135deg, #E00B41 0%, #D70466 100%) !important;
-  box-shadow: 0 12px 26px -10px rgba(224, 11, 65, 0.62) !important;
+.tab-btn.is-active:hover,
+.r3-drawer .tab-btn.is-active:hover {
+  background: #BE123C !important;
+  color: #FFFFFF !important;
+  box-shadow: none !important;
+}
+
+/* CSV · 엑셀 · 자료 다운로드 전용 연두색 버튼 (선택 붉은 메뉴와 명확히 구분) */
+.bass-btn--dl {
+  background: #DCFCE7 !important;
+  color: #14532D !important;
+  border: 1.5px solid #4ADE80 !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+
+.bass-btn--dl:hover {
+  background: #BBF7D0 !important;
+  border-color: #22C55E !important;
+  color: #14532D !important;
 }
 
 /* 일반 기본/보조 버튼 */
-.bass-btn:not(.bass-btn--primary):not(.is-active) {
+.bass-btn:not(.bass-btn--primary):not(.is-active):not(.bass-btn--dl) {
   background: #FFFFFF !important;
   color: #1E293B !important;
   border: 1px solid #D5DBE3 !important;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
 }
 
-.bass-btn:not(.bass-btn--primary):not(.is-active):hover {
+.bass-btn:not(.bass-btn--primary):not(.is-active):not(.bass-btn--dl):hover {
   border-color: #94A3B8 !important;
   background: #F8FAFC !important;
 }
@@ -357,7 +383,7 @@ tr:last-child td {
 }
 .r3-drawer a,
 .r3-drawer button.r3-item,
-.r3-drawer .tab-btn {
+.r3-drawer .tab-btn:not(.is-active) {
   color: #1E293B !important;
   border-color: #E2E8F0 !important;
 }

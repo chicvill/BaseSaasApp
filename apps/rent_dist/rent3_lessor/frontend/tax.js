@@ -39,7 +39,7 @@
         <div style="font-size:13.5px;line-height:1.8;margin-top:6px;">세금계산서 발행분 <strong>${t.count_issued || 0}건 · ${fmtWon(t.issued_total)}</strong> (공급가 ${fmtWon(t.issued_supply)} + 부가세 ${fmtWon(t.issued_vat)})<br>
           ${t.count_pending ? `<span style="color:var(--warn);font-weight:700;">발행 대기 ${t.count_pending}건 · ${fmtWon(t.pending_total)}</span> <span class="bass-muted">— 세금계산서가 발급되기 전에는 증빙이 아닙니다.</span>` : `<span class="bass-muted">발행 대기 없음</span>`}</div>
         <div class="bass-row" style="gap:8px;flex-wrap:wrap;margin-top:8px;">
-          <button id="feeCsvDl" type="button" class="bass-btn bass-btn--primary" style="min-height:46px;">📥 증빙 CSV 내려받기</button>
+          <button id="feeCsvDl" type="button" class="bass-btn bass-btn--dl" style="min-height:46px;">📥 증빙 CSV 내려받기</button>
           <button id="feePrint" type="button" class="bass-btn" style="min-height:46px;">🖨️ 인쇄 / PDF 저장</button>
         </div>
         <div class="bass-muted" style="font-size:12px;margin-top:6px;">종합소득세 신고 때 CSV(또는 인쇄본)와 홈택스의 전자세금계산서 조회 내역을 함께 보관하세요. 세무 ▸ 경비·면세 자료에도 같은 금액이 들어 있습니다.</div>
@@ -199,8 +199,8 @@
           </button>
         </div>
         <div class="bass-row" style="gap:6px;flex-wrap:wrap;">
-          <button id="btnQuickTaxCsv" type="button" class="bass-btn bass-btn--sm bass-btn--primary" style="min-height:40px;">📦 세무사 전달 CSV</button>
-          ${invoices.length ? `<button id="btnQuickHometaxCsv" type="button" class="bass-btn bass-btn--sm" style="min-height:40px;">📑 세금계산서 CSV</button>` : ""}
+          <button id="btnQuickTaxCsv" type="button" class="bass-btn bass-btn--sm bass-btn--dl" style="min-height:40px;">📦 세무사 전달 CSV</button>
+          ${invoices.length ? `<button id="btnQuickHometaxCsv" type="button" class="bass-btn bass-btn--sm bass-btn--dl" style="min-height:40px;">📑 세금계산서 CSV</button>` : ""}
           ${(!L.modOn || L.modOn("expenses_ai")) ? `<button id="btnQuickAddExpense" type="button" class="bass-btn bass-btn--sm" style="min-height:40px;">💸 지출·영수증 추가</button>` : ""}
           ${S.CORP_ON ? `<a class="bass-btn bass-btn--sm" href="/rent3_corp/" style="min-height:40px;text-decoration:none;display:inline-flex;align-items:center;">🏛️ 법인 패키지 ↗</a>` : ""}
         </div>
@@ -212,10 +212,10 @@
           <option value="0" ${S.taxMonth === 0 ? "selected" : ""}>전체 월 (연간)</option>
           ${[1,2,3,4,5,6,7,8,9,10,11,12].map((m) => `<option value="${m}" ${m === S.taxMonth ? "selected" : ""}>${m}월</option>`).join("")}
         </select>
-        <button id="btnDlHometaxCsv" class="bass-btn bass-btn--sm bass-btn--primary" type="button">📥 홈택스 세금계산서 일괄발급 CSV</button>
+        <button id="btnDlHometaxCsv" class="bass-btn bass-btn--sm bass-btn--dl" type="button">📥 홈택스 세금계산서 일괄발급 CSV</button>
       </div>`;
-    const incBtns = `<div class="bass-row" style="gap:8px;margin-bottom:10px;"><button id="btnDlTaxCsv" class="bass-btn bass-btn--sm bass-btn--primary" type="button">📥 종소세 명세서 CSV</button></div>`;
-    const exeBtns = `<div class="bass-row" style="gap:8px;margin-bottom:10px;"><button id="btnDlExemptCsv" class="bass-btn bass-btn--sm bass-btn--primary" type="button">📥 면세 사업장현황신고 CSV</button></div>`;
+    const incBtns = `<div class="bass-row" style="gap:8px;margin-bottom:10px;"><button id="btnDlTaxCsv" class="bass-btn bass-btn--sm bass-btn--dl" type="button">📥 종소세 명세서 CSV</button></div>`;
+    const exeBtns = `<div class="bass-row" style="gap:8px;margin-bottom:10px;"><button id="btnDlExemptCsv" class="bass-btn bass-btn--sm bass-btn--dl" type="button">📥 면세 사업장현황신고 CSV</button></div>`;
     const invPendingCnt = Number(invTotals.ready_for_export_count || 0) + Number(invTotals.incomplete_count || 0);
     const TAX_VIEWS = [
       ["expense", missingReceiptCnt > 0 ? `경비·증빙 (${missingReceiptCnt})` : "경비·증빙"],
@@ -434,7 +434,7 @@
       invoice: monthRow + `      <div class="bass-card" style="margin-bottom:12px;">
         <div class="bass-row" style="justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;">
           <h3 style="margin:0;">📑 세금계산서 발급 리스트 (5줄 스크롤)</h3>
-          <button id="btnDlHometaxCsv2" class="bass-btn bass-btn--sm bass-btn--primary" type="button">📥 홈택스 일괄발급 포맷(CSV)</button>
+          <button id="btnDlHometaxCsv2" class="bass-btn bass-btn--sm bass-btn--dl" type="button">📥 홈택스 일괄발급 포맷(CSV)</button>
         </div>
         ${supInfo.supplier_ready === false ? `<div style="font-size:12.5px;color:var(--warn, #f59e0b);margin-bottom:6px;">⚠️ 공급자(임대인) 사업자등록번호(${Bass.escapeHtml(supInfo.business_number || "미입력")})를 확인해 주세요: ${Bass.escapeHtml((supInfo.supplier_issues || []).join(", "))}</div>` : ""}
         <div style="font-size:13.5px;margin-bottom:8px;">
@@ -493,7 +493,7 @@
           ${exeBtns}
           <div class="bass-row" style="justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;">
             <span class="bass-muted" style="font-size:12px;">면세 단독 개인사업자는 2월 10일 현황신고용, 겸영·법인은 부가세 신고서 면세수입 기재용 참고표입니다 (5줄 스크롤).</span>
-            <button id="btnDlExemptCsv2" class="bass-btn bass-btn--sm bass-btn--primary" type="button">📥 사업장현황신고 CSV</button>
+            <button id="btnDlExemptCsv2" class="bass-btn bass-btn--sm bass-btn--dl" type="button">📥 사업장현황신고 CSV</button>
           </div>
           ${exemptRooms.length ? `<div ${scrollBox5}>
             <table class="bass-table" style="width:100%;font-size:12.5px;margin:0;">
