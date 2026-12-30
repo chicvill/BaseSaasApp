@@ -8,7 +8,7 @@ from shared.auth.router import get_current_user_dependency
 from shared.auth.models import User
 from apps.ai_gwansang.backend.models import GwansangAnalysis
 from apps.ai_gwansang.backend.config import get_settings
-from apps.ai_gwansang.backend.db.gwansang_ai_service import GwansangAIService
+from apps.ai_gwansang.backend.db.gwansang_ai_service import GwansangAIService, GwansangAnalysisError, NoFaceError
 import datetime
 
 router = APIRouter()
@@ -28,6 +28,13 @@ def _check_guest_limit(ip: str, limit: int):
             detail=f"오늘 무료 관상 횟수({limit}회)를 모두 사용했습니다. 내일 다시 이용해주세요!"
         )
     _guest_usage[(ip, today)] = count + 1
+
+
+def _refund_guest_usage(ip: str):
+    """분석에 실패한 요청은 무료 횟수에서 차감하지 않는다."""
+    key = (ip, datetime.date.today().isoformat())
+    if _guest_usage.get(key, 0) > 0:
+        _guest_usage[key] -= 1
 
 
 class AnalyzeRequest(BaseModel):
@@ -75,7 +82,15 @@ async def analyze_face(
 
     # AI 분석 수행
     ai_service = GwansangAIService(api_key=settings.GEMINI_API_KEY)
-    result = await ai_service.analyze_face(body.image_data, body.user_name)
+    try:
+        result = await ai_service.analyze_face(body.image_data, body.user_name)
+    except NoFaceError as e:
+        # AI 호출 비용이 이미 발생했으므로 게스트 무료 횟수는 돌려주지 않는다.
+        raise HTTPException(status_code=422, detail=str(e))
+    except GwansangAnalysisError as e:
+        if not current_user:
+            _refund_guest_usage(client_ip)
+        raise HTTPException(status_code=503, detail=f"AI 관상 분석에 실패했습니다. {e}")
 
     # DB에 결과 저장
     analysis = GwansangAnalysis(
@@ -99,6 +114,6 @@ async def analyze_face(
     return {
         "analysis_id": analysis.id,
         "result": result,
-        "is_mock": bool(result.get("is_mock", False)),
-        "error_message": result.get("error_message"),
+        "is_mock": False,
+        "error_message": None,
     }
