@@ -159,10 +159,53 @@
       return `<span class="bass-badge bass-badge--info">✅ 발급가능(미발행)</span>`;
     };
 
-    const yearRow = `<div class="bass-row" style="gap:8px;margin-bottom:10px;align-items:center;flex-wrap:wrap;">
-        <label class="r3-lbl" for="taxYearSel" style="margin:0;white-space:nowrap;">귀속연도</label>
-        <select id="taxYearSel" class="bass-select" style="width:auto;font-size:16px;">${years.map((y) => `<option value="${y}" ${y === d.year ? "selected" : ""}>${y}년</option>`).join("")}</select>
-      </div>`;
+    const isSimple = S.taxSimple !== undefined
+      ? Boolean(S.taxSimple)
+      : (window.localStorage.getItem("r3_tax_simple") !== "0");
+    S.taxSimple = isSimple;
+    const openAttr = isSimple ? "" : " open";
+    const allOutlays = d.outlays || [];
+    const withReceiptCnt = allOutlays.filter((o) => o.receipt_files && o.receipt_files.length).length;
+    const missingReceiptCnt = Math.max(0, allOutlays.length - withReceiptCnt);
+    const missingOnly = Boolean(S.outlayMissingOnly) && missingReceiptCnt > 0;
+    const shownOutlays = missingOnly ? allOutlays.filter((o) => !(o.receipt_files && o.receipt_files.length)) : allOutlays;
+
+    const quickSummaryCard = `
+      <section id="taxQuickSummary" class="bass-card" style="padding:12px;margin-bottom:10px;border:1.5px solid #cbd5e1;background:linear-gradient(180deg,#f8fafc,#ffffff);">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong style="font-size:15px;">🧾 세무 요약</strong>
+            <select id="taxYearSel" class="bass-select" aria-label="귀속연도" style="width:auto;min-height:38px;font-size:14px;font-weight:700;">${years.map((y) => `<option value="${y}" ${y === d.year ? "selected" : ""}>${y}년</option>`).join("")}</select>
+          </div>
+          <button id="btnTaxSimpleToggle" type="button" class="bass-btn bass-btn--sm" style="min-height:38px;font-size:12.5px;border:1.5px solid ${isSimple ? "#93c5fd" : "#cbd5e1"};background:${isSimple ? "#eff6ff" : "#fff"};color:${isSimple ? "#1d4ed8" : "#334155"};font-weight:700;">
+            ${isSimple ? "✨ 간편 보기 중 · 상세 펼치기" : "🔎 상세 보기 중 · 간편하게 접기"}
+          </button>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px;">
+          <div style="padding:9px 10px;border-radius:10px;background:#fff;border:1px solid #e2e8f0;">
+            <div class="bass-muted" style="font-size:12px;">연간 수입 (공급가)</div>
+            <strong style="font-size:15px;color:#0f172a;">${fmtWon(fin.gross_revenue)}</strong>
+            <div class="bass-muted" style="font-size:12px;">수납 ${fin.payment_count || 0}건</div>
+          </div>
+          <div style="padding:9px 10px;border-radius:10px;background:#fff;border:1px solid #e2e8f0;">
+            <div class="bass-muted" style="font-size:12px;">연간 경비</div>
+            <strong style="font-size:15px;color:#0f172a;">${fmtWon(fin.total_operating_expense)}</strong>
+            <div class="bass-muted" style="font-size:12px;">지출 ${allOutlays.length}건</div>
+          </div>
+          <button type="button" id="btnQuickMissingEv" class="bass-btn" style="display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding:9px 10px;border-radius:10px;text-align:left;border:1.5px solid ${missingReceiptCnt > 0 ? "#f59e0b" : "#bbf7d0"};background:${missingReceiptCnt > 0 ? "#fffbeb" : "#f0fdf4"};">
+            <span class="bass-muted" style="font-size:12px;">영수증 증빙</span>
+            <strong style="font-size:15px;color:${missingReceiptCnt > 0 ? "#b45309" : "#15803d"};">${withReceiptCnt}/${allOutlays.length}건</strong>
+            <span style="font-size:12px;color:${missingReceiptCnt > 0 ? "#b45309" : "#15803d"};font-weight:700;">${missingReceiptCnt > 0 ? `⚠️ 미첨부 ${missingReceiptCnt}건 →` : "모두 첨부 ✓"}</span>
+          </button>
+        </div>
+        <div class="bass-row" style="gap:6px;flex-wrap:wrap;">
+          <button id="btnQuickTaxCsv" type="button" class="bass-btn bass-btn--sm bass-btn--primary" style="min-height:40px;">📦 세무사 전달 CSV</button>
+          ${invoices.length ? `<button id="btnQuickHometaxCsv" type="button" class="bass-btn bass-btn--sm" style="min-height:40px;">📑 세금계산서 CSV</button>` : ""}
+          ${(!L.modOn || L.modOn("expenses_ai")) ? `<button id="btnQuickAddExpense" type="button" class="bass-btn bass-btn--sm" style="min-height:40px;">💸 지출·영수증 추가</button>` : ""}
+          ${S.CORP_ON ? `<a class="bass-btn bass-btn--sm" href="/rent3_corp/" style="min-height:40px;text-decoration:none;display:inline-flex;align-items:center;">🏛️ 법인 패키지 ↗</a>` : ""}
+        </div>
+      </section>`;
+
     const monthRow = `<div class="bass-row" style="gap:8px;margin-bottom:10px;align-items:center;flex-wrap:wrap;">
         <label class="r3-lbl" for="taxMonthSel" style="margin:0;white-space:nowrap;">발급 대상 월</label>
         <select id="taxMonthSel" class="bass-select" style="width:auto;font-size:16px;">
@@ -173,14 +216,20 @@
       </div>`;
     const incBtns = `<div class="bass-row" style="gap:8px;margin-bottom:10px;"><button id="btnDlTaxCsv" class="bass-btn bass-btn--sm bass-btn--primary" type="button">📥 종소세 명세서 CSV</button></div>`;
     const exeBtns = `<div class="bass-row" style="gap:8px;margin-bottom:10px;"><button id="btnDlExemptCsv" class="bass-btn bass-btn--sm bass-btn--primary" type="button">📥 면세 사업장현황신고 CSV</button></div>`;
-    const TAX_VIEWS = [["invoice", "세금계산서"], ["expense", "경비·면세"], ["vat", "부가세"], ["income", "종소세"]];
+    const TAX_VIEWS = [["expense", "경비·증빙"], ["invoice", "세금계산서"], ["vat", "부가세"], ["income", "종소세"]];
     const taxBody = {
       income: incBtns + `      <div class="bass-card" style="margin-bottom:12px;">
-        <h3 style="margin:0 0 6px;">🧮 종합소득세 자료 (${d.year}년 약정 귀속월 기준 · 부가세 제외 공급가액)</h3>
+        <h3 style="margin:0 0 6px;">🧮 종합소득세 요약 (${d.year}년)</h3>
         ${(() => {
           const compAll = fin.comprehensive_combined_estimate || {};
           const compComm = fin.commercial_comprehensive_estimate || {};
-          return `<div style="font-size:13.5px;line-height:1.8;">
+          return `<div style="font-size:14px;line-height:1.8;margin-bottom:6px;">
+            수입 <strong>${fmtWon(fin.gross_revenue)}</strong> − 경비 <strong>${fmtWon(fin.total_operating_expense)}</strong> = 순임대소득(NOI) <strong style="color:var(--primary-2);">${fmtWon(fin.noi)}</strong><br>
+            예상 종합소득세(지방세 포함) <strong style="color:var(--primary-2);">${fmtWon(compAll.total_tax_inc_local || 0)}</strong> <span class="bass-muted" style="font-size:12px;">(${Bass.escapeHtml(compAll.bracket_label || "-")} · 단독 기준 참고치)</span>
+          </div>
+          <details${openAttr} style="margin-top:4px;">
+            <summary style="cursor:pointer;font-size:13px;font-weight:700;padding:4px 0;">▸ 주택·상가 구분 및 세액 산출 근거 보기</summary>
+            <div style="font-size:13px;line-height:1.8;margin-top:6px;">
             • 연간 총수입금액(부가세 제외 공급가액) <strong>${fmtWon(fin.gross_revenue)}</strong>
               <span class="bass-muted" style="font-size:12px;">(부가세 포함 총수납액 ${fmtWon(fin.gross_receipts_inc_vat ?? fin.gross_revenue)} 중 부가세 예수금 ${fmtWon(fin.vat_collected || 0)} 제외 · 수납 ${fin.payment_count || 0}건)</span><br>
             ${d.co_owner_tax_split ? `<div style="margin:6px 0;padding:8px 10px;border-radius:10px;background:#eff6ff;border:1px solid #93c5fd;font-size:12.5px;">
@@ -208,9 +257,12 @@
               산출세액 ${fmtWon(compAll.income_tax || 0)} + 지방소득세(10%) ${fmtWon(compAll.local_income_tax || 0)} =
               예상 종합소득세 합계 <strong style="color:var(--primary-2);">${fmtWon(compAll.total_tax_inc_local || 0)}</strong>
               <span class="bass-muted" style="font-size:12px;">(타 소득 미합산 단독 임대소득 기준 참고용 추정치)</span>
-          </div>`;
+            </div>
+          </details>`;
         })()}
-        <div style="font-weight:700;font-size:13px;margin:8px 0 4px;">📊 종합소득세 호실별 수입 산출내역 (5줄 스크롤)</div>
+        <details${openAttr} style="margin-top:8px;">
+          <summary style="cursor:pointer;font-size:13px;font-weight:700;padding:4px 0;">📊 종합소득세 호실별 수입 산출내역 (${incRoomBreakdown.length}호실 · 5줄 스크롤)</summary>
+          <div style="margin-top:6px;">
         ${incRoomBreakdown.length ? `<div ${scrollBox5}>
           <table class="bass-table" style="width:100%;font-size:12.5px;margin:0;">
             <thead ${stickyTh}>
@@ -231,6 +283,8 @@
             </tbody>
           </table>
         </div>` : '<div class="bass-muted" style="font-size:12.5px;">종소세 대상 호실 수납 내역이 없습니다.</div>'}
+          </div>
+        </details>
         <details style="margin-top:8px;">
           <summary style="cursor:pointer;font-size:12.5px;font-weight:700;">🔍 호실별 월세·관리비 건별 납부 상세내역 보기 (${incPayRows.length}건)</summary>
           <div ${scrollBox5} style="max-height:215px;overflow-y:auto;overflow-x:auto;margin-top:6px;border:1px solid var(--border, rgba(148,163,184,0.22));border-radius:8px;">
@@ -286,13 +340,12 @@
           </div>` : "";
         const corpQuarterCard = qList.length ? (isCorp
           ? `<div class="bass-card" style="margin-bottom:12px;border-left:4px solid var(--primary, #2563eb);">
-              <h3 style="margin:0 0 4px;">🏛️ 법인 분기별 부가가치세 요약 (${d.year}년 · 1기 예정/확정 · 2기 예정/확정)</h3>
-              <div class="bass-muted" style="font-size:12px;margin-bottom:4px;">법인은 원칙적으로 연 4회(분기별) 부가세 신고·납부 대상입니다. (직전 과세기간 매출 1.5억 미만 소규모 법인은 예정고지 가능)</div>
+              <h3 style="margin:0 0 4px;">🏛️ 법인 분기별 부가가치세 요약 (${d.year}년)</h3>
               ${qTable}
             </div>`
           : `<details style="margin-bottom:12px;"><summary style="cursor:pointer;font-size:13px;font-weight:700;">🏛️ 분기별(1~4분기) 부가세 참고 집계 보기</summary>${qTable}</details>`) : "";
         const deemedCard = deemedRows.length ? `
-          <details style="margin-top:8px;"${isCorp ? " open" : ""}>
+          <details style="margin-top:8px;"${!isSimple && isCorp ? " open" : ""}>
             <summary style="cursor:pointer;font-size:13px;font-weight:700;">💰 상가·과세 호실 보증금 간주임대료 추정 (연간 세액 ${fmtWon(deemed.total_deemed_vat || 0)} · 이자율 ${deemed.rate_pct || 3.1}% 참고)</summary>
             <div class="bass-muted" style="font-size:12px;margin:4px 0;">${Bass.escapeHtml(deemed.note || "")}</div>
             <div ${scrollBox5}>
@@ -302,25 +355,28 @@
               </table>
             </div>
           </details>` : "";
-        return `      <div class="bass-row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+        return `      <div class="bass-row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
         <span class="bass-muted" style="font-size:13px;">부가세 대상 ${vatRoomsList.length}개 호실 · 종소세 대상 ${incRoomsList.length}개 호실</span>
         <button id="btnGoBldgTax" class="bass-btn bass-btn--sm" type="button">📑 대상 호실 설정 →</button>
       </div>` + corpQuarterCard + `      <div class="bass-card" style="margin-bottom:12px;">
-        <h3 style="margin:0 0 6px;">🧾 부가가치세 자료 (${d.year}년 · 매출세액 − 공제 매입세액 · 공통매입 안분 반영)</h3>
+        <h3 style="margin:0 0 6px;">🧾 부가가치세 요약 (${d.year}년)</h3>
         ${(d.vat_periods || []).map((p) => `<div style="font-size:13.5px;line-height:1.8;margin-bottom:4px;">
-          <strong>${Bass.escapeHtml(p.label)}</strong> · 과세 공급가액 ${fmtWon(p.supply)} ·
-          매출세액(실수납) <strong>${fmtWon(p.output_vat ?? p.vat)}</strong> −
-          공제 매입세액(안분후) <strong>${fmtWon(p.input_vat || 0)}</strong> =
+          <strong>${Bass.escapeHtml(p.label)}</strong> · 매출세액 <strong>${fmtWon(p.output_vat ?? p.vat)}</strong> − 공제 매입세액 <strong>${fmtWon(p.input_vat || 0)}</strong> =
           예상 납부세액 <strong style="color:var(--primary-2);">${fmtWon(p.net_vat_payable ?? p.vat)}</strong>
-          ${p.non_deductible_expense ? `<span class="bass-muted" style="font-size:12px;">(불공제 경비 ${fmtWon(p.non_deductible_expense)} 제외)</span>` : ""}
+          ${p.non_deductible_expense ? `<span class="bass-muted" style="font-size:12px;">(불공제 ${fmtWon(p.non_deductible_expense)} 제외)</span>` : ""}
         </div>`).join("")}
-        <div class="bass-muted" style="font-size:12px;margin-top:4px;margin-bottom:8px;">
-          • 과세(상가·사무실)와 면세(주거)가 함께 있는 건물의 <strong>공통경비(엘리베이터·공용전기·청소 등) 매입세액은 과세공급비율(${ratioPct}%)로 안분</strong>하여 공제합니다 (원본 매입세액 ${fmtWon(rawInputVatTotal)} → 공제 가능 ${fmtWon(inputVatTotal)}).<br>
-          • <strong>적격증빙(세금계산서·사업용카드·현금영수증) + 일반과세자 거래처</strong> 지출만 매입세액 공제되며, 간이과세자 영수증·면세(화재보험)·경조사비·주거전용 수리비는 매입세액에서 제외(종소세 경비로만 반영)됩니다.<br>
-          • <strong>'부가세 포함' 계약</strong>의 수납은 받은 금액에서 부가세(1/11)를 떼어 집계합니다. 그 밖의 수납은 기록된 부가세만 집계합니다.
-        </div>
+        <details${openAttr} style="margin-top:6px;">
+          <summary style="cursor:pointer;font-size:12.5px;font-weight:700;">▸ 매입세액 안분계산·공제 기준 안내</summary>
+          <div class="bass-muted" style="font-size:12px;margin-top:4px;line-height:1.6;">
+            • 과세(상가·사무실)와 면세(주거)가 함께 있는 건물의 <strong>공통경비(엘리베이터·공용전기·청소 등) 매입세액은 과세공급비율(${ratioPct}%)로 안분</strong>하여 공제합니다 (원본 매입세액 ${fmtWon(rawInputVatTotal)} → 공제 가능 ${fmtWon(inputVatTotal)}).<br>
+            • <strong>적격증빙(세금계산서·사업용카드·현금영수증) + 일반과세자 거래처</strong> 지출만 매입세액 공제되며, 간이과세자 영수증·면세(화재보험)·경조사비·주거전용 수리비는 매입세액에서 제외(종소세 경비로만 반영)됩니다.<br>
+            • <strong>'부가세 포함' 계약</strong>의 수납은 받은 금액에서 부가세(1/11)를 떼어 집계합니다. 그 밖의 수납은 기록된 부가세만 집계합니다.
+          </div>
+        </details>
         ${deemedCard}
-        <div style="font-weight:700;font-size:13px;margin:8px 0 4px;">📊 부가세 호실별 산출내역 (과세 호실별 1기·2기·연간 집계 · 5줄 스크롤)</div>`;
+        <details${openAttr} style="margin-top:8px;">
+          <summary style="cursor:pointer;font-size:13px;font-weight:700;">📊 부가세 호실별 산출내역 (${vatRoomBreakdown.length}호실 · 5줄 스크롤)</summary>
+          <div style="margin-top:6px;">`;
       })() + `        ${vatRoomBreakdown.length ? `<div ${scrollBox5}>
           <table class="bass-table" style="width:100%;font-size:12.5px;margin:0;">
             <thead ${stickyTh}>
@@ -341,6 +397,8 @@
             </tbody>
           </table>
         </div>` : '<div class="bass-muted" style="font-size:12.5px;">과세 호실 수납 내역이 없습니다.</div>'}
+          </div>
+        </details>
         <details style="margin-top:8px;">
           <summary style="cursor:pointer;font-size:12.5px;font-weight:700;">🔍 과세 호실 건별 납부 상세내역 보기 (${vatPayRows.length}건)</summary>
           <div ${scrollBox5} style="max-height:215px;overflow-y:auto;overflow-x:auto;margin-top:6px;border:1px solid var(--border, rgba(148,163,184,0.22));border-radius:8px;">
@@ -367,22 +425,23 @@
           </div>
         </details>
       </div>`,
-      invoice: monthRow + `<div class="bass-muted" style="font-size:12.5px;margin:0 0 8px;line-height:1.6;">사업자번호가 없는 과세 호실은 아래에서 <strong>현금영수증</strong>을 기록합니다. 정보미비로 표시된 건은 <strong>수납 현황 ▸ 해당 호실 ▸ 계약내용</strong>에서 사업자등록번호·상호·대표자명·이메일·사업자등록상 주소를 입력하면 발급 가능해집니다 (주거용·기숙사 호실 포함). 사업자등록증 사진이 있으면 <strong>☰ 메뉴 ▸ 사업자등록증 촬영 ▸ 임차인용</strong>에서 올려 자동으로 채울 수 있습니다.</div>` + `      <div class="bass-card" style="margin-bottom:12px;">
+      invoice: monthRow + `      <div class="bass-card" style="margin-bottom:12px;">
         <div class="bass-row" style="justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;">
-          <h3 style="margin:0;">📑 세금계산서 발급 리스트 (청구월 약정 지급일 기준 월 1건 · 5줄 스크롤)</h3>
+          <h3 style="margin:0;">📑 세금계산서 발급 리스트 (5줄 스크롤)</h3>
           <button id="btnDlHometaxCsv2" class="bass-btn bass-btn--sm bass-btn--primary" type="button">📥 홈택스 일괄발급 포맷(CSV)</button>
         </div>
         ${supInfo.supplier_ready === false ? `<div style="font-size:12.5px;color:var(--warn, #f59e0b);margin-bottom:6px;">⚠️ 공급자(임대인) 사업자등록번호(${Bass.escapeHtml(supInfo.business_number || "미입력")})를 확인해 주세요: ${Bass.escapeHtml((supInfo.supplier_issues || []).join(", "))}</div>` : ""}
-        <div class="bass-muted" style="font-size:12px;margin-bottom:6px;">
-          월세 세금계산서는 입금 건별이 아니라 <strong>청구월(약정 지급일) 기준 호실당 월 1장</strong>으로 집계됩니다.
-          필수 정보(사업자번호 10자리·상호·대표자명·이메일)가 빠진 건이나 이미 <strong>발행완료(ISSUED)</strong>로 기록된 건은 이중 발행·오류 방지를 위해 CSV 내보내기에서 자동 제외됩니다.
-        </div>
         <div style="font-size:13.5px;margin-bottom:8px;">
-          전체 <strong>${invTotals.count || 0}건</strong> (CSV 내보내기 가능 <strong>${invTotals.ready_for_export_count || 0}건</strong> · 발행완료 <strong>${invTotals.issued_count || 0}건</strong> · 정보미비 제외 <strong>${invTotals.incomplete_count || 0}건</strong>) ·
-          공급가액 합계 <strong>${fmtWon(invTotals.supply_amount || 0)}</strong> ·
-          세액(10%) 합계 <strong>${fmtWon(invTotals.tax_amount || 0)}</strong> ·
-          합계금액 <strong>${fmtWon(invTotals.total_amount || 0)}</strong>
+          전체 <strong>${invTotals.count || 0}건</strong> (발급가능 <strong>${invTotals.ready_for_export_count || 0}건</strong> · 발행완료 <strong>${invTotals.issued_count || 0}건</strong> · 정보미비 <strong>${invTotals.incomplete_count || 0}건</strong>) ·
+          합계 <strong>${fmtWon(invTotals.total_amount || 0)}</strong> <span class="bass-muted" style="font-size:12px;">(공급가 ${fmtWon(invTotals.supply_amount || 0)} + 세액 ${fmtWon(invTotals.tax_amount || 0)})</span>
         </div>
+        <details${openAttr} style="margin-bottom:8px;">
+          <summary style="cursor:pointer;font-size:12.5px;font-weight:700;">▸ 발급 기준 · 정보 미비 보완 방법 보기</summary>
+          <div class="bass-muted" style="font-size:12px;margin-top:4px;line-height:1.6;">
+            • 월세 세금계산서는 입금 건별이 아니라 <strong>청구월(약정 지급일) 기준 호실당 월 1장</strong>으로 집계되며, 필수 정보(사업자번호 10자리·상호·대표자명·이메일)가 빠졌거나 이미 <strong>발행완료(ISSUED)</strong>인 건은 CSV 내보내기에서 자동 제외됩니다.<br>
+            • 사업자번호가 없는 과세 호실은 아래에서 <strong>현금영수증</strong>을 기록할 수 있고, 사업자등록증 사진이 있으면 <strong>☰ 메뉴 ▸ 사업자등록증 촬영 ▸ 임차인용</strong>에서 자동으로 채울 수 있습니다.
+          </div>
+        </details>
         ${invoices.length ? `<div ${scrollBox5}>
           <table class="bass-table" style="width:100%;font-size:12.5px;margin:0;">
             <thead ${stickyTh}>
@@ -405,59 +464,65 @@
           </table>
         </div>` : '<div class="bass-muted" style="font-size:13px;">해당 기간에 세금계산서 발급 대상 내역이 없습니다.</div>'}
       </div>`,
-      expense: exeBtns + `      <div class="bass-card" style="margin-bottom:12px;">
-        <div class="bass-row" style="justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;">
-          <h3 style="margin:0;">🏠 주택임대(면세) 사업장현황신고 자료 (${d.year}년 귀속 · 매년 2월 10일 마감 · 5줄 스크롤)</h3>
-          <button id="btnDlExemptCsv2" class="bass-btn bass-btn--sm bass-btn--primary" type="button">📥 사업장현황신고 CSV</button>
-        </div>
-        <div class="bass-muted" style="font-size:12px;margin-bottom:6px;">
-          주거용(면세) 호실 임대는 부가가치세 대신 <strong>매년 2월 10일까지 전년도 호실별 보증금·월세 수입금액(수입금액 검토표)</strong>을 국세청에 신고합니다.
-          (대상 ${exemptTotals.room_count || 0}개 호실 · 보증금 합계 <strong>${fmtWon(exemptTotals.deposit_total || 0)}</strong> · 연간 월세수입 합계 <strong>${fmtWon(exemptTotals.annual_rent_total || 0)}</strong> · ${Bass.escapeHtml(exemptTotals.deemed_rent_note || "")})
-        </div>
-        ${exemptRooms.length ? `<div ${scrollBox5}>
-          <table class="bass-table" style="width:100%;font-size:12.5px;margin:0;">
-            <thead ${stickyTh}>
-              <tr><th>호실</th><th>임차인</th><th>임대기간</th><th>보증금</th><th>약정 월세</th><th>연간 월세수입</th><th>수납건수</th></tr>
-            </thead>
-            <tbody>
-              ${exemptRooms.map((er) => `
-                <tr>
-                  <td><strong>${Bass.escapeHtml(er.room_no)}호</strong></td>
-                  <td>${Bass.escapeHtml(er.tenant_name || "-")}</td>
-                  <td>${Bass.escapeHtml(er.move_in_date || "-")} ~ ${Bass.escapeHtml(er.expiry_date || "-")}</td>
-                  <td>${fmtWon(er.deposit)}</td>
-                  <td>${fmtWon(er.monthly_rent)}</td>
-                  <td><strong>${fmtWon(er.annual_rent_revenue)}</strong></td>
-                  <td>${er.payment_count}건</td>
-                </tr>
-              `).join("")}
-            </tbody>
-          </table>
-        </div>` : '<div class="bass-muted" style="font-size:12.5px;">면세 주거용 호실이 없습니다.</div>'}
-      </div>` + `      <div class="bass-card">
+      expense: `      <div class="bass-card" style="margin-bottom:12px;">
         <div class="bass-row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-          <h3 style="margin:0;">📋 경비 내역 (${(d.outlays || []).length}건) <span class="bass-muted" style="font-size:12px;">터치하여 수정 · 신규 입력/영수증 AI/CSV는 하단바 [💸 지출경비] 이용</span></h3>
-          ${(!L.modOn || L.modOn("mgmt_fee_basis")) ? '<button id="btnMgmtFee" class="bass-btn bass-btn--sm" type="button">🧮 관리비 산출근거</button>' : ""}
+          <h3 style="margin:0;">📋 경비·증빙 내역 (${allOutlays.length}건) <span class="bass-muted" style="font-size:12px;">터치하여 수정·영수증 첨부 · 신규는 하단바 [💸 지출경비]</span></h3>
+          <div class="bass-row" style="gap:6px;flex-wrap:wrap;">
+            ${missingReceiptCnt > 0 ? `<button id="btnFilterMissingEv" class="bass-btn bass-btn--sm${missingOnly ? " bass-btn--primary" : ""}" type="button" style="min-height:38px;border-color:#f59e0b;">${missingOnly ? `📎 미첨부만 보는 중 (${missingReceiptCnt}) · 전체` : `📎 증빙 미첨부만 보기 (${missingReceiptCnt})`}</button>` : ""}
+            ${(!L.modOn || L.modOn("mgmt_fee_basis")) ? '<button id="btnMgmtFee" class="bass-btn bass-btn--sm" type="button" style="min-height:38px;">🧮 관리비 산출근거</button>' : ""}
+          </div>
         </div>
         ${(fin.expenses_by_category || []).filter((c) => c.amount > 0).map((c) => `<span class="bass-badge bass-badge--info" style="margin:2px;">${Bass.escapeHtml(c.label)} ${fmtWon(c.amount)}</span>`).join("")}
-        <div id="outlayList" style="margin-top:8px;">${(d.outlays || []).map((o) => `
-          <button type="button" class="outlay-row bass-btn" data-id="${o.id}" style="display:grid;grid-template-columns:78px 1fr auto;gap:6px;width:100%;text-align:left;margin-bottom:4px;font-size:13px;">
+        <div id="outlayList" style="margin-top:8px;">${shownOutlays.map((o) => {
+          const hasRc = Boolean(o.receipt_files && o.receipt_files.length);
+          return `
+          <button type="button" class="outlay-row bass-btn" data-id="${o.id}" style="display:grid;grid-template-columns:78px 1fr auto;gap:6px;width:100%;text-align:left;margin-bottom:4px;font-size:13px;${hasRc ? "" : "border-left:3px solid #f59e0b;"}">
             <span>${Bass.escapeHtml(o.expense_date.slice(2).replace(/-/g, "."))}</span>
-            <span>${Bass.escapeHtml(o.title)}${(o.receipt_files && o.receipt_files.length) ? ` <span class="bass-badge bass-badge--ok" style="font-size:12px;">📎${o.receipt_files.length}</span>` : ""}<br><span class="bass-muted" style="font-size:12.5px;">${Bass.escapeHtml(o.category_label)}${o.vendor ? " · " + Bass.escapeHtml(o.vendor) : ""} · ${o.is_vat_deductible === false ? "부가세 불공제(종소세 경비)" : `공제 매입세액 ${fmtWon(o.effective_input_vat ?? o.input_vat ?? 0)}`}</span></span>
-            <strong>${fmtWon(o.amount)}</strong></button>`).join("") || '<div class="bass-muted">등록된 경비가 없습니다.</div>'}</div>
-      </div>`,
+            <span>${Bass.escapeHtml(o.title)} ${hasRc ? `<span class="bass-badge bass-badge--ok" style="font-size:12px;">📎${o.receipt_files.length}</span>` : `<span class="bass-badge bass-badge--warn" style="font-size:12px;">증빙 미첨부</span>`}<br><span class="bass-muted" style="font-size:12.5px;">${Bass.escapeHtml(o.category_label)}${o.vendor ? " · " + Bass.escapeHtml(o.vendor) : ""} · ${o.is_vat_deductible === false ? "부가세 불공제(종소세 경비)" : `공제 매입세액 ${fmtWon(o.effective_input_vat ?? o.input_vat ?? 0)}`}</span></span>
+            <strong>${fmtWon(o.amount)}</strong></button>`;
+        }).join("") || '<div class="bass-muted">표시할 경비가 없습니다.</div>'}</div>
+      </div>` + `      <details${openAttr} class="bass-card" style="margin-bottom:12px;padding:10px 12px;">
+        <summary style="cursor:pointer;font-weight:800;font-size:13.5px;">🏠 주택임대(면세) 사업장현황신고 참고표 (${exemptTotals.room_count || 0}호실 · ${fmtWon(exemptTotals.annual_rent_total || 0)})</summary>
+        <div style="margin-top:8px;">
+          ${exeBtns}
+          <div class="bass-row" style="justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;">
+            <span class="bass-muted" style="font-size:12px;">면세 단독 개인사업자는 2월 10일 현황신고용, 겸영·법인은 부가세 신고서 면세수입 기재용 참고표입니다 (5줄 스크롤).</span>
+            <button id="btnDlExemptCsv2" class="bass-btn bass-btn--sm bass-btn--primary" type="button">📥 사업장현황신고 CSV</button>
+          </div>
+          ${exemptRooms.length ? `<div ${scrollBox5}>
+            <table class="bass-table" style="width:100%;font-size:12.5px;margin:0;">
+              <thead ${stickyTh}>
+                <tr><th>호실</th><th>임차인</th><th>임대기간</th><th>보증금</th><th>약정 월세</th><th>연간 월세수입</th><th>수납건수</th></tr>
+              </thead>
+              <tbody>
+                ${exemptRooms.map((er) => `
+                  <tr>
+                    <td><strong>${Bass.escapeHtml(er.room_no)}호</strong></td>
+                    <td>${Bass.escapeHtml(er.tenant_name || "-")}</td>
+                    <td>${Bass.escapeHtml(er.move_in_date || "-")} ~ ${Bass.escapeHtml(er.expiry_date || "-")}</td>
+                    <td>${fmtWon(er.deposit)}</td>
+                    <td>${fmtWon(er.monthly_rent)}</td>
+                    <td><strong>${fmtWon(er.annual_rent_revenue)}</strong></td>
+                    <td>${er.payment_count}건</td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>` : '<div class="bass-muted" style="font-size:12.5px;">면세 주거용 호실이 없습니다.</div>'}
+        </div>
+      </details>`,
     };
-    if (!taxBody[S.taxView]) S.taxView = "invoice";
+    if (!taxBody[S.taxView]) S.taxView = "expense";
     const viewRow = `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:10px;">${TAX_VIEWS.map(([v, label]) =>
       `<button type="button" class="bass-btn bass-btn--sm tax-view-btn${v === S.taxView ? " bass-btn--primary" : ""}" data-v="${v}" style="min-height:44px;padding:4px;">${label}</button>`).join("")}</div>`;
     elTabContent.innerHTML = `
-      <div class="bass-card" style="margin-bottom:10px;padding:10px 12px;border-left:4px solid var(--warn, #f59e0b);background:rgba(245,158,11,0.08);font-size:13px;font-weight:700;">
-        ${Bass.escapeHtml(disclaimerText)}
-      </div>
+      ${quickSummaryCard}
       <div id="corpSyncStrip" style="display:none;margin-bottom:10px;"></div>
       ${viewRow}
-      ${yearRow}
-      ${taxBody[S.taxView]}`;
+      ${taxBody[S.taxView]}
+      <div class="bass-muted" style="margin-top:6px;padding:6px 10px;border-radius:8px;background:rgba(245,158,11,0.08);font-size:12px;">
+        ${Bass.escapeHtml(disclaimerText)}
+      </div>`;
 
     if (S.CORP_ON) {
       corpPolicy().then((pol) => {
@@ -486,9 +551,26 @@
     const on = (id, ev, fn2) => { const el = document.getElementById(id); if (el) el.addEventListener(ev, fn2); };
     on("taxYearSel", "change", (e) => { S.taxYear = Number(e.target.value); renderTaxTab(); });
     on("taxMonthSel", "change", (e) => { S.taxMonth = Number(e.target.value); renderTaxTab(); });
-    on("btnDlTaxCsv", "click", () => {
-      downloadWithAuth(`/tax/export-csv?branch=${encodeURIComponent(S.currentBranch)}&year=${d.year}`, `rent3_tax_statement_${S.currentBranch}_${d.year}.csv`);
+    on("btnTaxSimpleToggle", "click", () => {
+      S.taxSimple = !isSimple;
+      try { window.localStorage.setItem("r3_tax_simple", S.taxSimple ? "1" : "0"); } catch (_) {}
+      renderTaxTab(true);
     });
+    on("btnQuickMissingEv", "click", () => {
+      S.taxView = "expense";
+      S.outlayMissingOnly = missingReceiptCnt > 0;
+      renderTaxTab(true);
+    });
+    on("btnFilterMissingEv", "click", () => {
+      S.outlayMissingOnly = !S.outlayMissingOnly;
+      renderTaxTab(true);
+    });
+    on("btnQuickAddExpense", "click", () => { showExpenseModal().catch(Bass.showError); });
+    const dlTaxCsv = () => {
+      downloadWithAuth(`/tax/export-csv?branch=${encodeURIComponent(S.currentBranch)}&year=${d.year}`, `rent3_tax_statement_${S.currentBranch}_${d.year}.csv`);
+    };
+    on("btnDlTaxCsv", "click", dlTaxCsv);
+    on("btnQuickTaxCsv", "click", dlTaxCsv);
     const dlHometax = () => {
       const moQ = S.taxMonth > 0 ? `&month=${S.taxMonth}` : "";
       const moSuf = S.taxMonth > 0 ? `_${String(S.taxMonth).padStart(2, "0")}` : "";
@@ -496,6 +578,7 @@
     };
     on("btnDlHometaxCsv", "click", dlHometax);
     on("btnDlHometaxCsv2", "click", dlHometax);
+    on("btnQuickHometaxCsv", "click", dlHometax);
     const dlExempt = () => {
       downloadWithAuth(`/tax/export-exempt-csv?branch=${encodeURIComponent(S.currentBranch)}&year=${d.year}`, `exempt_housing_status_${S.currentBranch}_${d.year}.csv`);
     };
