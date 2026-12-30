@@ -1,12 +1,12 @@
 """apps/studycafe/backend/db/studycafe_ai_service.py - 스터디카페 AI 혼잡도 예측 및 1:1 학습 튜터 케어 서비스"""
-from shared.ai.gemini_client import GeminiClient
+from shared.ai.gemini_client import DEFAULT_MODEL, GeminiClient
 import json
 
 
 class StudyCafeAIService(GeminiClient):
     """스터디카페 AI 혼잡도 분석 및 학습 케어(1:1 튜터) 서비스"""
 
-    def __init__(self, api_key: str, model: str = "gemini-2.5-flash"):
+    def __init__(self, api_key: str = "", model: str = DEFAULT_MODEL):
         super().__init__(
             api_key=api_key,
             model=model,

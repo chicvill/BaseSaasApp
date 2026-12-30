@@ -1,6 +1,6 @@
 """apps/ai_gwansang/backend/services/gwansang_ai_service.py - 관상 AI 서비스"""
 import json
-from shared.ai.gemini_client import GeminiClient
+from shared.ai.gemini_client import DEFAULT_MODEL, GeminiClient
 
 
 class GwansangAIService(GeminiClient):
@@ -9,7 +9,7 @@ class GwansangAIService(GeminiClient):
     GeminiClient를 상속하여 관상 분석에 특화된 메서드를 추가합니다.
     """
 
-    def __init__(self, api_key: str, model: str = "gemini-2.5-flash"):
+    def __init__(self, api_key: str = "", model: str = DEFAULT_MODEL):
         super().__init__(
             api_key=api_key,
             model=model,

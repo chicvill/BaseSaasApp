@@ -6,15 +6,20 @@ import os
 import base64
 import logging
 from typing import Dict, Any, List
-from shared.ai.gemini_client import GeminiClient
+from shared.ai.gemini_client import DEFAULT_MODEL, GeminiClient, resolve_gemini_api_key
 
 logger = logging.getLogger("mqnet.photos.ai")
 
 
 class PhotosAIEngine:
     def __init__(self):
-        api_key = os.getenv("GEMINI_API_KEY", "")
-        self.client = GeminiClient(api_key=api_key, model="gemini-2.5-flash")
+        self._client = None
+
+    @property
+    def client(self) -> GeminiClient:
+        if self._client is None or not self._client.is_available:
+            self._client = GeminiClient(api_key=resolve_gemini_api_key(), model=DEFAULT_MODEL)
+        return self._client
 
     async def analyze_image_tags(self, image_bytes: bytes, filename: str = "") -> Dict[str, Any]:
         """

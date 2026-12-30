@@ -3,6 +3,7 @@ apps/face_analy/backend/routers/analysis.py
 Face Analysis (Teto vs Egen) & AI Hair Preview router based on 제물포AI FaceType AI.
 Uses shared GeminiClient & QuotaManager.
 """
+import asyncio
 import os
 import base64
 import hashlib
@@ -13,7 +14,15 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 from dotenv import load_dotenv
 
-from shared.ai.gemini_client import GeminiClient, extract_base64_data, genai, types
+from shared.ai.gemini_client import (
+    DEFAULT_IMAGE_MODELS,
+    DEFAULT_MODEL,
+    GeminiClient,
+    extract_base64_data,
+    genai,
+    resolve_gemini_api_key,
+    types,
+)
 from shared.utils.quota_manager import get_client_identifier, check_and_increment_quota
 from shared.core.exceptions import RateLimitError
 
@@ -23,10 +32,10 @@ router = APIRouter(prefix="", tags=["Face Analysis (Teto/Egen)"])
 
 
 def _get_gemini_api_key() -> str:
-    key = os.getenv("GEMINI_API_KEY", "").strip()
+    key = resolve_gemini_api_key()
     if not key:
         load_dotenv(override=False)
-        key = os.getenv("GEMINI_API_KEY", "").strip()
+        key = resolve_gemini_api_key()
     return key
 
 
@@ -98,7 +107,7 @@ async def analyze_face_type(request: Request, payload: AnalyzeRequest):
         raise HTTPException(status_code=429, detail=e.message)
 
     api_key = _get_gemini_api_key()
-    client = GeminiClient(api_key=api_key, model="gemini-3-flash-preview")
+    client = GeminiClient(api_key=api_key, model=DEFAULT_MODEL)
 
     system_instruction = (
         "당신은 객관적이고 균형 잡힌 관상학 및 퍼스널 이미지 분석 전문가입니다.\n"
@@ -216,12 +225,13 @@ async def generate_hair_preview(request: Request, payload: HairPreviewRequest):
     )
 
     ai_client = genai.Client(api_key=api_key)
-    candidate_models = ["gemini-2.5-flash-image", "gemini-2.0-flash-exp-image-generation"]
+    candidate_models = list(DEFAULT_IMAGE_MODELS)
     last_err: Optional[Exception] = None
 
     for model_name in candidate_models:
         try:
-            response = ai_client.models.generate_content(
+            response = await asyncio.to_thread(
+                ai_client.models.generate_content,
                 model=model_name,
                 contents=[image_part, prompt_text],
             )
@@ -240,6 +250,9 @@ async def generate_hair_preview(request: Request, payload: HairPreviewRequest):
         except Exception as e:
             last_err = e
             logger.warning(f"Gemini 헤어 미리보기({model_name}) 실패: {e}")
+            low = str(e).lower()
+            if "api_key_invalid" in low or "permission_denied" in low or "unauthenticated" in low:
+                break
             continue
 
     detail_msg = (

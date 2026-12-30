@@ -1,12 +1,12 @@
 """apps/selfstudy/backend/db/selfstudy_ai_service.py - 자기주도학습 Gemini AI 멘토 서비스"""
-from shared.ai.gemini_client import GeminiClient
+from shared.ai.gemini_client import DEFAULT_MODEL, GeminiClient
 import json
 
 
 class SelfStudyAIService(GeminiClient):
     """학생 맞춤형 학습 계획 생성 및 AI 피드백 멘토 서비스"""
 
-    def __init__(self, api_key: str, model: str = "gemini-3.5-flash"):
+    def __init__(self, api_key: str = "", model: str = DEFAULT_MODEL):
         super().__init__(
             api_key=api_key,
             model=model,

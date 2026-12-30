@@ -6,13 +6,15 @@ from dotenv import load_dotenv, find_dotenv
 from google import genai
 from google.genai import types
 
-load_dotenv(find_dotenv(), override=True)
+load_dotenv(find_dotenv(), override=False)
 
 class AITutor:
     def __init__(self, knowledge_repo=None):
         self.knowledge_repo = knowledge_repo
-        self.gemini_key = os.getenv("GEMINI_API_KEY")
-        self.gemini_model = os.getenv("GEMINI_MODEL", "gemini-1.5-flash")
+        self.gemini_key = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip("'\" \t\r\n")
+        self.gemini_model = (os.getenv("GEMINI_MODEL") or "gemini-3.5-flash").strip("'\" \t\r\n")
+        if self.gemini_model in ("gemini-1.5-flash", "gemini-2.0-flash", "gemini-2.5-flash"):
+            self.gemini_model = "gemini-3.5-flash"
         self.gemini_client = None
 
         if self.gemini_key and not self.gemini_key.startswith("MY_"):

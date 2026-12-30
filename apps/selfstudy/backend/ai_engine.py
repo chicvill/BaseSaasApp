@@ -5,6 +5,12 @@ import importlib
 import httpx
 from typing import Any, Optional
 from dotenv import load_dotenv, find_dotenv
+from shared.ai.gemini_client import (
+    DEFAULT_MODEL,
+    FALLBACK_MODELS,
+    normalize_gemini_model,
+    resolve_gemini_api_key,
+)
 
 genai: Any = None
 types: Any = None
@@ -15,18 +21,16 @@ except Exception:
     genai = None
     types = None
 
-load_dotenv(find_dotenv(), override=True)
+load_dotenv(find_dotenv(), override=False)
 
 class AITutor:
-    def __init__(self, knowledge_repo=None):
+    def __init__(self, knowledge_repo=None, api_key: Optional[str] = None):
         self.knowledge_repo = knowledge_repo
-        raw_g_key = os.getenv("GEMINI_API_KEY", "")
-        self.gemini_key = raw_g_key.strip("'\" \t") if raw_g_key else ""
-        raw_g_model = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
-        self.gemini_model = raw_g_model.strip("'\" \t") if raw_g_model else "gemini-2.0-flash"
+        self.gemini_key = resolve_gemini_api_key(api_key or "")
+        self.gemini_model = normalize_gemini_model(DEFAULT_MODEL)
         self.gemini_client: Any = None
 
-        if self.gemini_key and not self.gemini_key.startswith("MY_") and genai is not None:
+        if self.gemini_key and genai is not None:
             try:
                 self.gemini_client = genai.Client(api_key=self.gemini_key)
                 print(f"[OK] Gemini AI Engine configured (Model: {self.gemini_model}) for SelfStudy RAG.")
@@ -61,46 +65,55 @@ class AITutor:
         openai_key = raw_o_key.strip("'\" \t") if raw_o_key else ""
         has_openai = bool(openai_key and not openai_key.startswith("MY_"))
         
-        # 1. Try Gemini first
+        # 1. Try Gemini first (with automatic fallback across active Flash models)
         if self.gemini_client and types is not None:
-            try:
-                if messages:
-                    # Chat style call - using .aio (async) Client
-                    response = await self.gemini_client.aio.models.generate_content(
-                        model=self.gemini_model,
-                        contents=messages,
-                        config=types.GenerateContentConfig(
-                            system_instruction=system_instruction,
-                            response_mime_type=response_mime_type,
-                            temperature=temperature
+            candidate_models = [self.gemini_model] + [m for m in FALLBACK_MODELS if m != self.gemini_model]
+            last_gemini_err: Optional[Exception] = None
+            for model_name in candidate_models:
+                try:
+                    if messages:
+                        response = await self.gemini_client.aio.models.generate_content(
+                            model=model_name,
+                            contents=messages,
+                            config=types.GenerateContentConfig(
+                                system_instruction=system_instruction,
+                                response_mime_type=response_mime_type,
+                                temperature=temperature
+                            )
                         )
-                    )
-                else:
-                    # Prompt style call - using .aio (async) Client
-                    response = await self.gemini_client.aio.models.generate_content(
-                        model=self.gemini_model,
-                        contents=prompt or "",
-                        config=types.GenerateContentConfig(
-                            response_mime_type=response_mime_type, 
-                            temperature=temperature
+                    else:
+                        response = await self.gemini_client.aio.models.generate_content(
+                            model=model_name,
+                            contents=prompt or "",
+                            config=types.GenerateContentConfig(
+                                response_mime_type=response_mime_type,
+                                temperature=temperature
+                            )
                         )
-                    )
-                
-                raw_text = response.text
-                text = raw_text.strip() if raw_text else ""
-                
-                # Robust JSON extraction
-                json_match = re.search(r'```(?:json)?\s*(\{.*?\}|\[.*?\])\s*```', text, re.DOTALL)
-                if json_match:
-                    text = json_match.group(1)
-                else:
-                    text = text.strip()
-                    
-                return json.loads(text)
-            except Exception as e:
-                print(f"[GEMINI ERROR] Exception: {e}")
+
+                    raw_text = response.text
+                    text = raw_text.strip() if raw_text else ""
+
+                    # Robust JSON extraction
+                    json_match = re.search(r'```(?:json)?\s*(\{.*?\}|\[.*?\])\s*```', text, re.DOTALL)
+                    if json_match:
+                        text = json_match.group(1)
+                    else:
+                        text = text.strip()
+
+                    self.gemini_model = model_name
+                    return json.loads(text)
+                except Exception as e:
+                    last_gemini_err = e
+                    low = str(e).lower()
+                    if "api_key_invalid" in low or "permission_denied" in low or "unauthenticated" in low:
+                        break
+                    continue
+
+            if last_gemini_err is not None:
+                print(f"[GEMINI ERROR] Exception: {last_gemini_err}")
                 if not has_openai:
-                    return {"error": f"Gemini API 오류 ({str(e)}). .env 파일의 GEMINI_API_KEY를 올바른 Key(AIzaSy...)로 수정하거나 OpenAI API Key를 등록해주세요."}
+                    return {"error": f"Gemini API 오류 ({str(last_gemini_err)}). 서버의 GEMINI_API_KEY 또는 OpenAI API Key를 확인해주세요."}
                 print("[WARN] Gemini failed. Falling back to OpenAI (async)...")
         
         # 2. Fallback to OpenAI (Async using httpx)

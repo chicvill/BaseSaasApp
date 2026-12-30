@@ -11,9 +11,14 @@ Gemini AI 공통 클라이언트 (BaseAIClient 구현).
             prompt = f"사용자: {user_name}\n" + self.system_prompt
             return await self.generate_with_image(prompt, image_data)
 """
-import os
+import asyncio
+import base64
 import json
 import logging
+import os
+import re
+import urllib.error
+import urllib.request
 from typing import Optional, Dict, Any
 
 from shared.ai.base import BaseAIClient
@@ -35,6 +40,83 @@ except Exception:
     except Exception:
         genai = None
         types = None
+
+
+DEFAULT_MODEL = "gemini-3.5-flash"
+
+# 실시간 검증된 텍스트/비전 모델 우선순위 (폐지된 1.5/2.0/2.5 제외)
+FALLBACK_MODELS = [
+    "gemini-3.5-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.6-flash",
+    "gemini-3.7-flash",
+    "gemini-3-flash-preview",
+    "gemini-3.8-flash",
+]
+
+# 이미지 생성(헤어 미리보기 등) 지원 모델 우선순위
+DEFAULT_IMAGE_MODELS = [
+    "gemini-3.1-flash-image",
+    "gemini-2.5-flash-image",
+    "gemini-3.1-flash-image-preview",
+    "gemini-3-pro-image",
+]
+
+# Google API에서 신규/일반 호출이 404로 폐지된 구형 모델 별칭 → DEFAULT_MODEL로 자동 치환
+RETIRED_MODEL_ALIASES = frozenset({
+    "gemini-1.5-flash",
+    "gemini-1.5-flash-latest",
+    "gemini-1.5-pro",
+    "gemini-2.0-flash",
+    "gemini-2.0-flash-lite",
+    "gemini-2.0-flash-exp",
+    "gemini-2.0-flash-exp-image-generation",
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+})
+
+_PLACEHOLDER_PREFIXES = ("MY_", "YOUR_", "REPLACE_", "여기에_")
+_SECRET_SCRUB_RE = re.compile(r"(AIza[0-9A-Za-z_\-]{10,}|AQ\.[0-9A-Za-z_\-\.]{10,})")
+
+
+def _clean_env_value(val: Optional[str]) -> str:
+    if not val:
+        return ""
+    cleaned = str(val).strip().strip("'\" \t\r\n")
+    upper = cleaned.upper()
+    if any(upper.startswith(p) for p in _PLACEHOLDER_PREFIXES):
+        return ""
+    return cleaned
+
+
+def resolve_gemini_api_key(explicit_key: str = "") -> str:
+    """
+    런타임 환경변수(GEMINI_API_KEY / GOOGLE_API_KEY)와 Vault(.env.encrypted)에서
+    유효한 Gemini API 키를 안전하게 조회합니다. (따옴표/공백/플레이스홀더 자동 제거)
+    """
+    key = _clean_env_value(explicit_key)
+    if not key:
+        key = _clean_env_value(os.getenv("GEMINI_API_KEY")) or _clean_env_value(os.getenv("GOOGLE_API_KEY"))
+    if not key:
+        try:
+            from shared.core.vault import load_encrypted_env
+            load_encrypted_env()
+            key = _clean_env_value(os.getenv("GEMINI_API_KEY")) or _clean_env_value(os.getenv("GOOGLE_API_KEY"))
+        except Exception:
+            pass
+    return key
+
+
+def normalize_gemini_model(model: Optional[str] = None) -> str:
+    """환경변수 또는 인자로 받은 모델명을 정규화하고 폐지된 모델은 최신 기본 모델로 치환합니다."""
+    env_model = _clean_env_value(os.getenv("GEMINI_MODEL"))
+    chosen = env_model or _clean_env_value(model) or DEFAULT_MODEL
+    if chosen.startswith("models/"):
+        chosen = chosen[7:]
+    if chosen in RETIRED_MODEL_ALIASES:
+        logger.info(f"폐지된 Gemini 모델({chosen})을 최신 기본 모델({DEFAULT_MODEL})로 자동 전환합니다.")
+        return DEFAULT_MODEL
+    return chosen
 
 
 def clean_json_markdown(text: str) -> str:
@@ -60,26 +142,18 @@ def extract_base64_data(image_data: str, default_mime: str = "image/jpeg") -> tu
     return image_data.strip(), default_mime
 
 
-FALLBACK_MODELS = [
-    "gemini-3.5-flash",
-    "gemini-3.7-flash",
-    "gemini-3.6-flash",
-    "gemini-3-flash-preview",
-    "gemini-3.8-flash",
-]
-
-
 class GeminiClient(BaseAIClient):
     """
     Gemini AI 기반 공통 클라이언트 클래스.
     각 앱은 이 클래스를 상속하여 앱별 AI 로직을 구현합니다.
     """
 
-    def __init__(self, api_key: str = "", model: str = "gemini-3.5-flash", system_prompt: str = ""):
-        self.api_key = api_key or os.getenv("GEMINI_API_KEY", "")
-        self.model = os.getenv("GEMINI_MODEL", model) or "gemini-3.5-flash"
+    def __init__(self, api_key: str = "", model: str = DEFAULT_MODEL, system_prompt: str = ""):
+        self.api_key = resolve_gemini_api_key(api_key)
+        self.model = normalize_gemini_model(model)
         self.system_prompt = system_prompt
         self._client = None
+        self._use_rest_fallback = False
         self.last_error: Optional[str] = None
 
         if self.api_key:
@@ -88,58 +162,108 @@ class GeminiClient(BaseAIClient):
                     self._client = genai.Client(api_key=self.api_key)
                     logger.info(f"Gemini AI 클라이언트 초기화 완료. 모델: {self.model}")
                 except Exception as e:
-                    self.last_error = f"Gemini 클라이언트 초기화 실패: {e}"
+                    self._use_rest_fallback = True
+                    self.last_error = f"Gemini SDK 초기화 실패(REST 폴백 활성화): {e}"
                     logger.warning(self.last_error)
             else:
-                self.last_error = "google-genai 패키지가 설치되지 않았습니다. (pip install google-genai 필요)"
-                logger.warning(self.last_error)
+                self._use_rest_fallback = True
+                logger.info(f"google-genai 미설치 환경: REST API 모드로 Gemini 호출을 활성화합니다. 모델: {self.model}")
         else:
             self.last_error = "GEMINI_API_KEY가 설정되지 않았습니다."
             logger.warning("GEMINI_API_KEY가 설정되지 않았습니다. Mock 모드로 실행됩니다.")
 
     @staticmethod
     def _format_api_error(exc: Exception) -> str:
-        msg = str(exc)
+        msg = _SECRET_SCRUB_RE.sub("[REDACTED_KEY]", str(exc))
         lower = msg.lower()
         if "402" in msg or "prepayment credits are depleted" in lower or "payment required" in lower:
             return "Gemini API 선불 크레딧 잔액이 소진되었습니다. AI Studio에서 크레딧을 충전하거나 무료 티어 API 키를 사용하세요. (402 Payment Required)"
         if "429" in msg or "resource_exhausted" in lower or "quota" in lower:
             return "Gemini API 요청 한도(Quota)를 초과했습니다. 잠시 후 다시 시도하거나 요금제를 확인하세요. (429 RESOURCE_EXHAUSTED)"
-        if "401" in msg or "403" in msg or "api_key_invalid" in lower or "permission_denied" in lower:
-            return "Gemini API 키가 유효하지 않거나 접근 권한이 없습니다. API 키 설정을 확인하세요."
+        if "401" in msg or "403" in msg or "api_key_invalid" in lower or "permission_denied" in lower or "unauthenticated" in lower:
+            reason = "API_KEY_INVALID" if "api_key_invalid" in lower else ("PERMISSION_DENIED" if "permission_denied" in lower else "AUTH_ERROR")
+            return f"Gemini API 키가 유효하지 않거나 접근 권한이 없습니다. 서버의 GEMINI_API_KEY(또는 GCP/AI Studio 키 제한 설정)를 확인하세요. ({reason})"
+        if "404" in msg or "not_found" in lower or "no longer available" in lower:
+            return f"요청한 Gemini 모델을 찾을 수 없습니다(404 NOT_FOUND). GEMINI_MODEL 설정을 확인하세요: {msg[:140]}"
         return f"Gemini API 호출 실패: {msg[:200]}"
 
     @property
     def is_available(self) -> bool:
-        """Gemini AI 실제 사용 가능 여부"""
-        return self._client is not None
+        """Gemini AI 실제 사용 가능 여부 (SDK 또는 REST 모드)"""
+        return bool(self.api_key and (self._client is not None or self._use_rest_fallback))
+
+    def _candidate_models(self) -> list[str]:
+        return [self.model] + [m for m in FALLBACK_MODELS if m != self.model]
+
+    def _rest_generate_content(self, model_name: str, parts: list[dict]) -> str:
+        """google-genai SDK 미설치/구버전 환경에서도 동작하는 직접 REST 호출"""
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={self.api_key}"
+        payload = json.dumps({"contents": [{"parts": parts}]}).encode("utf-8")
+        req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=45) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as he:
+            err_body = he.read().decode("utf-8", "ignore")[:300]
+            raise RuntimeError(f"HTTP {he.code} {err_body}") from he
+        candidates = data.get("candidates") or []
+        if not candidates:
+            return ""
+        out_parts = (candidates[0].get("content") or {}).get("parts") or []
+        return "".join(p.get("text", "") for p in out_parts if isinstance(p, dict)).strip()
+
+    def _call_text_sync(self, model_name: str, full_prompt: str) -> str:
+        if self._client is not None:
+            response = self._client.models.generate_content(
+                model=model_name,
+                contents=full_prompt,
+            )
+            return (getattr(response, "text", None) or "").strip()
+        return self._rest_generate_content(model_name, [{"text": full_prompt}])
+
+    def _call_image_sync(self, model_name: str, full_prompt: str, b64_clean: str, mime_type: str) -> str:
+        if self._client is not None and types is not None:
+            image_bytes = base64.b64decode(b64_clean)
+            image_part = types.Part.from_bytes(data=image_bytes, mime_type=mime_type)
+            response = self._client.models.generate_content(
+                model=model_name,
+                contents=[image_part, full_prompt],
+            )
+            return (getattr(response, "text", None) or "").strip()
+        return self._rest_generate_content(
+            model_name,
+            [
+                {"inline_data": {"mime_type": mime_type, "data": b64_clean}},
+                {"text": full_prompt},
+            ],
+        )
 
     async def generate_text(self, prompt: str) -> str:
-        """텍스트 기반 AI 생성 (쿼터 소진 시 가용 모델 자동 폴백)"""
-        if not self._client:
+        """텍스트 기반 AI 생성 (비동기 스레드 오프로드 + 가용 모델 자동 폴백)"""
+        if not self.is_available:
             if not self.last_error:
                 self.last_error = "GEMINI_API_KEY가 설정되지 않았습니다."
             return self._mock_text_response(prompt, self.last_error)
 
         self.last_error = None
         full_prompt = f"{self.system_prompt}\n\n{prompt}" if self.system_prompt else prompt
-        models_to_try = [self.model] + [m for m in FALLBACK_MODELS if m != self.model]
         last_exc: Optional[Exception] = None
 
-        for model_name in models_to_try:
+        for model_name in self._candidate_models():
             try:
-                response = self._client.models.generate_content(
-                    model=model_name,
-                    contents=full_prompt,
-                )
-                if response and response.text:
+                text = await asyncio.to_thread(self._call_text_sync, model_name, full_prompt)
+                if text:
                     if model_name != self.model:
                         logger.info(f"Gemini 모델 폴백 성공: {self.model} -> {model_name}")
                         self.model = model_name
-                    return response.text
+                    return text
             except Exception as e:
                 last_exc = e
-                logger.warning(f"Gemini 모델({model_name}) 요청 실패, 다음 후보 시도: {e}")
+                logger.warning(f"Gemini 모델({model_name}) 요청 실패, 다음 후보 시도: {_SECRET_SCRUB_RE.sub('[REDACTED_KEY]', str(e))}")
+                # 인증 오류(401/403)는 다른 모델로 재시도해도 동일하므로 즉시 중단
+                low = str(e).lower()
+                if "api_key_invalid" in low or "permission_denied" in low or "unauthenticated" in low:
+                    break
                 continue
 
         self.last_error = (
@@ -152,36 +276,31 @@ class GeminiClient(BaseAIClient):
 
     async def generate_with_image(self, prompt: str, image_base64: str, mime_type: str = "image/jpeg") -> str:
         """이미지 + 텍스트 기반 AI 생성 (관상 분석, 스마트팜 진단 등)"""
-        if not self._client:
+        if not self.is_available:
             if not self.last_error:
                 self.last_error = "GEMINI_API_KEY가 설정되지 않았습니다."
             return self._mock_image_response(self.last_error)
 
         self.last_error = None
         try:
-            import base64
-            clean_b64 = image_base64.split(",")[1] if "," in image_base64 else image_base64
-            image_bytes = base64.b64decode(clean_b64)
+            clean_b64, detected_mime = extract_base64_data(image_base64, default_mime=mime_type)
             full_prompt = f"{self.system_prompt}\n\n{prompt}" if self.system_prompt else prompt
-
-            if types is None:
-                self.last_error = "google-genai types 모듈을 불러올 수 없습니다."
-                return self._mock_image_response(self.last_error)
-            image_part = types.Part.from_bytes(data=image_bytes, mime_type=mime_type)
-
-            models_to_try = [self.model] + [m for m in FALLBACK_MODELS if m != self.model]
             last_exc: Optional[Exception] = None
-            for model_name in models_to_try:
+
+            for model_name in self._candidate_models():
                 try:
-                    response = self._client.models.generate_content(
-                        model=model_name,
-                        contents=[image_part, full_prompt],
-                    )
-                    if response and response.text:
-                        return response.text
+                    text = await asyncio.to_thread(self._call_image_sync, model_name, full_prompt, clean_b64, detected_mime)
+                    if text:
+                        if model_name != self.model:
+                            logger.info(f"Gemini 이미지 모델 폴백 성공: {self.model} -> {model_name}")
+                            self.model = model_name
+                        return text
                 except Exception as e:
                     last_exc = e
-                    logger.warning(f"Gemini 이미지 분석 ({model_name}) 실패, 다음 후보 시도: {e}")
+                    logger.warning(f"Gemini 이미지 분석 ({model_name}) 실패, 다음 후보 시도: {_SECRET_SCRUB_RE.sub('[REDACTED_KEY]', str(e))}")
+                    low = str(e).lower()
+                    if "api_key_invalid" in low or "permission_denied" in low or "unauthenticated" in low:
+                        break
                     continue
 
             self.last_error = (
@@ -193,7 +312,7 @@ class GeminiClient(BaseAIClient):
             return self._mock_image_response(self.last_error)
         except Exception as e:
             self.last_error = self._format_api_error(e)
-            logger.error(f"Gemini 이미지 분석 오류: {e}")
+            logger.error(f"Gemini 이미지 분석 오류: {self.last_error}")
             return self._mock_image_response(self.last_error)
 
     async def generate_structured(
@@ -276,7 +395,6 @@ class GeminiClient(BaseAIClient):
         fallback_data: Optional[Dict[str, Any]] = None,
     ) -> Optional[Dict[str, Any]]:
         """동기 컨텍스트에서 안전하게 이미지 구조화 분석을 수행하는 헬퍼"""
-        import asyncio
         import concurrent.futures
         try:
             try:

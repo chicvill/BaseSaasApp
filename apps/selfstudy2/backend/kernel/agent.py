@@ -22,7 +22,7 @@ from .identity import User
 TOOLS: Dict[str, "Tool"] = {}
 current_user: ContextVar[Optional[User]] = ContextVar("current_user", default=None)
 _TYPES = {int: "INTEGER", float: "NUMBER", bool: "BOOLEAN", str: "STRING"}
-MODELS = ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash"]
+MODELS = ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.7-flash", "gemini-3-flash-preview"]
 
 
 @dataclass
@@ -110,24 +110,23 @@ def confirm(pid: str, user: User) -> Any:
 
 # ── Gemini (Function Calling) ──
 _api_key_cached: Optional[str] = None
-_api_key_checked: bool = False
 
 
 def api_key() -> Optional[str]:
-    global _api_key_cached, _api_key_checked
-    if _api_key_checked:
+    global _api_key_cached
+    if _api_key_cached:
         return _api_key_cached
-    key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
+    key = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip("'\" \t\r\n")
     if not key and not os.getenv("RENT2_DISABLE_VAULT"):
         try:
             from shared.core.vault import load_encrypted_env
             load_encrypted_env()
-            key = os.getenv("GEMINI_API_KEY")
+            key = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip("'\" \t\r\n")
         except Exception:
             pass
-    _api_key_cached = key
-    _api_key_checked = True
-    return key
+    if key:
+        _api_key_cached = key
+    return key or None
 
 
 def gemini(contents: list, system: str = "", tools: Optional[list] = None, json_mode: bool = False) -> dict:
@@ -140,12 +139,15 @@ def gemini(contents: list, system: str = "", tools: Optional[list] = None, json_
     if json_mode:
         body["generationConfig"] = {"response_mime_type": "application/json"}
     last: Exception = RuntimeError("GEMINI_API_KEY 없음")
+    key = api_key()
+    if not key:
+        raise last
     for model in MODELS:
         try:
             req = urllib.request.Request(
-                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key()}",
+                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}",
                 data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
-            with urllib.request.urlopen(req, timeout=5) as r:
+            with urllib.request.urlopen(req, timeout=20) as r:
                 return json.loads(r.read())
         except Exception as e:   # 모델/쿼터 오류 → 다음 모델
             last = e

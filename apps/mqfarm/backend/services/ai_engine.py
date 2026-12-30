@@ -4,15 +4,20 @@ SmartFarm AI Engine integrated with shared.ai.gemini_client.GeminiClient.
 """
 import os
 import logging
-from shared.ai.gemini_client import GeminiClient
+from shared.ai.gemini_client import DEFAULT_MODEL, GeminiClient, resolve_gemini_api_key
 
 logger = logging.getLogger("smartfarm.ai_engine")
 
 
 class SmartFarmAIEngine:
     def __init__(self):
-        api_key = os.getenv("GEMINI_API_KEY", "")
-        self.gemini = GeminiClient(api_key=api_key, model="gemini-2.5-flash")
+        self._gemini = None
+
+    @property
+    def gemini(self) -> GeminiClient:
+        if self._gemini is None or not self._gemini.is_available:
+            self._gemini = GeminiClient(api_key=resolve_gemini_api_key(), model=DEFAULT_MODEL)
+        return self._gemini
 
     def diagnose_crop_health(self, crop_name: str, temp: float, hum: float, co2: float, light: float) -> dict:
         """Generates AI Crop Health diagnosis based on telemetry."""

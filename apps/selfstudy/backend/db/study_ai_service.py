@@ -1,5 +1,5 @@
 ﻿"""apps/selfstudy/backend/services/ai_service.py - 자기주도학습 AI 서비스"""
-from shared.ai.gemini_client import GeminiClient
+from shared.ai.gemini_client import DEFAULT_MODEL, GeminiClient
 
 
 class StudyAIService(GeminiClient):
@@ -8,7 +8,7 @@ class StudyAIService(GeminiClient):
     GeminiClient를 상속하여 학습 분석에 특화된 메서드를 추가합니다.
     """
 
-    def __init__(self, api_key: str, model: str = "gemini-2.5-flash"):
+    def __init__(self, api_key: str = "", model: str = DEFAULT_MODEL):
         super().__init__(
             api_key=api_key,
             model=model,

@@ -1,12 +1,12 @@
 """apps/store/backend/db/store_ai_service.py - 매장 AI 메뉴 추천 및 매출 분석 서비스"""
-from shared.ai.gemini_client import GeminiClient
+from shared.ai.gemini_client import DEFAULT_MODEL, GeminiClient
 import json
 
 
 class StoreAIService(GeminiClient):
     """매장 주문 분석 및 AI 메뉴 추천 서비스"""
 
-    def __init__(self, api_key: str, model: str = "gemini-3-flash-preview"):
+    def __init__(self, api_key: str = "", model: str = DEFAULT_MODEL):
         super().__init__(
             api_key=api_key,
             model=model,

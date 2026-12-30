@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
 
-from shared.ai.gemini_client import GeminiClient
+from shared.ai.gemini_client import DEFAULT_MODEL, GeminiClient, resolve_gemini_api_key
 from shared.utils.quota_manager import get_client_identifier, check_and_increment_quota
 from shared.core.exceptions import RateLimitError
 from apps.grammer.backend.config import settings
@@ -46,8 +46,8 @@ async def explain_grammar(request: Request, payload: ExplainRequest):
     except RateLimitError as e:
         raise HTTPException(status_code=429, detail=e.message)
 
-    api_key = os.getenv("GEMINI_API_KEY", "")
-    client = GeminiClient(api_key=api_key, model="gemini-2.5-flash")
+    api_key = resolve_gemini_api_key()
+    client = GeminiClient(api_key=api_key, model=DEFAULT_MODEL)
 
     prompt = f"""
 당신은 대한민국 최고의 영어 교육 전문가이자 친절한 AI 영문법 튜터입니다.

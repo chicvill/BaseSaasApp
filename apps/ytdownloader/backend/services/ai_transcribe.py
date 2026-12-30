@@ -6,18 +6,18 @@ import os
 import asyncio
 import logging
 from dotenv import load_dotenv
-from shared.ai.gemini_client import GeminiClient
+from shared.ai.gemini_client import DEFAULT_MODEL, GeminiClient, resolve_gemini_api_key
 
 logger = logging.getLogger("mqnet.ytdl.ai")
 
 
 class AITranscribeEngine:
     def _get_client(self) -> GeminiClient:
-        api_key = os.getenv("GEMINI_API_KEY", "").strip()
+        api_key = resolve_gemini_api_key()
         if not api_key:
             load_dotenv(override=False)
-            api_key = os.getenv("GEMINI_API_KEY", "").strip()
-        return GeminiClient(api_key=api_key, model="gemini-3-flash-preview")
+            api_key = resolve_gemini_api_key()
+        return GeminiClient(api_key=api_key, model=DEFAULT_MODEL)
 
     def summarize_video_content(self, video_title: str, uploader: str = "", description: str = "") -> str:
         desc_snippet = (description or "").strip()[:1200]

@@ -9,6 +9,7 @@ from shared.auth.models import User
 from apps.ai_gwansang.backend.models import GwansangAnalysis
 from apps.ai_gwansang.backend.config import get_settings
 from apps.ai_gwansang.backend.db.gwansang_ai_service import GwansangAIService
+from shared.ai.gemini_client import resolve_gemini_api_key
 import datetime
 
 router = APIRouter()
@@ -73,8 +74,8 @@ async def analyze_face(
         client_ip = fwd.split(",")[0].strip() or (request.client.host if request.client else "unknown")
         _check_guest_limit(client_ip, max(int(settings.DAILY_FREE_COUNT), 5))
 
-    # AI 분석 수행
-    ai_service = GwansangAIService(api_key=settings.GEMINI_API_KEY)
+    # AI 분석 수행 (런타임 환경변수/Vault 우선 조회)
+    ai_service = GwansangAIService(api_key=resolve_gemini_api_key(settings.GEMINI_API_KEY))
     result = await ai_service.analyze_face(body.image_data, body.user_name)
 
     # DB에 결과 저장

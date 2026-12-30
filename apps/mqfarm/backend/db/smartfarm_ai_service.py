@@ -1,12 +1,12 @@
 """apps/smartfarm/backend/db/smartfarm_ai_service.py - 스마트팜 Gemini AI 이상 진단 및 생육 가이드 서비스"""
-from shared.ai.gemini_client import GeminiClient
+from shared.ai.gemini_client import DEFAULT_MODEL, GeminiClient
 import json
 
 
 class SmartFarmAIService(GeminiClient):
     """스마트팜 환경 센서 이상 진단 및 AI 생육 최적화 서비스"""
 
-    def __init__(self, api_key: str, model: str = "gemini-2.5-flash"):
+    def __init__(self, api_key: str = "", model: str = DEFAULT_MODEL):
         super().__init__(
             api_key=api_key,
             model=model,
