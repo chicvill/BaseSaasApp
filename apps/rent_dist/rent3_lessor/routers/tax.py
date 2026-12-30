@@ -321,7 +321,7 @@ def create_outlay(req: OutlayCreateReq):
         evidence_type=req.evidence_type or "TAX_INVOICE",
         usage_scope=(req.usage_scope or "COMMON").strip().upper(),
         reference_only=req.reference_only,
-        **({"expense_date": req.expense_date} if req.expense_date else {}),
+        expense_date=req.expense_date or date_today().isoformat(),
     ).save(action="outlay_recorded", app_source=APP_SRC)
     return {
         "success": True,
@@ -426,7 +426,7 @@ def create_outlays_bulk(req: OutlayBulkCreateReq):
             evidence_type=it.evidence_type or "CARD",
             usage_scope=(it.usage_scope or "COMMON").strip().upper(),
             reference_only=bool(it.reference_only),
-            **({"expense_date": it.expense_date} if it.expense_date else {}),
+            expense_date=it.expense_date or date_today().isoformat(),
         ).save(action="outlay_bulk_recorded", app_source=APP_SRC)
         if req.attach_filename and req.attach_b64:
             try:
