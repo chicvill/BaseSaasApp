@@ -2,6 +2,7 @@
 domain/__init__.py — 스터디카페 도메인 패키지 초기화.
 """
 import os
+from datetime import date, timedelta
 from typing import Any, Optional
 from ..kernel import agent, identity
 from ..kernel.base import store, use_store
@@ -46,8 +47,9 @@ def bootstrap(db_path: Optional[str] = None) -> None:
         m2 = Member(branch_id="studycafe-main", name="박서연", phone="010-4444-2222", user_type="GENERAL", is_minor=False).save("seeded")
         m3 = Member(branch_id="studycafe-main", name="이진호", phone="010-5555-3333", user_type="GENERAL", is_minor=False).save("seeded")
 
-        # 샘플 이용권 시드
-        Ticket(branch_id="studycafe-main", member_id=m1.id, member_name=m1.name, member_phone=m1.phone, ticket_type="4주 관리형", is_time_ticket=False, valid_until="2026-11-20", price=250000).save("seeded")
+        # 샘플 이용권 시드 (하드코딩 만료일 대신 기동 시점 기준 +28일 자동 산출)
+        _valid_4w = (date.today() + timedelta(days=28)).isoformat()
+        Ticket(branch_id="studycafe-main", member_id=m1.id, member_name=m1.name, member_phone=m1.phone, ticket_type="4주 관리형", is_time_ticket=False, valid_until=_valid_4w, price=250000).save("seeded")
         Ticket(branch_id="studycafe-main", member_id=m2.id, member_name=m2.name, member_phone=m2.phone, ticket_type="50시간권", is_time_ticket=True, total_minutes=3000, remaining_minutes=2500, price=70000).save("seeded")
         t3 = Ticket(branch_id="studycafe-main", member_id=m3.id, member_name=m3.name, member_phone=m3.phone, ticket_type="4시간권", is_time_ticket=True, total_minutes=240, remaining_minutes=240, price=7000).save("seeded")
 
