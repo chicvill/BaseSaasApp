@@ -689,24 +689,19 @@
 
       <div style="${secStyle}">
         <div style="${secHeadStyle}"><span>④ 과세 대상 호실 (부가세 · 소득세) &amp; 공용 운영정보</span>${lockedBadge}</div>
+        <div class="bass-muted" style="font-size:12.5px;margin-bottom:8px;line-height:1.5;">
+          현재 설정: 부가세 대상 <strong>${(b.vat_rooms || []).length}실</strong> · ${inferredTaxpayer === "CORPORATION" ? "법인세" : "종소세"} 신고 대상 <strong>${(b.income_tax_rooms || []).length || sortedRoomNos.length}실</strong>
+          ${adminLocked ? " · 과세 대상 변경은 관리인 협의" : ""}
+        </div>
         <div style="margin-bottom:8px;">
           <button id="bdOpenTaxMatrix" type="button" class="bass-btn bass-btn--sm" style="width:100%;min-height:42px;font-weight:700;">📑 호실별 용도·과세·증빙 일괄 설정 표 열기 →</button>
         </div>
-        <label class="r3-fld">부가가치세 납부 대상 호실 (사무실·상가 비주거용, 쉼표 구분)
-          <input id="bdVatRooms" class="bass-input" value="${E(vatStr)}" placeholder="예: 201, 202, 203, 301, 302, 303" ${dis}>
-          <small class="bass-muted">${adminLocked ? "과세 호실 변경은 세무 신고 기준과 직결되므로 관리인과 협의해 주세요." : "선택된 비주거 호실은 기본 <strong>부가세 포함</strong>, 미선택 주거용 호실은 <strong>부가세 없음(면세)</strong>으로 모든 계약에 자동 적용됩니다. (세금계산서 요청 시 10% 별도 자동 전환)"}</small>
-        </label>
-        ${sortedRoomNos.length ? `
-          <div style="margin-top:6px;${adminLocked ? "opacity:.72;" : ""}">
-            <div class="bass-muted" style="font-size:12px;margin-bottom:4px;">${adminLocked ? "🔒 과세 대상 호실 현황 (변경 시 관리인 협의):" : "💡 호실을 클릭해 부가세 대상 여부를 바로 켜고 끌 수 있습니다:"}</div>
-            <div id="bdVatChips" style="display:flex;flex-wrap:wrap;gap:5px;">
-              ${sortedRoomNos.map((rn) => `<button type="button" class="js-bd-vat-chip" data-rn="${E(rn)}" ${dis} style="padding:4px 9px;border-radius:999px;font-size:12px;font-weight:700;cursor:${adminLocked ? "not-allowed" : "pointer"};border:1px solid #cbd5e1;background:#f8fafc;color:#475569;">${E(rn)}호</button>`).join("")}
-            </div>
-          </div>` : ""}
-        <label class="r3-fld" style="margin-top:10px;">
-          <span id="bdIncLabel">${inferredTaxpayer === "CORPORATION" ? "법인세 임대수입 신고 대상 호실 (쉼표 구분 · 비우면 전체)" : "종합소득세 신고 대상 호실 (쉼표 구분 · 비우면 전체)"}</span>
-          <input id="bdIncRooms" class="bass-input" value="${E(incStr)}" placeholder="예: 201, 202, 203, 301, 302, 303, 401, 402..." ${dis}>
-        </label>
+        <div hidden>
+          <input id="bdVatRooms" value="${E(vatStr)}" ${dis}>
+          <div id="bdVatChips"></div>
+          <span id="bdIncLabel"></span>
+          <input id="bdIncRooms" value="${E(incStr)}" ${dis}>
+        </div>
         <details style="margin-top:10px;padding:8px 10px;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;${adminLocked ? "opacity:.75;" : ""}">
           <summary style="cursor:pointer;font-size:12.5px;font-weight:800;color:#334155;">🌐 확장 임대 유형 ON/OFF (공동명의 · 상가특화 · 위탁 · 단기 · 특수자산 · 공공3자 ▾) ${adminLocked ? "· 관리인 협의" : ""}</summary>
           <div style="display:grid;gap:4px;margin-top:8px;font-size:13px;">
