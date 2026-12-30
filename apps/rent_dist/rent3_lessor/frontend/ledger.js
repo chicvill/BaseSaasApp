@@ -687,6 +687,10 @@
       items.push({ key: "ledger", label: "💰 수납내역" });
       if (!VIA_PIN) {
         items.push({ key: "contract", label: "📄 계약내용" });
+        const hasTi = Boolean(ct.tax_invoice_requested || r.tax_invoice_requested);
+        const hasCr = Boolean(ct.cash_receipt_requested || r.cash_receipt_requested);
+        const taxBizBadge = hasTi && hasCr ? "계산서·현금" : (hasTi ? "세금계산서" : (hasCr ? "현금영수증" : ""));
+        items.push({ key: "taxbiz", label: "🧾 세금계산서 · 현금영수증 설정", badge: taxBizBadge, badgeCls: "bass-badge--info" });
         items.push({ key: "expiry", label: "⚖️ 만기통보", badge: needExpiry ? "통보 필요" : "" });
         items.push({ key: "moveout", label: "📦 전출정산" });
         items.push({ key: "listing", label: "🏷️ 매물등록 · PDF", badge: r.is_published ? "공개중" : "", badgeCls: "bass-badge--ok" });
@@ -792,6 +796,7 @@
       S.selRoomNo = String(r.room_no);
       if (key === "ledger") { S.payFlash = null; openRoomModal(r.room_no); }
       else if (key === "contract") L.showContractModal(r.room_no);
+      else if (key === "taxbiz") L.showRoomTaxBizModal(r.room_no);
       else if (key === "expiry") L.showExpiryModal(r.room_no);
       else if (key === "moveout") L.showMoveOutModal(r.room_no);
       else if (key === "renewal") L.showRenewalContractModal(r.room_no);

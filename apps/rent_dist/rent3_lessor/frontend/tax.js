@@ -1497,8 +1497,86 @@
     });
   }
 
+  function showRoomTaxBizModal(roomNo) {
+    const r = ((S.dash && S.dash.rooms) || []).find((x) => String(x.room_no) === String(roomNo));
+    if (!r) { Bass.updateAppAlert("warning", `${roomNo}호 정보를 찾을 수 없습니다.`); return; }
+    const ct = r.contract || {};
+    const tn = r.tenant || {};
+    const E = Bass.escapeHtml;
+    const tiOn = Boolean(ct.tax_invoice_requested || r.tax_invoice_requested);
+    const crOn = Boolean(ct.cash_receipt_requested || r.cash_receipt_requested);
+    const bizNo = ct.tenant_business_number || tn.business_number || "";
+    const compName = ct.tenant_company_name || tn.company_name || "";
+    const ceoName = ct.tenant_ceo_name || tn.ceo_name || ct.tenant_name || "";
+    const email = ct.tenant_email || tn.email || "";
+    const bizAddr = ct.tenant_business_address || tn.business_address || "";
+    const phone = ct.tenant_phone || tn.phone || "";
+
+    const body = openModal(`🧾 ${E(r.room_no)}호 세금계산서 · 현금영수증 설정`, `
+      <div class="bass-muted" style="font-size:12.5px;margin-bottom:10px;line-height:1.5;">
+        임차인: <strong>${E(ct.tenant_name || "공실")}</strong> · 저장한 정보는 홈택스 세금계산서·현금영수증 발행 및 CSV 내보내기에 바로 반영됩니다.
+      </div>
+      <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px;padding:8px 10px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;">
+        <label style="display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:700;cursor:pointer;">
+          <input id="rtbTi" type="checkbox" ${tiOn ? "checked" : ""} style="width:18px;height:18px;"> 세금계산서 발행 요청
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:700;cursor:pointer;">
+          <input id="rtbCr" type="checkbox" ${crOn ? "checked" : ""} style="width:18px;height:18px;"> 현금영수증 발행 요청
+        </label>
+      </div>
+      <div style="margin-bottom:10px;">
+        <button id="rtbScanBiz" type="button" class="bass-btn bass-btn--sm" style="width:100%;min-height:40px;">📷 사업자등록증 사진으로 자동 채우기</button>
+      </div>
+      <div class="r3-grid">
+        <label class="r3-fld">사업자등록번호<input id="rtbBizNo" class="bass-input" value="${E(bizNo)}" placeholder="예: 214-86-12345"></label>
+        <label class="r3-fld">상호 / 법인명<input id="rtbComp" class="bass-input" value="${E(compName)}" placeholder="예: (주)한빛상사"></label>
+        <label class="r3-fld">대표자명<input id="rtbCeo" class="bass-input" value="${E(ceoName)}" placeholder="예: 홍길동"></label>
+        <label class="r3-fld">세금계산서 수신 이메일<input id="rtbEmail" type="email" class="bass-input" value="${E(email)}" placeholder="tax@example.com"></label>
+        <label class="r3-fld">현금영수증용 휴대폰번호<input id="rtbPhone" type="tel" class="bass-input" value="${E(phone)}" placeholder="010-0000-0000"></label>
+      </div>
+      <label class="r3-fld" style="margin-top:6px;">사업자등록상 주소 (미입력 시 호실 주소 사용)
+        <input id="rtbAddr" class="bass-input" value="${E(bizAddr)}" placeholder="법인 본점 등 주소가 다를 때 입력">
+      </label>
+      <div class="bass-row" style="gap:8px;margin-top:12px;">
+        <button id="rtbSave" type="button" class="bass-btn bass-btn--primary" style="flex:1;min-height:46px;">💾 저장</button>
+      </div>`);
+
+    const scanBtn = body.querySelector("#rtbScanBiz");
+    if (scanBtn) {
+      scanBtn.addEventListener("click", () => {
+        closeModal();
+        if (L.showTenantBizRegModal) L.showTenantBizRegModal().catch(Bass.showError);
+        else if (L.showBizRegModal) L.showBizRegModal("tenant").catch(Bass.showError);
+      });
+    }
+    body.querySelector("#rtbSave").addEventListener("click", function () {
+      Bass.withLock(this, async () => {
+        const res = await Bass.api(APP_ID, "/tax/tenant-biz", {
+          method: "POST",
+          body: {
+            branch: S.currentBranch,
+            room_no: String(r.room_no),
+            tax_invoice_requested: body.querySelector("#rtbTi").checked,
+            cash_receipt_requested: body.querySelector("#rtbCr").checked,
+            business_number: body.querySelector("#rtbBizNo").value.trim(),
+            company_name: body.querySelector("#rtbComp").value.trim(),
+            ceo_name: body.querySelector("#rtbCeo").value.trim(),
+            email: body.querySelector("#rtbEmail").value.trim(),
+            cash_receipt_phone: body.querySelector("#rtbPhone").value.trim(),
+            business_address: body.querySelector("#rtbAddr").value.trim(),
+          },
+        });
+        S.taxCache = null;
+        Bass.updateAppAlert("success", res.message || `${r.room_no}호 세금계산서·현금영수증 정보를 저장했습니다.`);
+        closeModal();
+        await L.refresh();
+      });
+    });
+  }
+
   Object.assign(L, {
     goTaxView, showExpenseModal, showFeeEvidenceModal, showMgmtFeeModal,
     renderTaxTab, renderBldgTaxTab, showInvoiceStatusModal, showOutlayModal,
+    showRoomTaxBizModal,
   });
 })();

@@ -74,6 +74,8 @@ class TenantTaxBizReq(BaseModel):
     vat_target: Optional[bool] = None
     vat_separate: Optional[bool] = None
     tax_invoice_requested: Optional[bool] = None
+    cash_receipt_requested: Optional[bool] = None
+    cash_receipt_phone: Optional[str] = None
 
 
 class OutlayCreateReq(BaseModel):
@@ -388,6 +390,14 @@ def upsert_tenant_tax_biz(req: TenantTaxBizReq):
     ceo_name = req.ceo_name.strip()
     email = req.email.strip()
     biz_addr = req.business_address.strip() if req.business_address is not None else None
+    cr_phone = req.cash_receipt_phone.strip() if req.cash_receipt_phone is not None else None
+
+    if req.tax_invoice_requested is not None:
+        room.tax_invoice_requested = bool(req.tax_invoice_requested)
+    if req.cash_receipt_requested is not None:
+        room.cash_receipt_requested = bool(req.cash_receipt_requested)
+    if req.tax_invoice_requested is not None or req.cash_receipt_requested is not None:
+        room.save(action="room_tax_receipt_pref_updated", app_source=APP_SRC)
 
     if ct:
         ct.tenant_business_number = biz_no
@@ -396,7 +406,11 @@ def upsert_tenant_tax_biz(req: TenantTaxBizReq):
         ct.tenant_email = email
         if biz_addr is not None:
             ct.tenant_business_address = biz_addr
+        if cr_phone:
+            ct.tenant_phone = cr_phone
         ct.tax_invoice_requested = req.tax_invoice_requested if req.tax_invoice_requested is not None else bool(biz_no or comp_name or req.vat_target)
+        if req.cash_receipt_requested is not None:
+            ct.cash_receipt_requested = bool(req.cash_receipt_requested)
         if req.vat_target is not None:
             ct.vat_target = req.vat_target
         elif ct.tax_invoice_requested:
@@ -414,6 +428,8 @@ def upsert_tenant_tax_biz(req: TenantTaxBizReq):
             tenant.email = email
         if biz_addr is not None:
             tenant.business_address = biz_addr
+        if cr_phone:
+            tenant.phone = cr_phone
         tenant.save(action="tenant_biz_updated", app_source=APP_SRC)
     elif ct:
         tenant = Tenant(
