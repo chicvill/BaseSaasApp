@@ -582,7 +582,7 @@
         </div>
       </div>` : ""}
 
-      <details style="${accStyle}margin-top:0;">
+      <details class="bd-acc" name="bdAcc" style="${accStyle}margin-top:0;">
         <summary style="${accSumStyle}"><span>▸ ① 건물 기본 · 부동산 종류</span>${lockedBadge}</summary>
         <div style="margin-top:10px;">
           <div class="r3-grid">
@@ -605,7 +605,7 @@
         </div>
       </details>
 
-      <details style="${accStyle}">
+      <details class="bd-acc" name="bdAcc" style="${accStyle}">
         <summary style="${accSumStyle}"><span>▸ ② 건물주(임대인) · 사업자 구분</span>${lockedBadge}</summary>
         <div style="margin-top:10px;">
           <div style="margin-bottom:8px;">
@@ -647,7 +647,7 @@
         </div>
       </details>
 
-      <details style="${accStyle}border-color:#93c5fd;background:#eff6ff;${adminLocked ? "opacity:.82;" : ""}">
+      <details class="bd-acc" name="bdAcc" style="${accStyle}border-color:#93c5fd;background:#eff6ff;${adminLocked ? "opacity:.82;" : ""}">
         <summary style="${accSumStyle}color:#1e3a8a;"><span>▸ ③ 지자체 등록 주택임대사업자 (렌트홈)</span>${lockedBadge}</summary>
         <div style="margin-top:10px;">
           <label style="display:flex;align-items:flex-start;gap:8px;cursor:${adminLocked ? "not-allowed" : "pointer"};font-size:13px;line-height:1.5;color:#1e3a8a;">
@@ -697,7 +697,7 @@
         </div>
       </details>
 
-      <details style="${accStyle}">
+      <details class="bd-acc" name="bdAcc" style="${accStyle}">
         <summary style="${accSumStyle}"><span>▸ ④ 호실별 용도 · 과세 · 증빙 일괄 설정</span>${lockedBadge}</summary>
         <div style="margin-top:10px;">
           <div class="bass-muted" style="font-size:12.5px;margin-bottom:8px;line-height:1.5;">
@@ -713,14 +713,14 @@
         </div>
       </details>
 
-      <details style="${accStyle}${adminLocked ? "opacity:.8;" : ""}">
+      <details class="bd-acc" name="bdAcc" style="${accStyle}${adminLocked ? "opacity:.8;" : ""}">
         <summary style="${accSumStyle}"><span>▸ ⑤ 임대 유형 ON/OFF</span>${lockedBadge}</summary>
         <div style="display:grid;gap:4px;margin-top:10px;font-size:13px;">
           ${M ? M.renderExtendedModeCheckboxes(b.operating_profile, { cls: "bd-op-ext", disabled: adminLocked, minHeight: 36 }) : ""}
         </div>
       </details>
 
-      <details style="${accStyle}">
+      <details class="bd-acc" name="bdAcc" style="${accStyle}">
         <summary style="${accSumStyle}"><span>▸ ⑥ 업무 기능 선택</span><span class="bass-muted" style="font-size:12px;">끄면 화면 숨김 · 데이터 보존</span></summary>
         <div style="display:grid;gap:4px;margin-top:10px;font-size:13px;">
           ${((M && M.WORK_MODULES) || [
@@ -738,7 +738,7 @@
         </div>
       </details>
 
-      <details style="${accStyle}">
+      <details class="bd-acc" name="bdAcc" style="${accStyle}">
         <summary style="${accSumStyle}"><span>▸ ⑦ 건물 공용 운영 정보</span><span class="bass-muted" style="font-size:12px;">비번 · Wi-Fi · 연락처</span></summary>
         <div class="r3-grid" style="margin-top:10px;">
           <label class="r3-fld">공동현관 비밀번호<input id="bdCommonPwd" class="bass-input" value="${E(b.common_entrance_pwd || "")}" placeholder="예: #1004*"></label>
@@ -750,6 +750,13 @@
 
       <button id="bdSave" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:46px;margin-top:12px;">💾 건물 정보 전체 저장</button>`);
 
+    const accPanels = Array.from(document.querySelectorAll("details.bd-acc"));
+    accPanels.forEach((el) => {
+      el.addEventListener("toggle", () => {
+        if (!el.open) return;
+        accPanels.forEach((other) => { if (other !== el && other.open) other.open = false; });
+      });
+    });
     const syncBldgType = () => {
       const bt = ($m("bdBuildingType") && $m("bdBuildingType").value) || "";
       const mf = $m("bdMultifamily");
