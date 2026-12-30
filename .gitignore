@@ -59,3 +59,9 @@ docs/agent_board.md
 
 # 법인 임대 관리(rent3_corp) 운영 DB·첨부
 data/rent3_corp/
+
+# 셀프스터디2·스터디카페2 런타임 SQLite DB (기동 시 bootstrap()이 자동 생성·시드 — 추적 시 WAL 헤더 변경으로 자동업데이트 중단 방지)
+apps/selfstudy2/backend/data/*.db
+apps/selfstudy2/data/*.db
+apps/studycafe2/backend/data/*.db
+apps/studycafe2/data/*.db
