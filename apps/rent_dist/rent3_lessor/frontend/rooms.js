@@ -129,7 +129,7 @@
         ${allowUpload && (roomId || sorted.length) ? `
           <div style="padding:10px 12px;border-radius:10px;border:1px solid #93c5fd;background:#eff6ff;">
             <div style="font-weight:800;color:#1e3a8a;margin-bottom:4px;">③ 다운받은 PDF·캡처 사진 올려서 AI 분석하기</div>
-            <div style="font-size:11.5px;color:#1d4ed8;line-height:1.5;margin-bottom:6px;">💡 PDF 저장이 익숙하지 않다면 <strong>열람한 화면을 캡처(스크린샷)한 사진</strong>을 올려도 AI가 판독합니다.</div>
+            <div style="font-size:12px;color:#1d4ed8;line-height:1.5;margin-bottom:6px;">💡 PDF 저장이 익숙하지 않다면 <strong>열람한 화면을 캡처(스크린샷)한 사진</strong>을 올려도 AI가 판독합니다.</div>
             ${!roomId && sorted.length ? `
               <label class="bass-label">적용할 기준 호실</label>
               <select id="rgRoomPick" class="bass-select" style="margin-bottom:8px;">
@@ -1227,7 +1227,7 @@
           regWrap.innerHTML = `
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
               <div style="font-size:13px;font-weight:800;color:#1e3a8a;">📜 등재된 등기부등본 현황 일치 확인 (임대인 필수 서약)</div>
-              <button type="button" id="nrEditRegistryBtn" class="bass-btn bass-btn--sm" style="min-height:28px;font-size:11.5px;padding:2px 8px;">🔄 등기부 갱신</button>
+              <button type="button" id="nrEditRegistryBtn" class="bass-btn bass-btn--sm" style="min-height:28px;font-size:12px;padding:2px 8px;">🔄 등기부 갱신</button>
             </div>
             <div style="font-size:12.5px;color:#334155;line-height:1.55;margin-bottom:6px;">
               등재일: <strong>${verAt}</strong> · 소유자: <strong>${owner}</strong> · 근저당: <strong>${mortCnt}건 (${mortAmt}원)</strong> · 압류·신탁: <strong>${E(ri.seizure_or_trust || "없음")}</strong>

@@ -1,0 +1,133 @@
+/* shared_ui/r3_tokens.css — Rent3 통합 디자인 토큰 & 공통 유틸리티 컴포넌트
+ * 적용 대상: apps/rent_dist/*, apps/rent3_corp, apps/rent3_promo
+ * 불변식 준수: 최소 글자 크기 >= 12px (test_71), 모바일 터치 높이 >= 40px
+ */
+:root {
+  --r3-navy: #162d4c;
+  --r3-navy-2: #1f3a5f;
+  --r3-blue: #1d4ed8;
+  --r3-blue-2: #2563eb;
+  --r3-cyan: #0284c7;
+  --r3-bg: #f4f6fa;
+  --r3-surface: #ffffff;
+  --r3-surface-soft: #f8fafc;
+  --r3-border: #dbe3ee;
+  --r3-text: #0f172a;
+  --r3-muted: #475569;
+  --r3-ok: #15803d;
+  --r3-ok-bg: #ecfdf5;
+  --r3-warn: #b45309;
+  --r3-warn-bg: #fffbeb;
+  --r3-bad: #b91c1c;
+  --r3-bad-bg: #fef2f2;
+  --r3-radius: 12px;
+  --r3-radius-sm: 8px;
+  --r3-shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
+  --r3-shadow: 0 6px 20px rgba(15, 23, 42, 0.07);
+  --r3-font: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+
+.r3-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.r3-badge-ok { background: var(--r3-ok-bg); color: var(--r3-ok); border: 1px solid #bbf7d0; }
+.r3-badge-warn { background: var(--r3-warn-bg); color: var(--r3-warn); border: 1px solid #fde68a; }
+.r3-badge-bad { background: var(--r3-bad-bg); color: var(--r3-bad); border: 1px solid #fecaca; }
+.r3-badge-info { background: #eff6ff; color: var(--r3-blue); border: 1px solid #bfdbfe; }
+
+.r3-sync-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  margin: 0 0 14px;
+  border-radius: var(--r3-radius);
+  background: var(--r3-surface);
+  border: 1px solid var(--r3-border);
+  box-shadow: var(--r3-shadow-sm);
+  font-size: 13px;
+}
+.r3-sync-bar-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--r3-text);
+}
+
+.r3-tbl-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: var(--r3-radius-sm);
+  border: 1px solid var(--r3-border);
+  background: var(--r3-surface);
+  margin: 8px 0 14px;
+}
+
+.r3-empty {
+  text-align: center;
+  padding: 28px 16px;
+  color: var(--r3-muted);
+  font-size: 13.5px;
+  background: var(--r3-surface-soft);
+  border: 1px dashed var(--r3-border);
+  border-radius: var(--r3-radius);
+  margin: 10px 0;
+}
+
+.r3-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 32px 16px;
+  color: var(--r3-muted);
+  font-size: 14px;
+}
+.r3-spinner {
+  width: 18px;
+  height: 18px;
+  border: 2.5px solid #cbd5e1;
+  border-top-color: var(--r3-blue);
+  border-radius: 50%;
+  animation: r3spin 0.7s linear infinite;
+}
+@keyframes r3spin { to { transform: rotate(360deg); } }
+
+.r3-toast-host {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 99999;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(92vw, 480px);
+  pointer-events: none;
+}
+.r3-toast {
+  padding: 12px 16px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  font-weight: 600;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18);
+  pointer-events: auto;
+  animation: r3fadein 0.18s ease-out;
+}
+.r3-toast-ok { background: #065f46; color: #fff; }
+.r3-toast-warn { background: #92400e; color: #fff; }
+.r3-toast-bad { background: #991b1b; color: #fff; }
+.r3-toast-info { background: var(--r3-navy); color: #fff; }
+@keyframes r3fadein { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }

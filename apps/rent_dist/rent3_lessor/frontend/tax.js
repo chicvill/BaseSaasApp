@@ -458,9 +458,34 @@
       <div class="bass-card" style="margin-bottom:10px;padding:10px 12px;border-left:4px solid var(--warn, #f59e0b);background:rgba(245,158,11,0.08);font-size:13px;font-weight:700;">
         ${Bass.escapeHtml(disclaimerText)}
       </div>
+      <div id="corpSyncStrip" style="display:none;margin-bottom:10px;"></div>
       ${viewRow}
       ${yearRow}
       ${taxBody[S.taxView]}`;
+
+    if (S.CORP_ON) {
+      corpPolicy().then((pol) => {
+        const strip = document.getElementById("corpSyncStrip");
+        if (!strip || !pol || !pol.registered) return;
+        const ss = pol.sync_summary;
+        let badge = '<span class="r3-badge r3-badge-info">자동 연동 대기</span>';
+        let info = "법인 화면을 열면 수납·지출이 자동 반영됩니다.";
+        if (ss && ss.status === "OK") {
+          badge = ss.reconciled
+            ? '<span class="r3-badge r3-badge-ok">✅ 법인 장부 동기화 일치</span>'
+            : `<span class="r3-badge r3-badge-warn">⚠️ 점검 필요 (${Number(ss.issues_count || 0)}건)</span>`;
+          info = `최근 동기화 ${Bass.escapeHtml((ss.last_sync_at || "").replace("T", " "))}`;
+        } else if (ss && ss.status === "ERROR") {
+          badge = '<span class="r3-badge r3-badge-bad">❌ 동기화 확인 필요</span>';
+          info = "법인 화면에서 다시 동기화를 눌러 주세요.";
+        }
+        strip.style.display = "";
+        strip.innerHTML = `<div class="r3-sync-bar" style="margin:0;">
+          <div class="r3-sync-bar-meta"><strong>🏛️ 법인 장부 연동</strong> ${badge} <span class="bass-muted">${info}</span></div>
+          <a class="bass-btn bass-btn--sm" href="/rent3_corp/" style="min-height:36px;text-decoration:none;display:inline-flex;align-items:center;">🏛️ 법인 화면 열기 ↗</a>
+        </div>`;
+      }).catch(() => {});
+    }
 
     const on = (id, ev, fn2) => { const el = document.getElementById(id); if (el) el.addEventListener(ev, fn2); };
     on("taxYearSel", "change", (e) => { S.taxYear = Number(e.target.value); renderTaxTab(); });

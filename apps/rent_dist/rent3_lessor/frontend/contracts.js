@@ -410,7 +410,7 @@
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
               <strong>${Bass.escapeHtml(p.applicant_name)} (${Bass.escapeHtml(p.applicant_phone)})</strong>
               <span>
-                ${(p.status === "ONSITE_READY" && p.deposit_sent_at) ? `<span class="bass-badge bass-badge--warn" style="font-size:11.5px;margin-right:4px;">💸 계약금 송금 완료</span>` : ""}
+                ${(p.status === "ONSITE_READY" && p.deposit_sent_at) ? `<span class="bass-badge bass-badge--warn" style="font-size:12px;margin-right:4px;">💸 계약금 송금 완료</span>` : ""}
                 <span class="bass-badge ${st.cls}" style="font-size:12px;">${Bass.escapeHtml(st.lbl)}</span>
               </span>
             </div>
@@ -1682,13 +1682,13 @@
         <div style="padding:10px 12px;border-radius:10px;background:#eff6ff;border:1.5px solid #93c5fd;color:#1e3a8a;font-size:13px;line-height:1.6;margin-bottom:10px;">
           <div style="font-weight:800;margin-bottom:2px;">🛋️ 임차인 옵션 · 시설 상태 의견</div>
           <div>${E(rn.tenant_option_opinion || "현 상태 이상 없음 (기존 옵션·시설 그대로 연장)")}</div>
-          ${opts.length ? `<div style="margin-top:4px;font-size:11.5px;color:#475569;">호실 옵션: ${E(opts.join(", "))}</div>` : ""}
+          ${opts.length ? `<div style="margin-top:4px;font-size:12px;color:#475569;">호실 옵션: ${E(opts.join(", "))}</div>` : ""}
         </div>
         <div style="padding:10px 12px;border-radius:10px;background:#f8fafc;border:1.5px solid #cbd5e1;font-size:12.5px;line-height:1.55;margin-bottom:12px;">
           <div style="font-weight:800;color:#0f172a;margin-bottom:6px;">💳 수납 · 환불 계좌 최종 확인 및 수정</div>
           <label class="r3-fld" style="margin-bottom:6px;">임차료 수납 계좌 (임대인)<input id="raLessorAcct" class="bass-input" value="${E(rn.lessor_account || (S.dash && S.dash.lessor && S.dash.lessor.account_number) || "")}" placeholder="예: 국민 123456-01-789012 홍길동"></label>
           <label class="r3-fld">보증금 환불 계좌 (임차인 확인·제출분)<input id="raRefundAcct" class="bass-input" value="${E(rn.tenant_refund_account || "")}" placeholder="예: 신한 110-123-456789 홍길동"></label>
-          <div style="font-size:11.5px;color:#64748b;margin-top:4px;">위 계좌가 연장 계약서 PDF에 그대로 기재되며 임차인 정보에도 반영됩니다.</div>
+          <div style="font-size:12px;color:#64748b;margin-top:4px;">위 계좌가 연장 계약서 PDF에 그대로 기재되며 임차인 정보에도 반영됩니다.</div>
         </div>
         <label style="display:flex;gap:8px;align-items:flex-start;padding:9px 10px;border-radius:10px;border:1px solid #cbd5e1;margin-bottom:8px;cursor:pointer;font-size:13px;">
           <input type="checkbox" id="raChkReg" style="margin-top:3px;width:17px;height:17px;flex:none;">
@@ -2112,7 +2112,7 @@
             <label class="r3-fld">임차료 수납 계좌 (임대인)<input id="rnLessorAcct" class="bass-input" value="${E(lessorAcct0)}" placeholder="예: 국민 123456-01-789012 홍길동"></label>
             <label class="r3-fld">보증금 환불 계좌 (임차인)<input id="rnRefundAcct" class="bass-input" value="${E(refundAcct0)}" placeholder="예: 신한 110-123-456789 홍길동"></label>
           </div>
-          <div style="font-size:11.5px;color:#64748b;margin-top:4px;">임차인도 연장 서명 화면에서 본인 보증금 환불 계좌를 직접 확인·수정할 수 있습니다.</div>
+          <div style="font-size:12px;color:#64748b;margin-top:4px;">임차인도 연장 서명 화면에서 본인 보증금 환불 계좌를 직접 확인·수정할 수 있습니다.</div>
         </div>
         <label class="r3-fld" style="margin-top:8px;">연장 안내 메모 (선택)<input id="rnNote" class="bass-input" value="${E((ec && ec.renewal_note) || "")}" placeholder="예: 기존 조건 유지 또는 5% 이내 조정 연장 안내"></label>
         <div style="display:grid;gap:8px;margin-top:12px;">

@@ -45,27 +45,27 @@
     document.getElementById("apLater").onclick = () => { sessionStorage.removeItem(LINK); open("지출"); };
   }
   window.r3Approve = (expenseId) => approvalForm({ expense_id: expenseId });
+  const toast = (m, lv) => (window.r3CorpToast ? window.r3CorpToast(m, lv) : undefined);
+  const enhanceMainDom = () => (window.r3EnhanceCorpDom ? window.r3EnhanceCorpDom() : undefined);
+  const renderSyncBar = (sync) => (window.r3RenderSyncBar ? window.r3RenderSyncBar(sync) : "");
+
   window.r3OpenExpReceipt = async (src, outlayId, fileId, filename) => {
     const urlPath = src === "rent3"
       ? "/api/expense-receipts/rent3/" + encodeURIComponent(outlayId) + "/" + encodeURIComponent(fileId)
       : "/api/expense-approvals/file/" + encodeURIComponent(fileId);
     const res = await fetch(U(urlPath), { headers: { Authorization: "Bearer " + T } });
-    if (!res.ok) { alert("영수증 파일을 열 수 없습니다."); return; }
+    if (!res.ok) { toast("영수증 파일을 열 수 없습니다.", "bad"); return; }
     const url = URL.createObjectURL(await res.blob());
     const w = window.open(url, "_blank", "noopener");
     if (!w) { const a = document.createElement("a"); a.href = url; a.download = filename || "receipt"; a.click(); }
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   };
-  // 모바일·가독성 보강 스타일 & 헤더 '임대인 화면' 복귀 버튼 주입
-  const st = document.createElement("style");
-  st.textContent = "nav button,button.act,input,select,textarea{font-size:13.5px}button.act{min-height:34px;border:1px solid #cbd5e1;background:#fff;border-radius:6px}button.act:hover{background:#f1f5f9}.r3-tbl-wrap{overflow-x:auto;margin:6px 0}.r3-guide{background:#f8fafc;border:1px solid #cbd5e1;border-left:4px solid #1f3a5f;border-radius:6px;padding:8px 12px;margin:6px 0 10px;font-size:13px;line-height:1.6}.r3-cal-detail{background:#f8fafc;font-size:13px;line-height:1.65;padding:10px 12px}";
-  document.head.appendChild(st);
+  // 헤더 '임대인 화면' 복귀 및 안심 허브 바로가기 버튼 주입 (스타일은 corp_theme.css에서 제공)
   const hdrSpan = document.querySelector("header span");
   if (hdrSpan && !document.getElementById("r3GoLessor")) {
     const backBtn = document.createElement("button");
     backBtn.id = "r3GoLessor";
     backBtn.textContent = "🏢 임대인 화면";
-    backBtn.style.cssText = "margin-right:8px;padding:4px 10px;border-radius:6px;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.15);color:#fff;cursor:pointer;font-size:13px";
     backBtn.onclick = async () => {
       try {
         const l = await api("/api/rent3");
@@ -587,15 +587,40 @@
     const el = document.getElementById("calStep_" + idx);
     if (el) el.style.display = el.style.display === "none" ? "" : "none";
   };
+  // ---- 동기화 이력 화면 연동 (UI 로직은 frontend/corp_sync_ui.js 모듈로 분리) ----
+  const baseImport = SCREENS["자료 가져오기"];
+  if (baseImport) {
+    SCREENS["자료 가져오기"] = async () => {
+      const [baseHtml, sync] = await Promise.all([
+        baseImport(),
+        api("/api/sync/status").catch(() => null),
+      ]);
+      const hist = (sync && sync.history) || [];
+      const histHtml = "<h4>📋 최근 동기화 이력 (최대 10건)</h4>"
+        + (hist.length
+          ? tbl([
+              ["시각", (r) => (r.finished_at || "").replace("T", " ")],
+              ["유형", (r) => r.trigger === "auto-sync" ? "자동" : r.trigger],
+              ["상태", (r) => r.status === "OK" ? (r.reconciled ? "정상(일치)" : "점검(" + r.issues_count + "건)") : r.status],
+              ["풀 해시", (r) => r.pool_hash || "-"],
+              ["수납 합계", (r) => r.payments_total, 1],
+              ["비고", (r) => r.error_message || ""],
+            ], hist)
+          : '<div class="r3-empty">아직 동기화 이력이 없습니다.</div>');
+      return renderSyncBar(sync) + baseHtml + histHtml;
+    };
+  }
+
   const baseDash = SCREENS["대시보드"];
   SCREENS["대시보드"] = async () => {
     const yr = new Date().getFullYear();
     const canAmt = Boolean(ME && ME.can && ME.can.view_amount);
-    const [baseHtml, cal, dep, orev] = await Promise.all([
+    const [baseHtml, cal, dep, orev, sync] = await Promise.all([
       baseDash(),
       api("/api/tax-calendar").catch(() => ({ items: [] })),
       canAmt ? api("/api/deposits?year=" + yr).catch(() => null) : Promise.resolve(null),
       canAmt ? api("/api/other-revenues?year=" + yr).catch(() => null) : Promise.resolve(null),
+      api("/api/sync/status").catch(() => null),
     ]);
     const extraCards = (dep ? "<div class=card>보증금 부채 잔액<br><b>" + won(dep.totals.ledger_balance) + "</b>"
       + (dep.totals.unrecorded_count ? "<br><span class=warn style='font-size:12px'>미기입 계약 " + dep.totals.unrecorded_count + "건</span>" : "") + "</div>" : "")
@@ -615,7 +640,7 @@
                 + "</td></tr>" : "");
           }).join("") + "</table></div>"
         : "<p class=note>다가오는 세무·지배구조 일정이 없습니다.</p>");
-    return baseHtml + (extraCards ? "<div style='margin-top:4px'>" + extraCards + "</div>" : "") + calHtml;
+    return renderSyncBar(sync) + baseHtml + (extraCards ? "<div style='margin-top:4px'>" + extraCards + "</div>" : "") + calHtml;
   };
 
   // ---- 4) 기타매출 (SW · PC 판매 · 용역 등 임대 외 매출) ----
@@ -807,11 +832,12 @@
   window.r3DlFullPkg = async () => {
     const [s, e] = rptRange(RPT_YEAR, RPT_Q);
     const r = await fetch(U("/api/package-full?start=" + s + "&end=" + e), { headers: { Authorization: "Bearer " + T } });
-    if (!r.ok) { alert((await r.json().catch(() => ({}))).detail || "내려받지 못했습니다."); return; }
+    if (!r.ok) { r3CorpToast((await r.json().catch(() => ({}))).detail || "내려받지 못했습니다.", "bad"); return; }
     const a = document.createElement("a");
     a.href = URL.createObjectURL(await r.blob());
     a.download = "세무사자료_" + s + "_" + e + ".zip";
     a.click();
+    r3CorpToast("세무사 자료 ZIP 내려받기를 시작했습니다.", "ok");
   };
   SCREENS["보고"] = async () => {
     const [sYm, eYm] = rptRange(RPT_YEAR, RPT_Q);
@@ -885,10 +911,12 @@
       if (!link.approval_id) return approvalForm(link);
       sessionStorage.removeItem(LINK);             // 미리 받은 결재는 바로 연결한다
       return api("/api/expense-approvals", { method: "POST", body: JSON.stringify(link) })
-        .then(() => open("지출"), async (e) => { await open("지출"); alert(e); });
+        .then(() => open("지출").then(enhanceMainDom), async (e) => { await open("지출"); enhanceMainDom(); r3CorpToast(e, "bad"); });
     }
     const back = sessionStorage.getItem(SCREEN);
     if (back && ME && !ME.must_change) { sessionStorage.removeItem(SCREEN); name = back; }
-    return open(name, forced);
+    const main = document.getElementById("main");
+    if (main) main.innerHTML = '<div class="r3-loading"><span class="r3-spinner"></span><span>불러오는 중...</span></div>';
+    return Promise.resolve(open(name, forced)).then((res) => { enhanceMainDom(); return res; });
   };
 })();

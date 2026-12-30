@@ -84,9 +84,92 @@ def ensure_ext_tables(store) -> None:
             note TEXT NOT NULL DEFAULT '',
             UNIQUE(entity_id, ym)
         );
+        CREATE TABLE IF NOT EXISTS sync_runs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            entity_id TEXT NOT NULL,
+            trigger TEXT NOT NULL DEFAULT 'auto-sync',
+            started_at TEXT NOT NULL,
+            finished_at TEXT NOT NULL,
+            status TEXT NOT NULL,
+            pool_hash TEXT NOT NULL DEFAULT '',
+            payments_total INTEGER NOT NULL DEFAULT 0,
+            reconciled INTEGER NOT NULL DEFAULT 1,
+            issues_count INTEGER NOT NULL DEFAULT 0,
+            error_message TEXT NOT NULL DEFAULT ''
+        );
+        CREATE INDEX IF NOT EXISTS ix_sync_runs_entity ON sync_runs(entity_id, id DESC);
         """
     )
     store.db.commit()
+
+
+def record_sync_run(
+    store,
+    entity_id: str,
+    trigger: str,
+    started_at: str,
+    status: str,
+    pool_hash: str = "",
+    summary: Optional[Dict[str, Any]] = None,
+    issues_count: int = 0,
+    error_message: str = "",
+) -> None:
+    """Rent3 JSON Pool -> 법인 SQLite 동기화 실행 이력을 기록한다."""
+    finished_at = datetime.now().isoformat(timespec="seconds")
+    s = summary or {}
+    try:
+        store.db.execute(
+            "INSERT INTO sync_runs (entity_id,trigger,started_at,finished_at,status,pool_hash,payments_total,reconciled,issues_count,error_message) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (
+                entity_id,
+                (trigger or "auto-sync")[:30],
+                started_at,
+                finished_at,
+                status[:20],
+                (pool_hash or "")[:32],
+                int(s.get("payments_total") or 0),
+                1 if s.get("reconciled", True) else 0,
+                int(issues_count or 0),
+                (error_message or "")[:300],
+            ),
+        )
+        # 법인당 최근 100건만 보존해 장기 운영 시 DB 비대화 방지
+        store.db.execute(
+            "DELETE FROM sync_runs WHERE entity_id=? AND id NOT IN "
+            "(SELECT id FROM sync_runs WHERE entity_id=? ORDER BY id DESC LIMIT 100)",
+            (entity_id, entity_id),
+        )
+        store.db.commit()
+    except Exception:
+        pass
+
+
+def list_sync_runs(store, entity_id: str, limit: int = 10) -> List[Dict[str, Any]]:
+    """해당 법인의 최근 동기화 실행 이력(최신순)을 반환한다."""
+    try:
+        rows = store.db.execute(
+            "SELECT id, trigger, started_at, finished_at, status, pool_hash, payments_total, reconciled, issues_count, error_message "
+            "FROM sync_runs WHERE entity_id=? ORDER BY id DESC LIMIT ?",
+            (entity_id, max(1, min(int(limit), 50))),
+        ).fetchall()
+        return [
+            {
+                "id": r["id"],
+                "trigger": r["trigger"],
+                "started_at": r["started_at"],
+                "finished_at": r["finished_at"],
+                "status": r["status"],
+                "pool_hash": r["pool_hash"],
+                "payments_total": r["payments_total"],
+                "reconciled": bool(r["reconciled"]),
+                "issues_count": r["issues_count"],
+                "error_message": r["error_message"],
+            }
+            for r in rows
+        ]
+    except Exception:
+        return []
 
 
 def _valid_date(s: str, label: str = "일자") -> str:

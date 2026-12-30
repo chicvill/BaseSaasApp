@@ -195,6 +195,7 @@ class Rent3CorpApp(BaseSaaSApp):
         self.store: Any = None
         self._synced = {}                       # 법인ID → 마지막으로 가져온 Rent3 파일 상태
         self._pay_lock = threading.Lock()       # '지급 완료'를 두 번 눌러도 지출은 한 건
+        self._tiers_cache: list | None = None   # approval_rules.json 메모리 캐시
 
     def on_startup(self) -> None:
         if self.store is not None:             # get_router 가 먼저 불렀으면 다시 하지 않는다
@@ -208,12 +209,26 @@ class Rent3CorpApp(BaseSaaSApp):
             "outlay_id TEXT NOT NULL DEFAULT '')")
         self.store.db.commit()
         corp_ext.ensure_ext_tables(self.store)
-        # 법인 화면에 Rent3 연동 설정을 주입해 내보낸다(원본 화면은 단독 실행 그대로 유지).
+        # 법인 화면에 Rent3 연동 설정 + 공통 디자인 토큰·현대화 CSS·동기화 UI 모듈을 주입해 내보낸다.
+        fe_dir = HERE / "frontend"
+        theme_src = fe_dir / "corp_theme.css"
+        if not theme_src.is_file():
+            theme_src = HERE / "corp_theme.css"
+        if theme_src.is_file():
+            shutil.copyfile(theme_src, Path(self.web_dir) / "corp_theme.css")
+        sync_ui_src = fe_dir / "corp_sync_ui.js"
+        if sync_ui_src.is_file():
+            shutil.copyfile(sync_ui_src, Path(self.web_dir) / "corp_sync_ui.js")
         html = (CORP_HOME / "web" / "index.html").read_text(encoding="utf-8")
         for old, new in SCREEN_WORDS:
             html = html.replace(old, new)
-        flags = f"<script>window.RENT3_CORP_API='{API_BASE}';window.RENT3_CORP_SSO=true;</script>"
-        handoff = "<script>" + (HERE / "handoff.js").read_text(encoding="utf-8") + "</script>"
+        flags = (
+            '<link rel="stylesheet" href="/shared/ui/r3_tokens.css">'
+            '<link rel="stylesheet" href="/rent3_corp/corp_theme.css">'
+            f"<script>window.RENT3_CORP_API='{API_BASE}';window.RENT3_CORP_SSO=true;</script>"
+        )
+        sync_ui_tag = '<script src="/rent3_corp/corp_sync_ui.js"></script>' if sync_ui_src.is_file() else ""
+        handoff = sync_ui_tag + "<script>" + (HERE / "handoff.js").read_text(encoding="utf-8") + "</script>"
         html = html.replace("<head>", "<head>" + flags, 1).replace("</body>", handoff + "</body>", 1)
         (Path(self.web_dir) / "index.html").write_text(html, encoding="utf-8")
 
@@ -227,27 +242,73 @@ class Rent3CorpApp(BaseSaaSApp):
     def _linked_entities(self):
         return self.store.db.execute("SELECT id, source_ref FROM entities").fetchall()
 
+    def _pool_stamp_and_hash(self, pool_dir: str) -> tuple[tuple, str]:
+        stamp = tuple((p.stat().st_mtime_ns, p.stat().st_size) if p.is_file() else None
+                      for p in (Path(pool_dir) / n for n in POOL_FILES))
+        pool_hash = hashlib.sha256(repr(stamp).encode("utf-8")).hexdigest()[:12]
+        return stamp, pool_hash
+
+    def _run_sync_one(self, eid: str, source_ref: str, pool_dir: str, trigger: str = "auto-sync") -> dict:
+        stamp, pool_hash = self._pool_stamp_and_hash(pool_dir)
+        started_at = datetime.now().isoformat(timespec="seconds")
+        try:
+            res = rent3_sync.sync(self.store, eid, pool_dir, trigger, started_at)
+            self._synced[eid] = stamp
+            summary = res.get("summary") if isinstance(res, dict) else {}
+            issues = res.get("issues") if isinstance(res, dict) else []
+            corp_ext.record_sync_run(
+                self.store, eid, trigger, started_at, "OK",
+                pool_hash=pool_hash, summary=summary, issues_count=len(issues or []),
+            )
+            return {"status": "OK", "pool_hash": pool_hash, "summary": summary, "issues_count": len(issues or [])}
+        except ValueError as exc:
+            if "계약이 없습니다" in str(exc):
+                self._synced[eid] = stamp
+                log.info("Rent3 자동 가져오기 대기(계약 없음): %s (%s)", eid, source_ref)
+                corp_ext.record_sync_run(
+                    self.store, eid, trigger, started_at, "WAITING",
+                    pool_hash=pool_hash, error_message=str(exc),
+                )
+                return {"status": "WAITING", "pool_hash": pool_hash, "error_message": str(exc)}
+            log.exception("Rent3 자동 가져오기 실패: %s", eid)
+            corp_ext.record_sync_run(
+                self.store, eid, trigger, started_at, "ERROR",
+                pool_hash=pool_hash, error_message=str(exc),
+            )
+            return {"status": "ERROR", "pool_hash": pool_hash, "error_message": str(exc)}
+        except Exception as exc:
+            log.exception("Rent3 자동 가져오기 실패: %s", eid)
+            corp_ext.record_sync_run(
+                self.store, eid, trigger, started_at, "ERROR",
+                pool_hash=pool_hash, error_message=f"{type(exc).__name__}: {exc}",
+            )
+            return {"status": "ERROR", "pool_hash": pool_hash, "error_message": str(exc)}
+
     def auto_sync(self) -> None:
         pool_dir = self._rent3_pool_dir()
         if not pool_dir:
             return
-        stamp = tuple((p.stat().st_mtime_ns, p.stat().st_size) if p.is_file() else None
-                      for p in (Path(pool_dir) / n for n in POOL_FILES))
+        stamp, _ = self._pool_stamp_and_hash(pool_dir)
         for e in self._linked_entities():
             if not (e["source_ref"] or "").strip() or self._synced.get(e["id"]) == stamp:
                 continue
-            try:
-                rent3_sync.sync(self.store, e["id"], pool_dir, "auto-sync", datetime.now().isoformat(timespec="seconds"))
-                self._synced[e["id"]] = stamp
-            except ValueError as exc:
-                # 계약이 아직 0건인 신규 지점은 파일이 바뀔 때까지 반복 에러 로그를 쌓지 않는다
-                if "계약이 없습니다" in str(exc):
-                    self._synced[e["id"]] = stamp
-                    log.info("Rent3 자동 가져오기 대기(계약 없음): %s (%s)", e["id"], e["source_ref"])
-                else:
-                    log.exception("Rent3 자동 가져오기 실패: %s", e["id"])
-            except Exception:                  # 가져오기가 실패해도 법인 화면은 열린다(다음 요청에 다시 시도)
-                log.exception("Rent3 자동 가져오기 실패: %s", e["id"])
+            self._run_sync_one(e["id"], e["source_ref"], pool_dir, trigger="auto-sync")
+
+    def sync_status_for(self, eid: str) -> dict:
+        pool_dir = self._rent3_pool_dir()
+        ent = self.store.db.execute("SELECT source_ref FROM entities WHERE id=?", (eid,)).fetchone()
+        branch = str((ent["source_ref"] if ent else "") or "").strip()
+        runs = corp_ext.list_sync_runs(self.store, eid, limit=10)
+        cur_hash = self._pool_stamp_and_hash(pool_dir)[1] if pool_dir else ""
+        last_run = runs[0] if runs else None
+        return {
+            "enabled": bool(pool_dir),
+            "branch": branch,
+            "current_pool_hash": cur_hash,
+            "up_to_date": bool(last_run and cur_hash and last_run.get("pool_hash") == cur_hash and last_run.get("status") == "OK"),
+            "last_run": last_run,
+            "history": runs,
+        }
 
     async def _rent3_gate(self, request: Request) -> None:
         auth_hdr = request.headers.get("authorization", "")
@@ -299,7 +360,9 @@ class Rent3CorpApp(BaseSaaSApp):
         return {"threshold": threshold, "items": items}
 
     def _tiers(self):
-        return json.loads((CORP_HOME / "config" / "approval_rules.json").read_text(encoding="utf-8"))["expense_tiers"]
+        if self._tiers_cache is None:
+            self._tiers_cache = json.loads((CORP_HOME / "config" / "approval_rules.json").read_text(encoding="utf-8"))["expense_tiers"]
+        return self._tiers_cache
 
     def link_expense_approval(self, user, expense_id: str, approval_id=None, auto: bool = False) -> dict:
         eid, name, role = user["entity_id"], user["username"], user["role"]
@@ -392,7 +455,18 @@ class Rent3CorpApp(BaseSaaSApp):
                                        "AND l.external_user=? AND u.entity_id=? AND u.active=1",
                                        (claims.get("u"), ent["id"] if ent else "")).fetchone()
         threshold = next((t["min"] for t in self._tiers() if t["steps"]), None)
-        return {"registered": bool(ent), "linked": bool(linked), "threshold": threshold}
+        sync_summary = None
+        if ent:
+            runs = corp_ext.list_sync_runs(self.store, ent["id"], limit=1)
+            if runs:
+                r0 = runs[0]
+                sync_summary = {
+                    "last_sync_at": r0["finished_at"],
+                    "status": r0["status"],
+                    "reconciled": r0["reconciled"],
+                    "issues_count": r0["issues_count"],
+                }
+        return {"registered": bool(ent), "linked": bool(linked), "threshold": threshold, "sync_summary": sync_summary}
 
     def _request_row(self, user, request_id: int):
         r = self.store.db.execute("SELECT q.*, a.status, a.reject_reason FROM expense_requests q JOIN approvals a ON a.id=q.approval_id "
@@ -1122,6 +1196,25 @@ class Rent3CorpApp(BaseSaaSApp):
         @router.get("/tax-calendar", dependencies=[Depends(self._rent3_gate)])
         async def corp_tax_calendar(u=Depends(self._user)):
             return corp_ext.tax_calendar(self.store, u["entity_id"], date.today())
+
+        # ---- 9) Rent3 ↔ 법인 동기화 상태·이력 및 수동 재시도 ----
+        @router.get("/sync/status")
+        async def corp_sync_status(u=Depends(self._user)):
+            return self.sync_status_for(u["entity_id"])
+
+        @router.post("/sync/retry")
+        async def corp_sync_retry(u=Depends(self._user)):
+            pool_dir = self._rent3_pool_dir()
+            if not pool_dir:
+                raise HTTPException(409, "서버에 임대 관리 데이터 폴더가 설정되지 않았습니다.")
+            eid = u["entity_id"]
+            ent = self.store.db.execute("SELECT source_ref FROM entities WHERE id=?", (eid,)).fetchone()
+            branch = str((ent["source_ref"] if ent else "") or "").strip()
+            if not branch:
+                raise HTTPException(409, "이 법인에 연결된 임대 관리 지점이 없습니다.")
+            self._synced.pop(eid, None)
+            res = self._run_sync_one(eid, branch, pool_dir, trigger=f"manual:{u['username']}")
+            return {**res, "sync": self.sync_status_for(eid)}
 
         self.register_notices()
 

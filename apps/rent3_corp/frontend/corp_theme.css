@@ -1,0 +1,295 @@
+/* apps/rent3_corp/corp_theme.css — 법인 임대 관리 현대화 테마 (shared_ui/r3_tokens.css 기반) */
+* { box-sizing: border-box; }
+
+body {
+  font-family: var(--r3-font);
+  margin: 0;
+  background: var(--r3-bg);
+  color: var(--r3-text);
+  line-height: 1.55;
+  font-size: 14px;
+}
+
+/* 헤더 */
+header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: linear-gradient(135deg, var(--r3-navy) 0%, var(--r3-navy-2) 60%, #244b7a 100%);
+  color: #fff;
+  padding: 12px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.15);
+}
+header b#title {
+  font-size: 17px;
+  letter-spacing: -0.02em;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+header > span {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+header button {
+  min-height: 34px;
+  padding: 5px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+header button:hover { background: rgba(255, 255, 255, 0.25); }
+
+/* 상단 업무 탭 내비게이션 */
+nav#nav {
+  position: sticky;
+  top: 56px;
+  z-index: 90;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 20px;
+  background: var(--r3-surface);
+  border-bottom: 1px solid var(--r3-border);
+  box-shadow: var(--r3-shadow-sm);
+}
+nav#nav button {
+  border: 1px solid transparent;
+  background: #f1f5f9;
+  color: #334155;
+  padding: 7px 13px;
+  min-height: 36px;
+  border-radius: 999px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+nav#nav button:hover {
+  background: #e2e8f0;
+  color: var(--r3-navy);
+}
+nav#nav button.on {
+  background: var(--r3-blue);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(29, 78, 216, 0.25);
+}
+
+/* 메인 컨테이너 */
+main#main {
+  padding: 20px;
+  max-width: 1180px;
+  margin: 0 auto 48px;
+}
+main#main h3, main#main h4 {
+  color: var(--r3-navy);
+  margin: 20px 0 10px;
+  font-size: 15.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+main#main h4:first-child { margin-top: 4px; }
+
+/* KPI 및 요약 카드 */
+.card {
+  background: var(--r3-surface);
+  border: 1px solid var(--r3-border);
+  border-radius: var(--r3-radius);
+  padding: 14px 18px;
+  margin: 0 10px 10px 0;
+  display: inline-block;
+  min-width: 168px;
+  vertical-align: top;
+  box-shadow: var(--r3-shadow-sm);
+  font-size: 13px;
+  color: var(--r3-muted);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.card:hover {
+  box-shadow: var(--r3-shadow);
+}
+.card b {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 17px;
+  color: var(--r3-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 표 (숫자 우측 정렬 & 탭률러 숫자) */
+table {
+  border-collapse: collapse;
+  width: 100%;
+  background: var(--r3-surface);
+  font-size: 13.5px;
+}
+.r3-tbl-wrap table {
+  border: 0;
+}
+th, td {
+  border-bottom: 1px solid #e2e8f0;
+  border-right: 1px solid #f1f5f9;
+  padding: 9px 11px;
+  text-align: left;
+  vertical-align: middle;
+}
+th:last-child, td:last-child { border-right: 0; }
+th {
+  background: #f1f5f9;
+  color: #334155;
+  font-weight: 700;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+tbody tr:nth-child(even) td, tr:nth-child(even) td { background: #fafcff; }
+tbody tr:hover td, tr:hover td { background: #eff6ff; }
+td.n {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 입력 폼 & 버튼 */
+input, select, textarea {
+  font-family: var(--r3-font);
+  font-size: 13.5px;
+  padding: 7px 10px;
+  margin: 3px 4px 3px 0;
+  min-height: 36px;
+  border: 1px solid #cbd5e1;
+  border-radius: var(--r3-radius-sm);
+  background: #fff;
+  color: var(--r3-text);
+}
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: var(--r3-blue-2);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+button.act {
+  min-height: 36px;
+  padding: 6px 13px;
+  margin: 3px 4px 3px 0;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: var(--r3-navy);
+  border-radius: var(--r3-radius-sm);
+  font-family: var(--r3-font);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+button.act:hover {
+  background: #eff6ff;
+  border-color: var(--r3-blue-2);
+  color: var(--r3-blue);
+}
+button.act:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 상태 텍스트 & 가이드 */
+.ok { color: var(--r3-ok); font-weight: 700; }
+.warn { color: var(--r3-warn); font-weight: 700; }
+.bad { color: var(--r3-bad); font-weight: 700; }
+.note { color: var(--r3-muted); font-size: 13px; line-height: 1.55; }
+.r3-guide {
+  background: #f8fafc;
+  border: 1px solid var(--r3-border);
+  border-left: 4px solid var(--r3-blue);
+  border-radius: var(--r3-radius-sm);
+  padding: 10px 14px;
+  margin: 8px 0 12px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.r3-cal-detail {
+  background: #f8fafc;
+  font-size: 13px;
+  line-height: 1.65;
+  padding: 10px 12px;
+}
+
+/* 로그인 박스 */
+#login {
+  max-width: 380px;
+  margin: 72px auto;
+  background: var(--r3-surface);
+  padding: 30px 26px;
+  border-radius: 16px;
+  border: 1px solid var(--r3-border);
+  box-shadow: var(--r3-shadow);
+}
+#login h3 {
+  margin: 0 0 18px;
+  font-size: 20px;
+  color: var(--r3-navy);
+}
+#login input {
+  width: 100%;
+  min-height: 42px;
+  margin: 0 0 10px;
+}
+#login button.act {
+  width: 100%;
+  min-height: 44px;
+  background: var(--r3-blue);
+  border-color: var(--r3-blue);
+  color: #fff;
+  font-size: 14.5px;
+  margin-top: 6px;
+}
+#login button.act:hover {
+  background: #1e40af;
+  color: #fff;
+}
+
+/* 모바일 반응형 */
+@media (max-width: 768px) {
+  header { padding: 10px 12px; }
+  header b#title { font-size: 15px; }
+  nav#nav {
+    top: auto;
+    position: relative;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 8px 12px;
+    gap: 6px;
+  }
+  nav#nav button {
+    min-height: 40px;
+    padding: 8px 14px;
+    flex-shrink: 0;
+  }
+  main#main { padding: 12px; }
+  .card {
+    display: block;
+    width: 100%;
+    margin: 0 0 8px;
+  }
+  button.act, input, select {
+    min-height: 40px;
+    font-size: 14px;
+  }
+  #login {
+    margin: 28px 14px;
+    padding: 24px 18px;
+  }
+}

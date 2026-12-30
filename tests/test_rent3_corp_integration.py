@@ -1181,6 +1181,56 @@ class TestRent3CorpIntegration(unittest.TestCase):
         for needle in ('fetchModesOverview("co_ownership")', 'fetchModesOverview("commercial")', "btnCoAdd", "addDaysIso"):
             self.assertIn(needle, ui_js, needle)
 
+    def test_z23_unified_ui_tokens_corp_theme_and_sync_history(self):
+        """Phase 1~4: 공통 토큰(r3_tokens.css), 법인 현대화 테마/동기화 UI 모듈 분리, 동기화 이력·재시도 API 검증."""
+        # 1) 정적 CSS·JS 모듈이 web_dir에 배치되고 index.html에 링크됨
+        self.assertTrue(os.path.isfile(os.path.join(self.corp.web_dir, "corp_theme.css")))
+        self.assertTrue(os.path.isfile(os.path.join(self.corp.web_dir, "corp_sync_ui.js")))
+        with open(os.path.join(self.corp.web_dir, "index.html"), encoding="utf-8") as f:
+            html = f.read()
+        self.assertIn("/shared/ui/r3_tokens.css", html)
+        self.assertIn("/rent3_corp/corp_theme.css", html)
+        self.assertIn("/rent3_corp/corp_sync_ui.js", html)
+
+        # 2) 3개 앱 패밀리(rent_dist · rent3_corp · rent3_promo) 모두 공통 토큰 링크
+        for rel in (
+            "apps/rent3_promo/frontend/index.html",
+            "apps/rent_dist/rent3_lessor/frontend/index.html",
+            "apps/rent_dist/rent3_tenant/frontend/index.html",
+            "apps/rent_dist/rent3_contract/frontend/index.html",
+        ):
+            with open(rel, encoding="utf-8") as f:
+                self.assertIn("/shared/ui/r3_tokens.css", f.read(), rel)
+
+        # 3) 동기화 상태 조회 및 수동 재시도 API + sync_runs 이력 누적
+        st0 = self.c.get("/api/rent3_corp/sync/status", headers=self.h)
+        self.assertEqual(st0.status_code, 200, st0.text)
+        body0 = st0.json()
+        self.assertTrue(body0["enabled"])
+        self.assertEqual(body0["branch"], "main")
+        self.assertTrue(bool(body0["current_pool_hash"]))
+
+        rt = self.c.post("/api/rent3_corp/sync/retry", headers=self.h)
+        self.assertEqual(rt.status_code, 200, rt.text)
+        rt_body = rt.json()
+        self.assertEqual(rt_body["status"], "OK")
+        self.assertGreaterEqual(len(rt_body["sync"]["history"]), 1)
+        self.assertEqual(rt_body["sync"]["last_run"]["trigger"], "manual:boss")
+        self.assertTrue(rt_body["sync"]["up_to_date"])
+
+        # 4) 임대인 세무 탭용 expense-policy에 sync_summary 포함 확인
+        from apps.rent_dist._rent3_core import Lessor
+        from apps.rent_dist._rent3_core.authz import issue_claims_token
+
+        lessor = Lessor.first(branch="main")
+        ltok = issue_claims_token(f"lessor:{lessor.id}", "lessor", "main")
+        pol = self.c.get("/api/rent3_corp/expense-policy?branch=main", headers={"Authorization": f"Bearer {ltok}"})
+        self.assertEqual(pol.status_code, 200, pol.text)
+        pdata = pol.json()
+        self.assertTrue(pdata["registered"])
+        self.assertIsNotNone(pdata.get("sync_summary"))
+        self.assertEqual(pdata["sync_summary"]["status"], "OK")
+
 
 if __name__ == "__main__":
     unittest.main()

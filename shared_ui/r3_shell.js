@@ -324,7 +324,7 @@
           if (bBox) {
             var bPrefix = d.building_name ? esc(d.building_name) + " " : "";
             bBox.innerHTML =
-              (NEXT_SESSION ? '<div style="display:inline-block;padding:3px 8px;border-radius:999px;background:#dbeafe;color:#1d4ed8;font-size:11.5px;font-weight:800;margin-bottom:6px;">🤝 연장 재계약 안내 · 회원가입 완료 즉시 연장 계약방으로 이동합니다</div><br>' : "") +
+              (NEXT_SESSION ? '<div style="display:inline-block;padding:3px 8px;border-radius:999px;background:#dbeafe;color:#1d4ed8;font-size:12px;font-weight:800;margin-bottom:6px;">🤝 연장 재계약 안내 · 회원가입 완료 즉시 연장 계약방으로 이동합니다</div><br>' : "") +
               '<div style="font-weight:800;font-size:13px;margin-bottom:4px;">✨ ' + bPrefix + '입주 회원 특혜</div>' +
               '• 🔁 <strong>비대면 연장 · 재계약 (법정 5% 상한 보호)</strong> 및 전자계약서 즉시 발급<br>' +
               '• 📄 <strong>계약서 · 영수증 PDF 영구 보관</strong> 및 연말정산 납부확인서 원클릭 발급<br>' +
