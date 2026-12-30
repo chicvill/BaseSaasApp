@@ -467,7 +467,7 @@
                   <td>${Bass.escapeHtml(inv.buyer_email || "-")}</td>
                   <td>${fmtWon(inv.supply_amount)}<br><span class="bass-muted" style="font-size:12.5px;">세액 ${fmtWon(inv.tax_amount)}</span><br><span class="bass-badge ${inv.charge_type === "02" ? "bass-badge--warn" : "bass-badge--ok"}">${Bass.escapeHtml(inv.charge_type_label || (inv.charge_type === "02" ? "청구(02)" : "영수(01)"))}</span></td>
                   <td>${statusBadge(inv)}</td>
-                  <td><button type="button" class="bass-btn bass-btn--sm bass-btn--primary btn-inv-card" data-idx="${idx}" style="min-height:44px;">${(inv.buyer_business_number_digits || "").length === 10 && inv.buyer_business_number_checksum_ok ? "📋 발급 정보·홈택스" : "💵 현금영수증 정보·홈택스"}</button><br><button type="button" class="bass-btn bass-btn--sm btn-inv-status" data-idx="${idx}" style="min-height:44px;margin-top:4px;">발행기록</button></td>
+                  <td><button type="button" class="bass-btn bass-btn--sm bass-btn--primary btn-inv-card" data-idx="${idx}" style="min-height:44px;">${(inv.buyer_business_number_digits || "").length === 10 && inv.buyer_business_number_checksum_ok ? "📋 발급 정보·홈택스" : "💵 현금영수증 정보·홈택스"}</button><br><button type="button" class="bass-btn bass-btn--sm btn-inv-status" data-idx="${idx}" style="min-height:40px;margin-top:4px;">발행기록</button> <button type="button" class="bass-btn bass-btn--sm btn-inv-taxbiz" data-room="${Bass.escapeHtml(inv.room_no)}" style="min-height:40px;margin-top:4px;">⚙️ 정보수정</button></td>
                 </tr>
               `).join("")}
             </tbody>
@@ -646,6 +646,11 @@
       btn.addEventListener("click", () => {
         const inv = invoices[Number(btn.dataset.idx)];
         if (inv) showInvoiceStatusModal(inv);
+      });
+    });
+    elTabContent.querySelectorAll(".btn-inv-taxbiz").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (btn.dataset.room) showRoomTaxBizModal(btn.dataset.room);
       });
     });
 
@@ -1175,6 +1180,7 @@
                 <th>부가세 대상</th>
                 <th>세금계산서 요청</th>
                 <th>현금영수증 요청</th>
+                <th>발행정보</th>
               </tr>
             </thead>
             <tbody id="tmBody">
@@ -1207,8 +1213,11 @@
                   <td style="text-align:center;">
                     <input type="checkbox" class="tm-cr" aria-label="${E(r.room_no)}호 현금영수증 요청" ${r.cash_receipt_requested ? "checked" : ""} ${depDis} style="width:20px;height:20px;cursor:${excl ? "not-allowed" : "pointer"};">
                   </td>
+                  <td style="text-align:center;">
+                    <button type="button" class="bass-btn bass-btn--sm tm-taxbiz-btn" data-rn="${E(r.room_no)}" style="min-height:36px;">${r.has_biz_no ? "✅ 수정" : "⚙️ 입력"}</button>
+                  </td>
                 </tr>`;
-              }).join("") || '<tr><td colspan="6" class="bass-muted">등록된 호실이 없습니다.</td></tr>'}
+              }).join("") || '<tr><td colspan="7" class="bass-muted">등록된 호실이 없습니다.</td></tr>'}
             </tbody>
           </table>
         </div>
@@ -1283,6 +1292,11 @@
 
     const btnBack = document.getElementById("btnBackToTax");
     if (btnBack) btnBack.addEventListener("click", () => L.switchTab("tax"));
+    elTabContent.querySelectorAll(".tm-taxbiz-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (btn.dataset.rn) showRoomTaxBizModal(btn.dataset.rn);
+      });
+    });
     const btnConsult = document.getElementById("btnTxConsultAdmin");
     if (btnConsult) {
       btnConsult.addEventListener("click", () => {

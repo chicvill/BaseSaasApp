@@ -167,7 +167,10 @@
       </div>
       <div class="bass-muted" style="font-size:12.5px;margin-top:4px;">입금 문자의 이름이 임차인 이름 <strong>또는 송금자명</strong>과 같으면 이 호실로 수납됩니다. 보증금 반환은 계약자(임차인) 명의로 합니다.</div>
       <div class="bass-card" style="margin-top:10px;padding:10px;background:var(--surface-2, #f8fafc);">
-        <div style="font-weight:700;font-size:13.5px;margin-bottom:6px;">🧾 부가세 자동 적용 · 세금계산서 요청</div>
+        <div class="bass-row" style="justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+          <div style="font-weight:700;font-size:13.5px;">🧾 부가세 자동 적용 · 세금계산서 요청</div>
+          <button id="cmOpenRoomTaxBiz" type="button" class="bass-btn bass-btn--sm" style="min-height:36px;">🧾 세금계산서·현금영수증 설정</button>
+        </div>
         <div id="cmVatAutoBadge" style="padding:6px 10px;border-radius:8px;font-size:12.5px;font-weight:700;margin-bottom:7px;${cmVatSt.style}">자동 적용: ${cmVatSt.badgeText}</div>
         <label style="display:flex;align-items:center;gap:6px;font-weight:700;font-size:13.5px;cursor:pointer;">
           <input id="cmTaxInvReq" type="checkbox" ${taxReq ? "checked" : ""}>
@@ -202,6 +205,11 @@
         <button id="cmKeys" class="bass-btn bass-btn--sm bass-btn--primary" type="button">🔑 잔금 확인 & 도어락 교부</button></div>` : ""}`);
 
     const readCmVatTax = bindVatTaxPair("cm", () => isVatRoomNo(no), "cmTaxBizWrap");
+    if ($m("cmOpenRoomTaxBiz")) {
+      $m("cmOpenRoomTaxBiz").addEventListener("click", () => {
+        if (L.showRoomTaxBizModal) L.showRoomTaxBizModal(no);
+      });
+    }
     const dlPdf = $m("cmDownloadPdf");
     if (dlPdf) {
       dlPdf.addEventListener("click", () => {
