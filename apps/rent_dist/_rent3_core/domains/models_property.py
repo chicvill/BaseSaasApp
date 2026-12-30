@@ -206,7 +206,8 @@ class Building(PoolObj):
     property_value: int = 1200000000         # 자산 평가액 (세무/수익률 산출용)
     manager_phone: str = "010-1212-3434"
     vat_rooms: List[str] = Field(default_factory=list)         # 부가가치세 납부 대상 호실 리스트 (예: ["201", "202", ...])
-    income_tax_rooms: List[str] = Field(default_factory=list)  # 종합소득세 신고 대상 호실 리스트 (예: ["201", ..., "703"])
+    income_tax_rooms: List[str] = Field(default_factory=list)  # 종합소득세(과세신고) 대상 호실 리스트 (미포함 호실은 모든 과세자료 제외)
+    income_tax_rooms_configured: bool = False                  # 과세신고 대상 호실 명시 설정 여부(전부 해제해도 빈 목록 유지)
     biz_company_name: str = ""               # 공급자 상호(미입력 시 building_name 사용)
     biz_type: str = "부동산업"               # 공급자 업태
     biz_item: str = "비주거용 건물 임대업"   # 공급자 종목
@@ -248,10 +249,17 @@ class Building(PoolObj):
         rn = self._clean_room_tok(room_no)
         return rn in self.clean_vat_rooms()
 
+    def tax_included_rooms(self, all_rooms: List[Any]) -> List[str]:
+        """종합소득세(과세신고) 대상 호실 목록. 미설정 시 전체 호실, 설정 시 지정 호실만 포함."""
+        cleaned = self.clean_income_tax_rooms()
+        if cleaned or self.income_tax_rooms_configured:
+            return cleaned
+        return [r.room_no for r in all_rooms]
+
     def is_income_tax_room(self, room_no: str) -> bool:
         rn = self._clean_room_tok(room_no)
         cleaned = self.clean_income_tax_rooms()
-        if not cleaned:
+        if not cleaned and not self.income_tax_rooms_configured:
             return True
         return rn in cleaned
 
@@ -327,8 +335,10 @@ class Room(PoolObj):
     area_sqm: float = 23.0                   # 전용면적(㎡)
     total_floors: int = 0                    # 건물 전체 층수 (0 = 미입력)
     direction: str = ""                      # 향 (남향·동향 등)
-    room_category: str = "주거용 원룸"        # 주거용 원룸 / 오피스텔 / 상가/사무실
+    room_category: str = "주거용 원룸"        # 주거용 원룸(원룸) / 상가 / 사무실
     vat_applicable: bool = False             # 상가/업무용 시 True
+    tax_invoice_requested: bool = False      # 호실 기본 세금계산서 요청 여부
+    cash_receipt_requested: bool = False     # 호실 기본 현금영수증 요청 여부
     id_tenant: str = ""
     active_contract_id: str = ""
     # 아래 값들은 '실제로 입력·확인된 값'만 담는다 — 샘플 기본값을 넣지 않는다(예전에는 가짜 등기부·가전 옵션·도어락 번호가 모든 방에 자동으로 들어가 공개 매물에 나올 수 있었다)

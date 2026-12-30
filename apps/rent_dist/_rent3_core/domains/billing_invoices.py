@@ -51,14 +51,18 @@ class TaxInvoiceAndCertMixin(TaxSummaryMixin):
         ct_by_id = {c.id: c for c in contracts}
         tenants_by_id = {t.id: t for t in Tenant.find(branch=b_id)}
 
-        vat_rooms: List[str] = bldg.clean_vat_rooms() if (bldg and bldg.vat_rooms) else [
-            r.room_no for r in rooms if r.vat_applicable
-        ]
         income_tax_rooms: List[str] = (
-            bldg.clean_income_tax_rooms()
-            if (bldg and bldg.income_tax_rooms)
+            bldg.tax_included_rooms(rooms)
+            if bldg
             else [r.room_no for r in rooms]
         )
+        tax_room_set = set(income_tax_rooms)
+        vat_rooms: List[str] = [
+            rn for rn in (
+                bldg.clean_vat_rooms() if (bldg and bldg.vat_rooms) else [r.room_no for r in rooms if r.vat_applicable]
+            )
+            if rn in tax_room_set
+        ]
 
         # 공급자(임대인) 사업자등록번호 검증
         sup_raw_biz = (lessor.business_number if lessor else "") or ""
@@ -75,15 +79,18 @@ class TaxInvoiceAndCertMixin(TaxSummaryMixin):
         supplier_item = bldg.biz_item if bldg else "비주거용 건물 임대업"
         supplier_email = (lessor.email if lessor else "") or ""
 
-        # 1) 세입자가 세금계산서 발행을 요청한 계약/호실 목록 (사무실·주거용 기숙사 등 모든 호실 대상, 계약 시 요청한 경우만)
+        # 1) 세입자가 세금계산서 발행을 요청한 계약/호실 목록 (과세신고 대상 호실만 포함)
         candidate_room_nos: List[str] = []
         for r in rooms:
+            if r.room_no not in tax_room_set:
+                continue
             ct = active_ct_by_room.get(r.room_no)
             tn = tenants_by_id.get(ct.id_tenant) if (ct and ct.id_tenant) else (
                 tenants_by_id.get(r.id_tenant) if r.id_tenant else None
             )
             requested = bool(
-                (ct and (ct.tax_invoice_requested or ct.tenant_business_number or ct.vat_target))
+                r.tax_invoice_requested
+                or (ct and (ct.tax_invoice_requested or ct.tenant_business_number or ct.vat_target))
                 or (tn and tn.business_number)
             )
             if requested and r.room_no not in candidate_room_nos:
@@ -176,13 +183,14 @@ class TaxInvoiceAndCertMixin(TaxSummaryMixin):
         period_pays = [
             p for p in Pay.find(branch=b_id)
             if p.payment_kind == "MONTHLY_RENT"
+            and p.room_no in tax_room_set
             and not cls.is_carryover_payment(p)
             and cls.payment_tax_ym(p).startswith(ym_prefix)
         ]
         saved_records = {
             (rec.room_no, rec.billing_month): rec
             for rec in TaxInvoiceRecord.find(branch=b_id)
-            if rec.billing_month.startswith(ym_prefix)
+            if rec.billing_month.startswith(ym_prefix) and rec.room_no in tax_room_set
         }
 
         # (room_no, billing_month) 그룹핑
@@ -191,8 +199,10 @@ class TaxInvoiceAndCertMixin(TaxSummaryMixin):
             former = (p.id_contract or "").startswith("former:")      # 앞 입주자 시기 납부: 현재 입주자의 사업자 정보를 붙이지 않는다
             ct = ct_by_id.get(p.id_contract) or (None if former else active_ct_by_room.get(p.room_no))
             tn = tenants_by_id.get(p.id_tenant) or (tenants_by_id.get(ct.id_tenant) if ct else None)
+            rm_obj = room_by_no.get(p.room_no)
             is_taxable = (
-                bool(ct and (ct.tax_invoice_requested or ct.tenant_business_number or ct.vat_target))
+                bool(rm_obj and rm_obj.tax_invoice_requested)
+                or bool(ct and (ct.tax_invoice_requested or ct.tenant_business_number or ct.vat_target))
                 or bool(tn and tn.business_number)
                 or (p.vat_amount > 0)
                 or (p.room_no in vat_rooms)

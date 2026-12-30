@@ -135,11 +135,17 @@ class TaxSummaryMixin:
         active_ct_by_room = {
             c.room_no: c for c in Contract.find(branch=b_id) if c.status == "ACTIVE"
         }
-        vat_rooms = bldg.clean_vat_rooms() if (bldg and bldg.vat_rooms) else [
-            r.room_no for r in rooms if r.vat_applicable
-        ]
-        income_tax_rooms = bldg.clean_income_tax_rooms() if (bldg and bldg.income_tax_rooms) else [
+        income_tax_rooms = bldg.tax_included_rooms(rooms) if bldg else [
             r.room_no for r in rooms
+        ]
+        tax_room_set = set(income_tax_rooms)
+        # 종소세(과세신고) 대상이 아닌 호실은 부가세·종소세·면세 등 모든 과세자료 집계에서 제외한다
+        pays = [p for p in pays if p.room_no in tax_room_set]
+        vat_rooms = [
+            rn for rn in (
+                bldg.clean_vat_rooms() if (bldg and bldg.vat_rooms) else [r.room_no for r in rooms if r.vat_applicable]
+            )
+            if rn in tax_room_set
         ]
 
         # 부가세(예수금)는 총수입금액에서 제외한다 (총수납액 vs 공급가액 분리)
@@ -407,16 +413,21 @@ class TaxSummaryMixin:
         bldg = Building.first(branch=b_id)
         lessor = Lessor.get(bldg.id_lessor) if (bldg and bldg.id_lessor) else Lessor.first(branch=b_id)
         rooms = sorted(Room.find(branch=b_id), key=lambda r: r.room_no)
-        vat_rooms = set(bldg.clean_vat_rooms() if (bldg and bldg.vat_rooms) else [r.room_no for r in rooms if r.vat_applicable])
+        tax_room_set = set(bldg.tax_included_rooms(rooms)) if bldg else {r.room_no for r in rooms}
+        vat_rooms = set(
+            rn for rn in (bldg.clean_vat_rooms() if (bldg and bldg.vat_rooms) else [r.room_no for r in rooms if r.vat_applicable])
+            if rn in tax_room_set
+        )
         active_ct_by_room = {c.room_no: c for c in Contract.find(branch=b_id) if c.status == "ACTIVE"}
         pays = [
             p for p in Pay.find(branch=b_id)
             if p.payment_kind == "MONTHLY_RENT"
+            and p.room_no in tax_room_set
             and not cls.is_carryover_payment(p)
             and cls.payment_tax_ym(p).startswith(yr_prefix)
         ]
 
-        exempt_rooms = [r for r in rooms if r.room_no not in vat_rooms]
+        exempt_rooms = [r for r in rooms if r.room_no in tax_room_set and r.room_no not in vat_rooms]
         rows: List[Dict[str, Any]] = []
         total_deposit = 0
         total_annual_rent = 0

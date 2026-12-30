@@ -1231,6 +1231,93 @@ class TestRent3CorpIntegration(unittest.TestCase):
         self.assertIsNotNone(pdata.get("sync_summary"))
         self.assertEqual(pdata["sync_summary"]["status"], "OK")
 
+    def test_z24_building_tax_matrix_and_excluded_room_filtering(self):
+        """호실별 용도(원룸/상가/사무실)·종소세(과세신고)·부가세·세금계산서·현금영수증 일괄 설정 및 미대상 호실 전체 과세자료 제외를 검증한다."""
+        from apps.rent_dist._rent3_core import Building, Contract, Room
+        from apps.rent_dist.rent3_lessor.routers import tax as lessor_tax
+
+        bldg = Building.first(branch="main")
+        assert bldg is not None
+        orig_vat = list(bldg.vat_rooms)
+        orig_inc = list(bldg.income_tax_rooms)
+        orig_cfg = bool(bldg.income_tax_rooms_configured)
+        orig_rooms = {
+            r.room_no: (r.room_category, r.vat_applicable, r.tax_invoice_requested, r.cash_receipt_requested)
+            for r in Room.find(branch="main")
+        }
+        orig_cts = {
+            c.id: (c.vat_target, c.vat_separate, c.vat, c.tax_invoice_requested, c.cash_receipt_requested)
+            for c in Contract.find(branch="main")
+            if c.status == "ACTIVE"
+        }
+        try:
+            m0 = lessor_tax.get_building_tax_matrix(branch="main")
+            self.assertTrue(m0["success"])
+            self.assertGreaterEqual(len(m0["rooms"]), 2)
+            # 첫 번째 호실은 과세신고 제외(False), 두 번째 호실은 상가+부가세+세금계산서+현금영수증 요청
+            excl_rn = m0["rooms"][0]["room_no"]
+            comm_rn = m0["rooms"][1]["room_no"]
+            payload_rooms = []
+            for row in m0["rooms"]:
+                rn = row["room_no"]
+                if rn == excl_rn:
+                    payload_rooms.append(lessor_tax.TaxMatrixRoomItem(
+                        room_no=rn, usage="원룸",
+                        income_tax_target=False, vat_target=True,
+                        tax_invoice_requested=True, cash_receipt_requested=True,
+                    ))
+                elif rn == comm_rn:
+                    payload_rooms.append(lessor_tax.TaxMatrixRoomItem(
+                        room_no=rn, usage="상가",
+                        income_tax_target=True, vat_target=True,
+                        tax_invoice_requested=True, cash_receipt_requested=True,
+                    ))
+                else:
+                    payload_rooms.append(lessor_tax.TaxMatrixRoomItem(
+                        room_no=rn, usage=row["usage"],
+                        income_tax_target=row["income_tax_target"], vat_target=row["vat_target"],
+                        tax_invoice_requested=row["tax_invoice_requested"], cash_receipt_requested=row["cash_receipt_requested"],
+                    ))
+
+            sv = lessor_tax.save_building_tax_matrix(lessor_tax.TaxMatrixSaveReq(
+                branch="main", rooms=payload_rooms, sync_contracts=True, update_tax_scope=True,
+            ))
+            self.assertTrue(sv["success"])
+
+            # 제외된 호실은 부가세·종소세·면세현황·세금계산서 모든 과세자료에서 빠져야 한다
+            td = lessor_tax.tax_summary(branch="main", year=2026)
+            self.assertNotIn(excl_rn, td["building_tax_config"]["vat_rooms"])
+            self.assertNotIn(excl_rn, td["building_tax_config"]["income_tax_rooms"])
+            self.assertNotIn(excl_rn, [x["room_no"] for x in td["summary"]["vat_room_breakdown"]])
+            self.assertNotIn(excl_rn, [x["room_no"] for x in td["summary"]["income_tax_room_breakdown"]])
+            self.assertNotIn(excl_rn, [x["room_no"] for x in td["exempt_housing_report"]["rooms"]])
+            self.assertNotIn(excl_rn, [x["room_no"] for x in td["tax_invoice_register"]["invoices"]])
+            self.assertIn(comm_rn, td["building_tax_config"]["vat_rooms"])
+
+            # 저장된 용도·현금영수증·세금계산서 요청 상태 재조회 확인
+            r1 = lessor_tax.get_building_tax_matrix(branch="main")
+            by_rn = {x["room_no"]: x for x in r1["rooms"]}
+            self.assertFalse(by_rn[excl_rn]["income_tax_target"])
+            self.assertFalse(by_rn[excl_rn]["vat_target"])
+            self.assertEqual(by_rn[comm_rn]["usage"], "상가")
+            self.assertTrue(by_rn[comm_rn]["tax_invoice_requested"])
+            self.assertTrue(by_rn[comm_rn]["cash_receipt_requested"])
+        finally:
+            b2 = Building.first(branch="main")
+            if b2:
+                b2.vat_rooms = orig_vat
+                b2.income_tax_rooms = orig_inc
+                b2.income_tax_rooms_configured = orig_cfg
+                b2.save(action="test_restore_matrix_bldg", app_source="test")
+            for rm in Room.find(branch="main"):
+                if rm.room_no in orig_rooms:
+                    rm.room_category, rm.vat_applicable, rm.tax_invoice_requested, rm.cash_receipt_requested = orig_rooms[rm.room_no]
+                    rm.save(action="test_restore_matrix_room", app_source="test")
+            for ct in Contract.find(branch="main"):
+                if ct.id in orig_cts:
+                    ct.vat_target, ct.vat_separate, ct.vat, ct.tax_invoice_requested, ct.cash_receipt_requested = orig_cts[ct.id]
+                    ct.save(action="test_restore_matrix_ct", app_source="test")
+
 
 if __name__ == "__main__":
     unittest.main()

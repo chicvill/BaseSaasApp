@@ -689,6 +689,9 @@
 
       <div style="${secStyle}">
         <div style="${secHeadStyle}"><span>④ 과세 대상 호실 (부가세 · 소득세) &amp; 공용 운영정보</span>${lockedBadge}</div>
+        <div style="margin-bottom:8px;">
+          <button id="bdOpenTaxMatrix" type="button" class="bass-btn bass-btn--sm" style="width:100%;min-height:42px;font-weight:700;">📑 호실별 용도·과세·증빙 일괄 설정 표 열기 →</button>
+        </div>
         <label class="r3-fld">부가가치세 납부 대상 호실 (사무실·상가 비주거용, 쉼표 구분)
           <input id="bdVatRooms" class="bass-input" value="${E(vatStr)}" placeholder="예: 201, 202, 203, 301, 302, 303" ${dis}>
           <small class="bass-muted">${adminLocked ? "과세 호실 변경은 세무 신고 기준과 직결되므로 관리인과 협의해 주세요." : "선택된 비주거 호실은 기본 <strong>부가세 포함</strong>, 미선택 주거용 호실은 <strong>부가세 없음(면세)</strong>으로 모든 계약에 자동 적용됩니다. (세금계산서 요청 시 10% 별도 자동 전환)"}</small>
@@ -815,6 +818,12 @@
         closeModal();
         if (window.R3ChatHub) R3ChatHub.open({ tid: "support:me" });
         else if (window.R3Shell && R3Shell.openSupportChat) R3Shell.openSupportChat();
+      });
+    }
+    if ($m("bdOpenTaxMatrix")) {
+      $m("bdOpenTaxMatrix").addEventListener("click", () => {
+        closeModal();
+        L.switchTab("bldgtax");
       });
     }
     if ($m("bdOpenBizReg")) {

@@ -4,10 +4,10 @@ apps/rent_dist/rent3_lessor/routers/tax.py — 세무(부가세·종소세·세�
 from datetime import date
 import base64
 import re
-from typing import Any, Optional
+from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from core.errors import DomainError, Forbidden
 from apps.rent_dist._rent3_core import (
@@ -164,6 +164,169 @@ class CashReceiptReq(BaseModel):
     approval_no: str
 
 
+class TaxMatrixRoomItem(BaseModel):
+    room_no: str
+    usage: str = "원룸"                      # 원룸 | 상가 | 사무실
+    income_tax_target: bool = True           # 종소세(과세신고) 대상 — False면 모든 과세자료에서 제외
+    vat_target: bool = False                 # 부가세 대상
+    tax_invoice_requested: bool = False      # 세금계산서 요청
+    cash_receipt_requested: bool = False     # 현금영수증 요청
+
+
+class TaxMatrixSaveReq(BaseModel):
+    branch: str = "main"
+    rooms: List[TaxMatrixRoomItem] = Field(default_factory=list)
+    sync_contracts: bool = True
+    update_tax_scope: bool = True            # 임대인(비관리인)은 False로 용도·증빙 요청만 저장 가능
+
+
+def _normalize_room_usage(raw_cat: str, is_vat: bool = False) -> str:
+    s = str(raw_cat or "").strip()
+    if "상가" in s and "사무실" not in s:
+        return "상가"
+    if "사무실" in s or "업무" in s:
+        return "사무실"
+    if "원룸" in s or "주거" in s:
+        return "원룸"
+    return "사무실" if is_vat else "원룸"
+
+
+def _usage_to_room_category(usage: str) -> str:
+    u = str(usage or "").strip()
+    if u == "상가":
+        return "상가"
+    if u == "사무실":
+        return "사무실"
+    return "주거용 원룸"
+
+
+@router.get("/building/tax-matrix")
+def get_building_tax_matrix(branch: str = "main"):
+    """호실별 용도(원룸/상가/사무실)·종소세(과세신고)·부가세·세금계산서·현금영수증 일괄 설정 현황 조회."""
+    ensure_pool_seeded()
+    b_id = normalize_branch_id(branch)
+    bldg = Building.first(branch=b_id)
+    if not bldg:
+        raise DomainError("건물 정보를 찾을 수 없습니다.")
+    rooms = sorted(Room.find(branch=b_id), key=lambda r: r.room_no)
+    active_ct = {c.room_no: c for c in Contract.find(branch=b_id) if c.status == "ACTIVE"}
+    inc_set = set(bldg.tax_included_rooms(rooms))
+    vat_set = set(bldg.clean_vat_rooms()) if bldg.vat_rooms else {r.room_no for r in rooms if r.vat_applicable}
+
+    rows: List[Dict[str, Any]] = []
+    for r in rooms:
+        ct = active_ct.get(r.room_no)
+        inc_on = r.room_no in inc_set
+        vat_on = inc_on and (r.room_no in vat_set or bool(r.vat_applicable))
+        usage = _normalize_room_usage(r.room_category, is_vat=vat_on)
+        ti_req = inc_on and bool(r.tax_invoice_requested or (ct and ct.tax_invoice_requested))
+        cr_req = inc_on and bool(r.cash_receipt_requested or (ct and ct.cash_receipt_requested))
+        rows.append({
+            "room_no": r.room_no,
+            "is_occupied": bool(r.is_occupied),
+            "tenant_name": (ct.tenant_name if ct else "") or "",
+            "usage": usage,
+            "income_tax_target": inc_on,
+            "vat_target": vat_on,
+            "tax_invoice_requested": ti_req,
+            "cash_receipt_requested": cr_req,
+            "has_biz_no": bool(ct and (ct.tenant_business_number or "").strip()),
+        })
+
+    return {
+        "success": True,
+        "branch": b_id,
+        "building_name": bldg.building_name,
+        "taxpayer_type": bldg.taxpayer_type,
+        "income_tax_rooms_configured": bool(bldg.income_tax_rooms_configured or bldg.income_tax_rooms),
+        "summary": {
+            "total": len(rows),
+            "income_tax_count": sum(1 for x in rows if x["income_tax_target"]),
+            "excluded_count": sum(1 for x in rows if not x["income_tax_target"]),
+            "vat_count": sum(1 for x in rows if x["vat_target"]),
+            "tax_invoice_count": sum(1 for x in rows if x["tax_invoice_requested"]),
+            "cash_receipt_count": sum(1 for x in rows if x["cash_receipt_requested"]),
+        },
+        "rooms": rows,
+    }
+
+
+@router.post("/building/tax-matrix")
+def save_building_tax_matrix(req: TaxMatrixSaveReq):
+    """호실별 용도(원룸/상가/사무실)·종소세(과세신고)·부가세·세금계산서·현금영수증 일괄 저장."""
+    ensure_pool_seeded()
+    b_id = normalize_branch_id(req.branch)
+    bldg = Building.first(branch=b_id)
+    if not bldg:
+        raise DomainError("건물 정보를 찾을 수 없습니다.")
+    room_map = {r.room_no: r for r in Room.find(branch=b_id)}
+    active_ct = {c.room_no: c for c in Contract.find(branch=b_id) if c.status == "ACTIVE"}
+    item_by_no = {bldg._clean_room_tok(it.room_no): it for it in (req.rooms or [])}
+
+    existing_inc = set(bldg.tax_included_rooms(list(room_map.values())))
+    existing_vat = set(bldg.clean_vat_rooms()) if bldg.vat_rooms else {rn for rn, r in room_map.items() if r.vat_applicable}
+
+    new_inc: List[str] = []
+    new_vat: List[str] = []
+
+    for r_no in sorted(room_map.keys()):
+        r = room_map[r_no]
+        it = item_by_no.get(r_no)
+        if not it:
+            if r_no in existing_inc:
+                new_inc.append(r_no)
+                if r_no in existing_vat:
+                    new_vat.append(r_no)
+            continue
+
+        inc_on = bool(it.income_tax_target) if req.update_tax_scope else (r_no in existing_inc)
+        vat_on = (inc_on and bool(it.vat_target)) if req.update_tax_scope else (inc_on and (r_no in existing_vat))
+        ti_req = inc_on and bool(it.tax_invoice_requested)
+        cr_req = inc_on and bool(it.cash_receipt_requested)
+
+        if inc_on:
+            new_inc.append(r_no)
+        if vat_on:
+            new_vat.append(r_no)
+
+        r.room_category = _usage_to_room_category(it.usage)
+        r.vat_applicable = vat_on
+        r.tax_invoice_requested = ti_req
+        r.cash_receipt_requested = cr_req
+        r.save(action="room_tax_matrix_updated", app_source=APP_SRC)
+
+        ct = active_ct.get(r_no)
+        if ct and req.sync_contracts:
+            ct.tax_invoice_requested = ti_req
+            ct.cash_receipt_requested = cr_req
+            if not inc_on:
+                ct.vat_target = False
+                ct.vat_separate = False
+            else:
+                from apps.rent_dist._rent3_core.domains.models_property import resolve_auto_vat
+                vt, vs = resolve_auto_vat(vat_on, ti_req)
+                ct.vat_target = vt
+                ct.vat_separate = vs
+            ct.vat = ct.compute_vat()
+            ct.save(action="contract_tax_matrix_synced", app_source=APP_SRC)
+
+    if req.update_tax_scope:
+        bldg.income_tax_rooms = new_inc
+        bldg.income_tax_rooms_configured = True
+        bldg.vat_rooms = new_vat
+        bldg.save(action="building_tax_matrix_updated", app_source=APP_SRC)
+
+    excluded_cnt = len(room_map) - len(new_inc)
+    return {
+        "success": True,
+        "message": (
+            f"호실별 과세·증빙 설정을 저장했습니다 "
+            f"(과세신고 {len(new_inc)}실 · 제외 {excluded_cnt}실 · 부가세 {len(new_vat)}실)."
+        ),
+        "building": bldg.model_dump(),
+    }
+
+
 @router.post("/building/tax-rooms")
 def update_building_tax_rooms(req: BuildingTaxRoomsReq):
     """건물의 부가가치세 납부 대상 호실 리스트 및 종합소득세 신고 대상 호실 리스트를 저장하고 호실 속성에 동기화한다."""
@@ -176,6 +339,7 @@ def update_building_tax_rooms(req: BuildingTaxRoomsReq):
         bldg.vat_rooms = _parse_room_list(req.vat_rooms)
     if req.income_tax_rooms is not None:
         bldg.income_tax_rooms = _parse_room_list(req.income_tax_rooms)
+        bldg.income_tax_rooms_configured = True
     if req.biz_company_name is not None:
         bldg.biz_company_name = req.biz_company_name.strip()
     if req.biz_type is not None and req.biz_type.strip():
@@ -494,11 +658,14 @@ def tax_summary(branch: str = "main", year: Optional[int] = None, month: Optiona
     fin = TaxAndCertificateService.branch_financial_summary(b_id, yr)
     ratio = float(fin.get("taxable_supply_ratio", 1.0))
     bldg = Building.first(branch=b_id)
+    all_rooms = Room.find(branch=b_id)
+    tax_room_set = set(bldg.tax_included_rooms(all_rooms)) if bldg else {r.room_no for r in all_rooms}
     contracts = {c.id: c for c in Contract.find(branch=b_id)}
     pays = [
         p
         for p in (TaxAndCertificateService.with_included_vat(x, contracts.get(x.id_contract)) for x in Pay.find(branch=b_id))
         if p.payment_kind == "MONTHLY_RENT"
+        and p.room_no in tax_room_set
         and not TaxAndCertificateService.is_carryover_payment(p)
         and TaxAndCertificateService.payment_tax_ym(p).startswith(f"{yr:04d}")
     ]
@@ -548,6 +715,7 @@ def tax_summary(branch: str = "main", year: Optional[int] = None, month: Optiona
             "status": c.status,
         }
         for c in contracts.values()
+        if c.room_no in tax_room_set
     ]
     deemed_rent_summary = compute_deemed_rent_for_year(deemed_contracts, yr)
     invoice_reg = TaxAndCertificateService.build_tax_invoice_register(b_id, year=yr, month=month)

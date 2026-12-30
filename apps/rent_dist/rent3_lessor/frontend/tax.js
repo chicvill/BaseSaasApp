@@ -202,6 +202,7 @@
           <button id="btnQuickTaxCsv" type="button" class="bass-btn bass-btn--sm bass-btn--dl" style="min-height:40px;">📦 세무사 전달 CSV</button>
           ${invoices.length ? `<button id="btnQuickHometaxCsv" type="button" class="bass-btn bass-btn--sm bass-btn--dl" style="min-height:40px;">📑 세금계산서 CSV</button>` : ""}
           ${(!L.modOn || L.modOn("expenses_ai")) ? `<button id="btnQuickAddExpense" type="button" class="bass-btn bass-btn--sm" style="min-height:40px;">💸 지출·영수증 추가</button>` : ""}
+          <button id="btnQuickTaxMatrix" type="button" class="bass-btn bass-btn--sm" style="min-height:40px;">📑 호실별 과세 설정</button>
           ${S.CORP_ON ? `<a class="bass-btn bass-btn--sm" href="/rent3_corp/" style="min-height:40px;text-decoration:none;display:inline-flex;align-items:center;">🏛️ 법인 패키지 ↗</a>` : ""}
         </div>
       </section>`;
@@ -648,7 +649,8 @@
       });
     });
 
-    on("btnGoBldgTax", "click", () => L.showBuildingModal());
+    on("btnGoBldgTax", "click", () => L.switchTab("bldgtax"));
+    on("btnQuickTaxMatrix", "click", () => L.switchTab("bldgtax"));
     elTabContent.querySelectorAll(".outlay-row").forEach((row) => row.addEventListener("click", () => {
       const o = (d.outlays || []).find((x) => x.id === row.dataset.id);
       if (o) showOutlayModal(o, cats);
@@ -1134,46 +1136,153 @@
     elTabContent.innerHTML = '<div class="bass-muted" style="padding:14px;">불러오는 중...</div>';
     let d;
     try {
-      d = await Bass.api(APP_ID, `/tax/summary?branch=${encodeURIComponent(S.currentBranch)}&year=${S.taxYear || Number((S.dash.today || "").slice(0, 4))}`);
+      d = await Bass.api(APP_ID, `/building/tax-matrix?branch=${encodeURIComponent(S.currentBranch)}`);
     } catch (e) { Bass.showError(e); return; }
     if (S.currentTab !== "bldgtax") return;
-    const fin = d.summary || {};
-    const bCfg = d.building_tax_config || {};
-    const vatRoomsList = bCfg.vat_rooms || fin.vat_rooms || [];
-    const incRoomsList = bCfg.income_tax_rooms || fin.income_tax_rooms || [];
+    const E = Bass.escapeHtml;
+    const rows = d.rooms || [];
     const adminLocked = !L.ME_ADMIN;
-    const dis = adminLocked ? "disabled" : "";
+    const scopeDis = adminLocked ? "disabled" : "";
+    const isCorp = d.taxpayer_type === "CORPORATION" || S.CORP_ON;
+    const incColLabel = isCorp ? "법인세·종소세" : "종소세 대상";
+
     elTabContent.innerHTML = `
       <div class="bass-card" style="margin-bottom:12px;">
-        <h3 style="margin:0 0 6px;">🏢 건물 부가세 · 종합소득세 대상 호실 설정</h3>
+        <div class="bass-row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+          <h3 style="margin:0;">🏢 호실별 용도 · 과세 · 증빙 일괄 설정</h3>
+          <button id="btnBackToTax" class="bass-btn bass-btn--sm" type="button" style="min-height:38px;">← 세무 요약으로</button>
+        </div>
+        <div style="margin-bottom:10px;padding:9px 11px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;font-size:12.5px;line-height:1.6;">
+          • <strong>${E(incColLabel)}</strong> 체크를 끄면 해당 호실은 <strong>부가세 · 종소세/법인세 · 세금계산서 · 면세현황신고 등 모든 과세자료에서 자동 제외</strong>됩니다.<br>
+          • 용도를 <strong>상가·사무실</strong>로 지정하면 부가세 대상이 자동 추천되며, 원룸은 면세(부가세 제외)가 기본입니다.
+        </div>
         ${adminLocked ? `
           <div id="txAdminConsultNotice" style="margin-bottom:10px;padding:10px 12px;border-radius:10px;border:1.5px solid #93c5fd;background:#eff6ff;color:#1e3a8a;font-size:12.5px;line-height:1.6;">
-            <strong>ℹ️ 안내 — 과세 대상 호실은 관리인과 협의 후 변경합니다</strong><br>
-            부가세·종합소득세 대상 호실은 세무 신고 및 계약 과세 기준과 직결되어 비활성화되어 있습니다. 변경이 필요하시면 관리인과 협의해 주세요.
+            <strong>ℹ️ 안내 — 과세·부가세 대상 여부는 관리인과 협의 후 변경합니다</strong><br>
+            <strong>용도(원룸·상가·사무실) · 세금계산서 요청 · 현금영수증 요청</strong>은 바로 수정·저장할 수 있으며, ${E(incColLabel)}·부가세 대상 변경은 관리인과 협의해 주세요.
             <div style="margin-top:8px;">
               <button id="btnTxConsultAdmin" type="button" class="bass-btn bass-btn--sm bass-btn--primary" style="min-height:40px;">💬 관리인과 협의하기 (채팅 열기)</button>
             </div>
           </div>` : ""}
-        <div class="r3-grid">
-          <label class="r3-fld">부가세 납부 대상 호실 (사무실·상가)
-            <input id="txVatRooms" class="bass-input" value="${Bass.escapeHtml(vatRoomsList.join(", "))}" placeholder="예: 201, 202, 203, 301, 302, 303" ${dis}>
-          </label>
-          <label class="r3-fld">종합소득세 신고 대상 호실
-            <input id="txIncRooms" class="bass-input" value="${Bass.escapeHtml(incRoomsList.join(", "))}" placeholder="예: 201, 202, 203, 301, 302, 303, 401~703" ${dis}>
-          </label>
+        <div id="tmSummaryChips" class="bass-row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px;"></div>
+        <div style="overflow-x:auto;border:1px solid #e2e8f0;border-radius:10px;">
+          <table class="bass-table" style="width:100%;font-size:13px;margin:0;min-width:560px;">
+            <thead style="position:sticky;top:0;z-index:1;">
+              <tr>
+                <th style="text-align:left;">호실</th>
+                <th>용도</th>
+                <th>${E(incColLabel)}</th>
+                <th>부가세 대상</th>
+                <th>세금계산서 요청</th>
+                <th>현금영수증 요청</th>
+              </tr>
+            </thead>
+            <tbody id="tmBody">
+              ${rows.map((r) => {
+                const excl = !r.income_tax_target;
+                const depDis = excl ? "disabled" : "";
+                const vatDis = (adminLocked || excl) ? "disabled" : "";
+                return `<tr class="tm-row" data-rn="${E(r.room_no)}" style="${excl ? "opacity:0.55;background:#f8fafc;" : ""}">
+                  <td style="text-align:left;white-space:nowrap;">
+                    <strong>${E(r.room_no)}호</strong>
+                    <span class="tm-excl-tag bass-badge bass-badge--warn" style="font-size:12px;margin-left:4px;${excl ? "" : "display:none;"}">과세제외</span><br>
+                    <span class="bass-muted" style="font-size:12px;">${r.is_occupied ? E(r.tenant_name || "입주중") : "공실"}</span>
+                  </td>
+                  <td style="text-align:center;">
+                    <select class="bass-select tm-usage" aria-label="${E(r.room_no)}호 용도" style="min-height:38px;font-size:13px;width:auto;min-width:84px;">
+                      <option value="원룸" ${r.usage === "원룸" ? "selected" : ""}>원룸</option>
+                      <option value="상가" ${r.usage === "상가" ? "selected" : ""}>상가</option>
+                      <option value="사무실" ${r.usage === "사무실" ? "selected" : ""}>사무실</option>
+                    </select>
+                  </td>
+                  <td style="text-align:center;">
+                    <input type="checkbox" class="tm-inc" aria-label="${E(r.room_no)}호 ${E(incColLabel)}" ${r.income_tax_target ? "checked" : ""} ${scopeDis} style="width:20px;height:20px;cursor:${adminLocked ? "not-allowed" : "pointer"};">
+                  </td>
+                  <td style="text-align:center;">
+                    <input type="checkbox" class="tm-vat" aria-label="${E(r.room_no)}호 부가세 대상" ${r.vat_target ? "checked" : ""} ${vatDis} style="width:20px;height:20px;cursor:${(adminLocked || excl) ? "not-allowed" : "pointer"};">
+                  </td>
+                  <td style="text-align:center;">
+                    <input type="checkbox" class="tm-ti" aria-label="${E(r.room_no)}호 세금계산서 요청" ${r.tax_invoice_requested ? "checked" : ""} ${depDis} style="width:20px;height:20px;cursor:${excl ? "not-allowed" : "pointer"};">
+                  </td>
+                  <td style="text-align:center;">
+                    <input type="checkbox" class="tm-cr" aria-label="${E(r.room_no)}호 현금영수증 요청" ${r.cash_receipt_requested ? "checked" : ""} ${depDis} style="width:20px;height:20px;cursor:${excl ? "not-allowed" : "pointer"};">
+                  </td>
+                </tr>`;
+              }).join("") || '<tr><td colspan="6" class="bass-muted">등록된 호실이 없습니다.</td></tr>'}
+            </tbody>
+          </table>
         </div>
-        <div class="bass-row" style="gap:10px;align-items:center;margin-top:8px;flex-wrap:wrap;">
-          <label style="font-size:13px;display:flex;align-items:center;gap:6px;cursor:${adminLocked ? "not-allowed" : "pointer"};opacity:${adminLocked ? "0.7" : "1"};">
-            <input id="txSyncContracts" type="checkbox" ${dis}> 현재 입주 계약에도 과세 여부 즉시 동기화
+        <div class="bass-row" style="gap:10px;align-items:center;justify-content:space-between;margin-top:12px;flex-wrap:wrap;">
+          <label style="font-size:13px;display:flex;align-items:center;gap:6px;cursor:pointer;">
+            <input id="txSyncContracts" type="checkbox" checked style="width:18px;height:18px;"> 현재 입주 계약에도 과세·증빙 설정 즉시 동기화
           </label>
-          <button id="btnSaveTaxRooms" class="bass-btn bass-btn--sm bass-btn--primary" type="button" ${dis}>💾 대상 호실 저장</button>
-        </div>
-        <div class="bass-muted" style="font-size:12px;margin-top:6px;">
-          현재 설정: 부가세 대상 <strong>${vatRoomsList.length}개 호실</strong> (${Bass.escapeHtml(vatRoomsList.join(", ") || "없음")}) ·
-          종소세 대상 <strong>${incRoomsList.length}개 호실</strong>
+          <button id="btnSaveTaxRooms" class="bass-btn bass-btn--primary" type="button" style="min-height:46px;">💾 호실별 과세·증빙 일괄 저장</button>
         </div>
       </div>
     `;
+
+    const refreshSummary = () => {
+      const trs = Array.from(elTabContent.querySelectorAll(".tm-row"));
+      let incN = 0, vatN = 0, tiN = 0, crN = 0;
+      trs.forEach((tr) => {
+        const inc = tr.querySelector(".tm-inc").checked;
+        if (inc) incN += 1;
+        if (inc && tr.querySelector(".tm-vat").checked) vatN += 1;
+        if (inc && tr.querySelector(".tm-ti").checked) tiN += 1;
+        if (inc && tr.querySelector(".tm-cr").checked) crN += 1;
+      });
+      const exclN = trs.length - incN;
+      const box = document.getElementById("tmSummaryChips");
+      if (box) {
+        box.innerHTML =
+          `<span class="bass-badge bass-badge--info">전체 ${trs.length}실</span>` +
+          `<span class="bass-badge bass-badge--ok">${E(incColLabel)} ${incN}실</span>` +
+          (exclN > 0 ? `<span class="bass-badge bass-badge--warn">과세제외 ${exclN}실</span>` : "") +
+          `<span class="bass-badge bass-badge--info">부가세 ${vatN}실</span>` +
+          `<span class="bass-badge bass-badge--info">세금계산서 ${tiN}실</span>` +
+          `<span class="bass-badge bass-badge--info">현금영수증 ${crN}실</span>`;
+      }
+    };
+
+    elTabContent.querySelectorAll(".tm-row").forEach((tr) => {
+      const incEl = tr.querySelector(".tm-inc");
+      const vatEl = tr.querySelector(".tm-vat");
+      const tiEl = tr.querySelector(".tm-ti");
+      const crEl = tr.querySelector(".tm-cr");
+      const usageEl = tr.querySelector(".tm-usage");
+      const exclTag = tr.querySelector(".tm-excl-tag");
+
+      const syncRowState = () => {
+        const on = incEl.checked;
+        tr.style.opacity = on ? "1" : "0.55";
+        tr.style.background = on ? "" : "#f8fafc";
+        if (exclTag) exclTag.style.display = on ? "none" : "";
+        if (!on) {
+          vatEl.checked = false;
+          tiEl.checked = false;
+          crEl.checked = false;
+        }
+        vatEl.disabled = adminLocked || !on;
+        tiEl.disabled = !on;
+        crEl.disabled = !on;
+        refreshSummary();
+      };
+
+      incEl.addEventListener("change", syncRowState);
+      usageEl.addEventListener("change", () => {
+        if (!adminLocked && incEl.checked) {
+          vatEl.checked = (usageEl.value === "상가" || usageEl.value === "사무실");
+        }
+        refreshSummary();
+      });
+      vatEl.addEventListener("change", refreshSummary);
+      tiEl.addEventListener("change", refreshSummary);
+      crEl.addEventListener("change", refreshSummary);
+    });
+    refreshSummary();
+
+    const btnBack = document.getElementById("btnBackToTax");
+    if (btnBack) btnBack.addEventListener("click", () => L.switchTab("tax"));
     const btnConsult = document.getElementById("btnTxConsultAdmin");
     if (btnConsult) {
       btnConsult.addEventListener("click", () => {
@@ -1182,19 +1291,29 @@
       });
     }
     const saveBtn = document.getElementById("btnSaveTaxRooms");
-    if (saveBtn && !adminLocked) saveBtn.addEventListener("click", function () {
+    if (saveBtn) saveBtn.addEventListener("click", function () {
+      const payloadRooms = Array.from(elTabContent.querySelectorAll(".tm-row")).map((tr) => ({
+        room_no: tr.dataset.rn,
+        usage: tr.querySelector(".tm-usage").value,
+        income_tax_target: tr.querySelector(".tm-inc").checked,
+        vat_target: tr.querySelector(".tm-vat").checked,
+        tax_invoice_requested: tr.querySelector(".tm-ti").checked,
+        cash_receipt_requested: tr.querySelector(".tm-cr").checked,
+      }));
       Bass.withLock(this, async () => {
-        const res = await Bass.api(APP_ID, "/building/tax-rooms", {
+        const res = await Bass.api(APP_ID, "/building/tax-matrix", {
           method: "POST",
           body: {
             branch: S.currentBranch,
-            vat_rooms: document.getElementById("txVatRooms").value,
-            income_tax_rooms: document.getElementById("txIncRooms").value,
+            rooms: payloadRooms,
             sync_contracts: Boolean(document.getElementById("txSyncContracts").checked),
+            update_tax_scope: !adminLocked,
           },
         });
+        S.taxCache = null;
         Bass.updateAppAlert("success", res.message);
         await L.refresh();
+        await renderBldgTaxTab();
       });
     });
   }
