@@ -249,6 +249,35 @@ def get_dashboard(request: Request, branch: str = "main", up_to_ym: Optional[str
     fin = TaxAndCertificateService.branch_financial_summary(b_id)
 
     monthly_rate = round(monthly_collected * 100 / monthly_target) if monthly_target > 0 else 0
+    pending_transfers = [n.model_dump() for n in sorted(TransferNotice.find(branch=b_id), key=lambda x: x.created_at) if n.status == "PENDING"]
+
+    # 하단바 빨간 알림 배지 건수 (0이면 프론트에서 숨김)
+    cur_yr = ref_dt.year
+    cur_yr_prefix = f"{cur_yr:04d}"
+    unpaid_room_nos = {
+        rc["room_no"]
+        for rc in room_cards
+        if rc.get("is_occupied") and rc.get("contract") and int((rc.get("ledger") or {}).get("overdue_unpaid") or 0) > 0
+    }
+    ledger_badge_cnt = len(unpaid_room_nos)
+    expense_missing_ev_cnt = sum(
+        1 for o in outlays
+        if str(o.expense_date or "").startswith(cur_yr_prefix) and not getattr(o, "receipt_files", None)
+    )
+    expiry_badge_cnt = sum(
+        1 for er in expiry_notice_rooms
+        if er.get("check_status") in ("UNREQUESTED", "PENDING")
+    )
+    ops_badge_cnt = sum(
+        1 for t in tickets
+        if str(t.status or "").upper() not in ("COMPLETED", "CLOSED")
+    )
+    try:
+        inv_reg = TaxAndCertificateService.build_tax_invoice_register(b_id, year=cur_yr)
+        inv_totals = inv_reg.get("totals") or {}
+        tax_badge_cnt = int(inv_totals.get("ready_for_export_count") or 0) + int(inv_totals.get("incomplete_count") or 0)
+    except Exception:
+        tax_badge_cnt = 0
 
     return {
         "success": True,
@@ -271,8 +300,15 @@ def get_dashboard(request: Request, branch: str = "main", up_to_ym: Optional[str
         "total_unpaid_branch": total_unpaid_branch,
         "total_overdue_branch": total_overdue_branch,
         "total_due_soon_branch": total_unpaid_branch - total_overdue_branch,
+        "action_badges": {
+            "ledger": ledger_badge_cnt,
+            "expense": expense_missing_ev_cnt,
+            "expiry": expiry_badge_cnt,
+            "ops": ops_badge_cnt,
+            "tax": tax_badge_cnt,
+        },
         "rooms": room_cards,
-        "transfer_notices": [n.model_dump() for n in sorted(TransferNotice.find(branch=b_id), key=lambda x: x.created_at) if n.status == "PENDING"],
+        "transfer_notices": pending_transfers,
         "pin": _pin_info(request),
         "connect_requests": connect.pending_for_branch(b_id),
         "expiry_notice_rooms": expiry_notice_rooms,

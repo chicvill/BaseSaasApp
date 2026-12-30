@@ -216,7 +216,13 @@
       </div>`;
     const incBtns = `<div class="bass-row" style="gap:8px;margin-bottom:10px;"><button id="btnDlTaxCsv" class="bass-btn bass-btn--sm bass-btn--primary" type="button">📥 종소세 명세서 CSV</button></div>`;
     const exeBtns = `<div class="bass-row" style="gap:8px;margin-bottom:10px;"><button id="btnDlExemptCsv" class="bass-btn bass-btn--sm bass-btn--primary" type="button">📥 면세 사업장현황신고 CSV</button></div>`;
-    const TAX_VIEWS = [["expense", "경비·증빙"], ["invoice", "세금계산서"], ["vat", "부가세"], ["income", "종소세"]];
+    const invPendingCnt = Number(invTotals.ready_for_export_count || 0) + Number(invTotals.incomplete_count || 0);
+    const TAX_VIEWS = [
+      ["expense", missingReceiptCnt > 0 ? `경비·증빙 (${missingReceiptCnt})` : "경비·증빙"],
+      ["invoice", invPendingCnt > 0 ? `세금계산서 (${invPendingCnt})` : "세금계산서"],
+      ["vat", "부가세"],
+      ["income", "종소세"],
+    ];
     const taxBody = {
       income: incBtns + `      <div class="bass-card" style="margin-bottom:12px;">
         <h3 style="margin:0 0 6px;">🧮 종합소득세 요약 (${d.year}년)</h3>
@@ -690,8 +696,18 @@
       const yr = Number((S.dash.today || "").slice(0, 4)) || new Date().getFullYear();
       cats = (await Bass.api(APP_ID, `/tax/summary?branch=${encodeURIComponent(S.currentBranch)}&year=${yr}`)).expense_categories || {};
     }
+    const abExp = (S.dash && S.dash.action_badges) || {};
+    const expMissingN = Number(abExp.expense || 0);
+    const expCorpExtra = Number(abExp.expense_corp_extra || 0);
+    const expTodoTotal = expMissingN + expCorpExtra;
+    const expTodoStrip = expTodoTotal > 0 ? `
+        <button id="btnExpModalMissing" type="button" class="bass-btn bass-btn--sm" style="width:100%;min-height:40px;margin-bottom:8px;justify-content:space-between;display:flex;align-items:center;border:1.5px solid #f59e0b;background:#fffbeb;color:#92400e;font-weight:700;">
+          <span>📎 처리 필요 지출 ${expTodoTotal}건 (${expMissingN ? `증빙 미첨부 ${expMissingN}건` : ""}${expMissingN && expCorpExtra ? " · " : ""}${expCorpExtra ? `미결재 ${expCorpExtra}건` : ""})</span>
+          <span>확인 →</span>
+        </button>` : "";
     const body = openModal("💸 지출경비 입력", `
         ${expenseModeTabsHtml("manual")}
+        ${expTodoStrip}
         <div class="r3-grid">
           <label class="r3-fld">지출일<input id="outDate" class="bass-input" type="date" value="${Bass.escapeHtml(S.dash.today || "")}"></label>
           <label class="r3-fld">분류<select id="outCat" class="bass-select">${renderCatOptions(cats, "repair_maint")}</select></label>
@@ -742,6 +758,14 @@
     if (outCatSel && outCatHint) {
       outCatSel.addEventListener("change", () => {
         outCatHint.textContent = CAT_HINTS[outCatSel.value] || DEFAULT_CAT_HINT;
+      });
+    }
+    const btnExpMissing = body.querySelector("#btnExpModalMissing");
+    if (btnExpMissing) {
+      btnExpMissing.addEventListener("click", () => {
+        closeModal();
+        S.outlayMissingOnly = expMissingN > 0;
+        goTaxView("expense");
       });
     }
     body.querySelector("#expTabOcr").addEventListener("click", () => showExpenseImportModal("ocr", cats).catch(Bass.showError));

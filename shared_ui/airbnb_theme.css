@@ -616,6 +616,7 @@ a {
     box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06);
   }
   .r3-bottom-nav__btn {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -632,6 +633,29 @@ a {
   }
   .r3-bottom-nav__btn.is-active {
     color: #FF385C;
+  }
+  .r3-bnav-badge {
+    position: absolute;
+    top: 0;
+    right: calc(50% - 26px);
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #EF4444;
+    color: #FFFFFF;
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1.5px solid #FFFFFF;
+    box-shadow: 0 1px 4px rgba(239, 68, 68, 0.45);
+    pointer-events: none;
+  }
+  .r3-bnav-badge[hidden] {
+    display: none;
   }
 }
 

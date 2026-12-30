@@ -982,40 +982,8 @@
     const unpaidOnly = Boolean(S.ledgerUnpaidOnly) && lateCnt > 0;
     const shownRooms = unpaidOnly ? rooms.filter((x) => roomState(x).cls === "late") : rooms;
 
-    const nowMo = Number((S.dash.today || "").slice(5, 7)) || (new Date().getMonth() + 1);
-    const taxSeason = (nowMo === 1 || nowMo === 7)
-      ? { label: "부가세 신고월", accent: true }
-      : (nowMo === 2 ? { label: "면세·정산월", accent: true }
-        : ((nowMo === 3 || nowMo === 5) ? { label: "결산·신고월", accent: true } : { label: "세무사 전달", accent: false }));
-    const cachedOutlays = (S.taxCache && S.taxCache.d && Array.isArray(S.taxCache.d.outlays)) ? S.taxCache.d.outlays : null;
-    const missingEvCnt = cachedOutlays ? cachedOutlays.filter((o) => !(o.receipt_files && o.receipt_files.length)).length : null;
-    const expOn = !L.modOn || L.modOn("expenses_ai");
-    const routineCols = expOn ? 3 : 2;
-    const routineBarHtml = !VIA_PIN ? `
-      <section id="monthlyRoutineBar" class="bass-card" style="padding:10px 12px;margin-bottom:10px;background:linear-gradient(180deg,#f8fafc,#ffffff);border:1.5px solid #cbd5e1;">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:8px;">
-          <strong style="font-size:13.5px;">✅ 이번 달 경리 할 일 (${nowMo}월)</strong>
-          <span class="bass-muted" style="font-size:12px;">순서대로 확인하면 끝</span>
-        </div>
-        <div style="display:grid;grid-template-columns:repeat(${routineCols},minmax(0,1fr));gap:6px;">
-          <button type="button" id="btnRoutineUnpaid" class="bass-btn" style="display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 10px;min-height:54px;text-align:left;${lateCnt > 0 ? "border:1.5px solid var(--err,#dc2626);background:#fef2f2;" : "border:1.5px solid #bbf7d0;background:#f0fdf4;"}">
-            <span style="font-size:12px;font-weight:700;color:#475569;">① 수납 확인</span>
-            <strong style="font-size:13.5px;color:${lateCnt > 0 ? "var(--err,#dc2626)" : "var(--ok,#15803d)"};">${lateCnt > 0 ? `미납 ${lateCnt}건` : "미납 0건 ✓"}</strong>
-          </button>
-          ${expOn ? `<button type="button" id="btnRoutineExpense" class="bass-btn" style="display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 10px;min-height:54px;text-align:left;border:1.5px solid ${missingEvCnt ? "#f59e0b" : "#bfdbfe"};background:${missingEvCnt ? "#fffbeb" : "#eff6ff"};">
-            <span style="font-size:12px;font-weight:700;color:#475569;">② 지출·증빙</span>
-            <strong style="font-size:13.5px;color:${missingEvCnt ? "#b45309" : "#1d4ed8"};">${missingEvCnt ? `증빙 누락 ${missingEvCnt}건` : "영수증·카드 입력"}</strong>
-          </button>` : ""}
-          <button type="button" id="btnRoutineTax" class="bass-btn" style="display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 10px;min-height:54px;text-align:left;border:1.5px solid ${taxSeason.accent ? "#2563eb" : "#e2e8f0"};background:${taxSeason.accent ? "#eff6ff" : "#fff"};">
-            <span style="font-size:12px;font-weight:700;color:#475569;">③ 세무 자료</span>
-            <strong style="font-size:13.5px;color:${taxSeason.accent ? "#1d4ed8" : "#334155"};">${E(taxSeason.label)} →</strong>
-          </button>
-        </div>
-      </section>` : "";
-
     const showSmsZone = !L.modOn || L.modOn("sms_auto_match");
     elTabContent.innerHTML = `
-      ${routineBarHtml}
       ${showSmsZone ? `<div class="bass-card r3-zone r3-zone--sms" style="padding:8px 10px;margin-bottom:8px;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
           <label class="r3-lbl" for="bankSms" style="margin:0;font-weight:800;">🏦 은행 입금 문자 붙여넣기 <span class="bass-muted" style="font-weight:500;">— 호실·입금자 자동 매칭</span></label>
@@ -1046,41 +1014,12 @@
     `;
     const goRoom = (no) => { closeRoomContextMenu(); S.payFlash = null; openRoomModal(no); };
     const foldEl = document.getElementById("roomListFold");
-    const btnRoutineUnpaid = document.getElementById("btnRoutineUnpaid");
-    if (btnRoutineUnpaid) {
-      btnRoutineUnpaid.addEventListener("click", () => {
-        if (lateCnt > 0) {
-          S.ledgerUnpaidOnly = !S.ledgerUnpaidOnly;
-          renderLedgerTab();
-          const rf = document.getElementById("roomListFold");
-          if (rf) rf.scrollIntoView({ behavior: "smooth", block: "start" });
-        } else {
-          Bass.updateAppAlert("success", "이번 달 미납 호실이 없습니다.");
-          if (foldEl) foldEl.scrollIntoView({ behavior: "smooth", block: "start" });
-        }
-      });
-    }
     const btnFilterUnpaid = document.getElementById("btnFilterUnpaidRooms");
     if (btnFilterUnpaid) {
       btnFilterUnpaid.addEventListener("click", () => {
         S.ledgerUnpaidOnly = !S.ledgerUnpaidOnly;
         renderLedgerTab();
       });
-    }
-    const btnRoutineExpense = document.getElementById("btnRoutineExpense");
-    if (btnRoutineExpense) {
-      btnRoutineExpense.addEventListener("click", () => {
-        if (missingEvCnt && L.goTaxView) {
-          S.outlayMissingOnly = true;
-          L.goTaxView("expense");
-        } else if (L.showExpenseModal) {
-          L.showExpenseModal().catch(Bass.showError);
-        }
-      });
-    }
-    const btnRoutineTax = document.getElementById("btnRoutineTax");
-    if (btnRoutineTax) {
-      btnRoutineTax.addEventListener("click", () => L.switchTab("tax"));
     }
     elTabContent.querySelectorAll(".rl-row").forEach((b) => b.addEventListener("click", () => goRoom(b.dataset.room)));
     elTabContent.querySelectorAll(".rl-more").forEach((b) => b.addEventListener("click", (ev) => {

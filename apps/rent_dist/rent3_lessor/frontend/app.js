@@ -77,6 +77,7 @@
       if (expBtn) expBtn.style.display = L.modOn("expenses_ai") ? "" : "none";
       if (opsBtn) opsBtn.style.display = L.modOn("tenant_chat") ? "" : "none";
     }
+    updateBottomNavBadges();
     L.renderFranchiseBanner();
     applyPinBar();
 
@@ -240,7 +241,60 @@
   });
   document.getElementById("btnBackLedger").addEventListener("click", () => switchTab("ledger"));
 
-  Object.assign(L, { refresh, switchTab, renderTab });
+  function setBottomBadge(tabKey, count, titleText) {
+    const bnav = document.getElementById("lessorBottomNav");
+    if (!bnav) return;
+    const btn = bnav.querySelector(`[data-ltab="${tabKey}"]`);
+    if (!btn) return;
+    let badge = btn.querySelector(".r3-bnav-badge");
+    if (!badge) {
+      badge = document.createElement("span");
+      badge.className = "r3-bnav-badge";
+      badge.setAttribute("aria-hidden", "true");
+      btn.appendChild(badge);
+    }
+    const n = Math.max(0, Number(count) || 0);
+    if (n > 0) {
+      badge.textContent = n > 99 ? "99+" : String(n);
+      badge.hidden = false;
+      if (titleText) btn.title = `${titleText} (${n}건)`;
+    } else {
+      badge.textContent = "";
+      badge.hidden = true;
+      btn.title = titleText || "";
+    }
+  }
+
+  function updateBottomNavBadges() {
+    const ab = (S.dash && S.dash.action_badges) || {};
+    setBottomBadge("ledger", ab.ledger || 0, "수납 · 미납 건");
+    setBottomBadge("expense", ab.expense || 0, "지출경비 · 증빙 미첨부·미결재");
+    setBottomBadge("expiry", ab.expiry || 0, "만기 · 확인 필요");
+    setBottomBadge("ops", ab.ops || 0, "A/S 접수 · 미처리");
+    setBottomBadge("tax", ab.tax || 0, "세무 · 세금계산서 미발행·미비");
+
+    // 법인 건물이면 미결재·반려 결재 건수도 지출경비 빨간 배지에 합산 (중복 제외)
+    if (S.CORP_ON && S.dash && !VIA_PIN) {
+      const curYr = String((S.dash.today || "").slice(0, 4) || new Date().getFullYear());
+      const missingIds = new Set(
+        ((S.dash.outlays) || [])
+          .filter((o) => String(o.expense_date || "").startsWith(curYr) && !(o.receipt_files && o.receipt_files.length))
+          .map((o) => o.id)
+      );
+      Bass.api("rent3_corp", `/approvals?branch=${encodeURIComponent(S.currentBranch)}`).then((res) => {
+        const needSt = new Set(["NONE", "DRAFT", "REQUESTED", "REJECTED", "AMOUNT_CHANGED"]);
+        let extra = 0;
+        ((res && res.items) || []).forEach((it) => {
+          if (needSt.has(String(it.status || "")) && !missingIds.has(it.expense_id)) extra += 1;
+        });
+        const totalExp = Number(ab.expense || 0) + extra;
+        if (S.dash && S.dash.action_badges) S.dash.action_badges.expense_corp_extra = extra;
+        setBottomBadge("expense", totalExp, "지출경비 · 증빙 미첨부·미결재");
+      }).catch(() => {});
+    }
+  }
+
+  Object.assign(L, { refresh, switchTab, renderTab, updateBottomNavBadges });
   bindDrawerActions();
   // 🔔 알림 센터: 채팅·정산·A/S·연결 요청 등 내가 처리할 일을 한곳에 모아 건수로 알린다
   if (window.R3Notify && !VIA_PIN && !window.sessionStorage.getItem("r3_corp_task")) {   // 법인 화면에서 넘어온 입력은 알림창이 가리지 않게
