@@ -562,183 +562,191 @@
     ];
 
     const secStyle = "margin-top:10px;padding:12px;border-radius:12px;border:1px solid #cbd5e1;background:#ffffff;";
-    const secHeadStyle = "font-size:13.5px;font-weight:800;color:#0f172a;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;";
+    const accStyle = "margin-top:8px;padding:10px 12px;border-radius:12px;border:1px solid #cbd5e1;background:#ffffff;";
+    const accSumStyle = "cursor:pointer;font-size:13.5px;font-weight:800;color:#0f172a;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;list-style:none;";
     const adminLocked = !L.ME_ADMIN;
     const dis = adminLocked ? "disabled" : "";
-    const lockedBadge = adminLocked ? `<span class="bass-badge" style="font-size:12px;background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;">관리인 협의 항목</span>` : "";
+    const lockedBadge = adminLocked ? `<span class="bass-badge" style="font-size:12px;background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;">관리인 협의</span>` : "";
 
     openModal("🏢 건물정보통합관리", `
-      <div class="bass-row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+      <div class="bass-row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px;">
         <button id="bdQuickBizReg" type="button" class="bass-btn bass-btn--sm" style="flex:1;min-height:40px;">📷 사업자등록증 촬영 (임대인·임차인)</button>
         <button id="bdQuickTaxMatrix" type="button" class="bass-btn bass-btn--sm" style="flex:1;min-height:40px;">📑 호실별 용도·과세·증빙 표 →</button>
       </div>
       ${adminLocked ? `
-      <div id="bdAdminConsultNotice" style="margin-bottom:10px;padding:11px 13px;border-radius:12px;border:1.5px solid #93c5fd;background:#eff6ff;color:#1e3a8a;font-size:12.5px;line-height:1.65;">
-        <strong>ℹ️ 안내 — 비활성화(회색) 항목은 관리인과 협의 후 변경합니다</strong><br>
-        건물 기본정보 · 소유자 성명 · <strong>임대료 수납 계좌</strong> · 사업자 유형/번호 · 지자체 등록임대 · <strong>과세 대상 호실(부가세·소득세)</strong> · 확장 임대 유형은 등기부·홈택스·세무 기준과 연동되어 비활성화되어 있습니다.<br>
-        변경이 필요하시면 관리인과 협의해 주세요. (연락처 · 이메일 · 업무 모듈 · 공동현관/도어락/Wi-Fi는 직접 수정할 수 있습니다.)
-        <div style="margin-top:8px;">
-          <button id="bdConsultAdminBtn" type="button" class="bass-btn bass-btn--sm bass-btn--primary" style="min-height:40px;">💬 관리인과 협의하기 (채팅 열기)</button>
+      <div id="bdAdminConsultNotice" style="margin-bottom:8px;padding:10px 12px;border-radius:12px;border:1.5px solid #93c5fd;background:#eff6ff;color:#1e3a8a;font-size:12.5px;line-height:1.6;">
+        <strong>ℹ️ 비활성화 항목은 관리인과 협의 후 변경합니다</strong>
+        <div class="bass-muted" style="font-size:12px;color:#1e3a8a;margin-top:2px;">연락처 · 이메일 · 업무 기능 선택 · 공용 운영 정보는 바로 수정할 수 있습니다.</div>
+        <div style="margin-top:6px;">
+          <button id="bdConsultAdminBtn" type="button" class="bass-btn bass-btn--sm bass-btn--primary" style="min-height:38px;">💬 관리인과 협의하기 (채팅 열기)</button>
         </div>
       </div>` : ""}
-      <div style="${secStyle}margin-top:0;">
-        <div style="${secHeadStyle}"><span>① 건물 기본 · 부동산 종류</span>${lockedBadge}</div>
-        <div class="r3-grid">
-          <label class="r3-fld">건물 이름 *<input id="bdName" class="bass-input" value="${E(b.building_name || "")}" placeholder="예: 시크빌" ${dis}></label>
-          <label class="r3-fld">부동산 종류
-            <select id="bdBuildingType" class="bass-select" ${dis}>
-              ${BLDG_TYPE_OPTS.map(([code, lbl]) => `<option value="${code}" ${inferredBldgType === code ? "selected" : ""}>${E(lbl)}</option>`).join("")}
-            </select>
+
+      <details style="${accStyle}margin-top:0;">
+        <summary style="${accSumStyle}"><span>▸ ① 건물 기본 · 부동산 종류</span>${lockedBadge}</summary>
+        <div style="margin-top:10px;">
+          <div class="r3-grid">
+            <label class="r3-fld">건물 이름 *<input id="bdName" class="bass-input" value="${E(b.building_name || "")}" placeholder="예: 시크빌" ${dis}></label>
+            <label class="r3-fld">부동산 종류
+              <select id="bdBuildingType" class="bass-select" ${dis}>
+                ${BLDG_TYPE_OPTS.map(([code, lbl]) => `<option value="${code}" ${inferredBldgType === code ? "selected" : ""}>${E(lbl)}</option>`).join("")}
+              </select>
+            </label>
+          </div>
+          <label class="r3-fld" style="margin-top:8px;">소재지 주소<input id="bdAddr" class="bass-input" value="${E(b.address || "")}" placeholder="예: 인천광역시 서구 ..." ${dis}></label>
+          <label style="display:flex;align-items:flex-start;gap:8px;margin-top:8px;padding:8px 10px;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;cursor:${adminLocked ? "not-allowed" : "pointer"};opacity:${adminLocked ? "0.72" : "1"};font-size:12.5px;line-height:1.5;">
+            <input id="bdMultifamily" type="checkbox" ${b.is_multifamily ? "checked" : ""} ${dis} style="margin-top:2px;width:17px;height:17px;flex:none;">
+            <span>
+              <strong>🏠 단일 등기부 건물 (다가구·단독 등)</strong>
+              <span id="bdMfModeHint" class="bass-muted" style="margin-left:4px;"></span><br>
+              <small class="bass-muted">체크 시 한 호실의 등기부가 최신화되면 건물 전체 호실에 자동 반영됩니다.</small>
+            </span>
           </label>
         </div>
-        <label class="r3-fld" style="margin-top:8px;">소재지 주소<input id="bdAddr" class="bass-input" value="${E(b.address || "")}" placeholder="예: 인천광역시 서구 ..." ${dis}></label>
-        <label style="display:flex;align-items:flex-start;gap:8px;margin-top:8px;padding:8px 10px;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;cursor:${adminLocked ? "not-allowed" : "pointer"};opacity:${adminLocked ? "0.72" : "1"};font-size:12.5px;line-height:1.5;">
-          <input id="bdMultifamily" type="checkbox" ${b.is_multifamily ? "checked" : ""} ${dis} style="margin-top:2px;width:17px;height:17px;flex:none;">
-          <span>
-            <strong>🏠 단일 등기부 건물 (다가구·단독 등)</strong>
-            <span id="bdMfModeHint" class="bass-muted" style="margin-left:4px;"></span><br>
-            <small class="bass-muted">체크 시 한 호실의 등기부가 최신화되면 건물 전체 호실에 자동 반영되며 매물 상세에도 다가구(단일등기)로 표시됩니다.</small>
-          </span>
-        </label>
-      </div>
+      </details>
 
-      <div style="${secStyle}">
-        <div style="${secHeadStyle}">
-          <span>② 건물주(임대인) · 세무서 사업자 구분</span>
-          <button id="bdOpenBizReg" type="button" class="bass-btn bass-btn--sm" style="font-size:12px;">📷 사업자등록증 촬영·확인</button>
-        </div>
-        <div class="r3-grid">
-          <label class="r3-fld">건물주(임대인) 성명<input id="bdOwnerName" class="bass-input" value="${E(lsr.name || "")}" placeholder="예: 홍길동" ${dis}></label>
-          <label class="r3-fld">연락처<input id="bdOwnerPhone" class="bass-input" type="tel" value="${E(lsr.phone || "")}" placeholder="010-0000-0000"></label>
-          <label class="r3-fld">임대료 수납 계좌 ${adminLocked ? "<small class='bass-muted'>(관리인 협의)</small>" : ""}<input id="bdOwnerAccount" class="bass-input" value="${E(lsr.account_number || "")}" placeholder="예: 국민 123-45-678901" ${dis}></label>
-          <label class="r3-fld">이메일 (세금계산서·안내)<input id="bdOwnerEmail" class="bass-input" type="email" value="${E(lsr.email || "")}" placeholder="example@domain.com"></label>
-        </div>
-        <div style="margin-top:10px;padding-top:8px;border-top:1px dashed #e2e8f0;${adminLocked ? "opacity:.72;" : ""}">
-          <div style="font-size:12.5px;font-weight:800;color:#334155;margin-bottom:6px;">세무서 사업자 유형 (택 1) ${lockedBadge}</div>
-          <div style="display:grid;gap:5px;">
-            ${TAXPAYER_OPTS.map(([code, lbl, sub]) => `
-              <label style="display:flex;align-items:flex-start;gap:7px;padding:6px 9px;border-radius:8px;border:1px solid #e2e8f0;background:#f8fafc;cursor:${adminLocked ? "not-allowed" : "pointer"};font-size:12.5px;line-height:1.4;">
-                <input type="radio" name="bdTaxpayerType" value="${code}" ${inferredTaxpayer === code ? "checked" : ""} ${dis} style="margin-top:2px;flex:none;">
-                <span><strong>${E(lbl)}</strong> <span class="bass-muted">· ${E(sub)}</span></span>
-              </label>`).join("")}
+      <details style="${accStyle}">
+        <summary style="${accSumStyle}"><span>▸ ② 건물주(임대인) · 사업자 구분</span>${lockedBadge}</summary>
+        <div style="margin-top:10px;">
+          <div style="margin-bottom:8px;">
+            <button id="bdOpenBizReg" type="button" class="bass-btn bass-btn--sm" style="width:100%;min-height:38px;font-size:12.5px;">📷 사업자등록증 촬영·확인</button>
           </div>
-        </div>
-        <div id="bdCorpRoles" style="display:none;margin-top:8px;padding:10px;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;font-size:13px;${adminLocked ? "opacity:.72;" : ""}">
-          <strong>법인 구성원 (있는 사람을 체크)</strong>
-          <div style="display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px;">
-            <label style="min-height:40px;display:flex;align-items:center;gap:6px;"><input type="checkbox" checked disabled>임대인(건물주)</label>
-            ${["대표", "임원", "경리", "현장 관리인", "세무사"].map((role) => `<label style="min-height:40px;display:flex;align-items:center;gap:6px;"><input type="checkbox" class="bd-corp-role" value="${role}" ${role === "대표" ? "checked disabled" : ((b.corp_roles || []).includes(role) ? "checked" : "")} ${adminLocked && role !== "대표" ? "disabled" : ""}>${role}</label>`).join("")}
-          </div>
-          <small class="bass-muted">체크한 역할로 결재 단계를 정하고, 법인 화면에서는 체크한 역할의 계정만 만들 수 있습니다. 임대인 계정은 이 중 한 역할에 연결합니다.</small>
-        </div>
-        <div id="bdCorpNotice" style="display:${inferredTaxpayer === "CORPORATION" ? "block" : "none"};margin-top:8px;padding:8px 10px;border-radius:8px;background:#eef2ff;border:1px solid #a5b4fc;color:#3730a3;font-size:12.5px;">
-          🏢 <strong>법인 임대사업자</strong>로 설정되어 있습니다. 퀵 메뉴의 <strong>[🏢 법인 임대 관리 (/rent3_corp/)]</strong>에서 법인 세무·결산·임원 보수 기능을 함께 이용할 수 있습니다.
-        </div>
-        <div id="bdBizDetailWrap" class="r3-grid" style="display:${inferredTaxpayer === "UNREGISTERED" ? "none" : "grid"};margin-top:8px;">
-          <label class="r3-fld">사업자등록번호<input id="bdBizNo" class="bass-input" value="${E(lsr.business_number || "")}" placeholder="예: 123-45-67890" ${dis}></label>
-          <label class="r3-fld">상호 / 법인명<input id="bdBizComp" class="bass-input" value="${E(b.biz_company_name || "")}" placeholder="미입력 시 건물명 사용" ${dis}></label>
-          <label class="r3-fld">업태<input id="bdBizType" class="bass-input" value="${E(b.biz_type || "부동산업")}" placeholder="예: 부동산업" ${dis}></label>
-          <label class="r3-fld">종목<input id="bdBizItem" class="bass-input" value="${E(b.biz_item || "비주거용 건물 임대업")}" placeholder="예: 비주거용 건물 임대업" ${dis}></label>
-        </div>
-      </div>
-
-      <div style="margin-top:10px;padding:12px;border-radius:12px;border:1.5px solid #93c5fd;background:#eff6ff;${adminLocked ? "opacity:.78;" : ""}">
-        <div style="${secHeadStyle}color:#1e3a8a;"><span>③ 지자체 등록 주택임대사업자 (렌트홈 · 민간임대주택)</span>${lockedBadge}</div>
-        <label style="display:flex;align-items:flex-start;gap:8px;cursor:${adminLocked ? "not-allowed" : "pointer"};font-size:13px;line-height:1.5;color:#1e3a8a;">
-          <input id="bdRegRental" type="checkbox" ${isReg ? "checked" : ""} ${dis} style="margin-top:3px;width:18px;height:18px;flex:none;">
-          <span>
-            <strong>🏛️ 지자체(렌트홈) 등록 민간임대주택 사업자 해당</strong><br>
-            <small style="color:#334155;">※ 세무서 주택임대등록과 별개입니다. 체크 시 <strong>5% 인상 상한 자동 검증 · 3개월 렌트홈 신고 D-Day · 보증보험/미가입동의 · 별지 제24호 표준계약서</strong>가 활성화됩니다.</small>
-          </span>
-        </label>
-        <div id="bdRegRentalBox" style="display:${isReg ? "grid" : "none"};gap:8px;margin-top:10px;padding-top:10px;border-top:1px dashed #93c5fd;">
           <div class="r3-grid">
-            <label class="r3-fld">임대 등록 유형
-              <select id="bdRegType" class="bass-select" ${dis}>
-                <option value="SHORT_6Y" ${regType === "SHORT_6Y" ? "selected" : ""}>6년 단기 민간임대 (비아파트)</option>
-                <option value="LONG_10Y" ${regType === "LONG_10Y" ? "selected" : ""}>10년 장기 일반민간임대</option>
-              </select>
-            </label>
-            <label class="r3-fld">지자체 임대사업자 등록번호
-              <input id="bdRegNumber" class="bass-input" value="${E(b.rental_reg_number || "")}" placeholder="예: 제2026-인천서구-0123호" ${dis}>
-            </label>
-            <label class="r3-fld">임대의무기간 시작일
-              <input id="bdRegStart" class="bass-input" type="date" value="${E(b.rental_obligation_start || "")}" ${dis}>
-            </label>
-            <label class="r3-fld">임대의무기간 만료일
-              <input id="bdRegEnd" class="bass-input" type="date" value="${E(b.rental_obligation_end || "")}" ${dis}>
-            </label>
+            <label class="r3-fld">건물주(임대인) 성명<input id="bdOwnerName" class="bass-input" value="${E(lsr.name || "")}" placeholder="예: 홍길동" ${dis}></label>
+            <label class="r3-fld">연락처<input id="bdOwnerPhone" class="bass-input" type="tel" value="${E(lsr.phone || "")}" placeholder="010-0000-0000"></label>
+            <label class="r3-fld">임대료 수납 계좌 ${adminLocked ? "<small class='bass-muted'>(관리인 협의)</small>" : ""}<input id="bdOwnerAccount" class="bass-input" value="${E(lsr.account_number || "")}" placeholder="예: 국민 123-45-678901" ${dis}></label>
+            <label class="r3-fld">이메일 (세금계산서·안내)<input id="bdOwnerEmail" class="bass-input" type="email" value="${E(lsr.email || "")}" placeholder="example@domain.com"></label>
           </div>
-          <label class="r3-fld">등록 대상 호실 (쉼표 구분 · 비우면 건물 전체 호실 적용)
-            <input id="bdRegRooms" class="bass-input" value="${E(regRoomsStr)}" placeholder="예: 401, 402, 501 (비워두면 전 호실 적용)" ${dis}>
+          <div style="margin-top:10px;padding-top:8px;border-top:1px dashed #e2e8f0;${adminLocked ? "opacity:.72;" : ""}">
+            <div style="font-size:12.5px;font-weight:800;color:#334155;margin-bottom:6px;">세무서 사업자 유형 (택 1) ${lockedBadge}</div>
+            <div style="display:grid;gap:5px;">
+              ${TAXPAYER_OPTS.map(([code, lbl, sub]) => `
+                <label style="display:flex;align-items:flex-start;gap:7px;padding:6px 9px;border-radius:8px;border:1px solid #e2e8f0;background:#f8fafc;cursor:${adminLocked ? "not-allowed" : "pointer"};font-size:12.5px;line-height:1.4;">
+                  <input type="radio" name="bdTaxpayerType" value="${code}" ${inferredTaxpayer === code ? "checked" : ""} ${dis} style="margin-top:2px;flex:none;">
+                  <span><strong>${E(lbl)}</strong> <span class="bass-muted">· ${E(sub)}</span></span>
+                </label>`).join("")}
+            </div>
+          </div>
+          <div id="bdCorpRoles" style="display:none;margin-top:8px;padding:10px;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;font-size:13px;${adminLocked ? "opacity:.72;" : ""}">
+            <strong>법인 구성원 (있는 사람을 체크)</strong>
+            <div style="display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px;">
+              <label style="min-height:40px;display:flex;align-items:center;gap:6px;"><input type="checkbox" checked disabled>임대인(건물주)</label>
+              ${["대표", "임원", "경리", "현장 관리인", "세무사"].map((role) => `<label style="min-height:40px;display:flex;align-items:center;gap:6px;"><input type="checkbox" class="bd-corp-role" value="${role}" ${role === "대표" ? "checked disabled" : ((b.corp_roles || []).includes(role) ? "checked" : "")} ${adminLocked && role !== "대표" ? "disabled" : ""}>${role}</label>`).join("")}
+            </div>
+            <small class="bass-muted">체크한 역할로 결재 단계를 정하고, 법인 화면에서는 체크한 역할의 계정만 만들 수 있습니다.</small>
+          </div>
+          <div id="bdCorpNotice" style="display:${inferredTaxpayer === "CORPORATION" ? "block" : "none"};margin-top:8px;padding:8px 10px;border-radius:8px;background:#eef2ff;border:1px solid #a5b4fc;color:#3730a3;font-size:12.5px;">
+            🏢 <strong>법인 임대사업자</strong>로 설정되어 있습니다. 퀵 메뉴의 <strong>[🏢 법인 임대 관리 (/rent3_corp/)]</strong>와 연동됩니다.
+          </div>
+          <div id="bdBizDetailWrap" class="r3-grid" style="display:${inferredTaxpayer === "UNREGISTERED" ? "none" : "grid"};margin-top:8px;">
+            <label class="r3-fld">사업자등록번호<input id="bdBizNo" class="bass-input" value="${E(lsr.business_number || "")}" placeholder="예: 123-45-67890" ${dis}></label>
+            <label class="r3-fld">상호 / 법인명<input id="bdBizComp" class="bass-input" value="${E(b.biz_company_name || "")}" placeholder="미입력 시 건물명 사용" ${dis}></label>
+            <label class="r3-fld">업태<input id="bdBizType" class="bass-input" value="${E(b.biz_type || "부동산업")}" placeholder="예: 부동산업" ${dis}></label>
+            <label class="r3-fld">종목<input id="bdBizItem" class="bass-input" value="${E(b.biz_item || "비주거용 건물 임대업")}" placeholder="예: 비주거용 건물 임대업" ${dis}></label>
+          </div>
+        </div>
+      </details>
+
+      <details style="${accStyle}border-color:#93c5fd;background:#eff6ff;${adminLocked ? "opacity:.82;" : ""}">
+        <summary style="${accSumStyle}color:#1e3a8a;"><span>▸ ③ 지자체 등록 주택임대사업자 (렌트홈)</span>${lockedBadge}</summary>
+        <div style="margin-top:10px;">
+          <label style="display:flex;align-items:flex-start;gap:8px;cursor:${adminLocked ? "not-allowed" : "pointer"};font-size:13px;line-height:1.5;color:#1e3a8a;">
+            <input id="bdRegRental" type="checkbox" ${isReg ? "checked" : ""} ${dis} style="margin-top:3px;width:18px;height:18px;flex:none;">
+            <span>
+              <strong>🏛️ 지자체(렌트홈) 등록 민간임대주택 사업자 해당</strong><br>
+              <small style="color:#334155;">체크 시 5% 인상 상한 · 3개월 렌트홈 신고 · 보증보험 · 별지 제24호 표준계약서가 활성화됩니다.</small>
+            </span>
           </label>
-          <div class="r3-grid">
-            <label class="r3-fld">보증 면제 판정 지역 (최우선변제금 기준)
-              <select id="bdRegRegion" class="bass-select" ${dis}>
-                <option value="" ${regRegion === "" ? "selected" : ""}>주소로 자동 추정 (확정 권장)</option>
-                ${grRegions.map((g) => `<option value="${E(g.code)}" ${regRegion === g.code ? "selected" : ""}>${E(g.label)} · ${Math.round(g.limit / 10000).toLocaleString()}만 원 이하</option>`).join("")}
-              </select>
+          <div id="bdRegRentalBox" style="display:${isReg ? "grid" : "none"};gap:8px;margin-top:10px;padding-top:10px;border-top:1px dashed #93c5fd;">
+            <div class="r3-grid">
+              <label class="r3-fld">임대 등록 유형
+                <select id="bdRegType" class="bass-select" ${dis}>
+                  <option value="SHORT_6Y" ${regType === "SHORT_6Y" ? "selected" : ""}>6년 단기 민간임대 (비아파트)</option>
+                  <option value="LONG_10Y" ${regType === "LONG_10Y" ? "selected" : ""}>10년 장기 일반민간임대</option>
+                </select>
+              </label>
+              <label class="r3-fld">지자체 임대사업자 등록번호
+                <input id="bdRegNumber" class="bass-input" value="${E(b.rental_reg_number || "")}" placeholder="예: 제2026-인천서구-0123호" ${dis}>
+              </label>
+              <label class="r3-fld">임대의무기간 시작일
+                <input id="bdRegStart" class="bass-input" type="date" value="${E(b.rental_obligation_start || "")}" ${dis}>
+              </label>
+              <label class="r3-fld">임대의무기간 만료일
+                <input id="bdRegEnd" class="bass-input" type="date" value="${E(b.rental_obligation_end || "")}" ${dis}>
+              </label>
+            </div>
+            <label class="r3-fld">등록 대상 호실 (쉼표 구분 · 비우면 전체)
+              <input id="bdRegRooms" class="bass-input" value="${E(regRoomsStr)}" placeholder="예: 401, 402, 501" ${dis}>
             </label>
-            <label class="r3-fld">임대사업자 부기등기
-              <select id="bdRegBoki" class="bass-select" ${dis}>
-                <option value="" ${regBoki === "" ? "selected" : ""}>미확인</option>
-                <option value="Y" ${regBoki === "Y" ? "selected" : ""}>부기등기 완료</option>
-                <option value="N" ${regBoki === "N" ? "selected" : ""}>부기등기 미완료</option>
-              </select>
-            </label>
+            <div class="r3-grid">
+              <label class="r3-fld">보증 면제 판정 지역 (최우선변제금 기준)
+                <select id="bdRegRegion" class="bass-select" ${dis}>
+                  <option value="" ${regRegion === "" ? "selected" : ""}>주소로 자동 추정 (확정 권장)</option>
+                  ${grRegions.map((g) => `<option value="${E(g.code)}" ${regRegion === g.code ? "selected" : ""}>${E(g.label)} · ${Math.round(g.limit / 10000).toLocaleString()}만 원 이하</option>`).join("")}
+                </select>
+              </label>
+              <label class="r3-fld">임대사업자 부기등기
+                <select id="bdRegBoki" class="bass-select" ${dis}>
+                  <option value="" ${regBoki === "" ? "selected" : ""}>미확인</option>
+                  <option value="Y" ${regBoki === "Y" ? "selected" : ""}>부기등기 완료</option>
+                  <option value="N" ${regBoki === "N" ? "selected" : ""}>부기등기 미완료</option>
+                </select>
+              </label>
+            </div>
           </div>
-          <small class="bass-muted" style="line-height:1.5;">임대보증금이 <strong>최우선변제금 이하</strong>이면 임차인의 <strong>보증 미가입 동의서</strong>로 가입이 면제되고, 초과하면 <strong>보증 가입·증권 등록</strong>이 필요합니다.</small>
         </div>
-      </div>
+      </details>
 
-      <div style="${secStyle}">
-        <div style="${secHeadStyle}"><span>④ 과세 대상 호실 (부가세 · 소득세) &amp; 공용 운영정보</span>${lockedBadge}</div>
-        <div class="bass-muted" style="font-size:12.5px;margin-bottom:8px;line-height:1.5;">
-          현재 설정: 부가세 대상 <strong>${(b.vat_rooms || []).length}실</strong> · ${inferredTaxpayer === "CORPORATION" ? "법인세" : "종소세"} 신고 대상 <strong>${(b.income_tax_rooms || []).length || sortedRoomNos.length}실</strong>
-          ${adminLocked ? " · 과세 대상 변경은 관리인 협의" : ""}
-        </div>
-        <div style="margin-bottom:8px;">
+      <details style="${accStyle}">
+        <summary style="${accSumStyle}"><span>▸ ④ 호실별 용도 · 과세 · 증빙 일괄 설정</span>${lockedBadge}</summary>
+        <div style="margin-top:10px;">
+          <div class="bass-muted" style="font-size:12.5px;margin-bottom:8px;line-height:1.5;">
+            현재 설정: 부가세 대상 <strong>${(b.vat_rooms || []).length}실</strong> · ${inferredTaxpayer === "CORPORATION" ? "법인세" : "종소세"} 신고 대상 <strong>${(b.income_tax_rooms || []).length || sortedRoomNos.length}실</strong>
+          </div>
           <button id="bdOpenTaxMatrix" type="button" class="bass-btn bass-btn--sm" style="width:100%;min-height:42px;font-weight:700;">📑 호실별 용도·과세·증빙 일괄 설정 표 열기 →</button>
+          <div hidden>
+            <input id="bdVatRooms" value="${E(vatStr)}" ${dis}>
+            <div id="bdVatChips"></div>
+            <span id="bdIncLabel"></span>
+            <input id="bdIncRooms" value="${E(incStr)}" ${dis}>
+          </div>
         </div>
-        <div hidden>
-          <input id="bdVatRooms" value="${E(vatStr)}" ${dis}>
-          <div id="bdVatChips"></div>
-          <span id="bdIncLabel"></span>
-          <input id="bdIncRooms" value="${E(incStr)}" ${dis}>
+      </details>
+
+      <details style="${accStyle}${adminLocked ? "opacity:.8;" : ""}">
+        <summary style="${accSumStyle}"><span>▸ ⑤ 임대 유형 ON/OFF</span>${lockedBadge}</summary>
+        <div style="display:grid;gap:4px;margin-top:10px;font-size:13px;">
+          ${M ? M.renderExtendedModeCheckboxes(b.operating_profile, { cls: "bd-op-ext", disabled: adminLocked, minHeight: 36 }) : ""}
         </div>
-        <details style="margin-top:10px;padding:8px 10px;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;${adminLocked ? "opacity:.75;" : ""}">
-          <summary style="cursor:pointer;font-size:12.5px;font-weight:800;color:#334155;">🌐 확장 임대 유형 ON/OFF (공동명의 · 상가특화 · 위탁 · 단기 · 특수자산 · 공공3자 ▾) ${adminLocked ? "· 관리인 협의" : ""}</summary>
-          <div style="display:grid;gap:4px;margin-top:8px;font-size:13px;">
-            ${M ? M.renderExtendedModeCheckboxes(b.operating_profile, { cls: "bd-op-ext", disabled: adminLocked, minHeight: 36 }) : ""}
-          </div>
-        </details>
-        <details style="margin-top:10px;padding:8px 10px;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;">
-          <summary style="cursor:pointer;font-size:12.5px;font-weight:800;color:#334155;">🧩 사용할 업무 모듈 ON/OFF (끄면 화면에서만 숨김 · 데이터 보존 ▾)</summary>
-          <div style="display:grid;gap:4px;margin-top:8px;font-size:13px;">
-            ${((M && M.WORK_MODULES) || [
-              ["ledger_billing", "호실 · 수납 장부 · 연체 관리 (필수)", true],
-              ["tenant_chat", "임차인 채팅 · A/S 접수", false],
-              ["direct_contract", "직거래 전자계약 · 공실 포털 홍보", false],
-              ["sms_auto_match", "SMS 입금 문자 자동 매칭", false],
-              ["expenses_ai", "지출경비 · AI 영수증 / 카드·통장 엑셀", false],
-              ["mgmt_fee_basis", "관리비 산출근거", false],
-            ]).map(([mk, ml, reqMod]) => {
-              const curMods = b.operating_profile && Array.isArray(b.operating_profile.modules) && b.operating_profile.modules.length ? b.operating_profile.modules : null;
-              const isChecked = reqMod || !curMods || curMods.includes(mk);
-              return `<label style="display:flex;align-items:center;gap:8px;min-height:36px;cursor:${reqMod ? "default" : "pointer"};"><input type="checkbox" class="bd-op-mod" value="${mk}" ${isChecked ? "checked" : ""} ${reqMod ? "disabled" : ""}><span>${ml}</span></label>`;
-            }).join("")}
-          </div>
-        </details>
-        <details style="margin-top:10px;padding:8px 10px;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;">
-          <summary style="cursor:pointer;font-size:12.5px;font-weight:800;color:#334155;">🔑 건물 공용 운영정보 (공동현관 비번 · Wi-Fi · 관리자 연락처 ▾)</summary>
-          <div class="r3-grid" style="margin-top:8px;">
-            <label class="r3-fld">공동현관 비밀번호<input id="bdCommonPwd" class="bass-input" value="${E(b.common_entrance_pwd || "")}" placeholder="예: #1004*"></label>
-            <label class="r3-fld">기본 도어락 초기 비번<input id="bdDoorlockPwd" class="bass-input" value="${E(b.default_doorlock_pwd || "")}" placeholder="예: *1234*"></label>
-            <label class="r3-fld">공용 Wi-Fi 안내<input id="bdWifi" class="bass-input" value="${E(b.wifi_info || "")}" placeholder="ID / 비밀번호"></label>
-            <label class="r3-fld">관리자 연락처<input id="bdManagerPhone" class="bass-input" type="tel" value="${E(b.manager_phone || "")}" placeholder="010-0000-0000"></label>
-          </div>
-        </details>
-      </div>
+      </details>
+
+      <details style="${accStyle}">
+        <summary style="${accSumStyle}"><span>▸ ⑥ 업무 기능 선택</span><span class="bass-muted" style="font-size:12px;">끄면 화면 숨김 · 데이터 보존</span></summary>
+        <div style="display:grid;gap:4px;margin-top:10px;font-size:13px;">
+          ${((M && M.WORK_MODULES) || [
+            ["ledger_billing", "호실 · 수납 장부 · 연체 관리 (필수)", true],
+            ["tenant_chat", "임차인 채팅 · A/S 접수", false],
+            ["direct_contract", "직거래 전자계약 · 공실 포털 홍보", false],
+            ["sms_auto_match", "SMS 입금 문자 자동 매칭", false],
+            ["expenses_ai", "지출경비 · AI 영수증 / 카드·통장 엑셀", false],
+            ["mgmt_fee_basis", "관리비 산출근거", false],
+          ]).map(([mk, ml, reqMod]) => {
+            const curMods = b.operating_profile && Array.isArray(b.operating_profile.modules) && b.operating_profile.modules.length ? b.operating_profile.modules : null;
+            const isChecked = reqMod || !curMods || curMods.includes(mk);
+            return `<label style="display:flex;align-items:center;gap:8px;min-height:36px;cursor:${reqMod ? "default" : "pointer"};"><input type="checkbox" class="bd-op-mod" value="${mk}" ${isChecked ? "checked" : ""} ${reqMod ? "disabled" : ""}><span>${ml}</span></label>`;
+          }).join("")}
+        </div>
+      </details>
+
+      <details style="${accStyle}">
+        <summary style="${accSumStyle}"><span>▸ ⑦ 건물 공용 운영 정보</span><span class="bass-muted" style="font-size:12px;">비번 · Wi-Fi · 연락처</span></summary>
+        <div class="r3-grid" style="margin-top:10px;">
+          <label class="r3-fld">공동현관 비밀번호<input id="bdCommonPwd" class="bass-input" value="${E(b.common_entrance_pwd || "")}" placeholder="예: #1004*"></label>
+          <label class="r3-fld">기본 도어락 초기 비번<input id="bdDoorlockPwd" class="bass-input" value="${E(b.default_doorlock_pwd || "")}" placeholder="예: *1234*"></label>
+          <label class="r3-fld">공용 Wi-Fi 안내<input id="bdWifi" class="bass-input" value="${E(b.wifi_info || "")}" placeholder="ID / 비밀번호"></label>
+          <label class="r3-fld">관리자 연락처<input id="bdManagerPhone" class="bass-input" type="tel" value="${E(b.manager_phone || "")}" placeholder="010-0000-0000"></label>
+        </div>
+      </details>
 
       <button id="bdSave" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:46px;margin-top:12px;">💾 건물 정보 전체 저장</button>`);
 
