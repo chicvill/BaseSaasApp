@@ -434,13 +434,9 @@
             </tbody>
           </table>
         </div>` : '<div class="bass-muted" style="font-size:12.5px;">면세 주거용 호실이 없습니다.</div>'}
-      </div>` + `      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:6px;margin-bottom:12px;">
-        <button id="btnOpenExpense" class="bass-btn bass-btn--primary" type="button" style="min-height:48px;">💸 지출경비 입력</button>
-        <button id="btnExpenseAiOcr" class="bass-btn" type="button" style="min-height:48px;">🤖 영수증·납부내역 AI 읽기</button>
-        <button id="btnExpenseCsvImport" class="bass-btn" type="button" style="min-height:48px;">📂 카드·통장 CSV/엑셀</button>
       </div>` + `      <div class="bass-card">
         <div class="bass-row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-          <h3 style="margin:0;">📋 경비 내역 (${(d.outlays || []).length}건) <span class="bass-muted" style="font-size:12px;">터치하면 고칠 수 있습니다</span></h3>
+          <h3 style="margin:0;">📋 경비 내역 (${(d.outlays || []).length}건) <span class="bass-muted" style="font-size:12px;">터치하여 수정 · 신규 입력/영수증 AI/CSV는 하단바 [💸 지출경비] 이용</span></h3>
           ${(!L.modOn || L.modOn("mgmt_fee_basis")) ? '<button id="btnMgmtFee" class="bass-btn bass-btn--sm" type="button">🧮 관리비 산출근거</button>' : ""}
         </div>
         ${(fin.expenses_by_category || []).filter((c) => c.amount > 0).map((c) => `<span class="bass-badge bass-badge--info" style="margin:2px;">${Bass.escapeHtml(c.label)} ${fmtWon(c.amount)}</span>`).join("")}
@@ -548,9 +544,6 @@
     });
 
     on("btnGoBldgTax", "click", () => L.showBuildingModal());
-    on("btnOpenExpense", "click", () => { showExpenseModal().catch(Bass.showError); });
-    on("btnExpenseAiOcr", "click", () => { showExpenseImportModal("ocr", cats).catch(Bass.showError); });
-    on("btnExpenseCsvImport", "click", () => { showExpenseImportModal("csv", cats).catch(Bass.showError); });
     elTabContent.querySelectorAll(".outlay-row").forEach((row) => row.addEventListener("click", () => {
       const o = (d.outlays || []).find((x) => x.id === row.dataset.id);
       if (o) showOutlayModal(o, cats);
@@ -600,7 +593,14 @@
       + (corp.length ? `<optgroup label="🏛️ 법인·일반 사업경비">${corp.map(opt).join("")}</optgroup>` : "");
   };
 
-  // 💸 지출경비 입력 창: 하단바와 세무 ▸ 경비·면세에서 함께 쓴다
+  // 💸 지출경비 입력 단일 허브: 직접 입력 · 영수증/납부내역 AI 읽기 · 카드/통장 CSV·엑셀
+  const expenseModeTabsHtml = (active) => `
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px;">
+      <button id="expTabManual" class="bass-btn bass-btn--sm${active === "manual" ? " bass-btn--primary" : ""}" type="button" style="min-height:44px;padding:6px 4px;font-size:12.5px;">✏️ 직접 입력</button>
+      <button id="expTabOcr" class="bass-btn bass-btn--sm${active === "ocr" ? " bass-btn--primary" : ""}" type="button" style="min-height:44px;padding:6px 4px;font-size:12.5px;">🤖 영수증·납부내역 AI</button>
+      <button id="expTabCsv" class="bass-btn bass-btn--sm${active === "csv" ? " bass-btn--primary" : ""}" type="button" style="min-height:44px;padding:6px 4px;font-size:12.5px;">📂 카드·통장 CSV/엑셀</button>
+    </div>`;
+
   async function showExpenseModal() {
     let cats = S.taxCache && S.taxCache.d.expense_categories;
     if (!cats) {
@@ -608,6 +608,7 @@
       cats = (await Bass.api(APP_ID, `/tax/summary?branch=${encodeURIComponent(S.currentBranch)}&year=${yr}`)).expense_categories || {};
     }
     const body = openModal("💸 지출경비 입력", `
+        ${expenseModeTabsHtml("manual")}
         <div class="r3-grid">
           <label class="r3-fld">지출일<input id="outDate" class="bass-input" type="date" value="${Bass.escapeHtml(S.dash.today || "")}"></label>
           <label class="r3-fld">분류<select id="outCat" class="bass-select">${renderCatOptions(cats, "repair_maint")}</select></label>
@@ -646,14 +647,12 @@
           <label class="r3-fld">메모<input id="outMemo" class="bass-input"></label>
           </div>
         </details>
-        <label class="r3-fld" style="margin-top:8px;">영수증·증빙 파일 첨부 (선택 · PDF/사진 10MB 이하)
+        <label class="r3-fld" style="margin-top:8px;">영수증·증빙 파일 첨부 (선택 · PDF/사진 10MB 이하 · 5년 보관 권장)
           <input id="outReceiptFile" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" class="bass-input">
         </label>
         ${S.CORP_ON ? '<label class="check-row" style="display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px;"><input id="outPaid" type="checkbox">이미 지급했습니다 (사후 결재)</label><div class="bass-muted" style="font-size:12px;">결재가 필요한 금액은 체크하지 않으면 지출 요청으로 올라가고, 승인 후 지급 완료할 때 지출경비에 등록됩니다.</div>' : ""}
         <div class="bass-row" style="gap:6px;margin-top:10px;flex-wrap:wrap;">
           <button id="btnAddOutlay" class="bass-btn bass-btn--primary" type="button" style="flex:1;min-height:48px;">💾 저장</button>
-          <button id="btnOutlayGoAi" class="bass-btn" type="button" style="min-height:48px;">🤖 영수증 AI</button>
-          <button id="btnOutlayGoCsv" class="bass-btn" type="button" style="min-height:48px;">📂 CSV/엑셀</button>
         </div>`);
     const outCatSel = body.querySelector("#outCat");
     const outCatHint = body.querySelector("#outCatHint");
@@ -662,8 +661,8 @@
         outCatHint.textContent = CAT_HINTS[outCatSel.value] || DEFAULT_CAT_HINT;
       });
     }
-    body.querySelector("#btnOutlayGoAi").addEventListener("click", () => showExpenseImportModal("ocr", cats).catch(Bass.showError));
-    body.querySelector("#btnOutlayGoCsv").addEventListener("click", () => showExpenseImportModal("csv", cats).catch(Bass.showError));
+    body.querySelector("#expTabOcr").addEventListener("click", () => showExpenseImportModal("ocr", cats).catch(Bass.showError));
+    body.querySelector("#expTabCsv").addEventListener("click", () => showExpenseImportModal("csv", cats).catch(Bass.showError));
     body.querySelector("#btnAddOutlay").addEventListener("click", function () {
       Bass.withLock(this, async () => {
         const val = (id) => body.querySelector("#" + id).value.trim();
@@ -736,8 +735,14 @@
     let parsedItems = [];
     let uploadedOcrFile = null;
 
-    const body = openModal(title, `
-      <p class="bass-muted" style="font-size:13px;line-height:1.6;margin:0 0 8px;">${desc}</p>
+    const body = openModal("💸 지출경비 입력", `
+      ${expenseModeTabsHtml(isOcr ? "ocr" : "csv")}
+      <p class="bass-muted" style="font-size:13px;line-height:1.6;margin:0 0 6px;">${desc}</p>
+      <div class="bass-muted" style="font-size:12px;line-height:1.55;margin:0 0 8px;padding:7px 10px;border-radius:8px;background:rgba(37,99,235,0.06);border:1px solid rgba(37,99,235,0.18);">
+        ${isOcr
+          ? "📌 <strong>증빙 보관 안내:</strong> 종이 영수증·간이영수증·청첩장·납부내역서는 국세기본법상 <strong>5년 보관</strong> 대상입니다. 아래 '원본 영수증 첨부'를 켜 두시면 서버와 세무사 ZIP 패키지에 자동 보관됩니다."
+          : "📌 <strong>증빙 보관 안내:</strong> 카드·통장 거래는 금융사 전산이 법적 원본이지만, 온라인 조회기한(3~5년) 만료 및 세무사 대조용으로 내려받은 CSV/엑셀 원본을 파일함에 함께 보관해 두시면 안전합니다."}
+      </div>
       <div class="bass-row" style="gap:6px;align-items:center;flex-wrap:wrap;">
         <input id="impFile" type="file" accept="${accept}" class="bass-input" style="flex:1;">
         <button id="btnImpParse" class="bass-btn bass-btn--primary" type="button" style="min-height:44px;">${isOcr ? "🤖 AI 판독 시작" : "📂 파일 읽기"}</button>
@@ -745,9 +750,12 @@
       <div id="impSummary" class="bass-muted" style="font-size:13px;margin:8px 0;"></div>
       <div id="impTableWrap" style="max-height:320px;overflow:auto;"></div>
       <div id="impFooter" style="margin-top:10px;" hidden>
-        ${isOcr ? '<label style="display:flex;align-items:center;gap:6px;font-size:12.5px;margin-bottom:6px;"><input id="impAttachOrig" type="checkbox" checked>원본 영수증 파일을 등록되는 지출에 함께 첨부</label>' : ""}
+        ${isOcr ? '<label style="display:flex;align-items:center;gap:6px;font-size:12.5px;margin-bottom:6px;"><input id="impAttachOrig" type="checkbox" checked>원본 영수증 파일을 등록되는 지출에 함께 첨부 (5년 보관용)</label>' : ""}
         <button id="btnImpSave" class="bass-btn bass-btn--primary" type="button" style="width:100%;min-height:48px;">💾 선택한 항목 일괄 등록</button>
       </div>`);
+    body.querySelector("#expTabManual").addEventListener("click", () => showExpenseModal().catch(Bass.showError));
+    if (isOcr) body.querySelector("#expTabCsv").addEventListener("click", () => showExpenseImportModal("csv", cats).catch(Bass.showError));
+    else body.querySelector("#expTabOcr").addEventListener("click", () => showExpenseImportModal("ocr", cats).catch(Bass.showError));
 
     const renderPreview = (summaryText) => {
       body.querySelector("#impSummary").innerHTML = summaryText;
