@@ -19,8 +19,10 @@ class Store:
     def __init__(self, path: str = ":memory:"):
         if path and path != ":memory:":
             os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-        self.db = sqlite3.connect(path, check_same_thread=False)
+        self.db = sqlite3.connect(path, check_same_thread=False, timeout=15.0)
         self.db.row_factory = sqlite3.Row
+        from shared.core.sqlite_tuning import apply_sqlite_pragmas
+        apply_sqlite_pragmas(self.db, is_memory=(not path or path == ":memory:"), foreign_keys=False)
         self.lock = threading.RLock()
         self._depth, self.quiet = 0, False
         self.db.executescript("""

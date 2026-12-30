@@ -68,12 +68,17 @@ class YTDLPEngine:
         if js_runtimes:
             opts['js_runtimes'] = js_runtimes
 
-        # 영구 볼륨 쿠키 파일 탐색 (/media/cookies.txt)
+        # 영구 볼륨 및 쓰기 가능 미디어 경로 쿠키 파일 탐색
+        from shared.core.storage_paths import resolve_writable_media_root
+
+        writable_media = str(resolve_writable_media_root(create=False))
         candidate_cookies = [
+            os.path.join(writable_media, "cookies.txt"),
+            os.path.join(writable_media, "ytdownloader", "cookies.txt"),
             "/media/cookies.txt",
             "/media/ytdownloader/cookies.txt",
             os.path.join(settings.MEDIA_PATH, "cookies.txt"),
-            os.path.join(os.path.dirname(__file__), "..", "..", "cookies.txt")
+            os.path.join(os.path.dirname(__file__), "..", "..", "cookies.txt"),
         ]
         for cpath in candidate_cookies:
             if os.path.exists(cpath):

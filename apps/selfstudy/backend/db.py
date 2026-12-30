@@ -90,8 +90,10 @@ class DatabaseManager:
                 conn = psycopg2.connect(conn_url, cursor_factory=RealDictCursor)
                 return ConnectionWrapper(conn, is_postgres=True)
             else:
-                conn = sqlite3.connect(self.db_file, check_same_thread=False)
+                conn = sqlite3.connect(self.db_file, check_same_thread=False, timeout=15.0)
                 conn.row_factory = sqlite3.Row
+                from shared.core.sqlite_tuning import apply_sqlite_pragmas
+                apply_sqlite_pragmas(conn, is_memory=(self.db_file == ":memory:"), foreign_keys=False)
                 return ConnectionWrapper(conn, is_postgres=False)
         except Exception as e:
             db_type = "PostgreSQL (Supabase)" if self.is_postgres else "SQLite"

@@ -40,6 +40,9 @@ class Order(Base):
     payment_method = Column(String(20), default="CARD") # CARD, CASH, EASY_PAY
     payment_status = Column(String(20), default="UNPAID") # UNPAID, PAID
     status = Column(String(20), default="WAITING") # WAITING, COOKING, READY, PICKED_UP
+    order_type = Column(String(30), default="QR_TABLE") # QR_TABLE, POS_COUNTER
+    kitchen_status = Column(String(20), default="WAITING") # WAITING, COOKING, READY, SERVED
+    served_by = Column(String(50), nullable=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
     store = relationship("Store", back_populates="orders")
@@ -74,6 +77,7 @@ class StoreUser(Base):
     name = Column(String(100), nullable=False)
     role = Column(String(50), default="STAFF")
     pin_code = Column(String(10), nullable=True)
+    is_active = Column(Boolean, default=True)
 
 
 class StoreTable(Base):
@@ -93,8 +97,10 @@ class MenuItem(Base):
     id = Column(String(36), primary_key=True)
     tenant_id = Column(String(100), default="store-main", index=True)
     name = Column(String(100), nullable=False)
+    description = Column(Text, nullable=True)
     category = Column(String(50), default="식사")
     price = Column(Integer, default=0)
+    image_url = Column(String(300), nullable=True)
     is_available = Column(Boolean, default=True)
 
 
@@ -103,10 +109,14 @@ class KitchenTicket(Base):
     id = Column(String(36), primary_key=True)
     tenant_id = Column(String(100), default="store-main", index=True)
     order_id = Column(String(36), nullable=True)
+    order_number = Column(String(50), nullable=True)
     table_number = Column(String(20), nullable=True)
+    order_type = Column(String(30), default="QR_TABLE")
     items_summary = Column(Text, nullable=True)
+    note = Column(Text, nullable=True)
     status = Column(String(20), default="COOKING") # COOKING, READY, SERVED
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    completed_at = Column(DateTime, nullable=True)
 
 
 class StoreOrder(Base):

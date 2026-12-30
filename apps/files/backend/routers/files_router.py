@@ -233,6 +233,9 @@ async def open_file_in_default_app(
                     )
                 raise
         else:
+            import shutil as _shutil
+            if not _shutil.which("xdg-open") or not (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")):
+                raise HTTPException(status_code=400, detail="헤드리스 Ubuntu 서버 환경에서는 데스크톱 앱 실행을 지원하지 않습니다. 브라우저에서 미리보기/다운로드를 이용해 주세요.")
             subprocess.Popen(["xdg-open", target_str], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             return OperationResponse(
                 success=True,
@@ -267,6 +270,9 @@ async def reveal_in_os_explorer(
             else:
                 subprocess.Popen(["explorer.exe", target_str])
         else:
+            import shutil as _shutil
+            if not _shutil.which("xdg-open") or not (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")):
+                raise HTTPException(status_code=400, detail="헤드리스 Ubuntu 서버 환경에서는 데스크톱 파일 탐색기 열기를 지원하지 않습니다.")
             open_dir = target_str if target.is_dir() else str(target.parent)
             subprocess.Popen(["xdg-open", open_dir], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return OperationResponse(

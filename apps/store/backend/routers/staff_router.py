@@ -8,14 +8,17 @@ MQnet Store 직원/점장/점주 전용 라우터.
   OWNER   : MANAGER 권한 + 직원 목록, 메뉴 삭제
 """
 import datetime
+import uuid
 from fastapi import APIRouter, Depends, HTTPException, Header
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from typing import Optional
 
 from shared.core.base_database import get_db
+from apps.store.backend.db.database import ensure_store_columns
 from apps.store.backend.models import Order, KitchenTicket, StoreUser, Product
 
+ensure_store_columns()
 router = APIRouter()
 
 ROLE_HIERARCHY = {"OWNER": 3, "MANAGER": 2, "STAFF": 1, "CUSTOMER": 0}
@@ -40,25 +43,25 @@ async def get_kitchen_display(db: Session = Depends(get_db),
     tickets = (
         db.query(KitchenTicket)
         .filter(KitchenTicket.status.in_(["WAITING", "COOKING"]))
-        .order_by(KitchenTicket.received_at.asc())
+        .order_by(KitchenTicket.created_at.asc())
         .all()
     )
-    now = datetime.datetime.now()
+    now = datetime.datetime.utcnow()
     return {
         "status": "success",
         "total": len(tickets),
         "tickets": [
             {
                 "id": t.id,
-                "order_number": t.order_number,
+                "order_number": getattr(t, "order_number", None) or t.order_id,
                 "table_number": t.table_number or "카운터",
-                "order_type": t.order_type,
-                "items": t.items,
+                "order_type": getattr(t, "order_type", "QR_TABLE"),
+                "items": getattr(t, "items_summary", ""),
                 "status": t.status,
-                "note": t.note,
-                "received_at": str(t.received_at),
-                "waiting_minutes": max(0, int((now - t.received_at).total_seconds() // 60))
-                    if t.received_at else 0,
+                "note": getattr(t, "note", None),
+                "received_at": str(t.created_at),
+                "waiting_minutes": max(0, int((now - t.created_at).total_seconds() // 60))
+                    if t.created_at else 0,
             }
             for t in tickets
         ]
@@ -105,15 +108,18 @@ async def get_table_status(db: Session = Depends(get_db),
     )
     tables = {}
     for o in pending:
-        tbl = o.table_number or "미지정"
+        tbl = getattr(o, "table_name", None) or "미지정"
         if tbl not in tables:
             tables[tbl] = {"table_number": tbl, "orders": [], "total": 0}
         tables[tbl]["orders"].append({
             "order_number": o.order_number,
             "status": o.status,
-            "kitchen_status": o.kitchen_status,
+            "kitchen_status": getattr(o, "kitchen_status", o.status),
             "total_amount": o.total_amount,
-            "items": o.items,
+            "items": [
+                {"product_name": it.product_name, "quantity": it.quantity, "price": it.price}
+                for it in (o.items or [])
+            ],
         })
         tables[tbl]["total"] += o.total_amount
 
@@ -191,9 +197,9 @@ async def get_staff_list(db: Session = Depends(get_db),
     users = db.query(StoreUser).filter(StoreUser.is_active == True).all()
     if not users:
         sample = [
-            StoreUser(name="김점주", role="OWNER", pin_code="1234"),
-            StoreUser(name="이점장", role="MANAGER", pin_code="5678"),
-            StoreUser(name="박직원", role="STAFF", pin_code="9012"),
+            StoreUser(id=str(uuid.uuid4()), name="김점주", role="OWNER", pin_code="1234", is_active=True),
+            StoreUser(id=str(uuid.uuid4()), name="이점장", role="MANAGER", pin_code="5678", is_active=True),
+            StoreUser(id=str(uuid.uuid4()), name="박직원", role="STAFF", pin_code="9012", is_active=True),
         ]
         for u in sample:
             db.add(u)

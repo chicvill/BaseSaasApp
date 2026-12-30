@@ -514,14 +514,10 @@ def _find_user_by_identifier(db: Session, ident: str) -> Optional[User]:
 
 
 def _user_storage_root(user_id: str) -> Optional[Path]:
-    """/media/users/{user_id} 경로 (경로 조작 방지 검증 포함)"""
-    if not user_id or "/" in user_id or "\\" in user_id or user_id in (".", ".."):
-        return None
-    base = Path(os.getenv("MEDIA_STORAGE_PATH", os.getenv("MEDIA_PATH", "/media"))).resolve() / "users"
-    target = (base / user_id).resolve()
-    if base not in target.parents:
-        return None
-    return target
+    """사용자 격리 스토리지 경로 (쓰기 가능 미디어 루트 SSOT + 경로 조작 방지)"""
+    from shared.core.storage_paths import resolve_user_storage_dir
+
+    return resolve_user_storage_dir(user_id, create=False)
 
 
 def _dir_size(path: Path) -> int:

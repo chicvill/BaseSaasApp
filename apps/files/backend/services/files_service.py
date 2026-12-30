@@ -86,29 +86,24 @@ def get_storage_root(scope: str = "", user_id: str = "") -> Path:
         p.mkdir(parents=True, exist_ok=True)
         return p
 
-    base_media = Path(os.getenv("MEDIA_STORAGE_PATH", os.getenv("MEDIA_PATH", "/media"))).resolve()
+    from shared.core.storage_paths import resolve_user_storage_dir, resolve_writable_media_root
 
-    # 로그인 사용자 개인 격리 스토리지: /media/users/{user_id}/
+    base_media = resolve_writable_media_root(create=True)
+
+    # 로그인 사용자 개인 격리 스토리지 (쓰기 가능 미디어 루트 SSOT)
     if user_id:
-        user_root = base_media / "users" / user_id
-        if scope in ("photos", "gallery"):
-            target = user_root / "photos"
-        else:
-            target = user_root / "files"
-        target.mkdir(parents=True, exist_ok=True)
-        return target
+        sub = "photos" if scope in ("photos", "gallery") else "files"
+        user_target = resolve_user_storage_dir(user_id, sub, create=True)
+        if user_target is not None:
+            return user_target
 
     # 비로그인 / 시스템 공통 스토리지
     if scope in ("all", "media", "root") and base_media.exists():
         return base_media
     elif scope in ("photos", "gallery"):
-        p = base_media / "photos"
-        p.mkdir(parents=True, exist_ok=True)
-        return p
+        return resolve_writable_media_root("photos", create=True)
     elif scope in ("downloads", "download"):
-        p = base_media / "downloads"
-        p.mkdir(parents=True, exist_ok=True)
-        return p
+        return resolve_writable_media_root("downloads", create=True)
 
     p = Path(settings.STORAGE_ROOT).resolve()
     p.mkdir(parents=True, exist_ok=True)

@@ -21,17 +21,9 @@ Base = declarative_base()
 
 @event.listens_for(Engine, "connect")
 def set_sqlite_pragma(dbapi_connection, connection_record):
-    """SQLite 동시성 및 도커 볼륨 안전성을 위한 자동 설정"""
-    try:
-        cursor = dbapi_connection.cursor()
-        # 도커 볼륨 마운트 시 mmap 충돌을 방지하기 위해 DELETE 모드 사용
-        cursor.execute("PRAGMA journal_mode=DELETE")
-        cursor.execute("PRAGMA synchronous=NORMAL")
-        cursor.execute("PRAGMA busy_timeout=5000")
-        cursor.execute("PRAGMA foreign_keys=ON")
-        cursor.close()
-    except Exception:
-        pass
+    """SQLite 동시성 및 Ubuntu SSD 성능 최적화를 위한 표준 PRAGMA 자동 설정"""
+    from shared.core.sqlite_tuning import apply_sqlite_pragmas
+    apply_sqlite_pragmas(dbapi_connection, is_memory=False, foreign_keys=True)
 
 
 def get_database_url() -> str:

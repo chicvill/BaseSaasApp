@@ -6,8 +6,10 @@ from typing import Optional, List, Dict
 import uuid
 
 from shared.core.base_database import get_db
+from apps.store.backend.db.database import ensure_store_columns
 from apps.store.backend.models import MenuItem
 
+ensure_store_columns()
 router = APIRouter()
 
 SEED_MENUS = [
@@ -80,8 +82,9 @@ async def get_ai_menu_recommendation(
 
     from apps.store.backend.config import get_settings
     from apps.store.backend.db.store_ai_service import StoreAIService
+    from shared.ai.gemini_client import resolve_gemini_api_key
     settings = get_settings()
-    service = StoreAIService(api_key=settings.GEMINI_API_KEY)
+    service = StoreAIService(api_key=resolve_gemini_api_key(settings.GEMINI_API_KEY))
 
     result = await service.recommend_pairing(item_name, menu_names)
     return {

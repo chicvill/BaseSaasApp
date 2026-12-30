@@ -90,12 +90,13 @@ def get_media_root(user_id: str = "") -> Path:
         p.mkdir(parents=True, exist_ok=True)
         return p
 
-    # 로그인 사용자 개인 격리 스토리지: /media/users/{user_id}/photos
+    # 로그인 사용자 개인 격리 스토리지 (쓰기 가능 미디어 루트 SSOT)
     if user_id and user_id not in ("public", "all"):
-        base_media = Path(os.getenv("MEDIA_STORAGE_PATH", os.getenv("MEDIA_PATH", "/media"))).resolve()
-        user_root = base_media / "users" / user_id / "photos"
-        user_root.mkdir(parents=True, exist_ok=True)
-        return user_root
+        from shared.core.storage_paths import resolve_user_storage_dir
+
+        user_root = resolve_user_storage_dir(user_id, "photos", create=True)
+        if user_root is not None:
+            return user_root
 
     p = Path(settings.PHOTOS_DIR).resolve()
     p.mkdir(parents=True, exist_ok=True)

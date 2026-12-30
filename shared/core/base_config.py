@@ -114,32 +114,12 @@ class BaseConfig(BaseSettings):
 
     def get_app_storage_dir(self, sub_dir: str = "") -> str:
         """
-        15개 모든 SaaS 앱이 공통으로 사용하는 영구 스토리지 경로 해석기.
-        1. 도커 영구 마운트 볼륨 (/media 또는 MEDIA_STORAGE_PATH) 우선 연결
-        2. 볼륨 내 앱 전용 폴더 (/media/{APP_ID}/{sub_dir}) 또는 /media/{sub_dir} 생성
-        3. 로컬 독립 실행 시 로컬 폴백 폴더 생성
+        모든 SaaS 앱이 공통으로 사용하는 쓰기 가능 영구 스토리지 경로 해석기 (SSOT 위임).
         """
-        media_root = os.getenv("MEDIA_STORAGE_PATH", os.getenv("MEDIA_PATH", "/media"))
-        if os.path.exists(media_root):
-            if sub_dir:
-                target = os.path.join(media_root, sub_dir)
-            else:
-                target = os.path.join(media_root, self.APP_ID)
-            try:
-                os.makedirs(target, exist_ok=True)
-                if os.access(target, os.W_OK):
-                    return target
-            except Exception:
-                pass
+        from shared.core.storage_paths import resolve_writable_media_root
 
-        # 로컬 환경 폴백
-        local_base = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "media"))
-        if sub_dir:
-            fallback = os.path.join(local_base, sub_dir)
-        else:
-            fallback = os.path.join(local_base, self.APP_ID)
-        os.makedirs(fallback, exist_ok=True)
-        return fallback
+        rel = sub_dir if sub_dir else self.APP_ID
+        return str(resolve_writable_media_root(rel, create=True))
 
     def locate_file(self, filename: str, sub_dir: str = "") -> str:
         """

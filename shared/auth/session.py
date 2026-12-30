@@ -13,30 +13,16 @@ from datetime import datetime, timezone
 from pydantic import BaseModel, Field
 from fastapi import Request, Header
 
+from shared.core.storage_paths import REPO_ROOT, resolve_writable_media_root
+
 logger = logging.getLogger("mqnet.auth.session")
 
-_REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+_REPO_ROOT = str(REPO_ROOT)
 
 
 def _resolve_writable_media_root(sub_dir: str = "") -> str:
-    """
-    Docker 영구 볼륨(/media 또는 MEDIA_STORAGE_PATH)이 실제로 쓰기 가능할 때만 사용하고,
-    Ubuntu 네이티브처럼 /media가 root 소유 읽기 전용이면 프로젝트 내부 media/ 폴더로 안전 폴백한다.
-    """
-    media_root = os.getenv("MEDIA_STORAGE_PATH", os.getenv("MEDIA_PATH", "/media"))
-    if media_root and os.path.isdir(media_root):
-        target = os.path.join(media_root, sub_dir) if sub_dir else media_root
-        try:
-            os.makedirs(target, exist_ok=True)
-            if os.access(target, os.W_OK):
-                return target
-        except Exception:
-            pass
-
-    local_base = os.path.join(_REPO_ROOT, "media")
-    fallback = os.path.join(local_base, sub_dir) if sub_dir else local_base
-    os.makedirs(fallback, exist_ok=True)
-    return fallback
+    """공통 스토리지 SSOT(shared.core.storage_paths)에 위임"""
+    return str(resolve_writable_media_root(sub_dir, create=True))
 
 
 class BaseAuthSession(BaseModel):
