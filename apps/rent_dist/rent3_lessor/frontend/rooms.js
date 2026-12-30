@@ -567,7 +567,11 @@
     const dis = adminLocked ? "disabled" : "";
     const lockedBadge = adminLocked ? `<span class="bass-badge" style="font-size:12px;background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;">관리인 협의 항목</span>` : "";
 
-    openModal("🏢 건물 정보 통합 관리", `
+    openModal("🏢 건물정보통합관리", `
+      <div class="bass-row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+        <button id="bdQuickBizReg" type="button" class="bass-btn bass-btn--sm" style="flex:1;min-height:40px;">📷 사업자등록증 촬영 (임대인·임차인)</button>
+        <button id="bdQuickTaxMatrix" type="button" class="bass-btn bass-btn--sm" style="flex:1;min-height:40px;">📑 호실별 용도·과세·증빙 표 →</button>
+      </div>
       ${adminLocked ? `
       <div id="bdAdminConsultNotice" style="margin-bottom:10px;padding:11px 13px;border-radius:12px;border:1.5px solid #93c5fd;background:#eff6ff;color:#1e3a8a;font-size:12.5px;line-height:1.65;">
         <strong>ℹ️ 안내 — 비활성화(회색) 항목은 관리인과 협의 후 변경합니다</strong><br>
@@ -819,6 +823,18 @@
       $m("bdOpenTaxMatrix").addEventListener("click", () => {
         closeModal();
         L.switchTab("bldgtax");
+      });
+    }
+    if ($m("bdQuickTaxMatrix")) {
+      $m("bdQuickTaxMatrix").addEventListener("click", () => {
+        closeModal();
+        L.switchTab("bldgtax");
+      });
+    }
+    if ($m("bdQuickBizReg")) {
+      $m("bdQuickBizReg").addEventListener("click", () => {
+        closeModal();
+        showBizRegModal().catch(Bass.showError);
       });
     }
     if ($m("bdOpenBizReg")) {

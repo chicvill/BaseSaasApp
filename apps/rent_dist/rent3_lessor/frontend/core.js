@@ -54,9 +54,8 @@
       { label: "📨 임차인 앱 일괄 안내 문자", id: "btnConnectMsg" },
       { label: "📧 입금 메일 자동 정리", tab: "mail" },
     ] },
-    { title: "건물 설정", items: [
-      { label: "🏢 건물 정보 · 과세 호실 설정", id: "btnEditBuilding" },
-      { label: "📷 사업자등록증 촬영 (임대인·임차인)", id: "btnBizRegModal" },
+    { title: "건물정보통합관리", items: [
+      { label: "🏢 건물정보통합관리 (기본·사업자·과세·촬영)", id: "btnEditBuilding" },
     ] },
     { title: "내 계정 · 지원", items: [
       { label: "🔐 내 정보 · 비밀번호 변경", id: "btnMyAccount", userOnly: true },
