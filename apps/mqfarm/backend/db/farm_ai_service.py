@@ -1,4 +1,4 @@
-﻿"""apps/smartfarm/backend/services/ai_service.py - 스마트팜 AI 진단 서비스"""
+"""apps/smartfarm/backend/services/ai_service.py - 스마트팜 AI 진단 서비스"""
 from shared.ai.gemini_client import DEFAULT_MODEL, GeminiClient
 
 
