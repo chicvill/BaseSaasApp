@@ -332,7 +332,7 @@
       const pay0 = res.payment || {};
       const pay = (res.payments || []).length > 1 ? { ...pay0, total_amount: res.payments.reduce((a, x) => a + Number(x.total_amount || 0), 0) } : pay0;
       const rn = pay.room_no || no;
-      const remain = (res.ledger && res.ledger.total_unpaid) || 0;
+      const remain = (res.ledger && (res.ledger.overdue_unpaid != null ? res.ledger.overdue_unpaid : res.ledger.total_unpaid)) || 0;
       S.receiptMsg[rn] = receiptText(pay, remain);
       S.payFlash = { no: rn, text: `${rn}호 ${fmtWon(pay.total_amount || 0)} 수납 처리 완료 (${dotDate(pay.paid_date || "")})${(res.allocations || []).length ? ` — ${(res.allocations || []).map((x) => shortYm(x.ym)).join(", ")}` : ""}` };
       S.selRoomNo = rn;
@@ -1195,7 +1195,7 @@
       Bass.updateAppAlert(res.level || "success", res.message);
       const pay = res.payment || {};
       const rn = pay.room_no || S.selRoomNo;
-      const remain = (res.ledger && res.ledger.total_unpaid) || 0;
+      const remain = (res.ledger && (res.ledger.overdue_unpaid != null ? res.ledger.overdue_unpaid : res.ledger.total_unpaid)) || 0;
       S.receiptMsg[rn] = receiptText(pay, remain);
       const note = res.forced_by_name ? " — 입금자명 기준으로 반영" : "";
       S.payFlash = { no: rn, text: `${rn}호 ${fmtWon(pay.total_amount || 0)} 수납 처리 완료 (${dotDate(pay.paid_date || "")})${note}` };
