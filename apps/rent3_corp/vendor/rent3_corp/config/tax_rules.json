@@ -44,7 +44,7 @@
     {
       "key": "vat_rounding",
       "value": "half_up",
-      "from": "2026-01-01",
+      "from": "2000-01-01",
       "to": null,
       "source": "임시 기본값(원 미만 반올림, .5는 올림). Rent3 는 파이썬 round() 라 .5에서 짝수로 반올림한다. 세무사 확인 필요",
       "needs_review": true
