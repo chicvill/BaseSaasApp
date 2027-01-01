@@ -59,11 +59,16 @@ def _get_corp_app():
 def _bulk_replace_branch(collection: str, branch: str, new_objs: list) -> int:
     """컬렉션 단위로 branch 레코드를 한 번에 교체 저장(수백 건도 0.1초 이내 완료)."""
     from apps.rent_dist._rent3_core import fieldcrypto, pool
+    from apps.rent_dist._rent3_core.pool import now_iso
     p = pool()
+    ts = now_iso()
     with p._lock:
         items = list(p._load_collection_unlocked(collection))
         kept = [it for it in items if it.get("branch") != branch]
-        sealed = [fieldcrypto.seal(obj.model_dump()) for obj in new_objs]
+        sealed = [
+            {**fieldcrypto.seal(obj.model_dump()), "_kind": obj.kind_name(), "updated_at": ts}
+            for obj in new_objs
+        ]
         p._save_collection_unlocked(collection, kept + sealed)
         if collection == "rooms":
             for it in items:
