@@ -55,7 +55,7 @@
         "insurance",
         "congrat_condol"
       ],
-      "from": "2026-01-01",
+      "from": "2000-01-01",
       "to": null,
       "source": "Rent3 models_utils.VAT_NON_DEDUCTIBLE_CATEGORIES 를 옮김. 법령 근거는 아직 확인하지 않음",
       "needs_review": true
@@ -63,7 +63,7 @@
     {
       "key": "invoice_issue_deadline_day",
       "value": 10,
-      "from": "2026-01-01",
+      "from": "2000-01-01",
       "to": null,
       "source": "일반 지식: 공급시기가 속하는 달의 다음 달 10일까지 발급. 공급시기(약정일 기준)와 기한 모두 세무사 확인 필요",
       "needs_review": true
