@@ -323,9 +323,12 @@
   }
 
   function unpaidText(r) {
-    const rows = ((r.ledger && r.ledger.months) || []).filter((m) => m.unpaid > 0);
+    const allUnpaid = ((r.ledger && r.ledger.months) || []).filter((m) => m.unpaid > 0);
+    const overdueRows = allUnpaid.filter((m) => m.phase === "OVERDUE" || (m.phase !== "DUE_SOON" && m.unpaid > 0));
+    const rows = overdueRows.length ? overdueRows : allUnpaid;
+    const sum = rows.reduce((a, m) => a + Number(m.unpaid || 0), 0);
     const list = rows.map((m) => `${m.ym} ${fmtWon(m.unpaid)}`).join(", ");
-    return `[${bldgName()}] ${r.room_no}호 ${(r.contract && r.contract.tenant_name) || ""}님, 아래 월세가 아직 확인되지 않았습니다.\n${list}\n합계 ${fmtWon(r.ledger.total_unpaid)}. 확인 후 입금 부탁드립니다.`;
+    return `[${bldgName()}] ${r.room_no}호 ${(r.contract && r.contract.tenant_name) || ""}님, 아래 월세가 아직 확인되지 않았습니다.\n${list}\n합계 ${fmtWon(sum)}. 확인 후 입금 부탁드립니다.`;
   }
 
   // 수납확인 문자 복사 → 임차인 문자창 자동 실행 (모달 없이 바로 문자창 오픈)
