@@ -56,23 +56,41 @@ def _get_corp_app():
     return app
 
 
+def _bulk_replace_branch(collection: str, branch: str, new_objs: list) -> int:
+    """컬렉션 단위로 branch 레코드를 한 번에 교체 저장(수백 건도 0.1초 이내 완료)."""
+    from apps.rent_dist._rent3_core import fieldcrypto, pool
+    p = pool()
+    with p._lock:
+        items = list(p._load_collection_unlocked(collection))
+        kept = [it for it in items if it.get("branch") != branch]
+        sealed = [fieldcrypto.seal(obj.model_dump()) for obj in new_objs]
+        p._save_collection_unlocked(collection, kept + sealed)
+        if collection == "rooms":
+            for it in items:
+                if it.get("branch") == branch and hasattr(p, "delete_room_partition"):
+                    p.delete_room_partition(it)
+            if hasattr(p, "save_room_partition"):
+                for doc in sealed:
+                    p.save_room_partition(doc)
+    return len(sealed)
+
+
 def cleanup_chictest(verbose: bool = True) -> None:
-    from apps.rent_dist._rent3_core import (
-        Building, Contract, CoSignSession, DirectChat, ExpiryRenewalCheck,
-        Lessor, MaintenanceTicket, Outlay, Pay, RentBillingNotice, Room,
-        TaxInvoiceRecord, Tenant,
-    )
+    from apps.rent_dist._rent3_core import pool
+    p = pool()
     removed = {}
-    for cls in (
-        Pay, Outlay, TaxInvoiceRecord, CoSignSession, DirectChat,
-        ExpiryRenewalCheck, MaintenanceTicket, RentBillingNotice,
-        Contract, Room, Tenant, Lessor, Building,
-    ):
-        rows = cls.find(branch=BRANCH)
-        for obj in rows:
-            obj.delete(action="chictest_cleanup", app_source="setup_chictest_corp")
-        if rows:
-            removed[cls.__name__] = len(rows)
+    for col in ("payments", "outlays", "tax_invoices", "cosign_sessions", "ops", "contracts", "rooms", "users", "buildings"):
+        with p._lock:
+            items = list(p._load_collection_unlocked(col))
+            kept = [it for it in items if it.get("branch") != BRANCH]
+            diff = len(items) - len(kept)
+            if diff > 0:
+                p._save_collection_unlocked(col, kept)
+                if col == "rooms" and hasattr(p, "delete_room_partition"):
+                    for it in items:
+                        if it.get("branch") == BRANCH:
+                            p.delete_room_partition(it)
+                removed[col] = diff
 
     corp = _get_corp_app()
     try:
@@ -131,10 +149,11 @@ def _sync_live_lessor_defaults() -> None:
 
 def setup_chictest() -> None:
     from apps.rent_dist._rent3_core import (
-        Building, Contract, Lessor, Outlay, Pay, Room, Tenant, backup,
+        Building, Contract, Lessor, Outlay, Pay, Room, TaxInvoiceRecord, Tenant, backup,
     )
     from apps.rent_dist._rent3_core import passwords as pwd
 
+    print("[1/4] 기존 chictest 정리 중...", flush=True)
     _sync_live_lessor_defaults()
     cleanup_chictest(verbose=False)
 
@@ -143,6 +162,7 @@ def setup_chictest() -> None:
     if not src_bldg or not src_lessor:
         raise RuntimeError("시크빌(main) 건물 또는 임대인 데이터를 찾을 수 없습니다.")
 
+    print("[2/4] 시크빌(main) 데이터 메모리 복제 중...", flush=True)
     # 1) 건물 복제 (법인사업자 + 구성원 역할 체크)
     b_data = src_bldg.model_dump()
     b_data.update({
@@ -153,7 +173,7 @@ def setup_chictest() -> None:
         "biz_company_name": "(주)시크테스트",
         "corp_roles": ["대표", "임원", "경리"],
     })
-    new_bldg = Building(**b_data).save(action="chictest_clone_bldg", app_source="setup_chictest_corp")
+    new_bldg = Building(**b_data)
 
     # 2) 임대인 복제 (별도 아이디·비밀번호·가상 연락처)
     l_data = src_lessor.model_dump()
@@ -170,17 +190,17 @@ def setup_chictest() -> None:
         "mfa_enabled": False,
         "mfa_secret": "",
     })
-    new_lessor = Lessor(**l_data).save(action="chictest_clone_lessor", app_source="setup_chictest_corp")
+    new_lessor = Lessor(**l_data)
 
-    # 3) 호실 복제 (is_published=False 로 포털 비노출 보장)
+    # 3) 호실·임차인·계약 매핑 생성
     src_rooms = Room.find(branch="main")
     room_id_map = {r.id: f"room_chictest_{r.room_no}" for r in src_rooms}
 
-    # 4) 임차인 복제 (가상 휴대폰 번호 치환으로 실제 입주자와 충돌 완전 차단)
     src_tenants = Tenant.find(branch="main")
     tenant_id_map = {t.id: f"tn_chictest_{i:03d}" for i, t in enumerate(src_tenants, 1)}
     tenant_phone_map = {t.id: f"010-99{(i // 100):02d}-{1000 + (i % 9000):04d}" for i, t in enumerate(src_tenants, 1)}
 
+    new_users: list = [new_lessor]
     for t in src_tenants:
         td = t.model_dump()
         td.update({
@@ -193,12 +213,11 @@ def setup_chictest() -> None:
             "password": "",
             "pin_hash": "",
         })
-        Tenant(**td).save(action="chictest_clone_tenant", app_source="setup_chictest_corp")
+        new_users.append(Tenant(**td))
 
-    # 5) 계약 복제
     src_contracts = Contract.find(branch="main")
     ct_id_map = {c.id: f"ct_chictest_{i:04d}" for i, c in enumerate(src_contracts, 1)}
-
+    new_contracts = []
     for c in src_contracts:
         cd = c.model_dump()
         cd.update({
@@ -213,9 +232,9 @@ def setup_chictest() -> None:
             "tenant_phone": tenant_phone_map.get(c.id_tenant, "010-9999-0000"),
             "fixed_date_no": "",
         })
-        Contract(**cd).save(action="chictest_clone_contract", app_source="setup_chictest_corp")
+        new_contracts.append(Contract(**cd))
 
-    # 호실 저장 (매핑된 tenant/contract ID 반영 + 포털 공개 강제 OFF)
+    new_rooms = []
     for r in src_rooms:
         rd = r.model_dump()
         rd.update({
@@ -228,10 +247,10 @@ def setup_chictest() -> None:
             "is_published": False,
             "pre_moveout_notice": False,
         })
-        Room(**rd).save(action="chictest_clone_room", app_source="setup_chictest_corp")
+        new_rooms.append(Room(**rd))
 
-    # 6) 수납 내역 복제
     src_pays = Pay.find(branch="main")
+    new_pays = []
     for i, p in enumerate(src_pays, 1):
         pd = p.model_dump()
         pd.update({
@@ -242,10 +261,10 @@ def setup_chictest() -> None:
             "id_contract": ct_id_map.get(p.id_contract, ""),
             "id_tenant": tenant_id_map.get(p.id_tenant, ""),
         })
-        Pay(**pd).save(action="chictest_clone_pay", app_source="setup_chictest_corp")
+        new_pays.append(Pay(**pd))
 
-    # 7) 지출경비 복제
     src_outlays = Outlay.find(branch="main")
+    new_outlays = []
     for i, o in enumerate(src_outlays, 1):
         od = o.model_dump()
         od.update({
@@ -253,9 +272,29 @@ def setup_chictest() -> None:
             "branch": BRANCH,
             "id_building": new_bldg.id,
         })
-        Outlay(**od).save(action="chictest_clone_outlay", app_source="setup_chictest_corp")
+        new_outlays.append(Outlay(**od))
 
-    # 8) 법인 DB(corp.db) 엔티티·구성원·SSO 연결·초기 동기화
+    src_tax_invs = TaxInvoiceRecord.find(branch="main")
+    new_tax_invs = []
+    for i, ti in enumerate(src_tax_invs, 1):
+        tid = ti.model_dump()
+        tid.update({
+            "id": f"ti_chictest_{i:05d}",
+            "branch": BRANCH,
+        })
+        new_tax_invs.append(TaxInvoiceRecord(**tid))
+
+    print("[3/4] 컬렉션별 일괄 저장 중...", flush=True)
+    _bulk_replace_branch("buildings", BRANCH, [new_bldg])
+    _bulk_replace_branch("users", BRANCH, new_users)
+    _bulk_replace_branch("rooms", BRANCH, new_rooms)
+    _bulk_replace_branch("contracts", BRANCH, new_contracts)
+    _bulk_replace_branch("payments", BRANCH, new_pays)
+    _bulk_replace_branch("outlays", BRANCH, new_outlays)
+    if new_tax_invs:
+        _bulk_replace_branch("tax_invoices", BRANCH, new_tax_invs)
+
+    print("[4/4] 법인 DB(corp.db) 동기화 중...", flush=True)
     now = datetime.now().isoformat(timespec="seconds")
     corp = _get_corp_app()
     from corp_core import auth, rent3_sync, sso
