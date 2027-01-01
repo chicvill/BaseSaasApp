@@ -1,0 +1,7 @@
+chictest(법인) 
+
+[LOGIN] 임대인: chictest / chictest1234  (SSO -> ct_boss 대표 자동 연결) 
+[CORP USER] 대표: ct_boss / ChicBoss2026!
+[CORP USER] 임원: ct_dir / ChicDir2026!
+[CORP USER] 경리: ct_acc / ChicAcc2026!
+[CORP USER] 세무사: ct_tax / ChicTax2026!
