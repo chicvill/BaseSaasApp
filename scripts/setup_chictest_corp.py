@@ -22,6 +22,21 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+# 서버(.env.key / .env.encrypted / .env)의 암호화 키(MASTER_CRYPTO_KEY · RENT3_CRYPTO_KEY) 자동 로드
+try:
+    _key_file = ROOT / ".env.key"
+    if not os.getenv("MASTER_CRYPTO_KEY") and _key_file.is_file():
+        os.environ["MASTER_CRYPTO_KEY"] = _key_file.read_text(encoding="utf-8").strip()
+    from shared.core.vault import load_encrypted_env
+    load_encrypted_env(str(ROOT / ".env.encrypted"))
+except Exception:
+    pass
+try:
+    from dotenv import load_dotenv
+    load_dotenv(ROOT / ".env", override=False)
+except Exception:
+    pass
+
 BRANCH = "chictest"
 ENTITY_ID = "chictest"
 LESSOR_USER = "chictest"
