@@ -72,11 +72,80 @@ class FakeProvider(IdentityProvider):
         return {"name": name, "phone": phone, "birth6": birth6, "provider": "fake", "fake": True}
 
 
+def _solapi_credentials() -> tuple[str, str, str]:
+    """Solapi 인증키 조회: RENT3_SMS_* 우선, 없으면 .env 의 SOLAPI_* 폴백."""
+    key = (os.getenv("RENT3_SMS_API_KEY") or os.getenv("SOLAPI_API_KEY") or "").strip()
+    secret = (os.getenv("RENT3_SMS_API_SECRET") or os.getenv("SOLAPI_API_SECRET") or "").strip()
+    sender_no = (os.getenv("RENT3_SMS_FROM") or os.getenv("SOLAPI_SENDER") or "").strip()
+    return key, secret, sender_no
+
+
+def allowed_sms_branches() -> set[str]:
+    """Solapi 문자 발송 허용 건물(branch) 목록. 기본값은 시크빌('main') 단독 허용."""
+    raw = os.getenv("RENT3_SMS_ALLOWED_BRANCHES", "main").strip().lower()
+    if not raw or raw in ("none", "off", "0", "false"):
+        return set()
+    return {b.strip() for b in raw.split(",") if b.strip()}
+
+
+def is_local_dev_env(host: str = "") -> bool:
+    """Windows PC 또는 localhost/127.0.0.1 테스트 환경이면 True (기본 Solapi 차단).
+    명시적으로 RENT3_SMS_ALLOW_LOCAL=1 을 준 경우에만 예외 허용."""
+    if os.getenv("RENT3_SMS_ALLOW_LOCAL", "").strip().lower() in ("1", "true", "yes"):
+        return False
+    if os.name == "nt":
+        return True
+    h = (host or "").strip().lower()
+    if h.startswith("["):
+        h = h.split("]", 1)[0].lstrip("[")
+    elif h.count(":") == 1:
+        h = h.split(":", 1)[0]
+    if h in ("localhost", "127.0.0.1", "0.0.0.0", "::1") or h.endswith(".local"):
+        return True
+    return False
+
+
+def is_virtual_phone(phone: str) -> bool:
+    """가상·테스트 번호(010-99xx, 010-0000, 010-1234 등)는 실제 발송 금지."""
+    d = _digits(phone)
+    return len(d) < 10 or d.startswith(("01099", "0100000", "0101234"))
+
+
+def solapi_send_guard(phone: str = "", branch: str = "", host: str = "") -> tuple[bool, str]:
+    """Solapi 실제 발송 전 4중 안전장치:
+    1) PC(Windows) / localhost 차단
+    2) 허용 건물(기본: 시크빌 'main'만 허용, chictest/sunho/sinbi 등 전체 차단)
+    3) 가상·테스트 전화번호 차단
+    4) API 키/시크릿/발신번호 설정 여부"""
+    if is_local_dev_env(host):
+        return False, "local_dev_blocked"
+    br = (branch or "").strip().lower()
+    if not br or br not in allowed_sms_branches():
+        return False, f"branch_not_allowed:{br or 'none'}"
+    if phone and is_virtual_phone(phone):
+        return False, "virtual_phone_blocked"
+    key, secret, sender_no = _solapi_credentials()
+    if not (key and secret and sender_no):
+        return False, "missing_credentials"
+    return True, "ok"
+
+
+def send_rent3_sms(phone: str, text: str, *, branch: str = "", host: str = "") -> Dict[str, Any]:
+    """Rent3 공용 Solapi 문자 발송 래퍼.
+    시크빌(main) 외 모든 건물·PC/localhost 테스트 환경에서는 과금·오발송 없이 안전하게 건너뛴다."""
+    ok, reason = solapi_send_guard(phone=phone, branch=branch, host=host)
+    if not ok:
+        return {"sent": False, "skipped": True, "reason": reason, "branch": branch or ""}
+    SmsProvider._send_solapi(phone, text, branch=branch, host=host)
+    return {"sent": True, "skipped": False, "reason": "ok", "branch": branch}
+
+
 class SmsProvider(IdentityProvider):
     """문자(SMS) 인증번호 확인. **휴대폰 소유만 확인**한다 — 실명·생년월일은 본인이 입력한 값이라 검증되지 않는다(assurance=phone_only).
     그래서 등기부 자동 대조는 '심사 우선'을 주지 않고 항상 관리자가 확인한다. 실명 확인(PASS 등)이 필요하면 별도 제공자로 교체한다.
 
-    발송 업체는 RENT3_SMS_SENDER 로 고른다(현재 solapi). 키는 RENT3_SMS_API_KEY / RENT3_SMS_API_SECRET / RENT3_SMS_FROM(등록된 발신번호).
+    발송 업체는 RENT3_SMS_SENDER 로 고른다(현재 solapi). 키는 RENT3_SMS_API_KEY/SOLAPI_API_KEY 등.
+    기본적으로 시크빌(branch='main') 운영 서버(Linux)에서만 발송되며 PC/localhost·타 건물은 차단된다.
     인증번호는 해시로만 보관하고 5분 유효, 5회 틀리면 폐기, 같은 번호는 60초 안에 재발송할 수 없다."""
     name = "sms"
     TTL = 300
@@ -87,21 +156,29 @@ class SmsProvider(IdentityProvider):
         self._pending: Dict[str, Dict[str, Any]] = {}
         self._lock = threading.Lock()
 
-    def _send(self, phone: str, text: str) -> None:
+    def _send(self, phone: str, text: str, *, branch: str = "main", host: str = "") -> None:
         sender = os.getenv("RENT3_SMS_SENDER", "").strip().lower()
+        if not sender and all(_solapi_credentials()):
+            sender = "solapi"
         if sender == "solapi":
-            self._send_solapi(phone, text)
+            self._send_solapi(phone, text, branch=branch, host=host)
         else:
             raise DomainError("문자 발송 업체가 설정되지 않았습니다.", hint="서버에 RENT3_SMS_SENDER 와 업체 키를 설정해 주세요.")
 
     @staticmethod
-    def _send_solapi(phone: str, text: str) -> None:
+    def _send_solapi(phone: str, text: str, *, branch: str = "main", host: str = "") -> None:
         import hmac as _hmac
         import json as _json
         import urllib.request
-        key, secret, sender_no = (os.getenv("RENT3_SMS_API_KEY", ""), os.getenv("RENT3_SMS_API_SECRET", ""), os.getenv("RENT3_SMS_FROM", ""))
-        if not (key and secret and sender_no):
-            raise DomainError("문자 발송 키가 설정되지 않았습니다.", hint="RENT3_SMS_API_KEY / RENT3_SMS_API_SECRET / RENT3_SMS_FROM")
+        ok, reason = solapi_send_guard(phone=phone, branch=branch, host=host)
+        if not ok:
+            if reason == "missing_credentials":
+                raise DomainError("문자 발송 키가 설정되지 않았습니다.", hint="SOLAPI_API_KEY / SOLAPI_API_SECRET / SOLAPI_SENDER")
+            raise DomainError(
+                "현재 환경 또는 건물에서는 Solapi 문자 발송이 비활성화되어 있습니다.",
+                hint=f"사유: {reason} (기본 허용: 시크빌 main 운영서버 전용)",
+            )
+        key, secret, sender_no = _solapi_credentials()
         date = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         salt = secrets.token_hex(16)
         sig = _hmac.new(secret.encode(), (date + salt).encode(), hashlib.sha256).hexdigest()
