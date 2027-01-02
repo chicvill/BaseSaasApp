@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{APP_NAME}} 운영 매뉴얼</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-dark: #0b0f19;
+      --surface-900: #111827;
+      --surface-850: #172033;
+      --card-border: rgba(255, 255, 255, 0.08);
+      --accent-cyan: #38bdf8;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      background: var(--bg-dark);
+      color: var(--text-main);
+      font-family: 'Pretendard', sans-serif;
+      line-height: 1.65;
+      margin: 0;
+      padding: 1.5rem;
+    }
+    .manual-container {
+      max-width: 960px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+    .manual-header {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.15), rgba(129, 140, 248, 0.1));
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 16px;
+      padding: 1.75rem 2rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+    .manual-title {
+      font-size: 1.5rem;
+      font-weight: 800;
+      color: #fff;
+      margin: 0 0 0.3rem;
+    }
+    .btn-print {
+      background: #0284c7;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 0.6rem 1.2rem;
+      font-size: 0.85rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .card {
+      background: var(--surface-900);
+      border: 1px solid var(--card-border);
+      border-radius: 14px;
+      padding: 1.5rem;
+    }
+    .card-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--accent-cyan);
+      margin: 0 0 1rem;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      padding-bottom: 0.5rem;
+    }
+    @media print {
+      body { background: #fff !important; color: #000 !important; padding: 0 !important; font-size: 10pt; }
+      .btn-print { display: none !important; }
+      .manual-header { background: none !important; border: 1px solid #000 !important; color: #000 !important; }
+      .manual-title { color: #000 !important; }
+      .card { background: none !important; border: 1px solid #ccc !important; }
+      .card-title { color: #000 !important; border-bottom: 1px solid #000 !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="manual-container">
+    <header class="manual-header">
+      <div>
+        <h1 class="manual-title">📖 {{APP_NAME}} 공식 운영 매뉴얼</h1>
+        <p style="margin:0; font-size:0.85rem; color:var(--text-muted);">MQnet SaaS 표준 운영 및 사용자 가이드</p>
+      </div>
+      <button type="button" onclick="window.print()" class="btn-print">🖨️ 매뉴얼 인쇄 / PDF 저장</button>
+    </header>
+
+    <section class="card">
+      <h2 class="card-title">1. 시스템 개요</h2>
+      <p>본 시스템은 MQnet 표준 SaaS 템플릿을 기반으로 개발된 독립 서비스입니다. 중앙 SaaS 포털 또는 독립 단독 환경(로컬 PC 폐쇄망/전용 클라우드)에서 구동됩니다.</p>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">2. 주요 기능 및 사용법</h2>
+      <p>• 다중 지점/매장 셀렉터를 통한 지점별 데이터 분리 관리<br>• 실시간 데이터 관제 및 조작<br>• 모바일 반응형 대시보드</p>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">3. 단독 배포 및 오프라인 운영 (Standalone)</h2>
+      <p>• 관리실 PC에서 <code>START.bat</code> 더블클릭 시 1-클릭 실행<br>• 데이터(<code>./data/</code>)는 로컬 디스크에만 보존되어 정보 보호 폐쇄망 완벽 지원</p>
+    </section>
+  </div>
+</body>
+</html>
